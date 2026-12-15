@@ -1,4 +1,4 @@
-# Verificacion completa de Verbo. Termina en 0 solo si todo esta en verde.
+# Verificacion completa de Versebeam. Termina en 0 solo si todo esta en verde.
 # Uso: pwsh -NoProfile -File scripts/check.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)

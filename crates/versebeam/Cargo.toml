@@ -1,12 +1,13 @@
 [package]
-name = "verbo-core"
-description = "Lógica pura de Verbo: citas, Biblia, diapositivas y estado."
+name = "versebeam"
+description = "Proyecta versículos de la Biblia en la iglesia."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+versebeam-core = { path = "../versebeam-core" }
 
 [lints]
 workspace = true

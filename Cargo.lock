@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "verbo"
+name = "versebeam"
 version = "0.1.0"
 dependencies = [
- "verbo-core",
+ "versebeam-core",
 ]
 
 [[package]]
-name = "verbo-core"
+name = "versebeam-core"
 version = "0.1.0"
