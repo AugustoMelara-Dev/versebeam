@@ -15,3 +15,5 @@ Cada entrada: qué se decidió y por qué. La más nueva va abajo.
 **D5. Commits con la identidad de git ya configurada** (`AugustoMelara-Dev`), sin líneas de atribución. `.claude/settings.json` deja la atribución vacía.
 
 **D6. LICENSE MIT desde el primer commit.** Cuesta nada y deja claro desde el principio que el código es abierto.
+
+**D7. Finales de línea LF en todo el repo** (`.gitattributes`). Así rustfmt, el CI de macOS y los clones en Windows ven los mismos bytes; las imágenes y fuentes se marcan como binarias.
