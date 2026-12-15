@@ -1,0 +1,13 @@
+[package]
+name = "verbo"
+description = "Proyecta versículos de la Biblia en la iglesia."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+verbo-core = { path = "../verbo-core" }
+
+[lints]
+workspace = true
