@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Propuestas de proyección</title>
+<meta name="claude:search" content="Tres propuestas de diseño para proyectar versículos de la Biblia en una pantalla grande y para el panel del operador. Se elige una propuesta, se ajustan tamaño, interlineado, márgenes, peso de la letra y duración de la transición, y se copia la elección como texto. Monocromática, con una vista previa del proyector en 16:9 y 4:3.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Literata:opsz,wght@7..72,400..600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#111111,#ededed);--mute:light-dark(#6b6b6b,#8f8f8f);--line:light-dark(#e6e6e6,#222222);--soft:light-dark(#f5f5f5,#151515);--vivo:#e5342b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+header p{margin:0;color:var(--mute);max-width:62ch}
+button,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{background:var(--soft)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.primario{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.primario:hover{background:var(--ink);opacity:.88}
+#propuestas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border-bottom:1px solid var(--line)}
+#propuestas button{border:0;border-radius:0;border-right:1px solid var(--line);text-align:left;padding:16px max(2vw,16px);min-height:88px;display:grid;gap:2px;align-content:start}
+#propuestas button:last-child{border-right:0}
+#propuestas button[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 -2px 0 var(--ink)}
+#propuestas b{font-weight:600}
+#propuestas span{color:var(--mute);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0;border-bottom:1px solid var(--line)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.escena{padding:clamp(16px,2.5vw,32px) max(3vw,16px);display:grid;gap:14px;align-content:start}
+.fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fila .sep{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pantalla{position:relative;width:100%;background:#000;overflow:hidden;border-radius:4px;outline:1px solid var(--line)}
+.capa{position:absolute;inset:0;transition-property:opacity;transition-timing-function:ease-in-out}
+.capa .caja{position:absolute;display:flex;flex-direction:column}
+.capa p{margin:0;text-wrap:balance;font-optical-sizing:auto}
+.capa .cita{white-space:nowrap}
+.mide{position:absolute;visibility:hidden;left:-99999px;top:0}
+aside{border-left:1px solid var(--line);padding:clamp(16px,2.5vw,32px) 20px;display:grid;gap:18px;align-content:start}
+@media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line)}}
+label{display:grid;gap:6px;font-size:14px}
+label .v{display:flex;justify-content:space-between}
+label .v output{color:var(--mute);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--ink);height:28px}
+.nota{color:var(--mute);font-size:14px;margin:0}
+#recomendacion{font-size:17px;max-width:70ch;margin:0}
+#recomendacion b{font-weight:600}
+.panel-envoltura{padding:clamp(16px,2.5vw,32px) max(3vw,16px);display:grid;gap:12px}
+.panel-envoltura h2{font-size:20px;margin:0;font-weight:600}
+.marco{width:100%;aspect-ratio:1366/768;position:relative;overflow:hidden;border-radius:6px;outline:1px solid var(--line)}
+.marco>.pan{position:absolute;left:0;top:0;width:1366px;height:768px;transform-origin:0 0}
+.pan{display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-family:Inter,system-ui,sans-serif}
+.pan .busca{display:flex;align-items:center;gap:16px;padding:22px 28px}
+.pan .busca .campo{flex:1;font-size:30px;letter-spacing:-.01em}
+.pan .busca .campo i{display:inline-block;width:2px;height:30px;vertical-align:-5px;margin-left:2px}
+.pan .busca .lee{font-size:16px}
+.pan .cuerpo{display:grid;grid-template-columns:520px 1fr;min-height:0;overflow:hidden}
+.pan .cap{overflow:hidden;padding:18px 28px}
+.pan .cap h3{margin:0 0 12px;font-size:15px;font-weight:600}
+.pan .cap ol{list-style:none;margin:0;padding:0}
+.pan .cap li{display:grid;grid-template-columns:34px 1fr;gap:8px;padding:7px 10px;border-radius:6px;font-size:15px;line-height:1.45}
+.pan .cap li .n{font-variant-numeric:tabular-nums}
+.pan .miniaturas{display:grid;gap:18px;padding:18px 28px;align-content:start}
+.pan .mini{display:grid;gap:8px}
+.pan .mini .tit{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.pan .mini .tit .punto{width:9px;height:9px;border-radius:50%;background:var(--vivo)}
+.pan .mini .tit .vivo{color:var(--vivo)}
+.pan .mini .pantalla{border-radius:4px;height:236px;width:auto!important;max-width:100%}
+.pan .barra{display:flex;gap:8px;padding:14px 28px;align-items:center}
+.pan .barra .b{display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border-radius:7px;font-size:14px}
+.pan .barra kbd{font:12px/1 Inter,sans-serif;padding:4px 6px;border-radius:4px}
+.pan .barra .sep{flex:1}
+@media(prefers-reduced-motion:reduce){.capa{transition:none!important}}
+.ref body>*:not(main):not(.panel-envoltura):not(.mide),.ref aside,.ref .escena>*:not(#proyector),.ref .panel-envoltura>*:not(#marco){display:none}
+.ref #proyector{position:fixed;inset:0;width:100vw;height:100vh!important;border-radius:0;outline:0}
+.ref-panel main{display:none}.ref-proyector .panel-envoltura{display:none}
+.ref #marco{position:fixed;inset:0;width:100vw;height:100vh;border-radius:0;outline:0}
+</style>
+</head>
+<body>
+<header class="band">
+  <div>
+    <h1>Propuestas de proyección</h1>
+    <p>Tres maneras de mostrar el versículo en la pantalla grande y de ordenar el panel del operador. Elegí una, ajustala y copiá tu elección.</p>
+  </div>
+  <button id="copiar" class="primario" type="button">Copiar mi elección</button>
+</header>
+
+<nav id="propuestas" aria-label="Propuestas"></nav>
+
+<main>
+  <section class="escena" aria-label="Vista del proyector">
+    <div class="fila">
+      <div class="seg" id="versos" role="group" aria-label="Versículo"></div>
+      <span class="sep"></span>
+      <div class="seg" id="resoluciones" role="group" aria-label="Pantalla"></div>
+    </div>
+    <div class="pantalla" id="proyector" aria-live="polite"></div>
+    <div class="fila">
+      <button id="anterior" type="button" aria-label="Anterior">↑ Anterior</button>
+      <button id="siguiente" type="button" aria-label="Siguiente">↓ Siguiente</button>
+      <button id="negro" type="button">Negro</button>
+      <span class="sep"></span>
+      <div class="seg" id="temas" role="group" aria-label="Tema"></div>
+    </div>
+    <p class="nota">Textos de la Reina-Valera 1909. La vista previa usa el navegador; la app mide y corta el texto con el mismo criterio.</p>
+  </section>
+  <aside aria-label="Ajustes">
+    <label><span class="v">Tamaño de letra <output id="o-tam"></output></span><input id="tam" type="range" min="-3" max="3" step="1"></label>
+    <label><span class="v">Interlineado <output id="o-inter"></output></span><input id="inter" type="range" min="1.05" max="1.7" step="0.01"></label>
+    <label><span class="v">Margen lateral <output id="o-mx"></output></span><input id="mx" type="range" min="3" max="16" step="0.5"></label>
+    <label><span class="v">Margen vertical <output id="o-my"></output></span><input id="my" type="range" min="4" max="18" step="0.5"></label>
+    <label><span class="v">Peso de la letra <output id="o-peso"></output></span><input id="peso" type="range" min="400" max="700" step="100"></label>
+    <label><span class="v">Transición <output id="o-dur"></output></span><input id="dur" type="range" min="0" max="1200" step="50"></label>
+    <button id="restaurar" type="button">Volver a los valores de la propuesta</button>
+  </aside>
+</main>
+
+<section class="band" style="border-bottom:1px solid var(--line)">
+  <p id="recomendacion"></p>
+</section>
+
+<section class="panel-envoltura" aria-label="Panel del operador">
+  <h2>Panel del operador</h2>
+  <p class="nota">Así se ve en una laptop de 1366×768 con «jn316» escrito y Juan 3:16 en vivo.</p>
+  <div class="marco" id="marco"></div>
+</section>
+
+<div class="mide" id="mide"></div>
+
+<script>
+{
+const VERSOS = {
+  corto: [{c:'Juan 11:35', t:'Y lloró Jesús.'}],
+  largo: [{c:'Ester 8:9', t:'Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo; y escribióse conforme á todo lo que mandó Mardochêo, á los Judíos, y á los sátrapas, y á los capitanes, y á los príncipes de las provincias que había desde la India hasta la Ethiopía, ciento veintisiete provincias; á cada provincia según su escribir, y á cada pueblo conforme á su lengua, á los Judíos también conforme á su escritura y lengua.'}],
+  pasaje: [
+    {c:'1 Corintios 13:4', t:'La caridad es sufrida, es benigna; la caridad no tiene envidia, la caridad no hace sinrazón, no se ensancha;'},
+    {c:'1 Corintios 13:5', t:'No es injuriosa, no busca lo suyo, no se irrita, no piensa el mal;'},
+    {c:'1 Corintios 13:6', t:'No se huelga de la injusticia, mas se huelga de la verdad;'},
+    {c:'1 Corintios 13:7', t:'Todo lo sufre, todo lo cree, todo lo espera, todo lo soporta.'}
+  ]
+};
+const JN316 = 'Porque de tal manera amó Dios al mundo, que ha dado á su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.';
+const PROPUESTAS = [
+  {id:'A', nombre:'Keynote', desc:'Sans de pantalla, centrada, la cita debajo. Panel oscuro.',
+   fuente:"Inter, system-ui, sans-serif", alinear:'center', citaArriba:false, linea:false,
+   v:{tam:0, inter:1.32, mx:8, my:10, peso:500, dur:400}, panel:'oscuro'},
+  {id:'B', nombre:'Libro', desc:'Serifa de lectura, centrada, más interlineado. Panel claro.',
+   fuente:"Literata, Georgia, serif", alinear:'center', citaArriba:false, linea:false,
+   v:{tam:-1, inter:1.45, mx:10, my:11, peso:400, dur:650}, panel:'claro'},
+  {id:'C', nombre:'Titular', desc:'Sans firme, a la izquierda, la cita arriba con una línea. Panel compacto.',
+   fuente:"Inter, system-ui, sans-serif", alinear:'left', citaArriba:true, linea:true,
+   v:{tam:1, inter:1.18, mx:7, my:9, peso:600, dur:250}, panel:'compacto'}
+];
+const RES = [[1920,1080],[1366,768],[1024,768]];
+const S = {p:0, verso:'pasaje', res:0, tema:'oscuro', i:0, parte:0, negro:false, v:{...PROPUESTAS[0].v}};
+// Modo referencia: #ref-1920-1080-oscuro-jn316 muestra solo la proyección de la
+// propuesta A; #ref-panel-oscuro, solo el panel. Sirve para las capturas de refs/.
+VERSOS.jn316 = [{c:'Juan 3:16', t:JN316}];
+const REF = /^#ref-(\d+)-(\d+)-(oscuro|claro)-(\w+)$/.exec(location.hash);
+const REF_PANEL = /^#ref-panel-(oscuro|claro)$/.exec(location.hash);
+if (REF) {
+  RES.push([+REF[1], +REF[2]]);
+  Object.assign(S, {res: RES.length - 1, tema: REF[3], verso: REF[4]});
+  document.documentElement.classList.add('ref', 'ref-proyector');
+} else if (REF_PANEL) {
+  Object.assign(S, {res: 0, tema: REF_PANEL[1]});
+  document.documentElement.classList.add('ref', 'ref-panel');
+} else {
+  try { Object.assign(S, JSON.parse(localStorage.getItem('versebeam-diseno') || '{}')); } catch (e) {}
+}
+const $ = id => document.getElementById(id);
+const P = () => PROPUESTAS[S.p];
+const guardar = () => { try { localStorage.setItem('versebeam-diseno', JSON.stringify(S)); } catch (e) {} };
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function colores(tema){ return tema === 'oscuro' ? {fondo:'#000', texto:'#f4f4f4', cita:'rgba(244,244,244,.56)', linea:'rgba(244,244,244,.22)'} : {fondo:'#fff', texto:'#0c0c0c', cita:'rgba(12,12,12,.55)', linea:'rgba(12,12,12,.18)'}; }
+
+// Medidas en píxeles de proyector, para una pantalla de w×h.
+function medidas(w, h){
+  const v = S.v, tam = Math.round(h * 0.064 * Math.pow(1.12, v.tam));
+  return {tam, inter:v.inter, mx:w*v.mx/100, my:h*v.my/100, cita:Math.round(h*0.03), sep:tam*0.9};
+}
+
+function html(texto, cita, m, c){
+  const pr = P();
+  const t = `<p style="font:${S.v.peso} ${m.tam}px/${m.inter} ${pr.fuente};color:${c.texto};letter-spacing:-.012em;text-align:${pr.alinear}">${esc(texto)}</p>`;
+  const ci = `<p class="cita" style="font:500 ${m.cita}px/1.3 Inter,sans-serif;color:${c.cita};text-align:${pr.alinear};${pr.citaArriba ? `padding-bottom:${m.cita*0.8}px;margin-bottom:${m.sep*0.7}px;${pr.linea ? `border-bottom:1px solid ${c.linea}` : ''}` : `margin-top:${m.sep}px`}">${esc(cita)}</p>`;
+  return pr.citaArriba ? ci + t : t + ci;
+}
+
+// Reparte un versículo en partes que caben, cortando en la puntuación.
+function partes(texto, cita, w, h){
+  const m = medidas(w, h), c = colores(S.tema), mide = $('mide');
+  mide.style.width = (w - 2*m.mx) + 'px';
+  const cabe = s => { mide.innerHTML = html(s, cita, m, c); return mide.scrollHeight <= h - 2*m.my + 1; };
+  if (cabe(texto)) return [texto];
+  const trozos = texto.match(/[^,;:.]+[,;:.]?\s*/g).map(s => s.trim());
+  for (let k = 2; k <= trozos.length; k++) {
+    const total = texto.length, ideal = total / k, grupos = [];
+    let actual = [];
+    for (const t of trozos) {
+      actual.push(t);
+      if (actual.join(' ').length >= ideal * 0.92 && grupos.length < k - 1) { grupos.push(actual.join(' ')); actual = []; }
+    }
+    if (actual.length) grupos.push(actual.join(' '));
+    if (grupos.every(cabe)) return grupos;
+  }
+  return trozos;
+}
+
+function cuadro(w, h){
+  const lista = VERSOS[S.verso], v = lista[Math.min(S.i, lista.length - 1)];
+  const ps = partes(v.t, v.c, w, h);
+  S.parte = Math.min(S.parte, ps.length - 1);
+  const cita = ps.length > 1 ? `${v.c}  ·  ${S.parte + 1}/${ps.length}` : v.c;
+  return {texto: ps[S.parte], cita, n: ps.length};
+}
+
+function pintar(el, w, h, contenido, conTransicion){
+  el.style.aspectRatio = `${w}/${h}`;
+  const ancho = el.clientWidth, esc = ancho / w, c = colores(S.tema), m = medidas(w, h);
+  el.style.background = S.negro && contenido !== false ? '#000' : c.fondo;
+  const capa = document.createElement('div');
+  capa.className = 'capa';
+  capa.style.transitionDuration = conTransicion ? S.v.dur + 'ms' : '0ms';
+  capa.style.opacity = conTransicion ? 0 : 1;
+  if (contenido && !S.negro) {
+    const caja = document.createElement('div');
+    caja.className = 'caja';
+    Object.assign(caja.style, {left: m.mx*esc+'px', right: m.mx*esc+'px', top: m.my*esc+'px', bottom: m.my*esc+'px', justifyContent: P().citaArriba ? 'center' : 'center', transform:`scale(${esc})`, transformOrigin:'0 0', width:(w-2*m.mx)+'px', height:(h-2*m.my)+'px'});
+    caja.style.right = caja.style.bottom = 'auto';
+    caja.innerHTML = html(contenido.texto, contenido.cita, m, c);
+    capa.appendChild(caja);
+  }
+  const viejas = [...el.querySelectorAll('.capa')];
+  el.appendChild(capa);
+  if (conTransicion) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      capa.style.opacity = 1;
+      viejas.forEach(x => { x.style.transitionDuration = S.v.dur + 'ms'; x.style.opacity = 0; });
+      setTimeout(() => viejas.forEach(x => x.remove()), S.v.dur + 60);
+    }));
+  } else viejas.forEach(x => x.remove());
+}
+
+function proyectar(trans){
+  const [w, h] = RES[S.res];
+  pintar($('proyector'), w, h, cuadro(w, h), trans);
+  panel();
+  guardar();
+}
+
+function controles(){
+  $('propuestas').innerHTML = PROPUESTAS.map((p, i) => `<button type="button" data-p="${i}" aria-pressed="${i === S.p}"><b>${p.id} · ${p.nombre}</b><span>${p.desc}</span></button>`).join('');
+  $('versos').innerHTML = [['corto','Corto'],['largo','Largo'],['pasaje','Pasaje']].map(([k, n]) => `<button type="button" data-verso="${k}" aria-pressed="${S.verso === k}">${n}</button>`).join('');
+  $('resoluciones').innerHTML = RES.map(([w, h], i) => `<button type="button" data-res="${i}" aria-pressed="${S.res === i}">${w}×${h}</button>`).join('');
+  $('temas').innerHTML = [['oscuro','Oscuro'],['claro','Claro']].map(([k, n]) => `<button type="button" data-tema="${k}" aria-pressed="${S.tema === k}">${n}</button>`).join('');
+  $('negro').setAttribute('aria-pressed', S.negro);
+  for (const k of ['tam','inter','mx','my','peso','dur']) $(k).value = S.v[k];
+  salidas();
+}
+
+function salidas(){
+  const v = S.v;
+  $('o-tam').textContent = (v.tam > 0 ? '+' : '') + v.tam;
+  $('o-inter').textContent = Number(v.inter).toFixed(2);
+  $('o-mx').textContent = v.mx + ' %';
+  $('o-my').textContent = v.my + ' %';
+  $('o-peso').textContent = {400:'Regular',500:'Mediana',600:'Seminegrita',700:'Negrita'}[v.peso];
+  $('o-dur').textContent = v.dur + ' ms';
+}
+
+function texto(){
+  const v = S.v, p = P();
+  return `Versebeam · Propuesta ${p.id} (${p.nombre}) · tamaño ${v.tam > 0 ? '+' : ''}${v.tam} · interlineado ${Number(v.inter).toFixed(2)} · márgenes ${v.mx} % × ${v.my} % · peso ${v.peso} · transición ${v.dur} ms · tema ${S.tema}`;
+}
+
+function panel(){
+  const pr = P(), modo = pr.panel;
+  const pal = modo === 'claro'
+    ? {bg:'#ffffff', ink:'#111', mute:'#707070', line:'#e7e7e7', soft:'#f4f4f4', sel:'#111', selInk:'#fff', kbd:'#efefef'}
+    : {bg: modo === 'compacto' ? '#0f0f10' : '#0b0b0b', ink:'#ececec', mute:'#8a8a8a', line:'#232323', soft:'#161616', sel:'#ececec', selInk:'#0b0b0b', kbd:'#1d1d1d'};
+  const vs = ['Había un hombre de los Fariseos que se llamaba Nicodemo, príncipe de los Judíos.','Este vino á Jesús de noche, y díjole: Rabbí, sabemos que has venido de Dios por maestro; porque nadie puede hacer estas señales que tú haces, si no fuere Dios con él.','Respondió Jesús, y díjole: De cierto, de cierto te digo, que el que no naciere otra vez, no puede ver el reino de Dios.','Dícele Nicodemo: ¿Cómo puede el hombre nacer siendo viejo? ¿puede entrar otra vez en el vientre de su madre, y nacer?','Respondió Jesús: De cierto, de cierto te digo, que el que no naciere de agua y del Espíritu, no puede entrar en el reino de Dios.','Lo que es nacido de la carne, carne es; y lo que es nacido del Espíritu, espíritu es.','No te maravilles de que te dije: Os es necesario nacer otra vez.','El viento de donde quiere sopla, y oyes su sonido; mas ni sabes de dónde viene, ni á dónde vaya: así es todo aquel que es nacido del Espíritu.','Respondió Nicodemo, y díjole: ¿Cómo puede esto hacerse?','Respondió Jesús, y díjole: ¿Tú eres el maestro de Israel, y no sabes esto?','De cierto, de cierto te digo, que lo que sabemos hablamos, y lo que hemos visto, testificamos; y no recibís nuestro testimonio.','Si os he dicho cosas terrenas, y no creéis, ¿cómo creeréis si os dijere las celestiales?','Y nadie subió al cielo, sino el que descendió del cielo, el Hijo del hombre, que está en el cielo.','Y como Moisés levantó la serpiente en el desierto, así es necesario que el Hijo del hombre sea levantado;','Para que todo aquel que en él creyere, no se pierda, sino que tenga vida eterna.', JN316, 'Porque no envió Dios á su Hijo al mundo, para que condene al mundo, mas para que el mundo sea salvo por él.'];
+  const compacto = modo === 'compacto';
+  const lista = vs.map((t, i) => {
+    const n = i + 1, listo = n === 16, vivo = n === 15;
+    const fondo = listo ? `background:${pal.sel};color:${pal.selInk}` : vivo ? `background:${pal.soft}` : '';
+    return `<li style="${fondo};${compacto ? 'padding:4px 10px;font-size:14px' : ''}"><span class="n" style="color:${listo ? pal.selInk : vivo ? '#e5342b' : pal.mute}">${n}</span><span style="display:-webkit-box;-webkit-line-clamp:${compacto ? 1 : 2};-webkit-box-orient:vertical;overflow:hidden">${esc(t)}</span></li>`;
+  }).join('');
+  const kbd = k => `<kbd style="background:${pal.kbd};color:${pal.mute}">${k}</kbd>`;
+  const botones = [['Presentar','F5'],['Negro','B'],['A−','Ctrl −'],['A+','Ctrl +'],[S.tema === 'oscuro' ? 'Claro' : 'Oscuro','Ctrl T']].map(([n, k], i) => `<span class="b" style="border:1px solid ${pal.line};${i === 0 ? `background:${pal.sel};color:${pal.selInk};border-color:${pal.sel}` : ''}">${n} ${kbd(k)}</span>`).join('');
+  $('marco').innerHTML = `<div class="pan" style="background:${pal.bg};color:${pal.ink}">
+    <div class="busca" style="border-bottom:1px solid ${pal.line}">
+      <div class="campo">jn316<i style="background:${pal.ink}"></i></div>
+      <div class="lee" style="color:${pal.mute}">Juan 3:16 · Enter para mandar</div>
+    </div>
+    <div class="cuerpo" style="${compacto ? 'grid-template-columns:440px 1fr' : ''}">
+      <div class="cap" style="border-right:1px solid ${pal.line}"><h3 style="color:${pal.mute}">Juan 3</h3><ol>${lista}</ol></div>
+      <div class="miniaturas" style="${compacto ? 'grid-template-columns:1fr 1fr;align-content:center' : ''}">
+        <div class="mini"><div class="tit" style="color:${pal.mute}">Listo · Juan 3:16</div><div class="pantalla" id="m-listo" style="outline:1px solid ${pal.line}"></div></div>
+        <div class="mini"><div class="tit"><span class="punto"></span><span class="vivo">EN VIVO</span><span style="color:${pal.mute};font-weight:500">· Juan 3:15</span></div><div class="pantalla" id="m-vivo" style="outline:1px solid ${pal.line}"></div></div>
+      </div>
+    </div>
+    <div class="barra" style="border-top:1px solid ${pal.line}">${botones}<span class="sep"></span><span class="b" style="border:1px solid ${pal.line}">Cambiar Biblia</span><span style="color:${pal.mute};font-size:13px;margin-left:8px">Reina-Valera 1909</span></div>
+  </div>`;
+  const marco = $('marco'), pan = marco.firstElementChild;
+  pan.style.transform = `scale(${marco.clientWidth / 1366})`;
+  const [w, h] = RES[S.res];
+  const negro = S.negro; S.negro = false;
+  pintar($('m-listo'), w, h, {texto: JN316, cita: 'Juan 3:16'}, false);
+  pintar($('m-vivo'), w, h, {texto: vs[14], cita: 'Juan 3:15'}, false);
+  S.negro = negro;
+  $('recomendacion').innerHTML = `<b>Recomiendo A · Keynote:</b> la sans de pantalla con peso medio se lee desde la última banca aun en un proyector viejo de 1024×768, y el panel oscuro no encandila en una sala con poca luz.`;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.p) { S.p = +b.dataset.p; S.v = {...P().v}; S.parte = 0; controles(); proyectar(true); }
+  else if (b.dataset.verso) { S.verso = b.dataset.verso; S.i = 0; S.parte = 0; controles(); proyectar(true); }
+  else if (b.dataset.res) { S.res = +b.dataset.res; controles(); proyectar(false); }
+  else if (b.dataset.tema) { S.tema = b.dataset.tema; controles(); proyectar(false); }
+});
+const avanzar = d => {
+  if (S.negro) { S.negro = false; controles(); return proyectar(true); }
+  const lista = VERSOS[S.verso], [w, h] = RES[S.res], n = cuadro(w, h).n;
+  if (d > 0) { if (S.parte + 1 < n) S.parte++; else if (S.i + 1 < lista.length) { S.i++; S.parte = 0; } else return; }
+  else { if (S.parte > 0) S.parte--; else if (S.i > 0) { S.i--; S.parte = 99; } else return; }
+  proyectar(true);
+};
+$('siguiente').addEventListener('click', () => avanzar(1));
+$('anterior').addEventListener('click', () => avanzar(-1));
+$('negro').addEventListener('click', () => { S.negro = !S.negro; controles(); proyectar(true); });
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input')) return;
+  if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); avanzar(1); }
+  if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); avanzar(-1); }
+  if (e.key === 'b' || e.key === '.') { S.negro = !S.negro; controles(); proyectar(true); }
+});
+for (const k of ['tam','inter','mx','my','peso','dur']) {
+  $(k).addEventListener('input', () => { S.v[k] = Number($(k).value); S.parte = 0; salidas(); proyectar(false); });
+}
+$('restaurar').addEventListener('click', () => { S.v = {...P().v}; controles(); proyectar(false); });
+$('copiar').addEventListener('click', async () => {
+  const b = $('copiar'), t = texto();
+  try { await navigator.clipboard.writeText(t); b.textContent = 'Copiado'; }
+  catch (e) { b.textContent = 'No se pudo copiar'; }
+  setTimeout(() => b.textContent = 'Copiar mi elección', 1600);
+});
+const ro = new ResizeObserver(() => proyectar(false));
+ro.observe($('proyector'));
+const rp = new ResizeObserver(() => panel());
+rp.observe($('marco'));
+controles();
+document.fonts.ready.then(() => proyectar(false));
+}
+</script>
+</body>
+</html>

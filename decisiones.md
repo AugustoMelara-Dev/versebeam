@@ -43,3 +43,9 @@ Cada entrada: qué se decidió y por qué. La más nueva va abajo.
 **D18. En negro, avanzar o retroceder primero solo vuelve del negro.** Como en una presentación: así el operador no se saltea un versículo al volver.
 
 **D19. Las pruebas corren en release.** Las metas son exhaustivas (653.142 maquetas, 3,2 millones de mensajes); en release tardan segundos.
+
+## Ola 2
+
+**D20. Propuesta A · Keynote.** La sans de pantalla con peso medio se lee desde la última banca aun en un proyector viejo de 1024×768, y el panel oscuro no encandila en una sala con poca luz. Valores: tamaño 0, interlineado 1,32, márgenes 8 % × 10 %, peso 500, transición 400 ms (fundido con curva suave). Son los valores por defecto de `Estilo` en el núcleo. Las propuestas B (serifa, panel claro) y C (a la izquierda, cita arriba) quedan en `diseno/propuestas.html`, publicada como artifact «Propuestas de proyección».
+
+**D21. Las referencias salen de la página de diseño, no de la app.** `refs/` tiene la propuesta elegida dibujada por el navegador (`scripts/refs.ps1`, Chrome sin ventana): 3 resoluciones × oscuro y claro con Juan 3:16, más el panel oscuro y claro. Así la comparación de la ola 4 mide la app contra el diseño y no contra sí misma. Las capturas de la app las genera el modo captura y las verifica `check.ps1`.
