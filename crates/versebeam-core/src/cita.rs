@@ -1,0 +1,429 @@
+//! El lector de citas: de «jn316» o «primera corintios 13» a un pasaje
+//! que existe en la Biblia activa. Nunca adivina: si hay más de una lectura
+//! válida, las devuelve todas.
+
+use crate::{
+    Biblia,
+    libros::{self, LIBROS},
+};
+
+/// Un rango de versículos dentro de un capítulo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Pasaje {
+    pub libro: usize,
+    pub capitulo: u16,
+    pub desde: u16,
+    pub hasta: u16,
+    /// Se pidió el capítulo entero («Salmos 23»).
+    pub entero: bool,
+    /// El libro tiene un solo capítulo («Judas 5»).
+    pub unico: bool,
+}
+
+impl Pasaje {
+    /// Cómo se lee el pasaje: «Juan 3:16-18», «Salmos 23», «Judas 5».
+    pub fn titulo(&self) -> String {
+        let nombre = LIBROS[self.libro].nombre;
+        let vs =
+            if self.desde == self.hasta { self.desde.to_string() } else { format!("{}-{}", self.desde, self.hasta) };
+        match (self.entero, self.unico) {
+            (true, false) => format!("{nombre} {}", self.capitulo),
+            (_, true) => format!("{nombre} {vs}"),
+            (false, false) => format!("{nombre} {}:{vs}", self.capitulo),
+        }
+    }
+
+    /// La cita de un versículo del pasaje: «Juan 3:17».
+    pub fn cita(&self, vers: u16) -> String {
+        let nombre = LIBROS[self.libro].nombre;
+        if self.unico { format!("{nombre} {vers}") } else { format!("{nombre} {}:{vers}", self.capitulo) }
+    }
+
+    /// Un solo versículo.
+    pub fn versiculo(libro: usize, capitulo: u16, vers: u16, biblia: &Biblia) -> Self {
+        Self { libro, capitulo, desde: vers, hasta: vers, entero: false, unico: biblia.capitulos(libro) == 1 }
+    }
+}
+
+/// Lo que se entiende de lo escrito.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lectura {
+    Vacia,
+    Pasaje(Pasaje),
+    /// Más de una lectura válida: el operador elige.
+    Opciones(Vec<Pasaje>),
+    /// No se puede proyectar; el texto dice por qué.
+    Problema(String),
+}
+
+const MAX_OPCIONES: usize = 6;
+const RELLENO: [&str; 6] = ["de", "del", "los", "las", "la", "el"];
+
+/// Lee una cita contra la Biblia activa.
+pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
+    let norm = libros::normalizar(consulta);
+    let s = norm.trim();
+    if s.is_empty() {
+        return Lectura::Vacia;
+    }
+    let (ordinal, resto) = ordinal(s);
+    let inicio_num = resto.find(|c: char| c.is_ascii_digit()).unwrap_or(resto.len());
+    let (letras, numeros) = resto.split_at(inicio_num);
+    let pegado = letras.chars().last().is_some_and(char::is_alphabetic);
+    let palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    if palabras.is_empty() {
+        return Lectura::Problema("Escribí primero el libro, por ejemplo: Juan 3:16".into());
+    }
+    let prefijo = ordinal.map(|o| o.to_string()).unwrap_or_default();
+    let clave = format!("{prefijo}{}", palabras.concat());
+    let sin_relleno: String =
+        format!("{prefijo}{}", palabras.iter().filter(|p| !RELLENO.contains(p)).copied().collect::<String>());
+    let mut candidatos = resolver(&clave, ordinal.is_some());
+    if candidatos.is_empty() && sin_relleno != clave && !sin_relleno.is_empty() {
+        candidatos = resolver(&sin_relleno, ordinal.is_some());
+    }
+    if candidatos.is_empty() {
+        return Lectura::Problema(format!("No encuentro el libro «{}».", letras.trim()));
+    }
+    let presentes: Vec<usize> = candidatos.iter().copied().filter(|&l| biblia.capitulos(l) > 0).collect();
+    if presentes.is_empty() {
+        return Lectura::Problema(format!("Esta Biblia no tiene {}.", LIBROS[candidatos[0]].nombre));
+    }
+    let numeros = match grupos(numeros) {
+        Ok(g) => g,
+        Err(()) => return Lectura::Problema(format!("No entiendo «{}».", consulta.trim())),
+    };
+    if numeros.digitos.is_empty() {
+        return if let [l] = presentes[..] {
+            Lectura::Problema(format!("Falta el capítulo, por ejemplo: {} 1", LIBROS[l].nombre))
+        } else {
+            Lectura::Problema(format!("¿Cuál libro? {}", nombres(&presentes)))
+        };
+    }
+
+    let mut validas: Vec<Pasaje> = Vec::new();
+    let mut primer_error = None;
+    for &l in &presentes {
+        let unico = biblia.capitulos(l) == 1;
+        match lecturas(&numeros, pegado, unico, biblia.capitulos(l)) {
+            Ok(ls) => {
+                for (cap, desde, hasta, entero) in ls {
+                    match validar(biblia, l, cap, desde, hasta, entero) {
+                        Ok(p) if !validas.contains(&p) => validas.push(p),
+                        Ok(_) => {}
+                        Err(e) => {
+                            primer_error.get_or_insert(e);
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                primer_error.get_or_insert(e);
+            }
+        }
+    }
+    match validas.len() {
+        0 => Lectura::Problema(primer_error.unwrap_or_else(|| "No encuentro esa cita.".into())),
+        1 => Lectura::Pasaje(validas[0]),
+        _ => {
+            validas.truncate(MAX_OPCIONES);
+            Lectura::Opciones(validas)
+        }
+    }
+}
+
+fn nombres(libros: &[usize]) -> String {
+    libros.iter().map(|&l| LIBROS[l].nombre).collect::<Vec<_>>().join(", ")
+}
+
+/// Separa un ordinal inicial («1co», «primera corintios», «II reyes»).
+fn ordinal(s: &str) -> (Option<u8>, &str) {
+    let s = s.strip_prefix("san ").unwrap_or(s).trim_start();
+    for (palabras, n) in [
+        (&["primera ", "primero ", "primer ", "1ra ", "1ro ", "1era ", "1er ", "1a ", "1o ", "1. ", "i "][..], 1),
+        (&["segunda ", "segundo ", "2da ", "2do ", "2a ", "2o ", "2. ", "ii "][..], 2),
+        (&["tercera ", "tercero ", "tercer ", "3ra ", "3ro ", "3era ", "3er ", "3a ", "3o ", "3. ", "iii "][..], 3),
+    ] {
+        for p in palabras {
+            if let Some(resto) = s.strip_prefix(p) {
+                return (Some(n), resto.trim_start());
+            }
+        }
+    }
+    let mut cs = s.chars();
+    if let Some(d @ '1'..='3') = cs.next() {
+        let resto = cs.as_str().trim_start();
+        if resto.starts_with(|c: char| c.is_alphabetic()) {
+            return (Some(d as u8 - b'0'), resto);
+        }
+    }
+    (None, s)
+}
+
+/// Libros que corresponden a la clave: exacto, por prefijo y, si no hay
+/// ninguno, por parecido (errores de dedo).
+fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
+    if let Some(l) = libros::exacto(clave) {
+        return vec![l];
+    }
+    let letras = clave.chars().filter(|c| c.is_alphabetic()).count();
+    let formas = |l: &libros::Libro| -> Vec<String> {
+        let mut f: Vec<String> = l.abreviaturas.iter().map(|a| a.to_string()).collect();
+        let nombre = libros::clave(l.nombre);
+        if !con_ordinal && nombre.starts_with(|c: char| c.is_ascii_digit()) {
+            f.push(nombre[1..].to_owned());
+        }
+        f.push(nombre);
+        f
+    };
+    if letras >= 2 {
+        let prefijo: Vec<usize> =
+            (0..LIBROS.len()).filter(|&l| formas(&LIBROS[l]).iter().any(|f| f.starts_with(clave))).collect();
+        if !prefijo.is_empty() {
+            return prefijo;
+        }
+    }
+    if letras < 3 {
+        return Vec::new();
+    }
+    let tope = if clave.chars().count() <= 4 { 1 } else { 2 };
+    // (distancia, 1 si solo se parece sin el ordinal): «jaun» es Juan, no 1 Juan.
+    let distancias: Vec<(usize, (usize, u8))> = (0..LIBROS.len())
+        .filter_map(|l| {
+            let nombre = libros::clave(LIBROS[l].nombre);
+            let mut d = (distancia(clave, &nombre), 0);
+            if !con_ordinal && nombre.starts_with(|c: char| c.is_ascii_digit()) {
+                d = d.min((distancia(clave, &nombre[1..]), 1));
+            }
+            (d.0 <= tope).then_some((l, d))
+        })
+        .collect();
+    let minima = distancias.iter().map(|&(_, d)| d).min();
+    distancias.into_iter().filter(|&(_, d)| Some(d) == minima).map(|(l, _)| l).collect()
+}
+
+/// Distancia de edición con transposiciones (Damerau, alineación óptima).
+fn distancia(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, fila) in d.iter_mut().enumerate() {
+        fila[0] = i;
+    }
+    for (j, celda) in d[0].iter_mut().enumerate() {
+        *celda = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let costo = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + costo);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
+struct Numeros<'a> {
+    digitos: Vec<&'a str>,
+    /// Índice del grupo que va después de un guion o «al».
+    rango: Option<usize>,
+}
+
+fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
+    let mut digitos = Vec::new();
+    let mut rango = None;
+    let mut i = 0;
+    while i < s.len() {
+        let c = s[i..].chars().next().ok_or(())?;
+        if c.is_ascii_digit() {
+            let fin = s[i..].find(|c: char| !c.is_ascii_digit()).map_or(s.len(), |f| f + i);
+            digitos.push(&s[i..fin]);
+            i = fin;
+        } else if c.is_alphabetic() {
+            let fin = s[i..].find(|c: char| !c.is_alphabetic()).map_or(s.len(), |f| f + i);
+            match &s[i..fin] {
+                "al" | "a" | "hasta" => rango = Some(digitos.len()),
+                "v" | "vs" | "ver" | "vers" | "versiculo" | "versiculos" | "y" => {}
+                _ => return Err(()),
+            }
+            i = fin;
+        } else {
+            if matches!(c, '-' | '–' | '—') {
+                rango = Some(digitos.len());
+            }
+            i += c.len_utf8();
+        }
+    }
+    if rango.is_some_and(|r| r == 0 || r >= digitos.len()) {
+        rango = None;
+    }
+    Ok(Numeros { digitos, rango })
+}
+
+type Crudo = (u32, u32, u32, bool);
+
+fn num(s: &str) -> u32 {
+    s.parse().unwrap_or(u32::MAX)
+}
+
+/// Cortes de un número pegado: «316» → (3, 16) y (31, 6).
+fn cortes(g: &str) -> impl Iterator<Item = (u32, u32)> + '_ {
+    (1..g.len()).filter(|&i| !g[i..].starts_with('0')).map(|i| (num(&g[..i]), num(&g[i..])))
+}
+
+/// Todas las lecturas posibles de los números, sin validar todavía.
+fn lecturas(n: &Numeros, pegado: bool, unico: bool, capitulos: u16) -> Result<Vec<Crudo>, String> {
+    let d = &n.digitos;
+    Ok(match (d.len(), n.rango) {
+        (1, _) => {
+            let g = num(d[0]);
+            let mut ls = Vec::new();
+            if unico {
+                ls.push((1, g, g, false));
+            }
+            if pegado || !unico {
+                // Separado del libro, un número es el capítulo. Solo si tiene
+                // tres cifras o más y no existe como capítulo se lo parte («jn 316»).
+                if !unico && !pegado && (g <= u32::from(capitulos) || d[0].len() < 3) {
+                    return Ok(vec![(g, 0, 0, true)]);
+                }
+                ls.extend(cortes(d[0]).map(|(c, v)| (c, v, v, false)));
+                if !unico {
+                    ls.push((g, 0, 0, true));
+                }
+            }
+            ls
+        }
+        (2, None) => vec![(num(d[0]), num(d[1]), num(d[1]), false)],
+        (2, Some(1)) if unico => vec![(1, num(d[0]), num(d[1]), false)],
+        (2, Some(1)) if d[0].len() >= 2 => cortes(d[0]).map(|(c, v)| (c, v, num(d[1]), false)).collect(),
+        (2, Some(1)) => return Err("Escribí capítulo y versículos, por ejemplo: Juan 3:16-18".into()),
+        (3, Some(2)) => vec![(num(d[0]), num(d[1]), num(d[2]), false)],
+        (3, None) if unico && num(d[0]) == 1 => vec![(1, num(d[1]), num(d[2]), false)],
+        _ => return Err("Escribí libro, capítulo y versículo, por ejemplo: Juan 3:16".into()),
+    })
+}
+
+fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: bool) -> Result<Pasaje, String> {
+    let nombre = LIBROS[libro].nombre;
+    let caps = b.capitulos(libro);
+    let unico = caps == 1;
+    if cap == 0 {
+        return Err("No hay capítulo 0.".into());
+    }
+    let Some(vs) = u16::try_from(cap).ok().and_then(|c| b.capitulo(libro, c)) else {
+        return Err(if unico {
+            format!("{nombre} tiene un solo capítulo.")
+        } else {
+            format!("{nombre} tiene {caps} capítulos.")
+        });
+    };
+    let cap = cap as u16;
+    let total = vs.len() as u32;
+    if entero {
+        return Ok(Pasaje { libro, capitulo: cap, desde: 1, hasta: total as u16, entero: true, unico });
+    }
+    let donde = if unico { nombre.to_owned() } else { format!("{nombre} {cap}") };
+    if desde == 0 || hasta == 0 {
+        return Err("No hay versículo 0.".into());
+    }
+    if hasta < desde {
+        return Err("El rango está al revés: el primer versículo va antes.".into());
+    }
+    if hasta > total {
+        return Err(format!("{donde} tiene {total} versículos."));
+    }
+    if (desde..=hasta).any(|v| b.versiculo(libro, cap, v as u16).is_none()) {
+        return Err(format!("{donde}:{desde} no está en esta Biblia."));
+    }
+    Ok(Pasaje { libro, capitulo: cap, desde: desde as u16, hasta: hasta as u16, entero: false, unico })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::sync::LazyLock;
+
+    static B: LazyLock<Biblia> = LazyLock::new(Biblia::rv1909);
+
+    fn pasaje(q: &str) -> String {
+        match leer(q, &B) {
+            Lectura::Pasaje(p) => p.titulo(),
+            otra => panic!("«{q}» → {otra:?}"),
+        }
+    }
+
+    fn opciones(q: &str) -> Vec<String> {
+        match leer(q, &B) {
+            Lectura::Opciones(o) => o.iter().map(Pasaje::titulo).collect(),
+            otra => panic!("«{q}» → {otra:?}"),
+        }
+    }
+
+    fn problema(q: &str) -> String {
+        match leer(q, &B) {
+            Lectura::Problema(m) => m,
+            otra => panic!("«{q}» → {otra:?}"),
+        }
+    }
+
+    #[test]
+    fn citas_del_encargo() {
+        assert_eq!(pasaje("jn316"), "Juan 3:16");
+        assert_eq!(pasaje("jn 3 16"), "Juan 3:16");
+        assert_eq!(pasaje("Juan 3:16-18"), "Juan 3:16-18");
+        assert_eq!(pasaje("1co13:4-7"), "1 Corintios 13:4-7");
+        assert_eq!(pasaje("primera corintios 13"), "1 Corintios 13");
+        assert_eq!(pasaje("sal 23"), "Salmos 23");
+        assert_eq!(pasaje("genisis 1 1"), "Génesis 1:1");
+        assert_eq!(pasaje("judas 5"), "Judas 5");
+    }
+
+    #[test]
+    fn perdona() {
+        assert_eq!(pasaje("JUAN 3:16"), "Juan 3:16");
+        assert_eq!(pasaje("jaun 3:16"), "Juan 3:16");
+        assert_eq!(pasaje("génesis 1:1"), "Génesis 1:1");
+        assert_eq!(pasaje("san juan 3 16"), "Juan 3:16");
+        assert_eq!(pasaje("1 de juan 4:8"), "1 Juan 4:8");
+        assert_eq!(pasaje("apocalipsys 22:21"), "Apocalipsis 22:21");
+        assert_eq!(pasaje("2 reyes 5:1"), "2 Reyes 5:1");
+        assert_eq!(pasaje("II reyes 5:1"), "2 Reyes 5:1");
+        assert_eq!(pasaje("jn 3 v 16"), "Juan 3:16");
+        assert_eq!(pasaje("cantar de los cantares 2:1"), "Cantares 2:1");
+        assert_eq!(pasaje("jn316-18"), "Juan 3:16-18");
+        assert_eq!(pasaje("jn 3:16 al 18"), "Juan 3:16-18");
+    }
+
+    #[test]
+    fn nunca_adivina() {
+        assert_eq!(opciones("sal23"), ["Salmos 2:3", "Salmos 23"]);
+        assert_eq!(opciones("gn11"), ["Génesis 1:1", "Génesis 11"]);
+        assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);
+        assert_eq!(opciones("jud15"), ["Judas 15", "Judas 5"]);
+    }
+
+    #[test]
+    fn dice_por_que() {
+        assert_eq!(leer("  ", &B), Lectura::Vacia);
+        assert_eq!(problema("juan"), "Falta el capítulo, por ejemplo: Juan 1");
+        assert_eq!(problema("juan 22"), "Juan tiene 21 capítulos.");
+        assert_eq!(problema("jn 3:99"), "Juan 3 tiene 36 versículos.");
+        assert_eq!(problema("jn 3:18-16"), "El rango está al revés: el primer versículo va antes.");
+        assert_eq!(problema("xyz 3:16"), "No encuentro el libro «xyz».");
+        assert_eq!(problema("3:16"), "Escribí primero el libro, por ejemplo: Juan 3:16");
+        assert_eq!(problema("judas 2:1"), "Judas tiene un solo capítulo.");
+        assert!(problema("ju").starts_with("¿Cuál libro?"));
+        assert_eq!(problema("jn 0:1"), "No hay capítulo 0.");
+        assert_eq!(problema("jn 3:16 hola"), "No entiendo «jn 3:16 hola».");
+    }
+
+    #[test]
+    fn distancia_con_transposicion() {
+        assert_eq!(distancia("jaun", "juan"), 1);
+        assert_eq!(distancia("genisis", "genesis"), 1);
+        assert_eq!(distancia("", "abc"), 3);
+    }
+}

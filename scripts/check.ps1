@@ -25,7 +25,7 @@ Invoke-Paso 'Archivos del proyecto' {
 }
 Invoke-Paso 'Formato' { cargo fmt --all -- --check }
 Invoke-Paso 'Clippy' { cargo clippy --workspace --all-targets --locked -- -D warnings }
-Invoke-Paso 'Pruebas' { cargo test --workspace --locked }
+Invoke-Paso 'Pruebas y metas 2 a 5 (release)' { cargo test --workspace --release --locked }
 
 Write-Host 'TODO EN VERDE' -ForegroundColor Green
 exit 0

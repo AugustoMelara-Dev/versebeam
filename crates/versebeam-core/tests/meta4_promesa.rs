@@ -1,0 +1,205 @@
+//! Meta 4: al proyector no llega nada que el operador no haya mandado.
+//! 100.000 secuencias aleatorias de mensajes, con cambios de pantallas,
+//! errores y cambios de Biblia.
+
+mod comun;
+
+use comun::Azar;
+use std::sync::Arc;
+use versebeam_core::{
+    Biblia,
+    cita::{self, Lectura},
+    estado::{Cuadro, Estado, Mensaje},
+    maqueta::Medidor,
+};
+
+const SECUENCIAS: u64 = 100_000;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Visto {
+    Nada,
+    Negro,
+    Texto(String, String),
+}
+
+fn visto(e: &Estado) -> Visto {
+    match e.visible() {
+        None => Visto::Nada,
+        Some(Cuadro::Negro) => Visto::Negro,
+        Some(c) => {
+            let (t, cita) = c.contenido().unwrap();
+            Visto::Texto(t, cita)
+        }
+    }
+}
+
+const CONSULTAS: [&str; 24] = [
+    "jn316",
+    "sal 23",
+    "1co13:4-7",
+    "Juan 3:16-18",
+    "judas 5",
+    "gn11",
+    "ap 22:21",
+    "sal23",
+    "est 8:9",
+    "sal 119",
+    "juan 22",
+    "xyz",
+    "3:16",
+    "",
+    ".",
+    "b",
+    "B",
+    "jn",
+    "jn3",
+    "corintios 13",
+    "jn 3:16 al 18",
+    "1 de juan 4",
+    "ab",
+    "job 39:30",
+];
+
+fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
+    match r.hasta(22) {
+        0..=4 => {
+            let base = *r.de(&CONSULTAS);
+            Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
+        }
+        5..=7 => Mensaje::Enter,
+        8 => Mensaje::Siguiente,
+        9 => Mensaje::Anterior,
+        10 => Mensaje::Escape,
+        11 => Mensaje::Negro,
+        12 => Mensaje::Letra(if r.hasta(2) == 0 { 1 } else { -1 }),
+        13 => Mensaje::Tema,
+        14 => Mensaje::Presentar,
+        15 => Mensaje::Clic { versiculo: r.hasta(40) as u16, extender: r.hasta(2) == 0 },
+        16 => Mensaje::ElegirOpcion(r.hasta(3)),
+        17 => Mensaje::Pantallas(comun::pantallas(r)),
+        18 => match r.hasta(4) {
+            0 => Mensaje::BibliaLeida(Err("Línea 1: dañado.".into())),
+            _ => Mensaje::BibliaLeida(Ok(r.de(otras).clone())),
+        },
+        19 => r
+            .de(&[Mensaje::Confirmar, Mensaje::Cancelar, Mensaje::Cerrar, Mensaje::Extender, Mensaje::CambiarBiblia])
+            .clone(),
+        20 => Mensaje::ElegirPantalla(1 + r.hasta(3) as u32),
+        _ => Mensaje::Tic(r.n() % 100_000),
+    }
+}
+
+/// ¿Puede este mensaje cambiar lo que se ve? (sección 3 del encargo)
+fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
+    match m {
+        Mensaje::Enter
+        | Mensaje::Siguiente
+        | Mensaje::Anterior
+        | Mensaje::Negro
+        | Mensaje::Letra(_)
+        | Mensaje::Tema
+        | Mensaje::Presentar
+        | Mensaje::Confirmar => true,
+        Mensaje::Escape => consulta_vacia,
+        Mensaje::Escribir(s) => consulta_vacia && matches!(s.as_str(), "." | "b" | "B"),
+        _ => false,
+    }
+}
+
+/// El texto es parte de un versículo real y la cita es la suya.
+fn es_versiculo(texto: &str, cita_txt: &str, biblias: &[Arc<Biblia>]) -> bool {
+    biblias.iter().any(|b| match cita::leer(cita_txt, b) {
+        Lectura::Pasaje(p) => b.versiculo(p.libro, p.capitulo, p.desde).is_some_and(|v| v.contains(texto)),
+        _ => false,
+    })
+}
+
+#[test]
+fn meta4_nada_sale_sin_que_el_operador_lo_mande() {
+    let rv = Arc::new(Biblia::rv1909());
+    let otra = Arc::new(
+        Biblia::leer_texto(
+            "#nombre: Prueba\nJuan 3:16\tTexto de otra versión.\nJuan 3:17\tSigue.\nSalmos 23:1\tOtro salmo.\n",
+        )
+        .unwrap(),
+    );
+    let biblias = vec![rv.clone(), otra];
+    let hilos = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
+    let resultados: Vec<(u64, u64, u64, Vec<String>)> = std::thread::scope(|s| {
+        (0..hilos)
+            .map(|h| {
+                let (rv, biblias) = (rv.clone(), &biblias);
+                s.spawn(move || {
+                    let mut medidor = Medidor::default();
+                    let (mut pasos, mut mostrados, mut cambios_pantalla) = (0u64, 0u64, 0u64);
+                    let mut fallas = Vec::new();
+                    'secuencias: for semilla in (h..SECUENCIAS).step_by(hilos as usize) {
+                        let mut r = Azar(semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+                        let mut e = Estado::con_medidor(rv.clone(), medidor);
+                        e.actualizar(Mensaje::Pantallas(comun::pantallas(&mut r)));
+                        let mut historia = Vec::new();
+                        for _ in 0..(5 + r.hasta(56)) {
+                            let m = mensaje(&mut r, biblias);
+                            let antes = visto(&e);
+                            let (vacia, listo, destino) = (e.consulta.is_empty(), e.listo, e.destino().map(|p| p.id));
+                            historia.push(match &m {
+                                Mensaje::BibliaLeida(Ok(b)) => format!("BibliaLeida({})", b.nombre),
+                                otro => format!("{otro:?}"),
+                            });
+                            e.actualizar(m.clone());
+                            pasos += 1;
+                            let despues = visto(&e);
+                            let falla = |q: &str| format!("semilla {semilla}: {q}\n  antes {antes:?}\n  después {despues:?}\n  pasos {historia:?}");
+                            if matches!(m, Mensaje::Pantallas(_) | Mensaje::ElegirPantalla(_)) {
+                                cambios_pantalla += 1;
+                                if despues != antes && !matches!(despues, Visto::Nada | Visto::Negro) {
+                                    fallas.push(falla("un cambio de pantalla mostró contenido"));
+                                }
+                            } else if !puede_cambiar(&m, vacia) && despues != antes {
+                                fallas.push(falla("cambió el proyector sin que el operador lo mandara"));
+                            }
+                            if m == Mensaje::Enter && listo.is_none() && despues != antes {
+                                fallas.push(falla("Enter sin nada listo cambió el proyector"));
+                            }
+                            if !e.presentando && despues != Visto::Nada {
+                                fallas.push(falla("se proyecta sin estar presentando"));
+                            }
+                            if e.destino().map(|p| p.id) != destino
+                                && !e.superpuesta
+                                && !matches!(despues, Visto::Nada | Visto::Negro)
+                            {
+                                fallas.push(falla("la proyección cambió de pantalla con contenido"));
+                            }
+                            if let Visto::Texto(t, c) = &despues {
+                                mostrados += 1;
+                                if !es_versiculo(t, c, biblias) {
+                                    fallas.push(falla("se proyectó algo que no es un versículo con su cita"));
+                                }
+                            }
+                            if fallas.len() > 5 {
+                                break 'secuencias;
+                            }
+                        }
+                        medidor = e.soltar_medidor();
+                    }
+                    (pasos, mostrados, cambios_pantalla, fallas)
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .collect()
+    });
+    let pasos: u64 = resultados.iter().map(|r| r.0).sum();
+    let mostrados: u64 = resultados.iter().map(|r| r.1).sum();
+    let pantallas: u64 = resultados.iter().map(|r| r.2).sum();
+    let fallas: Vec<String> = resultados.into_iter().flat_map(|r| r.3).collect();
+    let informe = format!(
+        "meta4: {SECUENCIAS} secuencias, {pasos} mensajes, {pantallas} cambios de pantallas, {mostrados} pasos con versículo en pantalla, {} violaciones\n",
+        fallas.len()
+    );
+    print!("{informe}");
+    let _ = std::fs::create_dir_all("../../target/metas");
+    let _ = std::fs::write("../../target/metas/meta4.txt", &informe);
+    assert!(fallas.is_empty(), "{}", fallas[..fallas.len().min(3)].join("\n\n"));
+}

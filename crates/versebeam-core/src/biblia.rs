@@ -1,0 +1,314 @@
+//! Una Biblia en memoria y sus dos formatos de archivo: USFX y texto plano.
+//!
+//! Texto plano: una línea por versículo, `Juan 3:16<TAB>texto`. Las líneas
+//! vacías y las que empiezan con `#` se ignoran; `#nombre: ...` le da nombre.
+
+use crate::libros::{self, LIBROS};
+
+/// Una versión completa, cargada en memoria.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Biblia {
+    pub nombre: String,
+    /// `libros[l][c - 1][v - 1]`. Un libro sin capítulos no está en esta
+    /// versión; un versículo vacío no existe en ella.
+    pub libros: Vec<Vec<Vec<Box<str>>>>,
+}
+
+/// La Reina-Valera 1909 que viene dentro del ejecutable.
+pub const RV1909: &str = include_str!("../datos/rv1909.txt");
+
+impl Biblia {
+    fn vacia(nombre: &str) -> Self {
+        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()] }
+    }
+
+    /// La Biblia incluida.
+    pub fn rv1909() -> Self {
+        Self::leer_texto(RV1909).expect("la RV1909 incluida es válida")
+    }
+
+    /// Texto del versículo, si existe en esta versión.
+    pub fn versiculo(&self, libro: usize, cap: u16, vers: u16) -> Option<&str> {
+        let t = self.capitulo(libro, cap)?.get(usize::from(vers).checked_sub(1)?)?;
+        (!t.is_empty()).then_some(&**t)
+    }
+
+    /// Versículos de un capítulo (índice 0 = versículo 1).
+    pub fn capitulo(&self, libro: usize, cap: u16) -> Option<&[Box<str>]> {
+        let c = self.libros.get(libro)?.get(usize::from(cap).checked_sub(1)?)?;
+        (!c.is_empty()).then_some(c)
+    }
+
+    pub fn capitulos(&self, libro: usize) -> u16 {
+        self.libros.get(libro).map_or(0, |l| l.len() as u16)
+    }
+
+    pub fn total_versiculos(&self) -> usize {
+        self.libros.iter().flatten().flatten().filter(|t| !t.is_empty()).count()
+    }
+
+    fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
+        if cap == 0 || vers == 0 {
+            return Err("capítulo y versículo empiezan en 1".into());
+        }
+        let caps = &mut self.libros[libro];
+        if caps.len() < usize::from(cap) {
+            caps.resize(usize::from(cap), Vec::new());
+        }
+        let vs = &mut caps[usize::from(cap) - 1];
+        if vs.len() < usize::from(vers) {
+            vs.resize(usize::from(vers), Box::from(""));
+        }
+        let lugar = &mut vs[usize::from(vers) - 1];
+        if !lugar.is_empty() {
+            return Err(format!("{} {cap}:{vers} aparece dos veces", LIBROS[libro].nombre));
+        }
+        *lugar = texto.into_boxed_str();
+        Ok(())
+    }
+
+    fn terminar(self) -> Result<Self, String> {
+        match self.total_versiculos() {
+            0 => Err("El archivo no tiene versículos.".into()),
+            _ => Ok(self),
+        }
+    }
+
+    /// Lee el formato de texto plano.
+    pub fn leer_texto(texto: &str) -> Result<Self, String> {
+        let mut b = Self::vacia("Biblia");
+        let mut ultimo: Option<(&str, usize)> = None;
+        for (n, linea) in texto.trim_start_matches('\u{feff}').lines().enumerate() {
+            let error = |m: &str| format!("Línea {}: {m}", n + 1);
+            let linea = linea.trim_end_matches('\r');
+            if let Some(nombre) = linea.strip_prefix("#nombre:") {
+                b.nombre = nombre.trim().to_owned();
+            }
+            if linea.trim().is_empty() || linea.starts_with('#') {
+                continue;
+            }
+            let (cita, cuerpo) =
+                linea.split_once('\t').ok_or_else(|| error("falta el tabulador entre la cita y el texto."))?;
+            let (nombre, numeros) = cita
+                .trim()
+                .rsplit_once(' ')
+                .ok_or_else(|| error("la cita tiene que ser «Libro capítulo:versículo»."))?;
+            let libro = match ultimo {
+                Some((previo, l)) if previo == nombre => l,
+                _ => {
+                    let l = libros::exacto(&libros::clave(nombre))
+                        .ok_or_else(|| error(&format!("no reconozco el libro «{nombre}».")))?;
+                    ultimo = Some((nombre, l));
+                    l
+                }
+            };
+            let (c, v) = numeros.split_once(':').ok_or_else(|| error("falta «:» entre capítulo y versículo."))?;
+            let num = |s: &str| s.trim().parse::<u16>().map_err(|_| error(&format!("«{s}» no es un número.")));
+            let cuerpo = limpiar(cuerpo);
+            if cuerpo.is_empty() {
+                return Err(error("el versículo está vacío."));
+            }
+            b.poner(libro, num(c)?, num(v)?, cuerpo).map_err(|m| error(&m))?;
+        }
+        b.terminar()
+    }
+
+    /// Escribe el formato de texto plano.
+    pub fn escribir_texto(&self) -> String {
+        let mut s = format!("#nombre: {}\n", self.nombre);
+        for (l, caps) in self.libros.iter().enumerate() {
+            for (c, vs) in caps.iter().enumerate() {
+                for (v, t) in vs.iter().enumerate() {
+                    if !t.is_empty() {
+                        s += &format!("{} {}:{}\t{t}\n", LIBROS[l].nombre, c + 1, v + 1);
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// Lee USFX. Junta el texto de las palabras (`<w>`, `<add>`...) y deja
+    /// afuera títulos, notas y referencias cruzadas.
+    pub fn leer_usfx(xml: &str) -> Result<Self, String> {
+        const IGNORAR: [&str; 9] = ["h", "toc", "id", "f", "x", "fe", "rem", "languageCode", "ide"];
+        let mut b = Self::vacia("Biblia");
+        let (mut libro, mut cap, mut vers) = (None::<usize>, 0u16, 0u16);
+        let mut texto = String::new();
+        let mut ignorando = 0usize;
+        let mut resto = xml;
+        let cerrar =
+            |b: &mut Self, libro: Option<usize>, cap, vers: &mut u16, texto: &mut String| -> Result<(), String> {
+                if let (Some(l), 1..) = (libro, *vers) {
+                    let t = limpiar(texto);
+                    if !t.is_empty() {
+                        b.poner(l, cap, *vers, t)?;
+                    }
+                }
+                *vers = 0;
+                texto.clear();
+                Ok(())
+            };
+        while !resto.is_empty() {
+            let Some(i) = resto.find('<') else {
+                if ignorando == 0 && vers > 0 {
+                    texto.push_str(&entidades(resto));
+                }
+                break;
+            };
+            if ignorando == 0 && vers > 0 {
+                texto.push_str(&entidades(&resto[..i]));
+            }
+            let fin = resto[i..].find('>').ok_or("Etiqueta sin cerrar.")? + i;
+            let etiqueta = &resto[i + 1..fin];
+            resto = &resto[fin + 1..];
+            if etiqueta.starts_with(['?', '!']) {
+                continue;
+            }
+            let cierre = etiqueta.starts_with('/');
+            let sola = etiqueta.ends_with('/');
+            let nombre = etiqueta.trim_start_matches('/').split([' ', '/', '\t', '\n', '\r']).next().unwrap_or("");
+            if IGNORAR.contains(&nombre) {
+                if cierre {
+                    ignorando = ignorando.saturating_sub(1);
+                } else if !sola {
+                    ignorando += 1;
+                }
+                continue;
+            }
+            let id = || atributo(etiqueta, "id");
+            match (nombre, cierre) {
+                ("book", false) => {
+                    cerrar(&mut b, libro, cap, &mut vers, &mut texto)?;
+                    libro = id().and_then(|c| libros::por_codigo(&c));
+                    cap = 0;
+                }
+                ("c", false) => {
+                    cerrar(&mut b, libro, cap, &mut vers, &mut texto)?;
+                    cap = id().and_then(|c| numero_inicial(&c)).unwrap_or(0);
+                }
+                ("v", false) => {
+                    cerrar(&mut b, libro, cap, &mut vers, &mut texto)?;
+                    vers = id().and_then(|c| numero_inicial(&c)).unwrap_or(0);
+                }
+                ("ve", false) | ("book", true) => cerrar(&mut b, libro, cap, &mut vers, &mut texto)?,
+                _ => {}
+            }
+        }
+        cerrar(&mut b, libro, cap, &mut vers, &mut texto)?;
+        b.terminar()
+    }
+
+    /// Lee un archivo en cualquiera de los dos formatos.
+    pub fn leer(bytes: &[u8]) -> Result<Self, String> {
+        let texto = std::str::from_utf8(bytes).map_err(|_| "El archivo no es texto UTF-8.".to_owned())?;
+        if texto.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
+            Self::leer_usfx(texto)
+        } else {
+            Self::leer_texto(texto)
+        }
+    }
+}
+
+fn atributo(etiqueta: &str, nombre: &str) -> Option<String> {
+    let i = etiqueta.find(&format!(" {nombre}=\""))? + nombre.len() + 3;
+    let fin = etiqueta[i..].find('"')? + i;
+    Some(etiqueta[i..fin].to_owned())
+}
+
+fn numero_inicial(s: &str) -> Option<u16> {
+    let fin = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    s[..fin].parse().ok()
+}
+
+fn entidades(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_owned();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut resto = s;
+    while let Some(i) = resto.find('&') {
+        out.push_str(&resto[..i]);
+        resto = &resto[i..];
+        let Some(fin) = resto.find(';').filter(|&f| f <= 10) else {
+            out.push('&');
+            resto = &resto[1..];
+            continue;
+        };
+        let nombre = &resto[1..fin];
+        let c = match nombre {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => nombre
+                .strip_prefix("#x")
+                .map(|h| u32::from_str_radix(h, 16))
+                .or_else(|| nombre.strip_prefix('#').map(str::parse))
+                .and_then(Result::ok)
+                .and_then(char::from_u32),
+        };
+        match c {
+            Some(c) => {
+                out.push(c);
+                resto = &resto[fin + 1..];
+            }
+            None => {
+                out.push('&');
+                resto = &resto[1..];
+            }
+        }
+    }
+    out + resto
+}
+
+/// Texto corrido: un solo espacio entre palabras, sin espacios en los bordes
+/// ni antes de la puntuación que cierra.
+pub fn limpiar(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for palabra in s.split_whitespace() {
+        let pegar = palabra.starts_with([',', '.', ';', ':', '?', '!', ')', '»']) && !out.is_empty();
+        if !out.is_empty() && !pegar {
+            out.push(' ');
+        }
+        out.push_str(palabra);
+    }
+    out
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn usfx_texto_corrido() {
+        let xml = r#"<?xml version="1.0"?><usfx><book id="JHN"><id id="JHN">Juan</id><h>Juan</h>
+<c id="3" /><p><v id="16" /><w s="G3779">Porque</w> <w>de tal manera</w> <add>amó</add> Dios &amp; el mundo
+, <f>nota</f>que<ve /><v id="17" />Otro.<ve /></p></book></usfx>"#;
+        let b = Biblia::leer_usfx(xml).unwrap();
+        assert_eq!(b.versiculo(42, 3, 16), Some("Porque de tal manera amó Dios & el mundo, que"));
+        assert_eq!(b.versiculo(42, 3, 17), Some("Otro."));
+        assert_eq!(b.versiculo(42, 3, 15), None);
+        assert_eq!(b.total_versiculos(), 2);
+    }
+
+    #[test]
+    fn texto_ida_y_vuelta() {
+        let t = "#nombre: Prueba\nJuan 3:16\tPorque de tal manera.\n1 Corintios 13:4\tLa caridad.\n";
+        let b = Biblia::leer_texto(t).unwrap();
+        assert_eq!(b.nombre, "Prueba");
+        assert_eq!(b.versiculo(45, 13, 4), Some("La caridad."));
+        assert_eq!(Biblia::leer_texto(&b.escribir_texto()).unwrap(), b);
+    }
+
+    #[test]
+    fn errores_claros() {
+        assert!(Biblia::leer_texto("Jaun 3:16\tx").unwrap_err().contains("Línea 1"));
+        assert!(Biblia::leer_texto("Juan 3:16 x").unwrap_err().contains("tabulador"));
+        assert!(Biblia::leer_texto("Juan 3:16\tx\nJuan 3:16\ty").unwrap_err().contains("dos veces"));
+        assert!(Biblia::leer_texto("").is_err());
+        assert!(Biblia::leer(&[0xff, 0xfe, 0x00]).is_err());
+        assert!(Biblia::leer_usfx("<usfx><book id=\"GEN\"><c id=\"1\"/><v id=\"1\"").is_err());
+    }
+}
