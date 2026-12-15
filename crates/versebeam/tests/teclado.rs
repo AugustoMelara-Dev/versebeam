@@ -1,0 +1,39 @@
+//! Qué mensaje manda cada tecla.
+
+use iced::keyboard::{Key, Modifiers, key::Named};
+use iced::window;
+use std::sync::Arc;
+use versebeam::app::App;
+use versebeam_core::{
+    Biblia,
+    estado::{Estado, Mensaje},
+};
+
+fn app() -> App {
+    App::new(Estado::new(Arc::new(Biblia::rv1909())))
+}
+
+#[test]
+fn teclado_las_teclas_del_culto() {
+    let a = app();
+    let w = window::Id::unique();
+    let n = |k| a.tecla(&Key::Named(k), Modifiers::empty(), w);
+    assert_eq!(n(Named::F5), Some(Mensaje::Presentar));
+    assert_eq!(n(Named::Enter), Some(Mensaje::Enter));
+    assert_eq!(n(Named::ArrowDown), Some(Mensaje::Siguiente));
+    assert_eq!(n(Named::PageDown), Some(Mensaje::Siguiente));
+    assert_eq!(n(Named::ArrowUp), Some(Mensaje::Anterior));
+    assert_eq!(n(Named::PageUp), Some(Mensaje::Anterior));
+    assert_eq!(n(Named::Escape), Some(Mensaje::Escape));
+    let c = |s: &str, m| a.tecla(&Key::Character(s.into()), m, w);
+    assert_eq!(c("+", Modifiers::CTRL), Some(Mensaje::Letra(1)));
+    assert_eq!(c("=", Modifiers::CTRL), Some(Mensaje::Letra(1)));
+    assert_eq!(c("-", Modifiers::CTRL), Some(Mensaje::Letra(-1)));
+    assert_eq!(c("t", Modifiers::CTRL), Some(Mensaje::Tema));
+    // Fuera del panel (proyección al frente) el control remoto pone negro.
+    assert_eq!(c("b", Modifiers::empty()), Some(Mensaje::Escribir("b".into())));
+    assert_eq!(c(".", Modifiers::empty()), Some(Mensaje::Escribir(".".into())));
+    // Una letra cualquiera no manda nada: la escribe el buscador.
+    assert_eq!(c("j", Modifiers::empty()), None);
+    assert_eq!(c("t", Modifiers::empty()), None);
+}

@@ -49,3 +49,17 @@ Cada entrada: qué se decidió y por qué. La más nueva va abajo.
 **D20. Propuesta A · Keynote.** La sans de pantalla con peso medio se lee desde la última banca aun en un proyector viejo de 1024×768, y el panel oscuro no encandila en una sala con poca luz. Valores: tamaño 0, interlineado 1,32, márgenes 8 % × 10 %, peso 500, transición 400 ms (fundido con curva suave). Son los valores por defecto de `Estilo` en el núcleo. Las propuestas B (serifa, panel claro) y C (a la izquierda, cita arriba) quedan en `diseno/propuestas.html`, publicada como artifact «Propuestas de proyección».
 
 **D21. Las referencias salen de la página de diseño, no de la app.** `refs/` tiene la propuesta elegida dibujada por el navegador (`scripts/refs.ps1`, Chrome sin ventana): 3 resoluciones × oscuro y claro con Juan 3:16, más el panel oscuro y claro. Así la comparación de la ola 4 mide la app contra el diseño y no contra sí misma. Las capturas de la app las genera el modo captura y las verifica `check.ps1`.
+
+## Ola 3
+
+**D22. El panel es siempre oscuro.** Ctrl T y el botón Oscuro/Claro cambian solo la proyección. Es lo que eligió la propuesta A: el panel no encandila al operador en la sala.
+
+**D23. La corrida real la maneja la app sola.** El primer intento mandó teclas con `SendKeys` de Windows. La ventana de Versebeam no quedó al frente y las teclas (F5, «jn316», Enter, Esc, ↓) fueron a la app que el dueño tenía abierta, que se recargó con F5. Se borraron las capturas del escritorio que había sacado ese intento. Desde entonces `scripts/en_vivo.ps1` usa `VERSEBEAM_DEMO=carpeta`: la app se manda sus propios mensajes y saca fotos de sus propias ventanas con `window::screenshot`. Nunca se mandan teclas al sistema ni se fotografía el escritorio.
+
+**D24. Se dibuja con tiny-skia salvo que `ICED_BACKEND` diga otra cosa.** Medido en esta laptop: con wgpu el panel abrió a los 13,0 s, 9,5 s y 4,1 s en tres corridas; con tiny-skia, a los 0,48 s. tiny-skia dibuja un cuadro de 1920×1080 en unos 13 ms. wgpu sigue incluido y se usa con `ICED_BACKEND=wgpu`.
+
+**D25. Transición sin textos encimados; se cambió la prueba de captura.** La referencia `transicion-200ms` mostraba el error: los dos versículos encimados e ilegibles. Ahora el texto anterior se va en la primera mitad y el nuevo aparece en la segunda, mientras el fondo se funde (prueba `vista_transicion_sin_textos_encimados`, que falló primero). A los 200 ms ya no queda texto, así que esa captura no probaba nada: se reemplazó por dos, a 120 ms y a 300 ms. También salieron los números de los botones de opciones, porque parecían teclas que no existen.
+
+**D26. Capturas de prueba con tolerancia.** iced_test compara byte a byte, y tiny-skia puede suavizar los bordes distinto en otro procesador (CI en macOS). La prueba guarda la foto con `matches_image` en `target/capturas` y la compara con la referencia de `crates/versebeam/tests/capturas`: falla si cambió más del 0,2 % de los píxeles o si falta la referencia. Una referencia nueva se crea solo con `VERSEBEAM_NUEVAS_CAPTURAS=1`, después de mirarla.
+
+**D27. Meta 1: se informan dos tiempos.** «Diapositiva lista» es el estado más la maqueta, desde Enter hasta tener las líneas con su posición: p95 0,38 ms en el guion de culto. Aparte se informa el dibujo completo sin ventana (tiny-skia a 1920×1080, armando la interfaz entera y copiando el cuadro de 8 MB): p95 de unos 38 ms. Eso no es lo que pasa en la ventana real y no se usa para dar la meta por cumplida. Las dos cifras van en la tabla.

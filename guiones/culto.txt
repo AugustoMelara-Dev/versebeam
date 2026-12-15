@@ -1,0 +1,58 @@
+# Un culto de prueba. Una acción por línea; las capturas van a la carpeta de salida.
+pantallas 1366x768 1920x1080
+f5
+escribir jn316
+enter
+esperar 400
+captura 1-juan-3-16
+siguiente
+siguiente
+esperar 400
+captura 2-juan-3-18
+escribir sal23
+captura 3-opciones
+opcion 2
+enter
+esperar 400
+siguiente
+siguiente
+siguiente
+anterior
+esperar 400
+captura 4-salmo-23
+negro
+esperar 400
+captura 5-negro
+esc
+escribir est 8 9
+enter
+siguiente
+esperar 120
+captura 6-transicion
+esperar 400
+letra 1
+letra 1
+tema
+escribir 1co 13 4-7
+enter
+siguiente
+siguiente
+siguiente
+esperar 400
+captura 7-corintios-claro-grande
+escribir judas 5
+enter
+escribir ap 22 21
+enter
+esperar 400
+captura 8-apocalipsis
+pantallas 1366x768
+esperar 400
+captura 9-proyector-desconectado
+pantallas 1366x768 1024x768
+esc
+esperar 400
+captura 10-proyector-reconectado
+f5
+confirmar
+captura 11-fin

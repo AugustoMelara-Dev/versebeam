@@ -1,0 +1,272 @@
+//! Capturas sin ventana y guiones de culto: dibuja el panel y la proyección
+//! con tiny-skia, igual que en pantalla, y mide cuánto tarda cada paso.
+
+use crate::app::{App, Msj};
+use crate::vista;
+use iced::advanced::graphics::text::font_system;
+use iced::advanced::renderer::{Headless, Style};
+use iced::advanced::{clipboard, mouse};
+use iced::{Element, Event, Pixels, Renderer, Size, window};
+use iced_runtime::user_interface::{Cache, UserInterface};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+use versebeam_core::{
+    Biblia,
+    estado::{Estado, Mensaje, Pantalla, Pantallas, Tema},
+    maqueta::fuentes,
+};
+
+/// Dibuja vistas en memoria.
+pub struct Pintor {
+    renderer: Renderer,
+}
+
+impl Pintor {
+    pub fn new() -> Result<Self, String> {
+        let mut fs = font_system().write().map_err(|_| "No pude cargar las fuentes.")?;
+        for f in fuentes::TODAS {
+            fs.load_font(f.into());
+        }
+        drop(fs);
+        let renderer = iced::futures::executor::block_on(Renderer::new(vista::INTER, Pixels(16.0), Some("tiny-skia")))
+            .ok_or("No pude crear el dibujante tiny-skia.")?;
+        Ok(Self { renderer })
+    }
+
+    /// Píxeles RGBA de la vista en un tamaño dado.
+    pub fn pintar(&mut self, vista: Element<'_, Msj>, w: u32, h: u32) -> Vec<u8> {
+        let tema = vista::tema_iced();
+        let tam = Size::new(w as f32, h as f32);
+        let mut ui = UserInterface::build(vista, tam, Cache::default(), &mut self.renderer);
+        let redibujar = Event::Window(window::Event::RedrawRequested(Instant::now()));
+        let _ =
+            ui.update(&[redibujar], mouse::Cursor::Unavailable, &mut self.renderer, &mut clipboard::Null, &mut vec![]);
+        ui.draw(&mut self.renderer, &tema, &Style { text_color: tema.palette().text }, mouse::Cursor::Unavailable);
+        self.renderer.screenshot(Size::new(w, h), 1.0, tema.palette().background)
+    }
+}
+
+pub fn guardar_png(ruta: &Path, rgba: &[u8], w: u32, h: u32) -> Result<(), String> {
+    let error = |e: &dyn std::fmt::Display| format!("No pude guardar {}: {e}", ruta.display());
+    if let Some(dir) = ruta.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| error(&e))?;
+    }
+    let archivo = std::fs::File::create(ruta).map_err(|e| error(&e))?;
+    let mut png = png::Encoder::new(std::io::BufWriter::new(archivo), w, h);
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    let mut w = png.write_header().map_err(|e| error(&e))?;
+    w.write_image_data(rgba).map_err(|e| error(&e))
+}
+
+/// Un culto simulado: el estado, el reloj y el dibujante.
+pub struct Ensayo {
+    pub app: App,
+    pub pintor: Pintor,
+    pub panel: (u32, u32),
+    t: u64,
+}
+
+impl Ensayo {
+    pub fn new(biblia: Arc<Biblia>) -> Result<Self, String> {
+        let mut e = Self { app: App::new(Estado::new(biblia)), pintor: Pintor::new()?, panel: (1366, 768), t: 0 };
+        e.pantallas(&[(1366, 768), (1920, 1080)], false);
+        Ok(e)
+    }
+
+    pub fn pantallas(&mut self, tams: &[(u32, u32)], duplicadas: bool) {
+        self.panel = tams.first().copied().unwrap_or((1366, 768));
+        let mut x = 0;
+        let lista = tams
+            .iter()
+            .enumerate()
+            .map(|(i, &(ancho, alto))| {
+                let p = Pantalla { id: i as u32 + 1, x, y: 0, ancho, alto, escala: 1.0 };
+                x += ancho as i32;
+                p
+            })
+            .collect();
+        self.enviar(Mensaje::Pantallas(Pantallas { lista, duplicadas, panel: Some(1) }));
+    }
+
+    pub fn enviar(&mut self, m: Mensaje) {
+        self.app.estado.actualizar(Mensaje::Tic(self.t));
+        self.app.estado.actualizar(m);
+        self.app.listo = self.app.estado.vista_listo().map(versebeam_core::estado::Cuadro::Diapositiva);
+    }
+
+    pub fn esperar(&mut self, ms: u64) {
+        self.t += ms;
+        self.app.estado.actualizar(Mensaje::Tic(self.t));
+    }
+
+    pub fn proyeccion(&mut self) -> (Vec<u8>, u32, u32) {
+        let (w, h) = self.app.estado.resolucion();
+        (self.pintor.pintar(vista::proyeccion(&self.app.estado), w, h), w, h)
+    }
+
+    pub fn panel(&mut self) -> (Vec<u8>, u32, u32) {
+        let (w, h) = self.panel;
+        (self.pintor.pintar(vista::panel(&self.app), w, h), w, h)
+    }
+}
+
+/// `--captura "jn 3:16" --tema oscuro --tam 1920x1080 --salida x.png
+/// [--vista panel] [--antes "jn 3:15" --momento 200] [--letra 1] [--negro]`
+pub fn captura(args: &[String]) -> Result<String, String> {
+    let valor = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+    let cita = valor("--captura").ok_or("Falta la cita después de --captura.")?;
+    let salida = PathBuf::from(valor("--salida").unwrap_or_else(|| "captura.png".to_owned()));
+    let tam = valor("--tam").map_or(Ok((1920, 1080)), |t| medida(&t))?;
+    let panel = valor("--vista").as_deref() == Some("panel");
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909()))?;
+    if panel {
+        e.pantallas(&[tam, (1920, 1080)], false);
+    } else {
+        e.pantallas(&[(1366, 768), tam], false);
+    }
+    e.app.estado.tema = match valor("--tema").as_deref() {
+        None | Some("oscuro") => Tema::Oscuro,
+        Some("claro") => Tema::Claro,
+        Some(o) => return Err(format!("Tema desconocido «{o}»: usá oscuro o claro.")),
+    };
+    let letra: i8 = valor("--letra").map_or(Ok(0), |l| l.parse().map_err(|_| format!("Letra inválida «{l}».")))?;
+    e.enviar(Mensaje::Letra(letra));
+    e.enviar(Mensaje::Presentar);
+    let momento = match valor("--antes") {
+        Some(antes) => {
+            mandar(&mut e, &antes)?;
+            e.esperar(1000);
+            valor("--momento").map_or(Ok(1000), |m| m.parse().map_err(|_| format!("Momento inválido «{m}».")))?
+        }
+        None => 1000,
+    };
+    mandar(&mut e, &cita)?;
+    if args.iter().any(|a| a == "--negro") {
+        e.enviar(Mensaje::Negro);
+    }
+    e.esperar(momento);
+    let (px, w, h) = if panel { e.panel() } else { e.proyeccion() };
+    guardar_png(&salida, &px, w, h)?;
+    Ok(format!("Captura guardada en {} ({w}×{h}).", salida.display()))
+}
+
+fn mandar(e: &mut Ensayo, cita: &str) -> Result<(), String> {
+    e.enviar(Mensaje::Escribir(cita.to_owned()));
+    if e.app.estado.listo.is_none() {
+        return Err(format!("«{cita}» no es una cita que se pueda mandar."));
+    }
+    e.enviar(Mensaje::Enter);
+    Ok(())
+}
+
+fn medida(t: &str) -> Result<(u32, u32), String> {
+    let (w, h) = t.split_once(['x', '×']).ok_or_else(|| format!("Tamaño inválido «{t}»: usá 1920x1080."))?;
+    match (w.trim().parse(), h.trim().parse()) {
+        (Ok(w), Ok(h)) if (320..=8192).contains(&w) && (240..=8192).contains(&h) => Ok((w, h)),
+        _ => Err(format!("Tamaño inválido «{t}»: usá 1920x1080.")),
+    }
+}
+
+/// Corre un guion de culto: cada línea es una acción. Escribe capturas y tiempos.
+pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
+    let texto = std::fs::read_to_string(ruta).map_err(|e| format!("No pude leer {}: {e}", ruta.display()))?;
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909()))?;
+    let mut informe = String::new();
+    let (mut tiempos, mut listos, mut capturas, mut teclas) = (Vec::new(), Vec::new(), 0, None::<usize>);
+    for (n, linea) in texto.lines().enumerate() {
+        let linea = linea.trim();
+        if linea.is_empty() || linea.starts_with('#') {
+            continue;
+        }
+        let (orden, resto) = linea.split_once(' ').map_or((linea, ""), |(a, b)| (a, b.trim()));
+        let error = |m: &str| format!("Línea {}: {m}", n + 1);
+        let numero = || resto.parse::<i64>().map_err(|_| error(&format!("«{resto}» no es un número.")));
+        let m = match orden {
+            "f5" => Some(Mensaje::Presentar),
+            "enter" => Some(Mensaje::Enter),
+            "siguiente" => Some(Mensaje::Siguiente),
+            "anterior" => Some(Mensaje::Anterior),
+            "esc" => Some(Mensaje::Escape),
+            "negro" => Some(Mensaje::Negro),
+            "tema" => Some(Mensaje::Tema),
+            "confirmar" => Some(Mensaje::Confirmar),
+            "cancelar" => Some(Mensaje::Cancelar),
+            "letra" => Some(Mensaje::Letra(numero()?.clamp(-1, 1) as i8)),
+            "opcion" => Some(Mensaje::ElegirOpcion(numero()?.max(1) as usize - 1)),
+            "clic" | "shift-clic" => {
+                Some(Mensaje::Clic { versiculo: numero()?.clamp(1, 999) as u16, extender: orden == "shift-clic" })
+            }
+            "escribir" => Some(Mensaje::Escribir(resto.to_owned())),
+            "biblia" => {
+                let bytes = std::fs::read(ruta.with_file_name(resto)).map_err(|x| error(&x.to_string()))?;
+                Some(Mensaje::BibliaLeida(Biblia::leer(&bytes).map(Arc::new)))
+            }
+            "pantallas" => {
+                let duplicadas = resto.ends_with("duplicadas");
+                let tams = resto.split_whitespace().filter(|t| *t != "duplicadas").map(medida);
+                e.pantallas(&tams.collect::<Result<Vec<_>, _>>().map_err(|x| error(&x))?, duplicadas);
+                None
+            }
+            "esperar" => {
+                e.esperar(numero()?.max(0) as u64);
+                None
+            }
+            "captura" => {
+                let (px, w, h) = e.proyeccion();
+                guardar_png(&salida.join(format!("{resto}-proyeccion.png")), &px, w, h)?;
+                let (px, w, h) = e.panel();
+                guardar_png(&salida.join(format!("{resto}-panel.png")), &px, w, h)?;
+                capturas += 2;
+                None
+            }
+            otra => return Err(error(&format!("No conozco la orden «{otra}»."))),
+        };
+        let Some(m) = m else { continue };
+        if e.app.estado.presentando {
+            let t = teclas.get_or_insert(0);
+            if e.app.estado.vivo.is_none() {
+                *t += if let Mensaje::Escribir(s) = &m { s.chars().count() } else { 1 };
+            }
+        }
+        let medir = matches!(m, Mensaje::Enter | Mensaje::Siguiente | Mensaje::Anterior);
+        let reloj = Instant::now();
+        e.enviar(m);
+        if medir {
+            listos.push(reloj.elapsed().as_secs_f64() * 1000.0);
+            e.esperar(1000);
+            let _ = e.proyeccion();
+            tiempos.push(reloj.elapsed().as_secs_f64() * 1000.0);
+        }
+        e.esperar(0);
+    }
+    tiempos.sort_by(f64::total_cmp);
+    listos.sort_by(f64::total_cmp);
+    let pc = |v: &[f64], q: f64| v.get(((v.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
+    let p = |q| pc(&tiempos, q);
+    let _ = writeln!(informe, "Guion: {}", ruta.display());
+    let _ = writeln!(informe, "Capturas: {capturas} en {}", salida.display());
+    if let Some(t) = teclas {
+        let _ = writeln!(informe, "Teclas hasta el primer versículo en vivo: {t}");
+    }
+    let _ = writeln!(
+        informe,
+        "Enter/avanzar → diapositiva dibujada: {} pasos, p50 {:.1} ms, p95 {:.1} ms, máx {:.1} ms",
+        tiempos.len(),
+        p(0.5),
+        p(0.95),
+        p(1.0)
+    );
+    let _ = writeln!(
+        informe,
+        "Enter/avanzar → diapositiva lista (estado y maqueta): p50 {:.2} ms, p95 {:.2} ms, máx {:.2} ms",
+        pc(&listos, 0.5),
+        pc(&listos, 0.95),
+        pc(&listos, 1.0)
+    );
+    std::fs::create_dir_all(salida).map_err(|x| x.to_string())?;
+    std::fs::write(salida.join("tiempos.txt"), &informe).map_err(|x| x.to_string())?;
+    Ok(informe)
+}

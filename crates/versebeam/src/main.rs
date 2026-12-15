@@ -1,5 +1,41 @@
-//! Versebeam: el panel en la laptop y la proyección en la pantalla grande.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use versebeam_core as _;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use versebeam::{app, captura, sistema};
 
-fn main() {}
+const AYUDA: &str = "Versebeam: proyecta versículos de la Biblia.
+
+  versebeam                         abre el panel
+  versebeam --captura \"jn 3:16\" [--tema oscuro|claro] [--tam 1920x1080] [--salida x.png]
+            [--vista panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
+  versebeam --guion culto.txt [--salida carpeta]";
+
+fn main() -> ExitCode {
+    sistema::empezar_reloj();
+    sistema::elegir_dibujante();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let resultado = match args.first().map(String::as_str) {
+        None => return app::correr().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
+        Some("--captura") => captura::captura(&args),
+        Some("--guion") => {
+            let salida = args.iter().position(|a| a == "--salida").and_then(|i| args.get(i + 1));
+            match args.get(1) {
+                Some(g) => captura::guion(g.as_ref(), &PathBuf::from(salida.map_or("salida/guion", |s| s))),
+                None => Err("Falta el archivo del guion.".to_owned()),
+            }
+        }
+        Some(_) => Err(AYUDA.to_owned()),
+    };
+    sistema::consola();
+    match resultado {
+        Ok(t) => {
+            println!("{t}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
