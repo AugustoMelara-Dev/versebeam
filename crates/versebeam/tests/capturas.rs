@@ -7,12 +7,12 @@
 use iced::{Element, Settings, Size};
 use iced_test::Simulator;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use versebeam::app::{App, Msj};
+use std::sync::{Arc, Mutex, Once};
+use versebeam::app::Msj;
 use versebeam::{captura::Ensayo, vista};
 use versebeam_core::{
     Biblia,
-    estado::{Estado, Mensaje, Pantalla, Pantallas, Tema},
+    estado::{Iglesia, Mensaje, Tema},
     maqueta::fuentes,
 };
 
@@ -45,16 +45,30 @@ fn sacar(vista: Element<'_, Msj>, w: u32, h: u32, nombre: &str) -> Result<(), St
     let archivo = nueva.with_file_name(format!("{nombre}-tiny-skia.png"));
     let _ = std::fs::remove_file(&archivo);
     foto.matches_image(&nueva).map_err(|e| e.to_string())?;
+    comparar(&archivo, nombre)
+}
+
+/// El panel se dibuja como en la app (con la lista ya movida hasta lo que está
+/// en Listo), a escala 2, y se compara igual que el resto.
+fn sacar_panel(e: &mut Ensayo, nombre: &str) -> Result<(), String> {
+    let (px, w, h) = e.panel_a(2.0);
+    let archivo =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/capturas").join(format!("{nombre}-tiny-skia.png"));
+    versebeam::captura::guardar_png(&archivo, &px, w, h)?;
+    comparar(&archivo, nombre)
+}
+
+fn comparar(archivo: &Path, nombre: &str) -> Result<(), String> {
     let referencia = dir().join(format!("{nombre}.png"));
     if !referencia.exists() {
         if std::env::var_os("VERSEBEAM_NUEVAS_CAPTURAS").is_some() {
             std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
-            std::fs::copy(&archivo, &referencia).map_err(|e| e.to_string())?;
+            std::fs::copy(archivo, &referencia).map_err(|e| e.to_string())?;
             return Ok(());
         }
         return Err(format!("Falta la referencia {}.", referencia.display()));
     }
-    let (a, b) = (leer_png(&archivo), leer_png(&referencia));
+    let (a, b) = (leer_png(archivo), leer_png(&referencia));
     if (a.0, a.1) != (b.0, b.1) {
         return Err(format!("{nombre}: mide {}×{} y la referencia {}×{}.", a.0, a.1, b.0, b.1));
     }
@@ -71,6 +85,7 @@ fn ensayo(tema: Tema, proyector: (u32, u32)) -> Ensayo {
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), proyector], false);
     e.app.estado.tema = tema;
+    e.app.estado.iglesia = Some(Iglesia { nombre: "Iglesia de la Esperanza".into(), ciudad: "San Pedro Sula".into() });
     e
 }
 
@@ -80,60 +95,216 @@ fn mandar(e: &mut Ensayo, cita: &str) {
     e.esperar(1000);
 }
 
-#[test]
-fn capturas_de_referencia() {
-    // SAFETY: es la única prueba de este binario; todavía no hay otros hilos.
-    unsafe { std::env::set_var("ICED_TEST_BACKEND", "tiny-skia") };
-    let mut errores = Vec::new();
-    let mut revisar = |r: Result<(), String>| {
-        if let Err(e) = r {
-            errores.push(e);
-        }
-    };
+/// Las dos pruebas comparten el proceso: se turnan, y la variable del dibujante
+/// se pone una sola vez antes de dibujar nada.
+fn turno() -> std::sync::MutexGuard<'static, ()> {
+    static TURNO: Mutex<()> = Mutex::new(());
+    static UNA_VEZ: Once = Once::new();
+    let g = TURNO.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    // SAFETY: con el turno tomado ningún otro hilo de este binario lee variables.
+    UNA_VEZ.call_once(|| unsafe { std::env::set_var("ICED_TEST_BACKEND", "tiny-skia") });
+    g
+}
 
+fn revisar_todo(capturas: Vec<Result<(), String>>) {
+    let errores: Vec<String> = capturas.into_iter().filter_map(Result::err).collect();
+    assert!(errores.is_empty(), "Capturas con problemas:\n{}", errores.join("\n"));
+}
+
+fn tema_nombre(t: Tema) -> &'static str {
+    if t == Tema::Oscuro { "oscuro" } else { "claro" }
+}
+
+#[test]
+fn capturas_proyeccion() {
+    let _t = turno();
+    let mut r = Vec::new();
     for (w, h) in [(1920, 1080), (1366, 768), (1024, 768)] {
+        for tema in [Tema::Oscuro, Tema::Claro] {
+            for cita in ["jn316", "jn1135", "ap147"] {
+                if cita != "jn316" && (w, h) != (1920, 1080) {
+                    continue;
+                }
+                let mut e = ensayo(tema, (w, h));
+                e.enviar(Mensaje::Presentar);
+                mandar(&mut e, cita);
+                let nombre = format!("proyeccion-{}-{w}x{h}-{cita}", tema_nombre(tema));
+                r.push(sacar(vista::proyeccion(&e.app.estado, None), w, h, &nombre));
+            }
+        }
+    }
+    // La portada (F6), en los dos fondos.
+    for (w, h) in [(1920, 1080), (1024, 768)] {
         for tema in [Tema::Oscuro, Tema::Claro] {
             let mut e = ensayo(tema, (w, h));
             e.enviar(Mensaje::Presentar);
-            mandar(&mut e, "jn316");
-            let nombre = format!("proyeccion-{w}x{h}-{}", if tema == Tema::Oscuro { "oscuro" } else { "claro" });
-            revisar(sacar(vista::proyeccion(&e.app.estado), w, h, &nombre));
+            e.enviar(Mensaje::Portada);
+            e.esperar(1000);
+            let nombre = format!("portada-{}-{w}x{h}", tema_nombre(tema));
+            r.push(sacar(vista::proyeccion(&e.app.estado, None), w, h, &nombre));
         }
     }
-
-    // Un versículo largo que se parte en dos pantallas: la transición a la segunda
-    // parte cuando se va el texto anterior y cuando aparece el nuevo.
-    for ms in [120, 300] {
+    // Negro: negro puro, sin columna.
+    let mut e = ensayo(Tema::Oscuro, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::Negro);
+    e.esperar(1000);
+    r.push(sacar(vista::proyeccion(&e.app.estado, None), 1920, 1080, "proyeccion-negro"));
+    // Un versículo largo en dos pantallas: la transición a la segunda parte cuando
+    // se va el texto anterior y cuando aparece el nuevo (250 ms en total).
+    for ms in [75, 190] {
         let mut e = ensayo(Tema::Oscuro, (1920, 1080));
         e.enviar(Mensaje::Presentar);
         mandar(&mut e, "est 8 9");
         e.enviar(Mensaje::Siguiente);
         e.esperar(ms);
-        revisar(sacar(vista::proyeccion(&e.app.estado), 1920, 1080, &format!("transicion-{ms}ms")));
+        r.push(sacar(vista::proyeccion(&e.app.estado, None), 1920, 1080, &format!("transicion-{ms}ms")));
     }
+    revisar_todo(r);
+}
 
-    // El panel: presentando, con Juan 3:16 en vivo y Juan 3:17 listo.
+#[test]
+fn capturas_panel() {
+    let _t = turno();
+    let mut r = Vec::new();
+    for (w, h) in [(1366, 768), (1920, 1080)] {
+        let foto = |e: &mut Ensayo, estado: &str| sacar_panel(e, &format!("panel-{w}x{h}-{estado}"));
+        let mut e = ensayo(Tema::Oscuro, (1920, 1080));
+        e.pantallas(&[(w, h), (1920, 1080)], false);
+        r.push(foto(&mut e, "vacio"));
+        e.enviar(Mensaje::Escribir("sal23".into()));
+        r.push(foto(&mut e, "opciones"));
+        e.enviar(Mensaje::Escribir("juan 22".into()));
+        r.push(foto(&mut e, "error"));
+        e.enviar(Mensaje::Escribir("jn316".into()));
+        r.push(foto(&mut e, "sin-presentar"));
+        e.enviar(Mensaje::Presentar);
+        e.enviar(Mensaje::Enter);
+        e.esperar(1000);
+        e.enviar(Mensaje::Escribir("jn 3 17".into()));
+        r.push(foto(&mut e, "en-vivo"));
+        e.enviar(Mensaje::Escribir(String::new()));
+        e.enviar(Mensaje::Negro);
+        e.esperar(1000);
+        r.push(foto(&mut e, "negro"));
+        e.enviar(Mensaje::Portada);
+        e.esperar(1000);
+        r.push(foto(&mut e, "portada"));
+        e.enviar(Mensaje::EditarIglesia);
+        e.app.borrador = e.app.estado.iglesia.clone().unwrap_or_default();
+        r.push(foto(&mut e, "formulario"));
+    }
+    // Pantallas duplicadas: aviso con «Extender pantallas».
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1366, 768)], true);
+    e.enviar(Mensaje::Presentar);
+    r.push(sacar_panel(&mut e, "panel-1366x768-duplicadas"));
+    revisar_todo(r);
+}
+
+/// La séptima columna no se mueve en la transición: solo cambia el texto.
+#[test]
+fn capturas_columna_quieta_en_la_transicion() {
+    let _t = turno();
+    let mut e = ensayo(Tema::Oscuro, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "est 8 9");
+    let (quieta, w, _) = e.proyeccion();
+    e.enviar(Mensaje::Siguiente);
+    for ms in [25, 50, 50, 50, 50] {
+        e.esperar(ms);
+        let (px, _, _) = e.proyeccion();
+        for (x, y) in [(1900, 1060), (1770, 930), (1720, 40), (1660, 540)] {
+            let i = ((y * w + x) * 4) as usize;
+            assert_eq!(&px[i..i + 3], &quieta[i..i + 3], "la columna cambió en ({x}, {y})");
+        }
+    }
+}
+
+/// Hallazgo de la ola 5: la lista del capítulo se mueve hasta lo que está en
+/// Listo, así el operador ve su fila resaltada (fondo claro) sin buscarla.
+#[test]
+fn capturas_lista_muestra_lo_listo() {
+    let _t = turno();
     let mut e = ensayo(Tema::Oscuro, (1920, 1080));
     e.enviar(Mensaje::Presentar);
     mandar(&mut e, "jn316");
-    e.enviar(Mensaje::Escribir("jn 3 17".into()));
-    revisar(sacar(vista::panel(&e.app), 2732, 1536, "panel-en-vivo"));
+    e.enviar(Mensaje::Escribir("jn317".into()));
+    let (px, w, h) = e.panel();
+    // Una fila resaltada: una tira de más de 300 px del color claro en la columna izquierda.
+    let resaltada = (150..h - 60).any(|y| {
+        (10..400)
+            .filter(|&x| {
+                let i = ((y * w + x) * 4) as usize;
+                px[i] > 230 && px[i + 1] > 235 && px[i + 2] > 240
+            })
+            .count()
+            > 300
+    });
+    assert!(resaltada, "la fila de Juan 3:17 no se ve en la lista");
+}
 
-    // Una cita pegada con dos lecturas: el panel pregunta.
+/// Hallazgo de la ola 5: con la pantalla en negro el botón dice lo que hace
+/// (vuelve a mostrar), no «Negro», y el título no parece una cita.
+#[test]
+fn capturas_boton_negro_dice_mostrar_en_negro() {
+    let _t = turno();
     let mut e = ensayo(Tema::Oscuro, (1920, 1080));
-    e.enviar(Mensaje::Escribir("sal23".into()));
-    revisar(sacar(vista::panel(&e.app), 2732, 1536, "panel-opciones"));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    let textos = |e: &Ensayo| {
+        let ajustes = Settings { fonts: fuentes::TODAS.iter().map(|f| (*f).into()).collect(), ..Settings::default() };
+        let mut sim = Simulator::with_size(ajustes, Size::new(1366.0, 768.0), vista::panel(&e.app));
+        (sim.find("Mostrar").is_ok(), sim.find("Pantalla en negro").is_ok())
+    };
+    assert_eq!(textos(&e), (false, false));
+    e.enviar(Mensaje::Negro);
+    assert_eq!(textos(&e), (true, true));
+}
 
-    // Pantallas duplicadas: aviso con «Extender pantallas».
-    let mut app = App::new(Estado::new(Arc::new(Biblia::rv1909())));
-    let p = |id, x| Pantalla { id, x, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
-    app.estado.actualizar(Mensaje::Pantallas(Pantallas {
-        lista: vec![p(1, 0), p(2, 0)],
-        duplicadas: true,
-        panel: Some(1),
-    }));
-    app.estado.actualizar(Mensaje::Presentar);
-    revisar(sacar(vista::panel(&app), 2732, 1536, "panel-duplicadas"));
+/// Ronda 2 de la ola 5: en negro (y con la portada) la lista sigue en el
+/// versículo al que se vuelve, con su número en rojo, y el texto lo nombra.
+#[test]
+fn capturas_en_negro_la_lista_muestra_a_que_se_vuelve() {
+    let _t = turno();
+    let mut e = ensayo(Tema::Oscuro, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::Escribir(String::new()));
+    e.enviar(Mensaje::Negro);
+    let (px, w, h) = e.panel();
+    let rojo = (150..h - 60).any(|y| {
+        (10..60).any(|x| {
+            let i = ((y * w + x) * 4) as usize;
+            px[i] > 220 && px[i + 1] < 120 && px[i + 2] < 110
+        })
+    });
+    assert!(rojo, "no se ve el número rojo de Juan 3:16 en la lista");
+    let ajustes = Settings { fonts: fuentes::TODAS.iter().map(|f| (*f).into()).collect(), ..Settings::default() };
+    let mut sim = Simulator::with_size(ajustes, Size::new(1366.0, 768.0), vista::panel(&e.app));
+    assert!(sim.find("Mostrar vuelve a Juan 3:16.").is_ok());
+}
 
-    assert!(errores.is_empty(), "Capturas con problemas:\n{}", errores.join("\n"));
+/// Ronda 3 de la ola 5: con la portada al aire la lista no marca en rojo un
+/// versículo que la iglesia no ve, y el panel dice cómo salir.
+#[test]
+fn capturas_con_la_portada_el_panel_dice_que_esta_al_aire() {
+    let _t = turno();
+    let mut e = ensayo(Tema::Oscuro, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::Escribir(String::new()));
+    e.enviar(Mensaje::Portada);
+    let (px, w, h) = e.panel();
+    let rojo = (150..h - 60).any(|y| {
+        (10..60).any(|x| {
+            let i = ((y * w + x) * 4) as usize;
+            px[i] > 220 && px[i + 1] < 120 && px[i + 2] < 110
+        })
+    });
+    assert!(!rojo, "la lista marca en vivo un versículo que no se ve");
+    let ajustes = Settings { fonts: fuentes::TODAS.iter().map(|f| (*f).into()).collect(), ..Settings::default() };
+    let mut sim = Simulator::with_size(ajustes, Size::new(1366.0, 768.0), vista::panel(&e.app));
+    assert!(sim.find("Esc pone negro. Enter manda lo que está en Listo.").is_ok());
 }

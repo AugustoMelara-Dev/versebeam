@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use versebeam::{app, captura, sistema};
@@ -30,11 +31,12 @@ fn main() -> ExitCode {
     sistema::consola();
     match resultado {
         Ok(t) => {
-            println!("{t}");
+            // Si quien lo lanzó ya no lee la salida, no importa: el trabajo está hecho.
+            let _ = writeln!(std::io::stdout(), "{t}");
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("{e}");
+            let _ = writeln!(std::io::stderr(), "{e}");
             ExitCode::FAILURE
         }
     }

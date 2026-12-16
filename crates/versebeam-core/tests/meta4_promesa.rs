@@ -1,6 +1,6 @@
 //! Meta 4: al proyector no llega nada que el operador no haya mandado.
 //! 100.000 secuencias aleatorias de mensajes, con cambios de pantallas,
-//! errores y cambios de Biblia.
+//! errores y cambios de Biblia. La portada sale solo con F6.
 
 mod comun;
 
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use versebeam_core::{
     Biblia,
     cita::{self, Lectura},
-    estado::{Cuadro, Estado, Mensaje},
+    estado::{Cuadro, Estado, Iglesia, Mensaje},
     maqueta::Medidor,
 };
 
@@ -20,12 +20,14 @@ enum Visto {
     Nada,
     Negro,
     Texto(String, String),
+    Portada(Iglesia),
 }
 
 fn visto(e: &Estado) -> Visto {
     match e.visible() {
         None => Visto::Nada,
         Some(Cuadro::Negro) => Visto::Negro,
+        Some(Cuadro::Portada(i)) => Visto::Portada(i.clone()),
         Some(c) => {
             let (t, cita) = c.contenido().unwrap();
             Visto::Texto(t, cita)
@@ -61,7 +63,7 @@ const CONSULTAS: [&str; 24] = [
 ];
 
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(22) {
+    match r.hasta(25) {
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -85,6 +87,15 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
             .de(&[Mensaje::Confirmar, Mensaje::Cancelar, Mensaje::Cerrar, Mensaje::Extender, Mensaje::CambiarBiblia])
             .clone(),
         20 => Mensaje::ElegirPantalla(1 + r.hasta(3) as u32),
+        21 => Mensaje::Portada,
+        22 => match r.hasta(3) {
+            0 => Mensaje::EditarIglesia,
+            1 => Mensaje::GuardarIglesia(Iglesia::default()),
+            _ => Mensaje::GuardarIglesia(Iglesia {
+                nombre: r.de(&["Iglesia Central", "Betania", " "]).to_string(),
+                ciudad: r.de(&["Tegucigalpa", ""]).to_string(),
+            }),
+        },
         _ => Mensaje::Tic(r.n() % 100_000),
     }
 }
@@ -99,6 +110,7 @@ fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::Letra(_)
         | Mensaje::Tema
         | Mensaje::Presentar
+        | Mensaje::Portada
         | Mensaje::Confirmar => true,
         Mensaje::Escape => consulta_vacia,
         Mensaje::Escribir(s) => consulta_vacia && matches!(s.as_str(), "." | "b" | "B"),
@@ -138,17 +150,23 @@ fn meta4_nada_sale_sin_que_el_operador_lo_mande() {
                         let mut e = Estado::con_medidor(rv.clone(), medidor);
                         e.actualizar(Mensaje::Pantallas(comun::pantallas(&mut r)));
                         let mut historia = Vec::new();
+                        // La portada que el operador pidió con F6 y que todavía vale.
+                        let mut pedida: Option<Iglesia> = None;
                         for _ in 0..(5 + r.hasta(56)) {
                             let m = mensaje(&mut r, biblias);
                             let antes = visto(&e);
-                            let (vacia, listo, destino) = (e.consulta.is_empty(), e.listo, e.destino().map(|p| p.id));
+                            let (vacia, listo, destino) = (e.consulta.is_empty(), e.listo, e.destino().cloned());
                             historia.push(match &m {
                                 Mensaje::BibliaLeida(Ok(b)) => format!("BibliaLeida({})", b.nombre),
                                 otro => format!("{otro:?}"),
                             });
+                            let iglesia = e.iglesia.clone();
                             e.actualizar(m.clone());
                             pasos += 1;
                             let despues = visto(&e);
+                            if m == Mensaje::Portada && e.presentando {
+                                pedida = iglesia;
+                            }
                             let falla = |q: &str| format!("semilla {semilla}: {q}\n  antes {antes:?}\n  después {despues:?}\n  pasos {historia:?}");
                             if matches!(m, Mensaje::Pantallas(_) | Mensaje::ElegirPantalla(_)) {
                                 cambios_pantalla += 1;
@@ -164,13 +182,22 @@ fn meta4_nada_sale_sin_que_el_operador_lo_mande() {
                             if !e.presentando && despues != Visto::Nada {
                                 fallas.push(falla("se proyecta sin estar presentando"));
                             }
-                            if e.destino().map(|p| p.id) != destino
+                            if e.destino() != destino.as_ref()
                                 && !e.superpuesta
                                 && !matches!(despues, Visto::Nada | Visto::Negro)
                             {
                                 fallas.push(falla("la proyección cambió de pantalla con contenido"));
                             }
+                            if !e.presentando {
+                                pedida = None;
+                            }
+                            if let Visto::Portada(i) = &despues
+                                && pedida.as_ref() != Some(i)
+                            {
+                                fallas.push(falla("salió una portada que no se pidió con F6"));
+                            }
                             if let Visto::Texto(t, c) = &despues {
+                                pedida = None;
                                 mostrados += 1;
                                 if !es_versiculo(t, c, biblias) {
                                     fallas.push(falla("se proyectó algo que no es un versículo con su cita"));

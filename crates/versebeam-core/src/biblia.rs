@@ -5,6 +5,31 @@
 
 use crate::libros::{self, LIBROS};
 
+/// Lo que Noto Serif e Inter dibujan: latín, griego, cirílico y su puntuación.
+/// Otra letra se dibujaría con una fuente del sistema, más ancha que la medida,
+/// y saldría de la pantalla.
+/// Sin los caracteres invisibles que cambian la dirección del texto.
+pub(crate) fn se_puede_dibujar(c: char) -> bool {
+    matches!(u32::from(c), 0x20..=0x52F | 0x1E00..=0x1FFF | 0x2010..=0x2027 | 0x2030..=0x205E | 0x20A0..=0x20CF | 0x2100..=0x214F)
+}
+
+/// Marcas (tildes, diéresis) seguidas sobre una misma letra: más de tres se
+/// apilan hasta salir de la pantalla.
+fn marcas_apiladas(texto: &str) -> bool {
+    let mut seguidas = 0;
+    texto.chars().any(|c| {
+        seguidas = if matches!(u32::from(c), 0x300..=0x36F) { seguidas + 1 } else { 0 };
+        seguidas > 3
+    })
+}
+
+/// Letras como máximo del nombre de una versión.
+pub const MAX_NOMBRE: usize = 60;
+
+/// Letras como máximo de un versículo importado. El más largo de la RV1909
+/// (Ester 8:9) tiene unas 530; uno de decenas de miles congelaba la app.
+pub const MAX_LETRAS: usize = 2000;
+
 /// Una versión completa, cargada en memoria.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Biblia {
@@ -18,7 +43,7 @@ pub struct Biblia {
 pub const RV1909: &str = include_str!("../datos/rv1909.txt");
 
 impl Biblia {
-    fn vacia(nombre: &str) -> Self {
+    pub fn vacia(nombre: &str) -> Self {
         Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()] }
     }
 
@@ -49,7 +74,7 @@ impl Biblia {
 
     fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
         if cap == 0 || vers == 0 {
-            return Err("capítulo y versículo empiezan en 1".into());
+            return Err("capítulo y versículo empiezan en 1.".into());
         }
         let caps = &mut self.libros[libro];
         if caps.len() < usize::from(cap) {
@@ -59,15 +84,41 @@ impl Biblia {
         if vs.len() < usize::from(vers) {
             vs.resize(usize::from(vers), Box::from(""));
         }
+        if texto.chars().count() > MAX_LETRAS {
+            return Err(format!(
+                "{} {cap}:{vers} tiene más de {MAX_LETRAS} letras: ningún versículo es tan largo.",
+                LIBROS[libro].nombre
+            ));
+        }
+        if marcas_apiladas(&texto) {
+            return Err(format!(
+                "{} {cap}:{vers} tiene más de tres marcas seguidas sobre una letra.",
+                LIBROS[libro].nombre
+            ));
+        }
+        if let Some(c) = texto.chars().find(|&c| !se_puede_dibujar(c)) {
+            return Err(format!(
+                "{} {cap}:{vers} tiene «{c}», una letra que las fuentes de Versebeam no tienen (solo latinas, griegas y cirílicas).",
+                LIBROS[libro].nombre
+            ));
+        }
         let lugar = &mut vs[usize::from(vers) - 1];
         if !lugar.is_empty() {
-            return Err(format!("{} {cap}:{vers} aparece dos veces", LIBROS[libro].nombre));
+            return Err(format!("{} {cap}:{vers} aparece dos veces.", LIBROS[libro].nombre));
         }
         *lugar = texto.into_boxed_str();
         Ok(())
     }
 
     fn terminar(self) -> Result<Self, String> {
+        if self.nombre.chars().count() > MAX_NOMBRE {
+            return Err(format!("El nombre de la versión tiene más de {MAX_NOMBRE} letras."));
+        }
+        if let Some(c) = self.nombre.chars().find(|&c| !se_puede_dibujar(c)) {
+            return Err(format!(
+                "El nombre de la versión tiene «{c}», una letra que las fuentes de Versebeam no tienen."
+            ));
+        }
         match self.total_versiculos() {
             0 => Err("El archivo no tiene versículos.".into()),
             _ => Ok(self),

@@ -19,6 +19,7 @@ fn teclado_las_teclas_del_culto() {
     let w = window::Id::unique();
     let n = |k| a.tecla(&Key::Named(k), Modifiers::empty(), w);
     assert_eq!(n(Named::F5), Some(Mensaje::Presentar));
+    assert_eq!(n(Named::F6), Some(Mensaje::Portada));
     assert_eq!(n(Named::Enter), Some(Mensaje::Enter));
     assert_eq!(n(Named::ArrowDown), Some(Mensaje::Siguiente));
     assert_eq!(n(Named::PageDown), Some(Mensaje::Siguiente));

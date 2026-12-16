@@ -1,0 +1,166 @@
+//! Ola 4: estados de borde de las pantallas. Una sola pantalla, duplicadas, el
+//! panel en la segunda, y el HDMI que se desconecta y se vuelve a conectar.
+
+use std::sync::Arc;
+use versebeam_core::{
+    Biblia,
+    estado::{Confirmacion, Cuadro, Estado, Mensaje, Pantalla, Pantallas},
+};
+
+fn p(id: u32, x: i32) -> Pantalla {
+    Pantalla { id, x, y: 0, ancho: 1920, alto: 1080, escala: 1.0 }
+}
+
+fn con(lista: Vec<Pantalla>, duplicadas: bool, panel: u32) -> Estado {
+    let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista, duplicadas, panel: Some(panel) }));
+    e
+}
+
+fn mandar(e: &mut Estado, cita: &str) {
+    e.actualizar(Mensaje::Escribir(cita.into()));
+    e.actualizar(Mensaje::Enter);
+}
+
+fn es_texto(e: &Estado) -> bool {
+    matches!(e.visible(), Some(Cuadro::Diapositiva(_)))
+}
+
+#[test]
+fn pantallas_una_sola_la_proyeccion_tapa_y_esc_vuelve() {
+    let mut e = con(vec![p(1, 0)], false, 1);
+    e.actualizar(Mensaje::Presentar);
+    assert!(e.superpuesta && e.superpuesta_visible);
+    assert_eq!(e.destino().map(|d| d.id), Some(1));
+    mandar(&mut e, "jn316");
+    assert!(es_texto(&e));
+    e.actualizar(Mensaje::Escape);
+    assert!(!e.superpuesta_visible, "Esc deja ver el panel");
+    mandar(&mut e, "jn317");
+    assert!(e.superpuesta_visible && es_texto(&e), "Enter vuelve a tapar con lo nuevo");
+}
+
+#[test]
+fn pantallas_duplicadas_preguntan_antes_de_proyectar() {
+    let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);
+    e.actualizar(Mensaje::Presentar);
+    assert_eq!(e.confirmar, Some(Confirmacion::Duplicadas));
+    assert!(!e.presentando && e.visible().is_none());
+    e.actualizar(Mensaje::Enter);
+    assert!(e.visible().is_none(), "Enter no confirma el aviso");
+    e.actualizar(Mensaje::Confirmar);
+    assert!(e.presentando && e.superpuesta);
+}
+
+#[test]
+fn pantallas_el_panel_en_la_segunda_proyecta_en_la_primera() {
+    let mut e = con(vec![p(1, 0), p(2, 1920)], false, 2);
+    e.actualizar(Mensaje::Presentar);
+    assert_eq!(e.destino().map(|d| d.id), Some(1));
+    assert!(!e.superpuesta);
+}
+
+#[test]
+fn pantallas_se_desconecta_el_hdmi_y_vuelve_en_negro() {
+    let mut e = con(vec![p(1, 0), p(2, 1920)], false, 1);
+    e.actualizar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    assert!(es_texto(&e));
+    // Se desconecta: la proyección se cierra y no tapa el panel; el operador sigue.
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0)], duplicadas: false, panel: Some(1) }));
+    assert_eq!(e.visible(), None);
+    assert!(e.presentando, "la presentación sigue, esperando el proyector");
+    // Vuelve: sigue en negro hasta que el operador lo pida.
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0), p(2, 1920)], duplicadas: false, panel: Some(1) }));
+    assert_eq!(e.destino().map(|d| d.id), Some(2));
+    assert_eq!(e.visible(), Some(&Cuadro::Negro));
+    e.actualizar(Mensaje::Negro);
+    assert!(es_texto(&e), "Negro vuelve a mostrar el versículo");
+}
+
+#[test]
+fn pantallas_sin_ninguna_no_se_rompe() {
+    let mut e = con(vec![], false, 1);
+    e.actualizar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.actualizar(Mensaje::Siguiente);
+    // Sin pantallas no hay dónde proyectar; el estado sigue sano.
+    assert!(e.destino().is_none() || e.visible().is_some());
+}
+
+/// Hallazgo grave de la ola 5: si el proyector se va y otro monitor ocupa su
+/// número, el versículo no puede saltar a ese monitor; vuelve en negro.
+#[test]
+fn pantallas_otro_monitor_en_el_lugar_del_proyector_va_en_negro() {
+    let pm = |id, x, ancho, alto| Pantalla { id, x, y: 0, ancho, alto, escala: 1.0 };
+    for despues in [
+        vec![pm(1, 0, 1366, 768), pm(2, 1366, 1024, 768)],
+        vec![pm(1, 0, 1366, 768), pm(2, 1366, 1280, 720)],
+        vec![pm(1, 0, 1920, 1080), pm(2, 1920, 1366, 768)],
+    ] {
+        let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+        let antes = vec![pm(1, 0, 1366, 768), pm(2, 1366, 1920, 1080), pm(3, 3286, 1024, 768)];
+        e.actualizar(Mensaje::Pantallas(Pantallas { lista: antes, duplicadas: false, panel: Some(1) }));
+        e.actualizar(Mensaje::Presentar);
+        mandar(&mut e, "jn316");
+        assert!(es_texto(&e));
+        e.actualizar(Mensaje::Pantallas(Pantallas { lista: despues.clone(), duplicadas: false, panel: Some(1) }));
+        assert!(!es_texto(&e), "con {despues:?} el versículo saltó a otro monitor: {:?}", e.visible());
+    }
+}
+
+/// Ronda 2 de la ola 5: la pantalla nueva arranca en negro desde el primer
+/// cuadro; el fundido del versículo anterior no viaja a otro monitor.
+#[test]
+fn pantallas_la_pantalla_nueva_no_hereda_el_fundido() {
+    let pm = |id, x, ancho, alto| Pantalla { id, x, y: 0, ancho, alto, escala: 1.0 };
+    let dos = |b: Pantalla| Pantallas { lista: vec![pm(1, 0, 1366, 768), b], duplicadas: false, panel: Some(1) };
+    let presentando = || {
+        let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+        e.actualizar(Mensaje::Pantallas(dos(pm(2, 1366, 1920, 1080))));
+        e.actualizar(Mensaje::Presentar);
+        mandar(&mut e, "jn316");
+        e.actualizar(Mensaje::Tic(10_000));
+        e
+    };
+    // Otro monitor en lugar del proyector.
+    let mut e = presentando();
+    e.actualizar(Mensaje::Pantallas(dos(pm(2, 1366, 1280, 720))));
+    assert!(e.proyeccion().1.is_none(), "otro monitor: arrancó con un fundido");
+    // El cable se va y vuelve enseguida.
+    let mut e = presentando();
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![pm(1, 0, 1366, 768)], duplicadas: false, panel: Some(1) }));
+    e.actualizar(Mensaje::Tic(10_050));
+    e.actualizar(Mensaje::Pantallas(dos(pm(2, 1366, 1920, 1080))));
+    assert!(e.proyeccion().1.is_none(), "reconexión rápida: arrancó con un fundido");
+    // Terminar y volver a presentar enseguida.
+    let mut e = presentando();
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Confirmar);
+    e.actualizar(Mensaje::Presentar);
+    assert!(e.proyeccion().1.is_none(), "presentación nueva: arrancó con el versículo anterior");
+}
+
+/// Ronda 2 de la ola 5: un libro de una Biblia importada que solo trae el
+/// capítulo 1 sigue citándose con capítulo («Génesis 1:2», no «Génesis 2»).
+#[test]
+fn pantallas_cita_correcta_en_una_biblia_parcial() {
+    let b = Biblia::leer("Génesis 1:1\tUno.\nGénesis 1:2\tDos.\nJudas 1:5\tCinco.\n".as_bytes()).expect("texto");
+    let mut e = Estado::new(Arc::new(b));
+    e.actualizar(Mensaje::Pantallas(Pantallas {
+        lista: vec![
+            Pantalla { id: 1, x: 0, y: 0, ancho: 1366, alto: 768, escala: 1.0 },
+            Pantalla { id: 2, x: 1366, y: 0, ancho: 1920, alto: 1080, escala: 1.0 },
+        ],
+        duplicadas: false,
+        panel: Some(1),
+    }));
+    e.actualizar(Mensaje::Presentar);
+    for (q, cita) in [("gn 1 2", "Génesis 1:2"), ("judas 5", "Judas 5")] {
+        mandar(&mut e, q);
+        match e.visible() {
+            Some(Cuadro::Diapositiva(d)) => assert_eq!(d.cita.texto, cita, "{q}"),
+            otro => panic!("{q}: {otro:?}"),
+        }
+    }
+}

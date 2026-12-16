@@ -121,6 +121,13 @@ pub fn exacto(clave_buscada: &str) -> Option<usize> {
     LIBROS.iter().position(|l| clave(l.nombre) == clave_buscada || l.abreviaturas.contains(&clave_buscada))
 }
 
+/// Los libros de un solo capítulo («Judas 5»). Depende del libro, no de cuántos
+/// capítulos traiga una Biblia importada: un archivo parcial con solo
+/// Génesis 1 sigue citando «Génesis 1:2».
+pub fn un_capitulo(libro: usize) -> bool {
+    LIBROS.get(libro).is_some_and(|l| matches!(l.codigo, "OBA" | "PHM" | "2JN" | "3JN" | "JUD"))
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

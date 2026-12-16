@@ -1,0 +1,33 @@
+# Compila y prueba en Windows (donde se usa) y en macOS (para que el núcleo no
+# dependa de Windows). No publica nada.
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace --release --locked
+        env:
+          ICED_TEST_BACKEND: tiny-skia
+      - run: cargo build --release --locked -p versebeam
+      - name: Guion de culto sin pantalla
+        if: runner.os == 'Windows'
+        run: target/release/versebeam.exe --guion guiones/culto.txt --salida salida/guion
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: versebeam-windows
+          path: target/release/versebeam.exe

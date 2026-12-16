@@ -1,3 +1,5 @@
 /target
 /salida
 *.tmp
+# El encargo de identidad nombra a la institución: queda en disco, fuera del repo (D36).
+/diseno/PROMPT_2_IDENTIDAD.md

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use versebeam_core::{
     Biblia,
-    estado::{Estado, Mensaje, Pantalla, Pantallas, Tema},
+    estado::{Cuadro, Estado, Iglesia, Mensaje, Pantalla, Pantallas, Tema},
     maqueta::fuentes,
 };
 
@@ -37,14 +37,33 @@ impl Pintor {
 
     /// Píxeles RGBA de la vista en un tamaño dado.
     pub fn pintar(&mut self, vista: Element<'_, Msj>, w: u32, h: u32) -> Vec<u8> {
+        self.pintar_con(vista, w, h, 1.0, None)
+    }
+
+    /// Como `pintar`, pero antes corre una operación (la misma que la app pide al runtime).
+    pub fn pintar_con(
+        &mut self,
+        vista: Element<'_, Msj>,
+        w: u32,
+        h: u32,
+        escala: f32,
+        operacion: Option<Box<dyn iced::advanced::widget::Operation>>,
+    ) -> Vec<u8> {
         let tema = vista::tema_iced();
-        let tam = Size::new(w as f32, h as f32);
+        let tam = Size::new(w as f32 / escala, h as f32 / escala);
         let mut ui = UserInterface::build(vista, tam, Cache::default(), &mut self.renderer);
+        let mut operacion = operacion;
+        while let Some(mut op) = operacion.take() {
+            ui.operate(&self.renderer, op.as_mut());
+            if let iced::advanced::widget::operation::Outcome::Chain(siguiente) = op.finish() {
+                operacion = Some(siguiente);
+            }
+        }
         let redibujar = Event::Window(window::Event::RedrawRequested(Instant::now()));
         let _ =
             ui.update(&[redibujar], mouse::Cursor::Unavailable, &mut self.renderer, &mut clipboard::Null, &mut vec![]);
         ui.draw(&mut self.renderer, &tema, &Style { text_color: tema.palette().text }, mouse::Cursor::Unavailable);
-        self.renderer.screenshot(Size::new(w, h), 1.0, tema.palette().background)
+        self.renderer.screenshot(Size::new(w, h), escala, tema.palette().background)
     }
 }
 
@@ -78,6 +97,7 @@ impl Ensayo {
 
     pub fn pantallas(&mut self, tams: &[(u32, u32)], duplicadas: bool) {
         self.panel = tams.first().copied().unwrap_or((1366, 768));
+        self.app.tam_panel = iced::Size::new(self.panel.0 as f32, self.panel.1 as f32);
         let mut x = 0;
         let lista = tams
             .iter()
@@ -104,12 +124,20 @@ impl Ensayo {
 
     pub fn proyeccion(&mut self) -> (Vec<u8>, u32, u32) {
         let (w, h) = self.app.estado.resolucion();
-        (self.pintor.pintar(vista::proyeccion(&self.app.estado), w, h), w, h)
+        (self.pintor.pintar(vista::proyeccion(&self.app.estado, None), w, h), w, h)
     }
 
     pub fn panel(&mut self) -> (Vec<u8>, u32, u32) {
-        let (w, h) = self.panel;
-        (self.pintor.pintar(vista::panel(&self.app), w, h), w, h)
+        self.panel_a(1.0)
+    }
+
+    /// El panel con `escala` píxeles por punto (2 = pantalla de alta densidad).
+    pub fn panel_a(&mut self, escala: f32) -> (Vec<u8>, u32, u32) {
+        let (w, h) = ((self.panel.0 as f32 * escala) as u32, (self.panel.1 as f32 * escala) as u32);
+        // Lo mismo que hace la app cuando cambia Listo: la lista va hasta esa fila.
+        let op = vista::arriba_de_la_lista(&self.app.estado)
+            .map(|d| Box::new(vista::AlVersiculo::new(d)) as Box<dyn iced::advanced::widget::Operation>);
+        (self.pintor.pintar_con(vista::panel(&self.app), w, h, escala, op), w, h)
     }
 }
 
@@ -176,6 +204,7 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909()))?;
     let mut informe = String::new();
     let (mut tiempos, mut listos, mut capturas, mut teclas) = (Vec::new(), Vec::new(), 0, None::<usize>);
+    let mut vistos = String::new();
     for (n, linea) in texto.lines().enumerate() {
         let linea = linea.trim();
         if linea.is_empty() || linea.starts_with('#') {
@@ -186,6 +215,30 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
         let numero = || resto.parse::<i64>().map_err(|_| error(&format!("«{resto}» no es un número.")));
         let m = match orden {
             "f5" => Some(Mensaje::Presentar),
+            "f6" => Some(Mensaje::Portada),
+            "portada-editar" => Some(Mensaje::EditarIglesia),
+            "portada-guardar" => {
+                let (nombre, ciudad) = resto.split_once('|').unwrap_or((resto, ""));
+                Some(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: ciudad.into() }))
+            }
+            "cerrar" => Some(Mensaje::Cerrar),
+            "extender" => Some(Mensaje::Extender),
+            "cambiar-biblia" => Some(Mensaje::CambiarBiblia),
+            "elegir-pantalla" => Some(Mensaje::ElegirPantalla(numero()?.clamp(0, 99) as u32)),
+            "ver" => {
+                let est = &e.app.estado;
+                let visto = match est.visible() {
+                    None => "nada (no hay ventana de proyección)".to_owned(),
+                    Some(Cuadro::Negro) => "negro".to_owned(),
+                    Some(Cuadro::Diapositiva(d)) => {
+                        format!("{} ({} de {}): {}", d.cita.texto, d.parte + 1, d.partes, d.texto())
+                    }
+                    Some(Cuadro::Portada(i)) => format!("portada: {} / {}", i.nombre, i.ciudad),
+                };
+                let _ =
+                    writeln!(vistos, "línea {}: {resto} → presentando {}, proyector: {visto}", n + 1, est.presentando);
+                None
+            }
             "enter" => Some(Mensaje::Enter),
             "siguiente" => Some(Mensaje::Siguiente),
             "anterior" => Some(Mensaje::Anterior),
@@ -242,6 +295,10 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
         }
         e.esperar(0);
     }
+    if !vistos.is_empty() {
+        std::fs::create_dir_all(salida).map_err(|x| x.to_string())?;
+        std::fs::write(salida.join("ver.txt"), &vistos).map_err(|x| x.to_string())?;
+    }
     tiempos.sort_by(f64::total_cmp);
     listos.sort_by(f64::total_cmp);
     let pc = |v: &[f64], q: f64| v.get(((v.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(0.0);
@@ -269,4 +326,26 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
     std::fs::create_dir_all(salida).map_err(|x| x.to_string())?;
     std::fs::write(salida.join("tiempos.txt"), &informe).map_err(|x| x.to_string())?;
     Ok(informe)
+}
+
+/// Lee un PNG como RGBA. Devuelve `None` si no es un PNG o pasa de 4096 px.
+pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let mut d = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).ok()?));
+    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut r = d.read_info().ok()?;
+    let (w, h) = (r.info().width, r.info().height);
+    if w > 4096 || h > 4096 {
+        return None;
+    }
+    let mut buf = vec![0; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    buf.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buf,
+        png::ColorType::Rgb => buf.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::GrayscaleAlpha => buf.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::Indexed => return None,
+    };
+    Some((rgba, w, h))
 }

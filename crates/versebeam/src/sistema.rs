@@ -3,12 +3,13 @@
 use crate::app::Msj;
 use iced::futures::{SinkExt, Stream, channel::mpsc};
 use iced::{Point, Task, window};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use versebeam_core::{
     Biblia,
-    estado::{Mensaje, Pantalla, Pantallas},
+    estado::{Iglesia, Mensaje, Pantalla, Pantallas},
 };
 
 /// Identificador nativo de la ventana del panel (0 si todavía no se sabe).
@@ -22,6 +23,15 @@ pub fn empezar_reloj() {
 }
 
 /// Milisegundos desde `empezar_reloj`.
+/// Marcas de tiempo del arranque (para ver dónde se va el tiempo).
+pub static MARCAS: std::sync::Mutex<Vec<(&'static str, u128)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn marcar(que: &'static str) {
+    if let Ok(mut m) = MARCAS.lock() {
+        m.push((que, desde_el_inicio()));
+    }
+}
+
 pub fn desde_el_inicio() -> u128 {
     INICIO.get().map_or(0, |t| t.elapsed().as_millis())
 }
@@ -206,3 +216,67 @@ mod win {
 
 pub use win::{consola, extender};
 use win::{duplicadas, manija, monitor_del_panel, poner_encima};
+
+/// Carpeta donde esta computadora guarda la portada (`%APPDATA%\Versebeam`).
+fn carpeta_config() -> Option<PathBuf> {
+    let base = std::env::var_os("VERSEBEAM_CONFIG")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Versebeam")))
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".versebeam")))?;
+    Some(base)
+}
+
+/// Lee la portada guardada: nombre, ciudad y, si hay, la ruta del logo.
+pub fn leer_iglesia() -> Option<(Iglesia, Option<PathBuf>)> {
+    let dir = carpeta_config()?;
+    let texto = std::fs::read_to_string(dir.join("portada.txt")).ok()?;
+    let iglesia = iglesia_de_texto(&texto)?;
+    let logo = dir.join("logo.png");
+    Some((iglesia, logo.exists().then_some(logo)))
+}
+
+pub fn iglesia_de_texto(texto: &str) -> Option<Iglesia> {
+    let mut i = Iglesia::default();
+    for linea in texto.lines() {
+        match linea.split_once('\t') {
+            Some(("nombre", v)) => i.nombre = v.trim().to_owned(),
+            Some(("ciudad", v)) => i.ciudad = v.trim().to_owned(),
+            _ => {}
+        }
+    }
+    (!i.nombre.is_empty()).then_some(i)
+}
+
+/// Guarda la portada y copia el logo elegido. Devuelve dónde quedó el logo.
+pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Option<PathBuf>, String> {
+    let dir = carpeta_config().ok_or("no hay carpeta de configuración")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let limpio = |t: &str| t.replace(['\t', '\n', '\r'], " ");
+    let texto = format!("nombre\t{}\nciudad\t{}\n", limpio(&i.nombre), limpio(&i.ciudad));
+    std::fs::write(dir.join("portada.txt"), texto).map_err(|e| e.to_string())?;
+    let destino = dir.join("logo.png");
+    match logo {
+        None => {
+            let _ = std::fs::remove_file(&destino);
+            Ok(None)
+        }
+        Some(r) if r == destino => Ok(Some(destino)),
+        Some(r) => {
+            crate::captura::leer_png(r).ok_or("el logo tiene que ser un PNG de hasta 4096 px")?;
+            std::fs::copy(r, &destino).map_err(|e| e.to_string())?;
+            Ok(Some(destino))
+        }
+    }
+}
+
+/// Diálogo para elegir el logo de la iglesia (PNG).
+pub fn elegir_logo() -> Task<Msj> {
+    Task::future(async {
+        let archivo = rfd::AsyncFileDialog::new()
+            .set_title("Elegí el logo de la iglesia")
+            .add_filter("PNG", &["png"])
+            .pick_file()
+            .await;
+        Msj::LogoElegido(archivo.map(|a| a.path().to_path_buf()))
+    })
+}

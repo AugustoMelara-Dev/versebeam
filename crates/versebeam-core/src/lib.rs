@@ -6,6 +6,7 @@
 pub mod biblia;
 pub mod cita;
 pub mod estado;
+pub mod icono;
 pub mod libros;
 pub mod maqueta;
 

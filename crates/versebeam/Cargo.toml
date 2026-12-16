@@ -8,7 +8,7 @@ license.workspace = true
 
 [dependencies]
 display-info = "0.5"
-iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "advanced", "canvas"] }
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "advanced", "canvas", "image-without-codecs"] }
 iced_runtime = "0.14"
 png = "0.18"
 rfd = "0.15"
@@ -18,7 +18,11 @@ versebeam-core = { path = "../versebeam-core" }
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Devices_Display", "Win32_UI_WindowsAndMessaging", "Win32_System_Console"] }
 
 [dev-dependencies]
+gif = "0.13"
 iced_test = "0.14"
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

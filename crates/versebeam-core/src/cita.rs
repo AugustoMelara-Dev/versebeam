@@ -40,8 +40,8 @@ impl Pasaje {
     }
 
     /// Un solo versículo.
-    pub fn versiculo(libro: usize, capitulo: u16, vers: u16, biblia: &Biblia) -> Self {
-        Self { libro, capitulo, desde: vers, hasta: vers, entero: false, unico: biblia.capitulos(libro) == 1 }
+    pub fn versiculo(libro: usize, capitulo: u16, vers: u16) -> Self {
+        Self { libro, capitulo, desde: vers, hasta: vers, entero: false, unico: crate::libros::un_capitulo(libro) }
     }
 }
 
@@ -104,7 +104,7 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
     let mut validas: Vec<Pasaje> = Vec::new();
     let mut primer_error = None;
     for &l in &presentes {
-        let unico = biblia.capitulos(l) == 1;
+        let unico = crate::libros::un_capitulo(l);
         match lecturas(&numeros, pegado, unico, biblia.capitulos(l)) {
             Ok(ls) => {
                 for (cap, desde, hasta, entero) in ls {
@@ -309,12 +309,12 @@ fn lecturas(n: &Numeros, pegado: bool, unico: bool, capitulos: u16) -> Result<Ve
 fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: bool) -> Result<Pasaje, String> {
     let nombre = LIBROS[libro].nombre;
     let caps = b.capitulos(libro);
-    let unico = caps == 1;
+    let unico = crate::libros::un_capitulo(libro);
     if cap == 0 {
         return Err("No hay capítulo 0.".into());
     }
     let Some(vs) = u16::try_from(cap).ok().and_then(|c| b.capitulo(libro, c)) else {
-        return Err(if unico {
+        return Err(if caps == 1 {
             format!("{nombre} tiene un solo capítulo.")
         } else {
             format!("{nombre} tiene {caps} capítulos.")
