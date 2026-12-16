@@ -21,7 +21,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - `--captura` usa `--fondo` (lamina, oscuro, claro), rechaza opciones que no conoce y dice por qué una cita no se puede mostrar.
 - En una pantalla vertical o cuadrada (un televisor girado) el versículo ocupa el ancho y no se dibuja la lámina: no hay lugar para las dos.
 - `cargo xtask capturas --nuevas` también acepta las capturas que cambiaron, no solo las que faltan.
-- El nombre de la Biblia ya no se corta: si «2 de 3 · Reina-Valera 1909» no entra al lado de la cita, baja a un renglón propio. En una pantalla vertical la cita no crece más que el versículo.
+- El nombre de la Biblia ya no se corta, aunque tenga 60 letras: si «2 de 3 · Reina-Valera 1909» no entra al lado de la cita, baja a los renglones que necesite. En una pantalla vertical la cita no crece más que el versículo.
 - `--captura --letra` da los siete tamaños de -3 a 3 y rechaza los que no existen.
 
 ## [0.1.0]

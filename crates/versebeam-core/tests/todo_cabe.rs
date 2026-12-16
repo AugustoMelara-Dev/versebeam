@@ -82,13 +82,16 @@ fn todo_cabe_en_todas_las_pantallas() {
                                 }
                                 let real_cita = m.ancho(&x.cita.texto, x.cita_tam, fuentes::PANEL, 600);
                                 fuera("la cita", x.cita.x, real_cita);
-                                if x.biblia.texto.contains('…') {
-                                    fallar(format!("{cita} {w}x{h} t{tam}: el nombre de la Biblia se cortó: {}", x.biblia.texto));
+                                for b in &x.biblia {
+                                    if b.texto.contains('…') {
+                                        fallar(format!("{cita} {w}x{h} t{tam}: el nombre de la Biblia se cortó: {}", b.texto));
+                                    }
+                                    let real_biblia = m.ancho(&b.texto, x.biblia_tam, fuentes::PANEL, 400);
+                                    fuera("el nombre de la Biblia", b.x, real_biblia);
                                 }
-                                let real_biblia = m.ancho(&x.biblia.texto, x.biblia_tam, fuentes::PANEL, 400);
-                                fuera("el nombre de la Biblia", x.biblia.x, real_biblia);
                                 let arriba = x.lineas[0].y;
-                                let abajo = x.cita.y.max(x.biblia.y) + x.cita_alto_linea;
+                                let abajo =
+                                    x.biblia.iter().map(|b| b.y).fold(x.cita.y, f32::max) + x.cita_alto_linea;
                                 if arriba < sup - 0.5 || abajo > inf + 0.5 {
                                     fallar(format!(
                                         "{cita} {w}x{h} t{tam}: bloque {arriba:.0}..{abajo:.0} fuera de márgenes"

@@ -253,7 +253,9 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
                 f.fill_text(texto(x, d.tam, d.alto_linea, SERIF, s, con(tinta, a)));
             }
             f.fill_text(texto(&d.cita, d.cita_tam, d.cita_alto_linea, SANS_SEMI, s, con(tinta, a)));
-            f.fill_text(texto(&d.biblia, d.biblia_tam, d.cita_alto_linea, SANS, s, con(tinta, a)));
+            for b in &d.biblia {
+                f.fill_text(texto(b, d.biblia_tam, d.cita_alto_linea, SANS, s, con(tinta, a)));
+            }
         }
         Cuadro::Portada(i) => {
             let (izq, der, _, _) = Estilo::default().caja(w, h, l.fondo.lamina());

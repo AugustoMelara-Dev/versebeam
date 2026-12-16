@@ -125,7 +125,9 @@ pub struct Diapositiva {
     pub cita: Linea,
     pub cita_tam: f32,
     pub cita_alto_linea: f32,
-    pub biblia: Linea,
+    /// El nombre de la versión (con «2 de 3» si va en varias pantallas): un
+    /// renglón al lado de la cita, o uno o más debajo si ahí no entra.
+    pub biblia: Vec<Linea>,
     pub biblia_tam: f32,
     /// Parte de un versículo que no entra en una sola pantalla (desde 0).
     pub parte: usize,
@@ -330,26 +332,49 @@ impl Medidor {
         let cita_ancho = self.ancho(cita, cita_tam, fuentes::PANEL, 600);
         // El nombre de la versión va después de la cita. Si el versículo va en
         // varias pantallas, antes dice cuál es («2 de 3»). Si eso no entra al
-        // lado de la cita, baja a un renglón propio, y el versículo se reparte
-        // de nuevo con ese renglón reservado. Solo un nombre que ni solo entra
-        // se acorta con «…».
+        // lado de la cita, baja a uno o más renglones propios (por palabras, y
+        // una palabra que sola no entra, por letras), y el versículo se reparte
+        // de nuevo con esos renglones reservados. Nunca se acorta con «…».
         let rotulo = |k: usize, partes: usize| {
             if partes > 1 { format!("{} de {partes} · {biblia}", k + 1) } else { biblia.to_owned() }
         };
         let al_lado = der - (izq + cita_ancho + cita_tam * 0.6);
-        let abajo = self.ancho(&rotulo(partes - 1, partes), biblia_tam, fuentes::PANEL, 400) > al_lado;
-        if abajo {
-            cortes = reparte(2.0 * cita_alto);
+        let debajo = der - izq;
+        // Renglones del rótulo debajo de la cita: 0 si va al lado.
+        let mut renglones = 0;
+        loop {
+            let rotulos: Vec<String> = (0..partes).map(|k| rotulo(k, partes)).collect();
+            let hace_falta = if rotulos.iter().all(|r| self.ancho(r, biblia_tam, fuentes::PANEL, 400) <= al_lado) {
+                0
+            } else {
+                rotulos.iter().map(|r| self.partir(r, biblia_tam, debajo).len()).max().unwrap_or(1)
+            };
+            if hace_falta <= renglones {
+                break;
+            }
+            renglones = hace_falta;
+            cortes = reparte((1 + renglones) as f32 * cita_alto);
             partes = cortes.len() - 1;
         }
-        let (biblia_x, lugar, pie) = if abajo {
-            (izq, der - izq, 2.0 * cita_alto)
-        } else {
-            (izq + cita_ancho + cita_tam * 0.6, al_lado, cita_alto)
-        };
-        let biblias: Vec<String> =
-            (0..partes).map(|k| self.acortar(&rotulo(k, partes), biblia_tam, fuentes::PANEL, 400, lugar)).collect();
-        let anchos_biblia: Vec<f32> = biblias.iter().map(|b| self.ancho(b, biblia_tam, fuentes::PANEL, 400)).collect();
+        let pie = (1 + renglones) as f32 * cita_alto;
+        let biblias: Vec<Vec<Linea>> = (0..partes)
+            .map(|k| {
+                let r = rotulo(k, partes);
+                if renglones == 0 {
+                    let ancho = self.ancho(&r, biblia_tam, fuentes::PANEL, 400);
+                    vec![Linea { texto: r, x: (izq + cita_ancho + cita_tam * 0.6).round(), y: 0.0, ancho }]
+                } else {
+                    self.partir(&r, biblia_tam, debajo)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(n, texto)| {
+                            let ancho = self.ancho(&texto, biblia_tam, fuentes::PANEL, 400);
+                            Linea { texto, x: izq.round(), y: (n + 1) as f32 * cita_alto, ancho }
+                        })
+                        .collect()
+                }
+            })
+            .collect();
         (0..partes)
             .map(|k| {
                 let (i, j) = (cortes[k], cortes[k + 1]);
@@ -368,12 +393,8 @@ impl Medidor {
                     .collect();
                 let cita_y = arriba + filas.len() as f32 * alto_linea + separacion;
                 let cita = Linea { texto: cita.to_owned(), x: izq.round(), y: cita_y, ancho: cita_ancho };
-                let biblia = Linea {
-                    texto: biblias[k].clone(),
-                    x: biblia_x.round(),
-                    y: if abajo { cita_y + cita_alto } else { cita_y },
-                    ancho: anchos_biblia[k],
-                };
+                // Los renglones del rótulo, relativos a la cita.
+                let biblia = biblias[k].iter().map(|l| Linea { y: cita_y + l.y, ..l.clone() }).collect();
                 Diapositiva {
                     ancho,
                     alto,
@@ -396,6 +417,36 @@ impl Medidor {
 }
 
 impl Medidor {
+    /// Parte `texto` (letra de la cita) en renglones de `ancho` como máximo:
+    /// por palabras, y una palabra que sola no entra, por letras.
+    fn partir(&mut self, texto: &str, tam: f32, ancho: f32) -> Vec<String> {
+        let mut renglones = Vec::new();
+        let mut actual = String::new();
+        for palabra in texto.split(' ') {
+            let prueba = if actual.is_empty() { palabra.to_owned() } else { format!("{actual} {palabra}") };
+            if self.ancho(&prueba, tam, fuentes::PANEL, 400) <= ancho {
+                actual = prueba;
+                continue;
+            }
+            if !actual.is_empty() {
+                renglones.push(std::mem::take(&mut actual));
+            }
+            for c in palabra.chars() {
+                let mut con = actual.clone();
+                con.push(c);
+                if !actual.is_empty() && self.ancho(&con, tam, fuentes::PANEL, 400) > ancho {
+                    renglones.push(std::mem::replace(&mut actual, c.to_string()));
+                } else {
+                    actual = con;
+                }
+            }
+        }
+        if !actual.is_empty() {
+            renglones.push(actual);
+        }
+        renglones
+    }
+
     /// Parte en pedazos las palabras más anchas que `entra` (en la medida de referencia).
     fn cortar_largas(&mut self, palabras: Vec<String>, entra: f32, peso: u16) -> Vec<String> {
         let mut out = Vec::with_capacity(palabras.len());
@@ -589,11 +640,12 @@ mod pruebas {
         // La iglesia ve que es una continuación.
         for (k, x) in d.iter().enumerate() {
             assert_eq!(x.cita.texto, "Ester 8:9");
-            assert_eq!(x.biblia.texto, format!("{} de {} · RV", k + 1, d.len()));
-            assert!(x.biblia.x >= x.cita.x + x.cita.ancho);
+            assert_eq!(x.biblia.len(), 1);
+            assert_eq!(x.biblia[0].texto, format!("{} de {} · RV", k + 1, d.len()));
+            assert!(x.biblia[0].x >= x.cita.x + x.cita.ancho);
         }
         let corto = m.maquetar("Jesús lloró.", "Juan 11:35", "RV", 1024, 768, 0, true);
-        assert_eq!((corto[0].cita.texto.as_str(), corto[0].biblia.texto.as_str()), ("Juan 11:35", "RV"));
+        assert_eq!((corto[0].cita.texto.as_str(), corto[0].biblia[0].texto.as_str()), ("Juan 11:35", "RV"));
     }
 
     #[test]
@@ -625,6 +677,50 @@ mod pruebas {
         // En 5:4 y más ancho, la lámina sigue.
         assert!(lamina_cabe(1280.0, 1024.0) && lamina_cabe(1024.0, 768.0) && lamina_cabe(1920.0, 1080.0));
         assert!(!lamina_cabe(1200.0, 1200.0) && !lamina_cabe(768.0, 1366.0));
+    }
+
+    /// Un nombre de Biblia del largo máximo que se acepta (60 letras), con
+    /// espacios o sin ellos, se lee entero: nunca con «…».
+    #[test]
+    fn nombre_de_biblia_de_60_letras_se_lee_entero() {
+        let mut m = Medidor::default();
+        let nombres = [
+            "Nueva Versión Internacional de Estudio con Notas, del año 26",
+            "Versionmuylargasinespaciosparaverquepasaconlaspalabrasentera",
+        ];
+        assert!(nombres.iter().all(|n| n.chars().count() == 60));
+        let ester = "Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo; y escribióse conforme á todo lo que mandó Mardochêo, á los Judíos, y á los sátrapas, y á los capitanes, y á los príncipes de las provincias que había desde la India hasta la Etiopía, ciento veintisiete provincias; á cada provincia según su escribir, y á cada pueblo conforme á su lengua, á los Judíos también conforme á su escritura y lengua.";
+        for nombre in nombres {
+            for (texto, cita) in [("Jesús lloró.", "Juan 11:35"), (ester, "Ester 8:9")] {
+                for (w, h) in [(1920, 1080), (1366, 768), (1024, 768), (1280, 1024), (1080, 1920), (1200, 1200)] {
+                    for t in TAMANOS {
+                        for lamina in [true, false] {
+                            let (izq, der, _, inf) = m.estilo.caja(w as f32, h as f32, lamina);
+                            for d in m.maquetar(texto, cita, nombre, w, h, t, lamina) {
+                                let junto: String = d.biblia.iter().map(|b| b.texto.replace(' ', "")).collect();
+                                let rotulo = if d.partes > 1 {
+                                    format!("{} de {} · {nombre}", d.parte + 1, d.partes)
+                                } else {
+                                    nombre.to_owned()
+                                };
+                                assert_eq!(junto, rotulo.replace(' ', ""), "{w}x{h} t{t} {lamina}");
+                                for b in &d.biblia {
+                                    let real = m.ancho(&b.texto, d.biblia_tam, fuentes::PANEL, 400);
+                                    assert!(
+                                        b.x >= izq - 0.5 && b.x + real <= der + 0.5,
+                                        "{w}x{h} t{t} {lamina}: {b:?}"
+                                    );
+                                    assert!(
+                                        b.y + d.cita_alto_linea <= inf + 0.5,
+                                        "{w}x{h} t{t} {lamina}: {b:?} bajo {inf}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -696,7 +792,9 @@ mod pruebas {
             for t in [-3, 0, 8] {
                 let d = &m.maquetar("Y lloró Jesús.", "2 Tesalonicenses 3:18", nombre, w, h, t, true)[0];
                 let (_, der, _, _) = Estilo::default().caja(w as f32, h as f32, true);
-                assert!(d.biblia.x + d.biblia.ancho <= der + 0.5, "{w}x{h} {t}: {:?}", d.biblia);
+                for b in &d.biblia {
+                    assert!(b.x + b.ancho <= der + 0.5, "{w}x{h} {t}: {b:?}");
+                }
             }
         }
     }

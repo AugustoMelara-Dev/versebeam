@@ -1242,7 +1242,7 @@ mod pruebas {
                 e.actualizar(t);
             }
             let d = diapositiva(&e);
-            assert_eq!(d.biblia.texto, "Reina-Valera 1909");
+            assert_eq!(d.biblia[0].texto, "Reina-Valera 1909");
             assert!(d.texto().starts_with("Porque de tal manera"));
         }
     }

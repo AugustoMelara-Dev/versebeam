@@ -222,8 +222,8 @@ fn contraste_de_7_a_1_en_cada_versiculo() {
                                     .iter()
                                     .map(|l| (l.x + l.ancho + d.tam * 0.1, l.y, l.y + d.alto_linea))
                                     .chain(
-                                        [&d.cita, &d.biblia]
-                                            .into_iter()
+                                        std::iter::once(&d.cita)
+                                            .chain(&d.biblia)
                                             .map(|l| (l.x + l.ancho + d.cita_tam * 0.1, l.y, l.y + d.cita_alto_linea)),
                                     );
                                 for (x1, y0, y1) in cajas {
