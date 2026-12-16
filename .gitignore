@@ -3,3 +3,11 @@
 *.tmp
 # El encargo de identidad nombra a la institución: queda en disco, fuera del repo (D36).
 /diseno/PROMPT_2_IDENTIDAD.md
+# Notas de trabajo del dueño: quedan en su disco, fuera del repo y de su historia (D52).
+/PROMPT.md
+/CLAUDE.md
+/bible.md
+/ESTADO.md
+/tareas.json
+/informe.md
+/.claude/

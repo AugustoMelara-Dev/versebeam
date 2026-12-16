@@ -16,12 +16,16 @@ function Invoke-Paso([string]$nombre, [scriptblock]$accion) {
 }
 
 Invoke-Paso 'Archivos del proyecto' {
-    $faltan = @('PROMPT.md', 'CLAUDE.md', 'bible.md', 'ESTADO.md', 'decisiones.md',
-        'tareas.json', '.claude/settings.json', '.claude/skills/verify/SKILL.md', 'LICENSE') |
+    # Lo que un clon limpio necesita. Las notas de trabajo (PROMPT.md, CLAUDE.md,
+    # bible.md, ESTADO.md, tareas.json, informe.md, .claude/) quedan solo en el
+    # disco del dueño: si alguna vuelve a entrar al repo, falla.
+    $faltan = @('README.md', 'LICENSE', 'LICENCIAS-DE-TERCEROS.md', 'decisiones.md', 'PRUEBA_EN_IGLESIA.md',
+        '.cargo/config.toml', 'Cargo.lock', 'guiones/culto.txt') |
         Where-Object { -not (Test-Path $_) }
     if ($faltan) { Write-Host "Faltan: $($faltan -join ', ')"; $global:LASTEXITCODE = 1; return }
-    $null = Get-Content tareas.json -Raw | ConvertFrom-Json
-    $null = Get-Content .claude/settings.json -Raw | ConvertFrom-Json
+    $privados = @(git ls-files -- PROMPT.md CLAUDE.md bible.md ESTADO.md tareas.json informe.md .claude)
+    if ($privados) { Write-Host "Están en el repo y no deben: $($privados -join ', ')"; $global:LASTEXITCODE = 1; return }
+    if (Test-Path tareas.json) { $null = Get-Content tareas.json -Raw | ConvertFrom-Json }
 }
 Invoke-Paso 'Formato' { cargo fmt --all -- --check }
 Invoke-Paso 'Clippy' { cargo clippy --workspace --all-targets --locked -- -D warnings }
