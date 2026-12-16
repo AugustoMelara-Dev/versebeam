@@ -30,14 +30,14 @@ fn es_texto(e: &Estado) -> bool {
 fn pantallas_una_sola_la_proyeccion_tapa_y_esc_vuelve() {
     let mut e = con(vec![p(1, 0)], false, 1);
     e.actualizar(Mensaje::Presentar);
-    assert!(e.superpuesta && e.superpuesta_visible);
+    assert!(e.superpuesta() && e.superpuesta_visible());
     assert_eq!(e.destino().map(|d| d.id), Some(1));
     mandar(&mut e, "jn316");
     assert!(es_texto(&e));
     e.actualizar(Mensaje::Escape);
-    assert!(!e.superpuesta_visible, "Esc deja ver el panel");
+    assert!(!e.superpuesta_visible(), "Esc deja ver el panel");
     mandar(&mut e, "jn317");
-    assert!(e.superpuesta_visible && es_texto(&e), "Enter vuelve a tapar con lo nuevo");
+    assert!(e.superpuesta_visible() && es_texto(&e), "Enter vuelve a tapar con lo nuevo");
 }
 
 #[test]
@@ -45,11 +45,11 @@ fn pantallas_duplicadas_preguntan_antes_de_proyectar() {
     let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);
     e.actualizar(Mensaje::Presentar);
     assert_eq!(e.confirmar, Some(Confirmacion::Duplicadas));
-    assert!(!e.presentando && e.visible().is_none());
+    assert!(!e.presentando() && e.visible().is_none());
     e.actualizar(Mensaje::Enter);
     assert!(e.visible().is_none(), "Enter no confirma el aviso");
     e.actualizar(Mensaje::Confirmar);
-    assert!(e.presentando && e.superpuesta);
+    assert!(e.presentando() && e.superpuesta());
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn pantallas_el_panel_en_la_segunda_proyecta_en_la_primera() {
     let mut e = con(vec![p(1, 0), p(2, 1920)], false, 2);
     e.actualizar(Mensaje::Presentar);
     assert_eq!(e.destino().map(|d| d.id), Some(1));
-    assert!(!e.superpuesta);
+    assert!(!e.superpuesta());
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn pantallas_se_desconecta_el_hdmi_y_vuelve_en_negro() {
     // Se desconecta: la proyección se cierra y no tapa el panel; el operador sigue.
     e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0)], duplicadas: false, panel: Some(1) }));
     assert_eq!(e.visible(), None);
-    assert!(e.presentando, "la presentación sigue, esperando el proyector");
+    assert!(e.presentando(), "la presentación sigue, esperando el proyector");
     // Vuelve: sigue en negro hasta que el operador lo pida.
     e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0), p(2, 1920)], duplicadas: false, panel: Some(1) }));
     assert_eq!(e.destino().map(|d| d.id), Some(2));

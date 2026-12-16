@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use versebeam_core::{
     Biblia,
-    estado::{Iglesia, Mensaje, Pantalla, Pantallas},
+    estado::{Estado, Iglesia, Mensaje, Pantalla, Pantallas},
+    iglesia::Paquete,
+    preferencias::Preferencias,
 };
 
 /// Identificador nativo de la ventana del panel (0 si todavía no se sabe).
@@ -226,13 +228,28 @@ fn carpeta_config() -> Option<PathBuf> {
     Some(base)
 }
 
+/// Preferencias guardadas; si no hay o no se entienden, las de siempre.
+pub fn leer_preferencias() -> Preferencias {
+    carpeta_config()
+        .and_then(|d| std::fs::read_to_string(d.join("preferencias.txt")).ok())
+        .map_or_else(Preferencias::default, |t| Preferencias::de_texto(&t))
+}
+
+/// Si no se puede guardar, la app sigue igual: la próxima vez arranca como siempre.
+pub fn guardar_preferencias(p: &Preferencias) {
+    if let Some(dir) = carpeta_config() {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("preferencias.txt"), p.a_texto());
+    }
+}
+
 /// Lee la portada guardada: nombre, ciudad y, si hay, la ruta del logo.
 pub fn leer_iglesia() -> Option<(Iglesia, Option<PathBuf>)> {
     let dir = carpeta_config()?;
     let texto = std::fs::read_to_string(dir.join("portada.txt")).ok()?;
     let iglesia = iglesia_de_texto(&texto)?;
-    let logo = dir.join("logo.png");
-    Some((iglesia, logo.exists().then_some(logo)))
+    let logo = ["logo.png", "logo.svg"].into_iter().map(|n| dir.join(n)).find(|r| r.exists());
+    Some((iglesia, logo))
 }
 
 pub fn iglesia_de_texto(texto: &str) -> Option<Iglesia> {
@@ -254,19 +271,169 @@ pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Op
     let limpio = |t: &str| t.replace(['\t', '\n', '\r'], " ");
     let texto = format!("nombre\t{}\nciudad\t{}\n", limpio(&i.nombre), limpio(&i.ciudad));
     std::fs::write(dir.join("portada.txt"), texto).map_err(|e| e.to_string())?;
-    let destino = dir.join("logo.png");
+    let viejos = ["logo.png", "logo.svg"].map(|n| dir.join(n));
     match logo {
         None => {
-            let _ = std::fs::remove_file(&destino);
+            for v in &viejos {
+                let _ = std::fs::remove_file(v);
+            }
             Ok(None)
         }
-        Some(r) if r == destino => Ok(Some(destino)),
+        Some(r) if viejos.iter().any(|v| v == r) => Ok(Some(r.to_path_buf())),
         Some(r) => {
-            crate::captura::leer_png(r).ok_or("el logo tiene que ser un PNG de hasta 4096 px")?;
+            crate::captura::leer_logo(r).ok_or("el logo tiene que ser un PNG de hasta 4096 px o un SVG")?;
+            let ext = if r.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
+            let destino = dir.join(format!("logo.{ext}"));
             std::fs::copy(r, &destino).map_err(|e| e.to_string())?;
+            for v in viejos.iter().filter(|v| **v != destino) {
+                let _ = std::fs::remove_file(v);
+            }
             Ok(Some(destino))
         }
     }
+}
+
+// ─────────────────────────── Versiones nuevas ───────────────────────────
+//
+// La única conexión a internet de la app: al abrir, si el operador no la
+// apagó y no se está presentando, pregunta a las Releases de GitHub si hay
+// una versión nueva. No manda nada sobre quién la usa.
+
+/// Dónde están las versiones publicadas.
+pub const REPOSITORIO: &str = "https://github.com/AugustoMelara-Dev/versebeam";
+
+/// Con `VERSEBEAM_ACTUALIZAR_DE=carpeta` se usa una carpeta local (para probar
+/// el ciclo sin internet).
+fn administrador() -> Option<velopack::UpdateManager> {
+    let r = match std::env::var_os("VERSEBEAM_ACTUALIZAR_DE") {
+        Some(dir) => velopack::UpdateManager::new(velopack::sources::FileSource::new(dir), None, None),
+        None => {
+            velopack::UpdateManager::new(velopack::sources::GithubSource::new(REPOSITORIO, None, false), None, None)
+        }
+    };
+    // Falla si la app no está instalada (portable o compilada a mano): nada.
+    r.ok()
+}
+
+/// Busca en segundo plano. Sin internet, sin instalación o al día: `None`.
+pub fn buscar_novedades() -> Task<Msj> {
+    Task::perform(
+        async {
+            let (tx, rx) = iced::futures::channel::oneshot::channel();
+            std::thread::spawn(move || {
+                let v = administrador().and_then(|m| match m.check_for_updates() {
+                    Ok(velopack::UpdateCheck::UpdateAvailable(u)) => Some(u.TargetFullRelease.Version.clone()),
+                    _ => None,
+                });
+                let _ = tx.send(v);
+            });
+            rx.await.ok().flatten()
+        },
+        |v| Msj::Estado(Mensaje::Novedad(v)),
+    )
+}
+
+/// Baja la versión nueva, la instala y reinicia la app. Si algo falla, avisa
+/// y sigue todo como estaba.
+pub fn actualizar() -> Task<Msj> {
+    Task::perform(
+        async {
+            let (tx, rx) = iced::futures::channel::oneshot::channel();
+            std::thread::spawn(move || {
+                let r = (|| {
+                    let m = administrador().ok_or("esta copia no está instalada")?;
+                    let velopack::UpdateCheck::UpdateAvailable(u) = m.check_for_updates().map_err(|e| e.to_string())?
+                    else {
+                        return Err("no hay una versión nueva".to_owned());
+                    };
+                    m.download_updates(&u, None).map_err(|e| e.to_string())?;
+                    // Cierra la app, instala y la vuelve a abrir.
+                    m.apply_updates_and_restart(&u.TargetFullRelease).map_err(|e| e.to_string())
+                })();
+                let _ = tx.send(r);
+            });
+            rx.await.unwrap_or_else(|_| Err("se cortó la descarga".to_owned()))
+        },
+        Msj::Actualizado,
+    )
+}
+
+/// La versión que se usó la última vez (y se anota la de ahora). La primera
+/// vez, o con una versión vieja que no la anotaba, `None`.
+pub fn version_anterior() -> Option<String> {
+    let dir = carpeta_config()?;
+    let archivo = dir.join("version.txt");
+    let antes = std::fs::read_to_string(&archivo).ok().map(|t| t.trim().to_owned());
+    let ahora = env!("CARGO_PKG_VERSION");
+    if antes.as_deref() != Some(ahora) && std::fs::create_dir_all(&dir).is_ok() {
+        let _ = std::fs::write(&archivo, ahora);
+    }
+    antes
+}
+
+/// Nunca se usó la app en esta computadora: no hay portada ni preferencias.
+pub fn primera_vez() -> bool {
+    carpeta_config().is_some_and(|d| !d.join("portada.txt").exists() && !d.join("preferencias.txt").exists())
+}
+
+/// Guarda en un solo archivo la portada, el logo y las preferencias.
+pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Logo>) -> Result<(), String> {
+    let logo = match logo {
+        Some(l) => {
+            let ext = if l.ruta.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
+            Some((std::fs::read(&l.ruta).map_err(|e| e.to_string())?, ext.to_owned()))
+        }
+        None => None,
+    };
+    let paquete = Paquete { iglesia: e.iglesia.clone(), preferencias: e.preferencias(), logo };
+    std::fs::write(ruta, paquete.a_texto()).map_err(|e| e.to_string())
+}
+
+/// Lee un archivo exportado y lo deja guardado en esta computadora. Devuelve
+/// lo leído y dónde quedó el logo.
+pub fn importar(ruta: &std::path::Path) -> Result<(Paquete, Option<PathBuf>), String> {
+    let texto = std::fs::read_to_string(ruta).map_err(|_| "no se pudo leer el archivo".to_owned())?;
+    let paquete = Paquete::de_texto(&texto)?;
+    let dir = carpeta_config().ok_or("no hay carpeta de configuración")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let logo = match &paquete.logo {
+        Some((bytes, ext)) => {
+            let temporal = dir.join(format!("importado.{ext}"));
+            std::fs::write(&temporal, bytes).map_err(|e| e.to_string())?;
+            let r = paquete.iglesia.as_ref().map_or(Ok(None), |i| guardar_iglesia(i, Some(&temporal)));
+            let _ = std::fs::remove_file(&temporal);
+            r?
+        }
+        None => match &paquete.iglesia {
+            Some(i) => guardar_iglesia(i, None)?,
+            None => None,
+        },
+    };
+    guardar_preferencias(&paquete.preferencias);
+    Ok((paquete, logo))
+}
+
+pub fn elegir_donde_exportar() -> Task<Msj> {
+    Task::future(async {
+        let archivo = rfd::AsyncFileDialog::new()
+            .set_title("Exportar la configuración")
+            .set_file_name("versebeam.config")
+            .add_filter("Configuración de Versebeam", &["config"])
+            .save_file()
+            .await;
+        Msj::Exportado(archivo.map(|a| a.path().to_path_buf()))
+    })
+}
+
+pub fn elegir_que_importar() -> Task<Msj> {
+    Task::future(async {
+        let archivo = rfd::AsyncFileDialog::new()
+            .set_title("Importar una configuración")
+            .add_filter("Configuración de Versebeam", &["config"])
+            .pick_file()
+            .await;
+        Msj::Importado(archivo.map(|a| a.path().to_path_buf()))
+    })
 }
 
 /// Diálogo para elegir el logo de la iglesia (PNG).
@@ -274,7 +441,7 @@ pub fn elegir_logo() -> Task<Msj> {
     Task::future(async {
         let archivo = rfd::AsyncFileDialog::new()
             .set_title("Elegí el logo de la iglesia")
-            .add_filter("PNG", &["png"])
+            .add_filter("PNG o SVG", &["png", "svg"])
             .pick_file()
             .await;
         Msj::LogoElegido(archivo.map(|a| a.path().to_path_buf()))

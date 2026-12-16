@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use versebeam_core::{
     Biblia,
-    estado::{Cuadro, Estado, Iglesia, Mensaje, Pantalla, Pantallas, Tema},
+    estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas},
     maqueta::fuentes,
 };
 
@@ -30,7 +30,7 @@ impl Pintor {
             fs.load_font(f.into());
         }
         drop(fs);
-        let renderer = iced::futures::executor::block_on(Renderer::new(vista::INTER, Pixels(16.0), Some("tiny-skia")))
+        let renderer = iced::futures::executor::block_on(Renderer::new(vista::SANS, Pixels(16.0), Some("tiny-skia")))
             .ok_or("No pude crear el dibujante tiny-skia.")?;
         Ok(Self { renderer })
     }
@@ -115,27 +115,28 @@ impl Ensayo {
         self.app.estado.actualizar(Mensaje::Tic(self.t));
         self.app.estado.actualizar(m);
         self.app.listo = self.app.estado.vista_listo().map(versebeam_core::estado::Cuadro::Diapositiva);
-        self.app.preparar_lista();
+        self.app.preparar();
     }
 
     pub fn esperar(&mut self, ms: u64) {
         self.t += ms;
         self.app.estado.actualizar(Mensaje::Tic(self.t));
+        self.app.preparar();
     }
 
     pub fn proyeccion(&mut self) -> (Vec<u8>, u32, u32) {
         let (w, h) = self.app.estado.resolucion();
-        (self.pintor.pintar(vista::proyeccion(&self.app.estado, None), w, h), w, h)
+        (self.pintor.pintar(vista::proyeccion(&self.app), w, h), w, h)
     }
 
     pub fn panel(&mut self) -> (Vec<u8>, u32, u32) {
         self.panel_a(1.0)
     }
 
-    /// Dónde queda la lista del capítulo en el panel, después de bajar hasta lo
-    /// listo como hace la app: el rectángulo visible y el de cada fila, ya
-    /// movidas por el desplazamiento.
-    pub fn medir_lista(&mut self) -> (iced::Rectangle, Vec<iced::Rectangle>) {
+    /// Dónde queda la página del capítulo en el panel, después de bajar hasta lo
+    /// que sigue como hace la app: el rectángulo visible y el de cada versículo
+    /// (con su número), ya movidos por el desplazamiento.
+    pub fn medir_lista(&mut self) -> (iced::Rectangle, Vec<(u16, iced::Rectangle)>) {
         let tam = Size::new(self.panel.0 as f32, self.panel.1 as f32);
         let mut ui = UserInterface::build(vista::panel(&self.app), tam, Cache::default(), &mut self.pintor.renderer);
         let mut op = vista::arriba_de_la_lista(&self.app.estado)
@@ -149,7 +150,7 @@ impl Ensayo {
         let mut m = MedirLista::default();
         ui.operate(&self.pintor.renderer, &mut m);
         let corrida = m.corrimiento;
-        let filas = m.filas.into_iter().map(|f| iced::Rectangle { y: f.y - corrida, ..f }).collect();
+        let filas = m.filas.into_iter().map(|(n, f)| (n, iced::Rectangle { y: f.y - corrida, ..f })).collect();
         (m.visible, filas)
     }
 
@@ -163,7 +164,7 @@ impl Ensayo {
     }
 }
 
-/// `--captura "jn 3:16" --tema oscuro --tam 1920x1080 --salida x.png
+/// `--captura "jn 3:16" --fondo lamina --tam 1920x1080 --salida x.png
 /// [--vista panel] [--antes "jn 3:15" --momento 200] [--letra 1] [--negro]`
 pub fn captura(args: &[String]) -> Result<String, String> {
     let valor = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
@@ -177,10 +178,11 @@ pub fn captura(args: &[String]) -> Result<String, String> {
     } else {
         e.pantallas(&[(1366, 768), tam], false);
     }
-    e.app.estado.tema = match valor("--tema").as_deref() {
-        None | Some("oscuro") => Tema::Oscuro,
-        Some("claro") => Tema::Claro,
-        Some(o) => return Err(format!("Tema desconocido «{o}»: usá oscuro o claro.")),
+    e.app.estado.fondo = match valor("--fondo").as_deref() {
+        None | Some("lamina") => Fondo::Lamina,
+        Some("oscuro") => Fondo::Oscuro,
+        Some("claro") => Fondo::Claro,
+        Some(o) => return Err(format!("Fondo desconocido «{o}»: usá lamina, oscuro o claro.")),
     };
     let letra: i8 = valor("--letra").map_or(Ok(0), |l| l.parse().map_err(|_| format!("Letra inválida «{l}».")))?;
     e.enviar(Mensaje::Letra(letra));
@@ -257,8 +259,12 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
                     }
                     Some(Cuadro::Portada(i)) => format!("portada: {} / {}", i.nombre, i.ciudad),
                 };
-                let _ =
-                    writeln!(vistos, "línea {}: {resto} → presentando {}, proyector: {visto}", n + 1, est.presentando);
+                let _ = writeln!(
+                    vistos,
+                    "línea {}: {resto} → presentando {}, proyector: {visto}",
+                    n + 1,
+                    est.presentando()
+                );
                 None
             }
             "enter" => Some(Mensaje::Enter),
@@ -266,7 +272,8 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             "anterior" => Some(Mensaje::Anterior),
             "esc" => Some(Mensaje::Escape),
             "negro" => Some(Mensaje::Negro),
-            "tema" => Some(Mensaje::Tema),
+            "fondo" => Some(Mensaje::Fondo),
+            "capitulo" => Some(Mensaje::Capitulo(numero()?.clamp(-1, 1) as i8)),
             "confirmar" => Some(Mensaje::Confirmar),
             "cancelar" => Some(Mensaje::Cancelar),
             "letra" => Some(Mensaje::Letra(numero()?.clamp(-1, 1) as i8)),
@@ -300,9 +307,9 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             otra => return Err(error(&format!("No conozco la orden «{otra}»."))),
         };
         let Some(m) = m else { continue };
-        if e.app.estado.presentando {
+        if e.app.estado.presentando() {
             let t = teclas.get_or_insert(0);
-            if e.app.estado.vivo.is_none() {
+            if e.app.estado.vivo().is_none() {
                 *t += if let Mensaje::Escribir(s) = &m { s.chars().count() } else { 1 };
             }
         }
@@ -351,6 +358,32 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
 }
 
 /// Lee un PNG como RGBA. Devuelve `None` si no es un PNG o pasa de 4096 px.
+/// Lee el logo de la iglesia, PNG o SVG, como RGBA. Un SVG se dibuja a 512 px
+/// de alto (o menos, si es muy ancho).
+pub fn leer_logo(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let svg = ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    if !svg {
+        return leer_png(ruta);
+    }
+    let datos = std::fs::read(ruta).ok()?;
+    let arbol = resvg::usvg::Tree::from_data(&datos, &resvg::usvg::Options::default()).ok()?;
+    let t = arbol.size();
+    let escala = (512.0 / t.height()).min(2048.0 / t.width());
+    let (w, h) = ((t.width() * escala).ceil() as u32, (t.height() * escala).ceil() as u32);
+    let mut lienzo = resvg::tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
+    resvg::render(&arbol, resvg::tiny_skia::Transform::from_scale(escala, escala), &mut lienzo.as_mut());
+    // tiny-skia guarda el color multiplicado por la opacidad; iced lo quiere sin multiplicar.
+    let rgba = lienzo
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    Some((rgba, lienzo.width(), lienzo.height()))
+}
+
 pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let mut d = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).ok()?));
     d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -376,7 +409,7 @@ pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
 struct MedirLista {
     visible: iced::Rectangle,
     corrimiento: f32,
-    filas: Vec<iced::Rectangle>,
+    filas: Vec<(u16, iced::Rectangle)>,
 }
 
 impl iced::advanced::widget::Operation for MedirLista {
@@ -400,8 +433,8 @@ impl iced::advanced::widget::Operation for MedirLista {
 
     fn container(&mut self, id: Option<&iced::widget::Id>, limites: iced::Rectangle) {
         // El capítulo más largo (Salmos 119) tiene 176 versículos.
-        if id.is_some_and(|i| (1..=176).any(|n| *i == vista::fila_id(n))) {
-            self.filas.push(limites);
+        if let Some(n) = id.and_then(|i| (1..=176).find(|n| *i == vista::fila_id(*n))) {
+            self.filas.push((n, limites));
         }
     }
 }

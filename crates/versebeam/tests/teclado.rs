@@ -30,7 +30,7 @@ fn teclado_las_teclas_del_culto() {
     assert_eq!(c("+", Modifiers::CTRL), Some(Mensaje::Letra(1)));
     assert_eq!(c("=", Modifiers::CTRL), Some(Mensaje::Letra(1)));
     assert_eq!(c("-", Modifiers::CTRL), Some(Mensaje::Letra(-1)));
-    assert_eq!(c("t", Modifiers::CTRL), Some(Mensaje::Tema));
+    assert_eq!(c("t", Modifiers::CTRL), Some(Mensaje::Fondo));
     // Fuera del panel (proyección al frente) el control remoto pone negro.
     assert_eq!(c("b", Modifiers::empty()), Some(Mensaje::Escribir("b".into())));
     assert_eq!(c(".", Modifiers::empty()), Some(Mensaje::Escribir(".".into())));

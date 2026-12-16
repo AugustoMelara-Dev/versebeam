@@ -58,10 +58,10 @@ Invoke-Paso 'Modo captura' {
     if ($n -ne 8) { Write-Host "Se esperaban 8 capturas y hay $n"; $global:LASTEXITCODE = 1 }
 }
 Invoke-Paso 'Imports del ejecutable (sin VCRUNTIME140.dll)' { pwsh -NoProfile -File scripts/imports.ps1 $exe }
-Invoke-Paso 'Tamaño del ejecutable (meta 6: menos de 30 MB)' {
+Invoke-Paso 'Tamaño del ejecutable (meta 6: menos de 45 MB con las láminas)' {
     $mb = (Get-Item $exe).Length / 1MB
     Write-Host ("   {0:N1} MB" -f $mb)
-    if ($mb -ge 30) { $global:LASTEXITCODE = 1 }
+    if ($mb -ge 45) { $global:LASTEXITCODE = 1 }
 }
 
 Write-Host 'TODO EN VERDE' -ForegroundColor Green

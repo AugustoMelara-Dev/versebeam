@@ -2,3 +2,6 @@
 # Redistributable». scripts/imports.ps1 lo comprueba (check.ps1 y la CI).
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+[alias]
+xtask = "run --quiet --release --package xtask --"

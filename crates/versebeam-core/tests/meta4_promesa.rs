@@ -1,6 +1,7 @@
 //! Meta 4: al proyector no llega nada que el operador no haya mandado.
 //! 100.000 secuencias aleatorias de mensajes, con cambios de pantallas,
-//! errores y cambios de Biblia. La portada sale solo con F6.
+//! errores y cambios de Biblia. La portada sale solo con F6. El aviso de una
+//! versión nueva nunca aparece ni se busca ni se instala mientras se presenta.
 
 mod comun;
 
@@ -9,7 +10,7 @@ use std::sync::Arc;
 use versebeam_core::{
     Biblia,
     cita::{self, Lectura},
-    estado::{Cuadro, Estado, Iglesia, Mensaje},
+    estado::{Cuadro, Efecto, Estado, Iglesia, Mensaje},
     maqueta::Medidor,
 };
 
@@ -63,7 +64,7 @@ const CONSULTAS: [&str; 24] = [
 ];
 
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(25) {
+    match r.hasta(26) {
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -74,7 +75,7 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
         10 => Mensaje::Escape,
         11 => Mensaje::Negro,
         12 => Mensaje::Letra(if r.hasta(2) == 0 { 1 } else { -1 }),
-        13 => Mensaje::Tema,
+        13 => Mensaje::Fondo,
         14 => Mensaje::Presentar,
         15 => Mensaje::Clic { versiculo: r.hasta(40) as u16, extender: r.hasta(2) == 0 },
         16 => Mensaje::ElegirOpcion(r.hasta(3)),
@@ -96,6 +97,12 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
                 ciudad: r.de(&["Tegucigalpa", ""]).to_string(),
             }),
         },
+        23 => match r.hasta(4) {
+            0 => Mensaje::BuscarNovedades,
+            1 => Mensaje::Novedad(Some("0.3.0".into())),
+            2 => Mensaje::Novedad(None),
+            _ => Mensaje::Actualizar,
+        },
         _ => Mensaje::Tic(r.n() % 100_000),
     }
 }
@@ -108,7 +115,7 @@ fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::Anterior
         | Mensaje::Negro
         | Mensaje::Letra(_)
-        | Mensaje::Tema
+        | Mensaje::Fondo
         | Mensaje::Presentar
         | Mensaje::Portada
         | Mensaje::Confirmar => true,
@@ -161,10 +168,11 @@ fn meta4_nada_sale_sin_que_el_operador_lo_mande() {
                                 otro => format!("{otro:?}"),
                             });
                             let iglesia = e.iglesia.clone();
-                            e.actualizar(m.clone());
+                            let presentaba = e.presentando();
+                            let efectos = e.actualizar(m.clone());
                             pasos += 1;
                             let despues = visto(&e);
-                            if m == Mensaje::Portada && e.presentando {
+                            if m == Mensaje::Portada && e.presentando() {
                                 pedida = iglesia;
                             }
                             let falla = |q: &str| format!("semilla {semilla}: {q}\n  antes {antes:?}\n  después {despues:?}\n  pasos {historia:?}");
@@ -179,16 +187,24 @@ fn meta4_nada_sale_sin_que_el_operador_lo_mande() {
                             if m == Mensaje::Enter && listo.is_none() && despues != antes {
                                 fallas.push(falla("Enter sin nada listo cambió el proyector"));
                             }
-                            if !e.presentando && despues != Visto::Nada {
+                            if !e.presentando() && despues != Visto::Nada {
                                 fallas.push(falla("se proyecta sin estar presentando"));
                             }
                             if e.destino() != destino.as_ref()
-                                && !e.superpuesta
+                                && !e.superpuesta()
                                 && !matches!(despues, Visto::Nada | Visto::Negro)
                             {
                                 fallas.push(falla("la proyección cambió de pantalla con contenido"));
                             }
-                            if !e.presentando {
+                            if presentaba
+                                && efectos.iter().any(|f| matches!(f, Efecto::BuscarNovedades | Efecto::Actualizar(_)))
+                            {
+                                fallas.push(falla("se buscó o se instaló una versión nueva mientras se presentaba"));
+                            }
+                            if e.presentando() && e.aviso_novedad().is_some() {
+                                fallas.push(falla("el aviso de versión nueva apareció mientras se presentaba"));
+                            }
+                            if !e.presentando() {
                                 pedida = None;
                             }
                             if let Visto::Portada(i) = &despues

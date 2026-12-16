@@ -1,12 +1,13 @@
 //! Meta 3: ninguna letra perdida ni cortada. Cada versículo, en cada
-//! resolución y cada tamaño de letra, cabe dentro de los márgenes, y al unir
-//! sus diapositivas sale el texto original. Nada toca la séptima columna.
+//! resolución, cada tamaño de letra y con lámina o sin ella, cabe dentro de
+//! los márgenes, y al unir sus diapositivas sale el texto original. Con
+//! lámina, ninguna letra llega a la parte de la lámina que puede tener caras.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use versebeam_core::{
     Biblia,
     libros::LIBROS,
-    maqueta::{Diapositiva, Medidor, TAMANOS},
+    maqueta::{Diapositiva, LAMINA_MAX, Medidor, SIN_CARAS, TAMANOS, fuentes},
 };
 
 const RESOLUCIONES: [(u32, u32); 3] = [(1920, 1080), (1366, 768), (1024, 768)];
@@ -40,11 +41,11 @@ fn meta3_todo_cabe_en_todas_las_pantallas() {
                     if !m.cubre(texto) {
                         fallar(format!("{cita}: la fuente no tiene todos los caracteres"));
                     }
-                    for (w, h) in RESOLUCIONES {
+                    for ((w, h), lamina) in RESOLUCIONES.into_iter().flat_map(|r| [(r, true), (r, false)]) {
                         let (wf, hf) = (w as f32, h as f32);
                         for tam in TAMANOS {
                             casos.fetch_add(1, Ordering::Relaxed);
-                            let d: Vec<Diapositiva> = m.maquetar(texto, cita, "Reina-Valera 1909", w, h, tam);
+                            let d: Vec<Diapositiva> = m.maquetar(texto, cita, "Reina-Valera 1909", w, h, tam, lamina);
                             diapositivas.fetch_add(d.len(), Ordering::Relaxed);
                             max_partes.fetch_max(d.len(), Ordering::Relaxed);
                             if d.len() > 1 {
@@ -52,12 +53,17 @@ fn meta3_todo_cabe_en_todas_las_pantallas() {
                             }
                             let unido = d.iter().map(Diapositiva::texto).collect::<Vec<_>>().join(" ");
                             if unido != *texto {
-                                fallar(format!("{cita} {w}x{h} t{tam}: el texto unido no es el original"));
+                                fallar(format!("{cita} {w}x{h} t{tam} {lamina}: el texto unido no es el original"));
                             }
                             for x in &d {
-                                // La caja del texto, y aparte el borde duro: la séptima columna.
-                                let (izq, der, sup, inf) = e.caja(wf, hf);
-                                let septima = wf * 6.0 / 7.0;
+                                // La caja del texto, y aparte el borde duro: donde la lámina
+                                // puede tener caras, o el margen derecho sin lámina.
+                                let (izq, der, sup, inf) = e.caja(wf, hf, lamina);
+                                let septima = if lamina {
+                                    wf - LAMINA_MAX * hf * (1.0 - SIN_CARAS)
+                                } else {
+                                    wf * (1.0 - e.margen_x)
+                                };
                                 let fuera = |que: &str, x0: f32, ancho: f32| {
                                     if x0 < izq - 0.5 || x0 + ancho > der + 0.5 || x0 + ancho >= septima {
                                         fallar(format!(
@@ -70,9 +76,9 @@ fn meta3_todo_cabe_en_todas_las_pantallas() {
                                     let real = m.ancho_linea(&l.texto, x.tam, x.peso);
                                     fuera(&format!("la línea «{}»", l.texto), l.x, real);
                                 }
-                                let real_cita = m.ancho(&x.cita.texto, x.cita_tam, "Inter", 600);
+                                let real_cita = m.ancho(&x.cita.texto, x.cita_tam, fuentes::PANEL, 600);
                                 fuera("la cita", x.cita.x, real_cita);
-                                let real_biblia = m.ancho(&x.biblia.texto, x.biblia_tam, "Inter", 400);
+                                let real_biblia = m.ancho(&x.biblia.texto, x.biblia_tam, fuentes::PANEL, 400);
                                 fuera("el nombre de la Biblia", x.biblia.x, real_biblia);
                                 let arriba = x.lineas[0].y;
                                 let abajo = x.cita.y + x.cita_alto_linea;
@@ -90,7 +96,7 @@ fn meta3_todo_cabe_en_todas_las_pantallas() {
     });
     let fallas = fallas.into_inner().unwrap();
     let informe = format!(
-        "meta3: {} casos ({} versículos × 3 resoluciones × {} tamaños), {} diapositivas, {} versículos repartidos en varias, máximo {} partes, {} fallas\n",
+        "meta3: {} casos ({} versículos × 3 resoluciones × {} tamaños × con y sin lámina), {} diapositivas, {} versículos repartidos en varias, máximo {} partes, {} fallas\n",
         casos.load(Ordering::Relaxed),
         versiculos.len(),
         TAMANOS.count(),

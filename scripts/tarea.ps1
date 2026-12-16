@@ -69,7 +69,7 @@ switch ($Id) {
         $exe = 'target/release/versebeam.exe'
         Exigir $exe
         $mb = (Get-Item $exe).Length / 1MB
-        if ($mb -ge 30) { Fallar ("pesa {0:N1} MB" -f $mb) }
+        if ($mb -ge 45) { Fallar ("pesa {0:N1} MB" -f $mb) }
         # El ícono de 256 px tiene que estar adentro del .exe, byte por byte.
         $ico = [IO.File]::ReadAllBytes('crates/versebeam/assets/versebeam.ico')
         $n = $ico[4]; $e = 6 + 16 * ($n - 1)

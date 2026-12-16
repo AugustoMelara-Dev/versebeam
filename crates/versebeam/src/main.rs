@@ -13,6 +13,9 @@ const AYUDA: &str = "Versebeam: proyecta versículos de la Biblia.
   versebeam --guion culto.txt [--salida carpeta]";
 
 fn main() -> ExitCode {
+    // Lo primero: el instalador llama a la app al instalar, actualizar y
+    // desinstalar; en esos casos hace lo suyo y sale.
+    velopack::VelopackApp::build().run();
     sistema::empezar_reloj();
     sistema::elegir_dibujante();
     let args: Vec<String> = std::env::args().skip(1).collect();

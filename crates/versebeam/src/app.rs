@@ -1,6 +1,6 @@
 //! La app: un solo estado, la ventana del panel y la de proyección.
 
-use crate::{sistema, vista};
+use crate::{laminas::Laminas, sistema, vista};
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use iced::widget::image;
 use iced::widget::operation;
@@ -13,6 +13,7 @@ use versebeam_core::{
     estado::{Cuadro, Efecto, Estado, Iglesia, Mensaje, Pantalla},
     icono,
     maqueta::fuentes,
+    preferencias::Preferencias,
 };
 
 pub const BUSCAR: &str = "buscar";
@@ -27,13 +28,44 @@ pub struct Logo {
     pub ancho: u32,
     pub alto: u32,
     pub ruta: PathBuf,
+    /// Luminancia media de lo que se ve del logo (para decidir la placa).
+    pub luminancia: f32,
+    /// La placa blanca y la oscura, ya con la forma del logo más su margen.
+    /// Son imágenes y no trazos: así quedan encima de la lámina.
+    pub placas: [image::Handle; 2],
 }
+
+/// Margen de la placa alrededor del logo, en fracción del alto del logo.
+pub const MARGEN_PLACA: f32 = 0.14;
 
 impl Logo {
     pub fn leer(ruta: PathBuf) -> Option<Self> {
-        let (rgba, ancho, alto) = crate::captura::leer_png(&ruta)?;
-        Some(Self { imagen: image::Handle::from_rgba(ancho, alto, rgba), ancho, alto, ruta })
+        let (rgba, ancho, alto) = crate::captura::leer_logo(&ruta)?;
+        let luminancia = versebeam_core::iglesia::luminancia_media(&rgba).unwrap_or(1.0);
+        let placas = [[255, 255, 255], [0x05, 0x09, 0x0d]].map(|c| placa(ancho as f32 / alto.max(1) as f32, c));
+        Some(Self { imagen: image::Handle::from_rgba(ancho, alto, rgba), ancho, alto, ruta, luminancia, placas })
     }
+}
+
+/// Un rectángulo redondeado del color dado, con bordes suaves.
+fn placa(aspecto: f32, color: [u8; 3]) -> image::Handle {
+    let alto_logo = 200.0;
+    let m = alto_logo * MARGEN_PLACA;
+    let (w, h) = ((alto_logo * aspecto + 2.0 * m).round().max(1.0) as u32, (alto_logo + 2.0 * m).round() as u32);
+    let radio = m * 0.6;
+    let mut px = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            // Distancia al rectángulo interior: fuera de las esquinas es 0.
+            let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let dx = (radio - cx).max(cx - (w as f32 - radio)).max(0.0);
+            let dy = (radio - cy).max(cy - (h as f32 - radio)).max(0.0);
+            let d = (dx * dx + dy * dy).sqrt();
+            let a = (radio - d + 0.5).clamp(0.0, 1.0);
+            px.extend_from_slice(&[color[0], color[1], color[2], (a * 255.0).round() as u8]);
+        }
+    }
+    image::Handle::from_rgba(w, h, px)
 }
 
 pub fn icono_ventana() -> Option<window::Icon> {
@@ -66,16 +98,31 @@ pub enum Msj {
     ElegirLogo,
     LogoElegido(Option<PathBuf>),
     QuitarLogo,
+    BorradorEsquina(bool),
+    BorradorNovedades(bool),
+    /// Terminó (mal) la actualización: si sale bien, la app ya se reinició.
+    Actualizado(Result<(), String>),
+    Exportar,
+    Exportado(Option<PathBuf>),
+    Importar,
+    Importado(Option<PathBuf>),
     GuardarPortada,
-    /// La lista del capítulo se movió (rueda, barra): se acomoda a una fila entera.
-    ListaMovida(f32),
     Nada,
 }
 
 pub struct App {
     pub estado: Estado,
+    /// El formulario se abrió solo, la primera vez que se usa la app.
+    pub bienvenida: bool,
+    pub borrador_esquina: bool,
+    pub borrador_novedades: bool,
+    /// Lo último que se guardó de las preferencias; `None` si esta instancia no
+    /// guarda nada (capturas, pruebas, demostración).
+    pub preferencias: Option<Preferencias>,
     /// Cómo se vería «Listo» en el proyector.
     pub listo: Option<Cuadro>,
+    /// Lo último que vio la iglesia (para mostrarlo tenue en negro).
+    pub ultimo: Option<Cuadro>,
     panel: Option<window::Id>,
     proyeccion: Option<(window::Id, Pantalla)>,
     inicio: Instant,
@@ -92,10 +139,10 @@ pub struct App {
     medir_arranque: Option<PathBuf>,
     /// Tamaño lógico de la ventana del panel.
     pub tam_panel: Size,
-    /// Los versículos del capítulo de la lista, ya cortados para su fila, y de
-    /// qué Biblia y capítulo son (se miden una vez por capítulo).
-    pub filas: Vec<String>,
-    filas_de: Option<(String, (usize, u16))>,
+    /// Las láminas ya decodificadas.
+    pub laminas: Laminas,
+    /// Renglones del nombre de la iglesia en la portada.
+    pub lineas_nombre: usize,
     /// Demostración: milisegundos de cada Enter hasta el cuadro en la ventana.
     enter_ms: Vec<[f64; 3]>,
     /// La medición en curso: cuándo fue el Enter y cuánto tardó la foto.
@@ -170,7 +217,7 @@ pub fn correr() -> iced::Result {
         .title(|_: &App, _| "Versebeam".to_owned())
         .theme(|_: &App, _| vista::tema_iced())
         .subscription(App::subscription)
-        .default_font(vista::INTER)
+        .default_font(vista::SANS)
         .antialiasing(true);
     for f in fuentes::TODAS {
         d = d.font(f);
@@ -184,7 +231,12 @@ impl App {
         let icono = image::Handle::from_rgba(68, 68, icono::pixeles(68));
         let mut app = Self {
             estado,
+            bienvenida: false,
+            borrador_esquina: false,
+            borrador_novedades: true,
+            preferencias: None,
             listo: None,
+            ultimo: None,
             panel: None,
             proyeccion: None,
             inicio: Instant::now(),
@@ -196,13 +248,14 @@ impl App {
             logo_borrador: None,
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
             tam_panel: Size::new(1366.0, 768.0),
-            filas: Vec::new(),
-            filas_de: None,
+            laminas: Laminas::default(),
+            lineas_nombre: 1,
             enter_ms: Vec::new(),
             medicion: None,
             foto_ms: None,
         };
         app.listo = app.estado.vista_listo().map(Cuadro::Diapositiva);
+        app.preparar();
         app
     }
 
@@ -217,9 +270,32 @@ impl App {
             rx.await.map_or(Msj::Nada, Msj::BibliaLista)
         });
         let mut app = Self::new(Estado::new(Arc::new(Biblia::vacia("Reina-Valera 1909"))));
+        let mut novedades = Task::none();
         if let Some((iglesia, logo)) = sistema::leer_iglesia() {
             app.estado.iglesia = Some(iglesia);
             app.logo = logo.and_then(Logo::leer);
+        }
+        if app.demo.is_none() && app.medir_arranque.is_none() {
+            let primera_vez = sistema::primera_vez();
+            let p = sistema::leer_preferencias();
+            app.estado.aplicar(&p);
+            app.preferencias = Some(p);
+            if primera_vez {
+                // Un paso corto que se puede saltar: nombre, ciudad y logo.
+                app.bienvenida = true;
+                app.estado.actualizar(Mensaje::EditarIglesia);
+                app.abrir_formulario();
+            }
+            // Recién actualizada: qué cambió, una sola vez.
+            let ahora = env!("CARGO_PKG_VERSION");
+            if sistema::version_anterior().is_some_and(|v| v != ahora)
+                && let Some(n) = versebeam_core::cambios::notas(include_str!("../../../CHANGELOG.md"), ahora)
+            {
+                app.estado.aviso = Some(format!("Versebeam {ahora}: {n}"));
+            }
+            if app.estado.actualizar(Mensaje::BuscarNovedades).contains(&Efecto::BuscarNovedades) {
+                novedades = sistema::buscar_novedades();
+            }
         }
         let (id, abrir) = window::open(window::Settings {
             size: Size::new(1366.0, 768.0),
@@ -231,7 +307,7 @@ impl App {
         });
         app.panel = Some(id);
         let tarea = abrir.then(|id| window::raw_id::<Msj>(id).map(Msj::PanelAbierto));
-        (app, Task::batch([leer, tarea.chain(operation::focus(BUSCAR))]))
+        (app, Task::batch([leer, novedades, tarea.chain(operation::focus(BUSCAR))]))
     }
 
     /// Milisegundos desde que arrancó la app (el reloj del estado).
@@ -239,19 +315,49 @@ impl App {
         self.inicio.elapsed().as_millis() as u64
     }
 
-    /// Corta los versículos del capítulo para la lista si cambió el capítulo o la Biblia.
-    pub fn preparar_lista(&mut self) {
-        let clave = self.estado.capitulo.map(|c| (self.estado.biblia.nombre.clone(), c));
-        if clave == self.filas_de {
-            return;
+    /// Deja listo lo que la vista va a dibujar: las láminas decodificadas y
+    /// cuántos renglones ocupa el nombre de la iglesia en la portada.
+    pub fn preparar(&mut self) {
+        self.laminas.preparar(&self.estado, self.listo.as_ref());
+        if !self.estado.presentando() {
+            self.ultimo = None;
+        } else if let Some(c @ (Cuadro::Diapositiva(_) | Cuadro::Portada(_))) = self.estado.visible() {
+            self.ultimo = Some(c.clone());
         }
-        let vs: Vec<Box<str>> = self.estado.capitulo_visible().map(|(_, vs)| vs.to_vec()).unwrap_or_default();
-        let m = self.estado.medidor();
-        self.filas = vs.iter().map(|t| vista::texto_fila(m, t)).collect();
-        self.filas_de = clave;
+        let (w, h) = self.estado.resolucion();
+        let (w, h) = (w as f32, h as f32);
+        let lamina = self.estado.fondo.lamina();
+        let (izq, der, _, _) = self.estado.medidor().estilo.caja(w, h, lamina);
+        let nombre = match self.estado.visible() {
+            Some(Cuadro::Portada(i)) => Some(i.nombre.clone()),
+            _ => self.estado.iglesia.as_ref().map(|i| i.nombre.clone()),
+        };
+        if let Some(n) = nombre {
+            self.lineas_nombre = self.estado.medidor().lineas(&n, h * 0.088, fuentes::PROYECCION, 600, der - izq);
+        }
     }
 
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
+        let tarea = self.atender(m);
+        self.guardar_preferencias();
+        tarea
+    }
+
+    /// Guarda las preferencias cuando cambian (y la Biblia ya está leída, para
+    /// no pisar el capítulo recordado con el de arranque).
+    fn guardar_preferencias(&mut self) {
+        let Some(antes) = &self.preferencias else { return };
+        if self.estado.biblia.libros.is_empty() {
+            return;
+        }
+        let ahora = self.estado.preferencias();
+        if *antes != ahora {
+            sistema::guardar_preferencias(&ahora);
+            self.preferencias = Some(ahora);
+        }
+    }
+
+    fn atender(&mut self, m: Msj) -> Task<Msj> {
         self.estado.actualizar(Mensaje::Tic(self.ms()));
         let mensaje = match m {
             Msj::Estado(m) => Some(m),
@@ -312,6 +418,10 @@ impl App {
             Msj::BibliaLista(b) => {
                 sistema::marcar("biblia lista");
                 self.estado.biblia = b;
+                if let Some(p) = &self.preferencias {
+                    let p = p.clone();
+                    self.estado.aplicar(&p);
+                }
                 let consulta = self.estado.consulta.clone();
                 Some(Mensaje::Escribir(consulta))
             }
@@ -334,17 +444,49 @@ impl App {
                 self.logo_borrador = None;
                 return Task::none();
             }
-            Msj::GuardarPortada => Some(Mensaje::GuardarIglesia(self.borrador.clone())),
-            Msj::ListaMovida(y) => {
-                // Ninguna fila queda cortada: el desplazamiento va de fila en fila.
-                let fila = (y / vista::FILA_ALTO).round() * vista::FILA_ALTO;
-                if (fila - y).abs() < 0.5 {
-                    return Task::none();
+            Msj::BorradorEsquina(v) => {
+                self.borrador_esquina = v;
+                return Task::none();
+            }
+            Msj::BorradorNovedades(v) => {
+                self.borrador_novedades = v;
+                return Task::none();
+            }
+            Msj::Actualizado(r) => {
+                if let Err(e) = r {
+                    self.estado.aviso = Some(format!("No se pudo actualizar: {e}"));
                 }
-                return iced::widget::operation::scroll_to(
-                    LISTA,
-                    iced::widget::scrollable::AbsoluteOffset { x: None, y: Some(fila) },
-                );
+                return Task::none();
+            }
+            Msj::Exportar => return sistema::elegir_donde_exportar(),
+            Msj::Exportado(Some(ruta)) => {
+                self.estado.aviso = Some(match sistema::exportar(&ruta, &self.estado, self.logo.as_ref()) {
+                    Ok(()) => "Configuración guardada.".to_owned(),
+                    Err(e) => format!("No se pudo exportar: {e}"),
+                });
+                return Task::none();
+            }
+            Msj::Importar => return sistema::elegir_que_importar(),
+            Msj::Importado(Some(ruta)) => {
+                match sistema::importar(&ruta) {
+                    Ok((paquete, logo)) => {
+                        self.estado.aplicar(&paquete.preferencias);
+                        if let Some(i) = paquete.iglesia {
+                            self.estado.iglesia = Some(i);
+                        }
+                        self.logo = logo.and_then(Logo::leer);
+                        self.abrir_formulario();
+                        self.estado.aviso = Some("Configuración importada.".to_owned());
+                    }
+                    Err(e) => self.estado.aviso = Some(format!("No se pudo importar: {e}")),
+                }
+                return Task::none();
+            }
+            Msj::Exportado(None) | Msj::Importado(None) => return Task::none(),
+            Msj::GuardarPortada => {
+                self.estado.logo_en_esquina = self.borrador_esquina;
+                self.estado.buscar_novedades = self.borrador_novedades;
+                Some(Mensaje::GuardarIglesia(self.borrador.clone()))
             }
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };
@@ -360,6 +502,11 @@ impl App {
                     Task::none()
                 }
                 Efecto::Salir => iced::exit(),
+                Efecto::BuscarNovedades => sistema::buscar_novedades(),
+                Efecto::Actualizar(v) => {
+                    self.estado.aviso = Some(format!("Bajando Versebeam {v}…"));
+                    sistema::actualizar()
+                }
                 Efecto::GuardarIglesia(i) => {
                     match sistema::guardar_iglesia(&i, self.logo_borrador.as_deref()) {
                         Ok(logo) => self.logo = logo.and_then(Logo::leer),
@@ -370,7 +517,7 @@ impl App {
             });
         }
         self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
-        self.preparar_lista();
+        self.preparar();
         let lista = (self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
         if lista != lista_antes
             && let Some(desde) = lista.1
@@ -380,15 +527,26 @@ impl App {
         tareas.push(self.sincronizar());
         if self.estado.editar_iglesia {
             if !editando {
-                // Se abrió el formulario: arranca con lo guardado.
-                self.borrador = self.estado.iglesia.clone().unwrap_or_default();
-                self.logo_borrador = self.logo.as_ref().map(|l| l.ruta.clone());
+                self.abrir_formulario();
                 tareas.push(operation::focus(NOMBRE));
             }
         } else {
+            if self.bienvenida {
+                // Guardado o saltado, la bienvenida no vuelve.
+                self.bienvenida = false;
+                sistema::guardar_preferencias(&self.estado.preferencias());
+            }
             tareas.push(operation::focus(BUSCAR));
         }
         Task::batch(tareas)
+    }
+
+    /// El formulario arranca con lo guardado.
+    pub fn abrir_formulario(&mut self) {
+        self.borrador = self.estado.iglesia.clone().unwrap_or_default();
+        self.logo_borrador = self.logo.as_ref().map(|l| l.ruta.clone());
+        self.borrador_esquina = self.estado.logo_en_esquina;
+        self.borrador_novedades = self.estado.buscar_novedades;
     }
 
     /// Cierra la medición anterior con lo que dibujó la ventana desde el Enter.
@@ -470,7 +628,7 @@ impl App {
             Key::Character(c) if mods.command() => match c {
                 "+" | "=" => Some(Mensaje::Letra(1)),
                 "-" => Some(Mensaje::Letra(-1)),
-                "t" | "T" => Some(Mensaje::Tema),
+                "t" | "T" => Some(Mensaje::Fondo),
                 _ => None,
             },
             // Con la proyección al frente, el buscador no recibe teclas: el control remoto sí.
@@ -520,7 +678,7 @@ impl App {
 
     pub fn view(&self, id: window::Id) -> Element<'_, Msj> {
         match &self.proyeccion {
-            Some((p, _)) if *p == id => vista::proyeccion(&self.estado, self.logo.as_ref()),
+            Some((p, _)) if *p == id => vista::proyeccion(self),
             _ => vista::panel(self),
         }
     }

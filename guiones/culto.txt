@@ -32,7 +32,8 @@ captura 6-transicion
 esperar 400
 letra 1
 letra 1
-tema
+fondo
+fondo
 escribir 1co 13 4-7
 enter
 siguiente
