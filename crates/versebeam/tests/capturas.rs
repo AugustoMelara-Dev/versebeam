@@ -1,8 +1,9 @@
 //! Capturas de referencia con iced_test y tiny-skia.
 //!
 //! Cada vista se dibuja y se compara con su imagen en `tests/capturas`. Si la
-//! referencia no está, la prueba FALLA: una referencia nueva se crea a mano con
-//! `VERSEBEAM_NUEVAS_CAPTURAS=1`, después de mirarla.
+//! referencia no está o cambió, la prueba FALLA. Con `cargo xtask capturas
+//! --nuevas` (`VERSEBEAM_NUEVAS_CAPTURAS=1`) se crean o reemplazan, después de
+//! mirarlas.
 
 use iced::{Element, Settings, Size};
 use iced_test::Simulator;
@@ -62,23 +63,40 @@ fn sacar_panel(e: &mut Ensayo, nombre: &str) -> Result<(), String> {
 }
 
 fn comparar(archivo: &Path, nombre: &str) -> Result<(), String> {
-    let referencia = dir().join(format!("{nombre}.png"));
+    let aceptar = std::env::var_os("VERSEBEAM_NUEVAS_CAPTURAS").is_some();
+    comparar_con(archivo, &dir().join(format!("{nombre}.png")), nombre, aceptar)
+}
+
+/// Compara `archivo` con `referencia`. Con `aceptar`, la referencia que falta
+/// se crea y la que cambió se reemplaza (después de mirarla).
+fn comparar_con(archivo: &Path, referencia: &Path, nombre: &str, aceptar: bool) -> Result<(), String> {
     if !referencia.exists() {
-        if std::env::var_os("VERSEBEAM_NUEVAS_CAPTURAS").is_some() {
-            std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
-            std::fs::copy(archivo, &referencia).map_err(|e| e.to_string())?;
+        if aceptar {
+            if let Some(d) = referencia.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            std::fs::copy(archivo, referencia).map_err(|e| e.to_string())?;
             return Ok(());
         }
         return Err(format!("Falta la referencia {}.", referencia.display()));
     }
-    let (a, b) = (leer_png(archivo), leer_png(&referencia));
+    let (a, b) = (leer_png(archivo), leer_png(referencia));
     if (a.0, a.1) != (b.0, b.1) {
+        if aceptar {
+            std::fs::copy(archivo, referencia).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
         return Err(format!("{nombre}: mide {}×{} y la referencia {}×{}.", a.0, a.1, b.0, b.1));
     }
     let distintos =
         a.2.chunks(4).zip(b.2.chunks(4)).filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > 24)).count();
     let parte = distintos as f64 / f64::from(a.0 * a.1);
     if parte > TOLERANCIA {
+        if aceptar {
+            std::fs::copy(archivo, referencia).map_err(|e| e.to_string())?;
+            println!("{nombre}: referencia reemplazada ({:.2} % de los píxeles).", parte * 100.0);
+            return Ok(());
+        }
         return Err(format!("{nombre}: cambió el {:.2} % de los píxeles (ver {}).", parte * 100.0, archivo.display()));
     }
     Ok(())
@@ -465,4 +483,22 @@ fn capturas_aviso_de_version_nueva_solo_sin_presentar() {
     assert_eq!(textos(&e, &buscar), vec![false, false], "el aviso no aparece mientras se presenta");
     e.enviar(Mensaje::Presentar);
     assert_eq!(textos(&e, &buscar), vec![true, true]);
+}
+
+/// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
+/// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
+/// la diferencia es una falla.
+#[test]
+fn capturas_con_nuevas_se_acepta_lo_que_cambio() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/capturas-aceptar");
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let (nueva, referencia) = (d.join("nueva.png"), d.join("ref.png"));
+    versebeam::captura::guardar_png(&nueva, &[255; 4 * 8 * 8], 8, 8).unwrap();
+    versebeam::captura::guardar_png(&referencia, &[0, 0, 0, 255].repeat(64), 8, 8).unwrap();
+    assert!(comparar_con(&nueva, &referencia, "prueba", false).is_err(), "sin --nuevas, distinta es falla");
+    assert_eq!(comparar_con(&nueva, &referencia, "prueba", true), Ok(()));
+    assert_eq!(std::fs::read(&nueva).unwrap(), std::fs::read(&referencia).unwrap(), "la referencia no se reemplazó");
+    assert_eq!(comparar_con(&nueva, &referencia, "prueba", false), Ok(()));
+    let _ = std::fs::remove_dir_all(&d);
 }

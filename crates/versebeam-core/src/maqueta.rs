@@ -71,13 +71,19 @@ pub const LAMINA_MAX: f32 = 1.0;
 /// Hasta qué fracción de su ancho una lámina no tiene caras (`laminas.toml`).
 pub const SIN_CARAS: f32 = 0.5;
 
+/// ¿Hay lugar para la lámina a la derecha? Solo en pantallas de 5:4 (1280×1024)
+/// o más anchas; en una vertical o cuadrada el texto quedaría en una tira.
+pub fn lamina_cabe(w: f32, h: f32) -> bool {
+    w * 4.0 >= h * 5.0 - 1.0
+}
+
 impl Estilo {
     /// Caja del texto en una pantalla de `w`×`h`: izquierda, derecha, arriba, abajo.
     /// Con lámina, la derecha no pasa de la mitad sin caras de la lámina más
     /// ancha: en 4:3 ninguna letra cae sobre una cara.
     pub fn caja(&self, w: f32, h: f32, lamina: bool) -> (f32, f32, f32, f32) {
         let mx = w * self.margen_x;
-        let ancho = if lamina {
+        let ancho = if lamina && lamina_cabe(w, h) {
             let sin_caras = w - LAMINA_MAX * h * (1.0 - SIN_CARAS);
             (w * self.columna_lamina).min(sin_caras - mx - 0.02 * w)
         } else {
@@ -578,6 +584,27 @@ mod pruebas {
             + 12.0 * (m.palabra("a a", 400) - 2.0 * m.palabra("a", 400));
         let real = m.ancho_linea(t, REF, 400);
         assert!((suma - real).abs() / real < 0.01, "suma {suma} real {real}");
+    }
+
+    /// La lámina va a la derecha: en una pantalla más angosta que 5:4 (un
+    /// televisor girado, un monitor cuadrado) no hay lugar para ella y el
+    /// versículo se arma como sin lámina.
+    #[test]
+    fn en_pantalla_vertical_o_cuadrada_no_hay_lamina() {
+        let mut m = Medidor::default();
+        let t =
+            "Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo.";
+        for (w, h) in [(768, 1366), (1080, 1920), (1200, 1200), (1024, 1366)] {
+            assert_eq!(
+                m.maquetar(t, "Ester 8:9", "Reina-Valera 1909", w, h, 0, true),
+                m.maquetar(t, "Ester 8:9", "Reina-Valera 1909", w, h, 0, false),
+                "{w}x{h}"
+            );
+            assert_eq!(m.estilo.caja(w as f32, h as f32, true), m.estilo.caja(w as f32, h as f32, false), "{w}x{h}");
+        }
+        // En 5:4 y más ancho, la lámina sigue.
+        assert!(lamina_cabe(1280.0, 1024.0) && lamina_cabe(1024.0, 768.0) && lamina_cabe(1920.0, 1080.0));
+        assert!(!lamina_cabe(1200.0, 1200.0) && !lamina_cabe(768.0, 1366.0));
     }
 
     #[test]

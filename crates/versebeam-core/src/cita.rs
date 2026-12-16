@@ -433,6 +433,10 @@ mod pruebas {
         assert_eq!(distancia("abc", "ab"), 1);
         assert_eq!(distancia("ab", "abc"), 1);
         assert_eq!(distancia("kitten", "sitting"), 3);
+        // Una transposición cuenta uno también lejos del comienzo.
+        assert_eq!(distancia("abcdef", "abcdfe"), 1);
+        assert_eq!(distancia("apocalipsis", "apocalipssi"), 1);
+        assert_eq!(distancia("deuteronomoi", "deuteronomio"), 1);
     }
 
     fn libros_de(clave: &str, con_ordinal: bool) -> Vec<&'static str> {

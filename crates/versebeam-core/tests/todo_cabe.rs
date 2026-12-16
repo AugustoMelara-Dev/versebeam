@@ -7,10 +7,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use versebeam_core::{
     Biblia,
     libros::LIBROS,
-    maqueta::{Diapositiva, LAMINA_MAX, Medidor, SIN_CARAS, TAMANOS, fuentes},
+    maqueta::{Diapositiva, LAMINA_MAX, Medidor, SIN_CARAS, TAMANOS, fuentes, lamina_cabe},
 };
 
-const RESOLUCIONES: [(u32, u32); 3] = [(1920, 1080), (1366, 768), (1024, 768)];
+// Las tres de siempre, un monitor 5:4 (el más angosto con lámina), un
+// televisor girado y un monitor cuadrado (sin lugar para la lámina: se arma
+// como sin ella).
+const RESOLUCIONES: [(u32, u32); 6] =
+    [(1920, 1080), (1366, 768), (1024, 768), (1280, 1024), (1080, 1920), (1200, 1200)];
 
 #[test]
 fn todo_cabe_en_todas_las_pantallas() {
@@ -59,7 +63,7 @@ fn todo_cabe_en_todas_las_pantallas() {
                                 // La caja del texto, y aparte el borde duro: donde la lámina
                                 // puede tener caras, o el margen derecho sin lámina.
                                 let (izq, der, sup, inf) = e.caja(wf, hf, lamina);
-                                let septima = if lamina {
+                                let septima = if lamina && lamina_cabe(wf, hf) {
                                     wf - LAMINA_MAX * hf * (1.0 - SIN_CARAS)
                                 } else {
                                     wf * (1.0 - e.margen_x)
@@ -96,9 +100,10 @@ fn todo_cabe_en_todas_las_pantallas() {
     });
     let fallas = fallas.into_inner().unwrap();
     let informe = format!(
-        "caben: {} casos ({} versículos × 3 resoluciones × {} tamaños × con y sin lámina), {} diapositivas, {} versículos repartidos en varias, máximo {} partes, {} fallas\n",
+        "caben: {} casos ({} versículos × {} resoluciones × {} tamaños × con y sin lámina), {} diapositivas, {} versículos repartidos en varias, máximo {} partes, {} fallas\n",
         casos.load(Ordering::Relaxed),
         versiculos.len(),
+        RESOLUCIONES.len(),
         TAMANOS.count(),
         diapositivas.load(Ordering::Relaxed),
         multiples.load(Ordering::Relaxed),

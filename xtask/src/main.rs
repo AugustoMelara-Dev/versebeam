@@ -9,6 +9,7 @@ const USO: &str = "uso: cargo xtask <tarea>
   check              lo mismo que el CI: formato, clippy, pruebas, guion y capturas
   guion              un culto entero sin pantalla, en salida/guion
   capturas [--nuevas] rehace las capturas en target/capturas y las compara
+                      (--nuevas: acepta las que faltan o cambiaron)
   laminas [id]       vuelve a armar los grabados desde laminas/laminas.toml";
 
 fn main() {

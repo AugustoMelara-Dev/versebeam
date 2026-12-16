@@ -204,7 +204,8 @@ fn contar_png(dir: &Path) -> usize {
 }
 
 /// Rehace las capturas en `target/capturas` y las compara con las referencias.
-/// Con `--nuevas`, crea las referencias que falten (después de mirarlas).
+/// Con `--nuevas`, crea las referencias que falten y reemplaza las que cambiaron
+/// (después de mirarlas en `target/capturas`).
 pub fn capturas(raiz: &Path, nuevas: bool) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(raiz.join("target/capturas"));
     let mut c = Command::new("cargo");

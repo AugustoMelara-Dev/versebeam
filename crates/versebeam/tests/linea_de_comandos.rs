@@ -73,3 +73,51 @@ fn linea_de_comandos_la_ayuda_sale_bien_y_nombra_fondo() {
     assert!(ayuda.contains("--fondo"), "{ayuda}");
     assert!(!ayuda.contains("--tema"), "{ayuda}");
 }
+
+/// En una pantalla vertical no hay lugar para la lámina: sale igual que el
+/// fondo oscuro, que es el mismo color.
+#[test]
+fn linea_de_comandos_en_vertical_la_lamina_no_entra() {
+    let d = carpeta("vertical");
+    let mut imagenes = Vec::new();
+    for fondo in ["lamina", "oscuro"] {
+        let png = d.join(format!("{fondo}.png"));
+        let o =
+            correr(&["--captura", "est 8:9", "--fondo", fondo, "--tam", "768x1366", "--salida", png.to_str().unwrap()]);
+        assert!(o.status.success(), "{}", error(&o));
+        imagenes.push(std::fs::read(&png).unwrap());
+    }
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(imagenes[0], imagenes[1], "en 768x1366 la lámina se dibuja igual");
+}
+
+/// CONTRIBUTING nombra cada orden de guion que el programa entiende, y
+/// explica cómo esperar el código de salida en PowerShell (el ejecutable es de
+/// ventana y PowerShell no lo espera solo).
+#[test]
+fn linea_de_comandos_contributing_esta_al_dia() {
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let guia = std::fs::read_to_string(raiz.join("CONTRIBUTING.md")).unwrap();
+    let codigo = std::fs::read_to_string(raiz.join("crates/versebeam/src/captura.rs")).unwrap();
+    let bloque = codigo.split("let m = match orden {").nth(1).unwrap().split("otra =>").next().unwrap();
+    let mut faltan = Vec::new();
+    for linea in bloque.lines() {
+        let linea = linea.trim_start();
+        // Solo los brazos del match: `"f5" =>` o `"clic" | "shift-clic" =>`.
+        if !linea.starts_with('"') || !linea.contains("\" =>") {
+            continue;
+        }
+        let antes = linea.split("=>").next().unwrap();
+        for orden in antes.split('|').map(|o| o.trim().trim_matches('"')) {
+            if !guia.contains(&format!("`{orden}")) {
+                faltan.push(orden.to_owned());
+            }
+        }
+    }
+    assert!(faltan.is_empty(), "CONTRIBUTING no nombra: {faltan:?}");
+    assert!(guia.contains("Out-Default") && guia.contains("$LASTEXITCODE"), "falta cómo esperar en PowerShell");
+    // Los ejemplos guardan en salida/, que git ignora.
+    for l in guia.lines().filter(|l| l.contains("--salida")) {
+        assert!(l.contains("--salida salida/"), "ejemplo que guarda fuera de salida/: {l}");
+    }
+}

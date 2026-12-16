@@ -19,6 +19,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Un versículo largo repartido en varias pantallas dice «2 de 3».
 - «b» y «.» en el buscador se escriben como cualquier letra; el botón de negro del control remoto sigue funcionando con la proyección al frente.
 - `--captura` usa `--fondo` (lamina, oscuro, claro), rechaza opciones que no conoce y dice por qué una cita no se puede mostrar.
+- En una pantalla vertical o cuadrada (un televisor girado) el versículo ocupa el ancho y no se dibuja la lámina: no hay lugar para las dos.
+- `cargo xtask capturas --nuevas` también acepta las capturas que cambiaron, no solo las que faltan.
 
 ## [0.1.0]
 

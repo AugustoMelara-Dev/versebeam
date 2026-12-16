@@ -234,7 +234,10 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
     }
     if fondo_tambien {
         f.fill_rectangle(Point::ORIGIN, tam, con(fondo, alfa));
-        if let Some((img, aspecto)) = l.laminas.de(c, l.fondo, !l.ventana) {
+        // En una pantalla más angosta que 5:4 no hay lugar para la lámina.
+        let lamina =
+            if versebeam_core::maqueta::lamina_cabe(w, h) { l.laminas.de(c, l.fondo, !l.ventana) } else { None };
+        if let Some((img, aspecto)) = lamina {
             // A la altura de la pantalla, pegada a la derecha: el fundido ya viene en la imagen.
             let ancho = aspecto * h;
             let caja = Rectangle::new(Point::new(w - ancho, 0.0), Size::new(ancho, h));

@@ -21,12 +21,14 @@ Otros dos, para cuando hacen falta: `cargo xtask guion` corre un culto entero si
 Después de `cargo build --release -p versebeam`, el mismo ejecutable dibuja sin abrir ninguna ventana:
 
 ```
-target/release/versebeam --captura "jn 3:16" --fondo oscuro --tam 1366x768 --salida jn316.png
-target/release/versebeam --captura "sal 23" --vista panel --salida panel.png
+target/release/versebeam --captura "jn 3:16" --fondo oscuro --tam 1366x768 --salida salida/jn316.png
+target/release/versebeam --captura "sal 23" --vista panel --salida salida/panel.png
 target/release/versebeam --guion guiones/culto.txt --salida salida/guion
 ```
 
-Una cita que no existe hace que `--captura` termine con error y diga por qué. Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1080` (agregar `duplicadas` para ese caso), `f5`, `f6`, `escribir jn316`, `enter`, `siguiente`, `anterior`, `negro`, `esc`, `opcion 1`, `clic 17`, `shift-clic 18`, `capitulo 1`, `letra 1`, `fondo`, `elegir-pantalla 1`, `extender`, `confirmar`, `cancelar`, `esperar 400`, `ver nota` (anota en `ver.txt` qué está en el proyector) y `captura nombre` (guarda la proyección y el panel). `guiones/culto.txt` es un ejemplo completo.
+Una cita que no existe hace que `--captura` termine con error y diga por qué. El ejecutable es de ventana, así que PowerShell no lo espera: agregá `| Out-Default` al final del comando para que espere y deje el código en `$LASTEXITCODE` (en Git Bash y en cmd no hace falta).
+
+Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1080` (agregar `duplicadas` para ese caso), `f5`, `f6`, `escribir jn316`, `enter`, `siguiente`, `anterior`, `negro`, `esc`, `opcion 1`, `clic 17`, `shift-clic 18`, `capitulo 1`, `letra 1`, `fondo`, `elegir-pantalla 1`, `extender`, `confirmar`, `cancelar`, `esperar 400`, `portada-editar`, `portada-guardar Nombre|Ciudad`, `cambiar-biblia`, `biblia archivo` (lee una Biblia, USFX o texto plano, que está junto al guion), `cerrar`, `ver nota` (anota en `ver.txt` qué está en el proyector) y `captura nombre` (guarda la proyección y el panel). `guiones/culto.txt` es un ejemplo completo.
 
 ## Cómo está armado
 
