@@ -54,7 +54,7 @@ fn texto(r: &mut Azar) -> String {
         match r.hasta(4) {
             0 => s.push(char::from_u32((r.n() % 0x11_0000) as u32).unwrap_or('?')),
             1 => s.push((b' ' + r.hasta(95) as u8) as char),
-            _ => s.push_str(r.de(&PIEZAS)),
+            _ => s.push_str(r.de::<&str>(&PIEZAS)),
         }
     }
     s
