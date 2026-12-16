@@ -42,8 +42,11 @@ pub struct Estilo {
     /// Ancho del texto como fracción del ancho: con lámina y sin ella.
     pub columna_lamina: f32,
     pub columna_sola: f32,
-    /// Tamaño de la cita, como fracción del alto de pantalla.
+    /// Tamaño de la cita, como fracción del alto de pantalla…
     pub cita: f32,
+    /// …o del ancho, lo que dé menos: en una pantalla vertical la cita no
+    /// crece más que el versículo y el nombre de la Biblia entra entero.
+    pub cita_ancho: f32,
     /// Espacio entre el versículo y la cita, como fracción del alto.
     pub separacion: f32,
 }
@@ -61,6 +64,7 @@ impl Default for Estilo {
             columna_lamina: 0.6,
             columna_sola: 0.78,
             cita: 0.037,
+            cita_ancho: 0.03,
             separacion: 0.05,
         }
     }
@@ -298,7 +302,7 @@ impl Medidor {
         let palabras: Vec<&str> = palabras.iter().map(String::as_str).collect();
         let base: Vec<f32> = palabras.iter().map(|p| self.palabra(p, e.peso)).collect();
         let espacio_ref = self.palabra("a a", e.peso) - 2.0 * self.palabra("a", e.peso);
-        let cita_tam = (h * e.cita).round();
+        let cita_tam = (h * e.cita).min(w * e.cita_ancho).round();
         let cita_alto = (cita_tam * 1.25).round();
         let biblia_tam = cita_tam;
         let mut tam = tam_normal;
@@ -309,32 +313,48 @@ impl Medidor {
         }
         let alto_linea = (tam * e.interlineado).round();
         let separacion = (h * e.separacion).round();
-        let util_y = abajo_caja - arriba_caja - separacion - cita_alto;
-        let max_lineas = ((util_y / alto_linea).floor() as usize).max(1);
         let anchos: Vec<f32> = base.iter().map(|b| b * tam / REF).collect();
         let espacio = espacio_ref * tam / REF;
         let limite = util_x * SEGURIDAD;
-        let caben = |i: usize, j: usize| lineas(&anchos[i..j], espacio, limite).len() <= max_lineas;
-
-        let cortes = repartir(&palabras, &anchos, &caben);
-        let partes = cortes.len() - 1;
-        let cita_ancho = self.ancho(cita, cita_tam, fuentes::PANEL, 600);
-        // El nombre de la versión va después de la cita; si no entra en la
-        // columna, se acorta con «…». Si el versículo va en varias pantallas,
-        // antes dice cuál es («2 de 3»): la cita queda tal cual.
-        let lugar = der - (izq + cita_ancho + cita_tam * 0.6);
-        let biblias: Vec<String> = (0..partes)
-            .map(|k| {
-                let b = if partes > 1 { format!("{} de {partes} · {biblia}", k + 1) } else { biblia.to_owned() };
-                self.acortar(&b, biblia_tam, fuentes::PANEL, 400, lugar)
+        // Reparte el versículo dejando lugar abajo para `pie` (la cita, en uno
+        // o dos renglones).
+        let reparte = |pie: f32| {
+            let util_y = abajo_caja - arriba_caja - separacion - pie;
+            let max_lineas = ((util_y / alto_linea).floor() as usize).max(1);
+            repartir(&palabras, &anchos, &|i: usize, j: usize| {
+                lineas(&anchos[i..j], espacio, limite).len() <= max_lineas
             })
-            .collect();
+        };
+        let mut cortes = reparte(cita_alto);
+        let mut partes = cortes.len() - 1;
+        let cita_ancho = self.ancho(cita, cita_tam, fuentes::PANEL, 600);
+        // El nombre de la versión va después de la cita. Si el versículo va en
+        // varias pantallas, antes dice cuál es («2 de 3»). Si eso no entra al
+        // lado de la cita, baja a un renglón propio, y el versículo se reparte
+        // de nuevo con ese renglón reservado. Solo un nombre que ni solo entra
+        // se acorta con «…».
+        let rotulo = |k: usize, partes: usize| {
+            if partes > 1 { format!("{} de {partes} · {biblia}", k + 1) } else { biblia.to_owned() }
+        };
+        let al_lado = der - (izq + cita_ancho + cita_tam * 0.6);
+        let abajo = self.ancho(&rotulo(partes - 1, partes), biblia_tam, fuentes::PANEL, 400) > al_lado;
+        if abajo {
+            cortes = reparte(2.0 * cita_alto);
+            partes = cortes.len() - 1;
+        }
+        let (biblia_x, lugar, pie) = if abajo {
+            (izq, der - izq, 2.0 * cita_alto)
+        } else {
+            (izq + cita_ancho + cita_tam * 0.6, al_lado, cita_alto)
+        };
+        let biblias: Vec<String> =
+            (0..partes).map(|k| self.acortar(&rotulo(k, partes), biblia_tam, fuentes::PANEL, 400, lugar)).collect();
         let anchos_biblia: Vec<f32> = biblias.iter().map(|b| self.ancho(b, biblia_tam, fuentes::PANEL, 400)).collect();
         (0..partes)
             .map(|k| {
                 let (i, j) = (cortes[k], cortes[k + 1]);
                 let filas = equilibrar(&anchos[i..j], espacio, limite);
-                let bloque = filas.len() as f32 * alto_linea + separacion + cita_alto;
+                let bloque = filas.len() as f32 * alto_linea + separacion + pie;
                 let arriba = (arriba_caja + (abajo_caja - arriba_caja - bloque) / 2.0).max(arriba_caja).round();
                 let lineas = filas
                     .iter()
@@ -350,8 +370,8 @@ impl Medidor {
                 let cita = Linea { texto: cita.to_owned(), x: izq.round(), y: cita_y, ancho: cita_ancho };
                 let biblia = Linea {
                     texto: biblias[k].clone(),
-                    x: (izq + cita_ancho + cita_tam * 0.6).round(),
-                    y: cita_y,
+                    x: biblia_x.round(),
+                    y: if abajo { cita_y + cita_alto } else { cita_y },
                     ancho: anchos_biblia[k],
                 };
                 Diapositiva {

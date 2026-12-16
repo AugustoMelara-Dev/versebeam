@@ -121,3 +121,28 @@ fn linea_de_comandos_contributing_esta_al_dia() {
         assert!(l.contains("--salida salida/"), "ejemplo que guarda fuera de salida/: {l}");
     }
 }
+
+/// `--letra` va de -3 a 3, como dice la ayuda: siete tamaños distintos, y lo
+/// que queda fuera es un error.
+#[test]
+fn linea_de_comandos_letra_da_siete_tamanos() {
+    let d = carpeta("letra");
+    let mut imagenes = Vec::new();
+    for l in -3..=3 {
+        let png = d.join(format!("l{l}.png"));
+        let l = l.to_string();
+        let o =
+            correr(&["--captura", "jn 11:35", "--fondo", "oscuro", "--letra", &l, "--salida", png.to_str().unwrap()]);
+        assert!(o.status.success(), "{}", error(&o));
+        imagenes.push(std::fs::read(&png).unwrap());
+    }
+    for (i, a) in imagenes.iter().enumerate() {
+        for (j, b) in imagenes.iter().enumerate().skip(i + 1) {
+            assert_ne!(a, b, "--letra {} y --letra {} dan la misma imagen", i as i32 - 3, j as i32 - 3);
+        }
+    }
+    let png = d.join("mal.png");
+    let o = correr(&["--captura", "jn 11:35", "--letra", "9", "--salida", png.to_str().unwrap()]);
+    assert!(!o.status.success() && !png.exists(), "--letra 9 se aceptó");
+    let _ = std::fs::remove_dir_all(&d);
+}

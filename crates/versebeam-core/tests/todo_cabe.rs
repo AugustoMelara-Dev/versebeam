@@ -82,10 +82,13 @@ fn todo_cabe_en_todas_las_pantallas() {
                                 }
                                 let real_cita = m.ancho(&x.cita.texto, x.cita_tam, fuentes::PANEL, 600);
                                 fuera("la cita", x.cita.x, real_cita);
+                                if x.biblia.texto.contains('…') {
+                                    fallar(format!("{cita} {w}x{h} t{tam}: el nombre de la Biblia se cortó: {}", x.biblia.texto));
+                                }
                                 let real_biblia = m.ancho(&x.biblia.texto, x.biblia_tam, fuentes::PANEL, 400);
                                 fuera("el nombre de la Biblia", x.biblia.x, real_biblia);
                                 let arriba = x.lineas[0].y;
-                                let abajo = x.cita.y + x.cita_alto_linea;
+                                let abajo = x.cita.y.max(x.biblia.y) + x.cita_alto_linea;
                                 if arriba < sup - 0.5 || abajo > inf + 0.5 {
                                     fallar(format!(
                                         "{cita} {w}x{h} t{tam}: bloque {arriba:.0}..{abajo:.0} fuera de márgenes"
@@ -113,5 +116,6 @@ fn todo_cabe_en_todas_las_pantallas() {
     print!("{informe}");
     let _ = std::fs::create_dir_all("../../target/informes");
     let _ = std::fs::write("../../target/informes/caben.txt", &informe);
+    let _ = std::fs::write("../../target/informes/caben-fallas.txt", fallas.join("\n"));
     assert!(fallas.is_empty(), "primeras fallas:\n{}", fallas[..fallas.len().min(20)].join("\n"));
 }

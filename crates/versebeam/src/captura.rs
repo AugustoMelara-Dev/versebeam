@@ -16,7 +16,7 @@ use versebeam_core::{
     Biblia,
     cita::Lectura,
     estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas},
-    maqueta::fuentes,
+    maqueta::{TAMANOS, fuentes},
 };
 
 /// Dibuja vistas en memoria.
@@ -199,8 +199,16 @@ pub fn captura(args: &[String]) -> Result<String, String> {
         Some("claro") => Fondo::Claro,
         Some(o) => return Err(format!("Fondo desconocido «{o}»: usá lamina, oscuro o claro.")),
     };
-    let letra: i8 = valor("--letra").map_or(Ok(0), |l| l.parse().map_err(|_| format!("Letra inválida «{l}».")))?;
-    e.enviar(Mensaje::Letra(letra));
+    let letra: i8 = valor("--letra").map_or(Ok(0), |l| {
+        l.parse()
+            .ok()
+            .filter(|n| TAMANOS.contains(n))
+            .ok_or_else(|| format!("Letra inválida «{l}»: usá un número de -3 a 3."))
+    })?;
+    // Cada Letra es un paso, como una tecla.
+    for _ in 0..letra.unsigned_abs() {
+        e.enviar(Mensaje::Letra(letra.signum()));
+    }
     e.enviar(Mensaje::Presentar);
     let momento = match valor("--antes") {
         Some(antes) => {
