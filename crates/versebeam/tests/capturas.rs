@@ -380,6 +380,34 @@ fn capturas_proyector_desconectado_lo_dice() {
     );
 }
 
+/// Si las pantallas pasan a duplicadas en medio de la presentación, el panel
+/// lo dice y ofrece extenderlas, igual que al empezar.
+#[test]
+fn capturas_duplicadas_en_medio_ofrece_extender() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.pantallas(&[(1366, 768), (1920, 1080)], true);
+    e.esperar(1000);
+    assert_eq!(textos(&e, &["Pantallas duplicadas", "Extender"]), vec![true, true]);
+}
+
+/// En negro, la cabeza dice a qué vuelve «Mostrar»: la portada, si es lo que
+/// estaba, y no el último versículo.
+#[test]
+fn capturas_negro_sobre_la_portada_dice_portada() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.app.estado.iglesia = Some(Iglesia { nombre: "Iglesia Central".into(), ciudad: "Tegucigalpa".into() });
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::Portada);
+    e.enviar(Mensaje::Negro);
+    e.esperar(1000);
+    assert_eq!(textos(&e, &["Negro", "Juan 3:16"]), vec![true, false], "la cabeza nombra el versículo y no la portada");
+}
+
 /// La página muestra cada versículo entero, sin «…»: hasta el más largo de la
 /// Biblia (Ester 8:9) aparece completo.
 #[test]

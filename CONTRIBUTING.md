@@ -21,7 +21,7 @@ Otros dos, para cuando hacen falta: `cargo xtask guion` corre un culto entero si
 Después de `cargo build --release -p versebeam`, el mismo ejecutable dibuja sin abrir ninguna ventana:
 
 ```
-target/release/versebeam --captura "jn 3:16" --tema oscuro --tam 1366x768 --salida jn316.png
+target/release/versebeam --captura "jn 3:16" --fondo oscuro --tam 1366x768 --salida jn316.png
 target/release/versebeam --captura "sal 23" --vista panel --salida panel.png
 target/release/versebeam --guion guiones/culto.txt --salida salida/guion
 ```

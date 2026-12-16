@@ -120,7 +120,8 @@ fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::Portada
         | Mensaje::Confirmar => true,
         Mensaje::Escape => consulta_vacia,
-        Mensaje::Escribir(s) => consulta_vacia && matches!(s.as_str(), "." | "b" | "B"),
+        // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
+        // remoto llega como `Negro`).
         _ => false,
     }
 }

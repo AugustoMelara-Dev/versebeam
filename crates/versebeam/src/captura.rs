@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use versebeam_core::{
     Biblia,
+    cita::Lectura,
     estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas},
     maqueta::fuentes,
 };
@@ -167,11 +168,25 @@ impl Ensayo {
 /// `--captura "jn 3:16" --fondo lamina --tam 1920x1080 --salida x.png
 /// [--vista panel] [--antes "jn 3:15" --momento 200] [--letra 1] [--negro]`
 pub fn captura(args: &[String]) -> Result<String, String> {
+    const CON_VALOR: [&str; 8] =
+        ["--captura", "--fondo", "--tam", "--salida", "--vista", "--antes", "--momento", "--letra"];
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            a if CON_VALOR.contains(&a) => i += 2,
+            "--negro" => i += 1,
+            otro => return Err(format!("No entiendo «{otro}». Mirá `versebeam --help`.")),
+        }
+    }
     let valor = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
     let cita = valor("--captura").ok_or("Falta la cita después de --captura.")?;
     let salida = PathBuf::from(valor("--salida").unwrap_or_else(|| "captura.png".to_owned()));
     let tam = valor("--tam").map_or(Ok((1920, 1080)), |t| medida(&t))?;
-    let panel = valor("--vista").as_deref() == Some("panel");
+    let panel = match valor("--vista").as_deref() {
+        None | Some("proyeccion") => false,
+        Some("panel") => true,
+        Some(o) => return Err(format!("Vista desconocida «{o}»: usá proyeccion o panel.")),
+    };
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909()))?;
     if panel {
         e.pantallas(&[tam, (1920, 1080)], false);
@@ -208,7 +223,15 @@ pub fn captura(args: &[String]) -> Result<String, String> {
 fn mandar(e: &mut Ensayo, cita: &str) -> Result<(), String> {
     e.enviar(Mensaje::Escribir(cita.to_owned()));
     if e.app.estado.listo.is_none() {
-        return Err(format!("«{cita}» no es una cita que se pueda mandar."));
+        let motivo = match &e.app.estado.lectura {
+            Lectura::Problema(m) => m.clone(),
+            Lectura::Opciones(o) => format!(
+                "Hay más de una lectura: {}.",
+                o.iter().map(versebeam_core::cita::Pasaje::titulo).collect::<Vec<_>>().join(", ")
+            ),
+            _ => "no es una cita que se pueda mandar.".to_owned(),
+        };
+        return Err(format!("«{cita}»: {motivo}"));
     }
     e.enviar(Mensaje::Enter);
     Ok(())

@@ -632,10 +632,9 @@ impl App {
                 "t" | "T" => Some(Mensaje::Fondo),
                 _ => None,
             },
-            // Con la proyección al frente, el buscador no recibe teclas: el control remoto sí.
-            Key::Character(c @ ("." | "b" | "B")) if Some(ventana) != self.panel && self.estado.consulta.is_empty() => {
-                Some(Mensaje::Escribir(c.to_owned()))
-            }
+            // Con la proyección al frente, el buscador no recibe teclas: «b» y «.»
+            // son el botón de negro del control remoto. En el panel, se escriben.
+            Key::Character("." | "b" | "B") if Some(ventana) != self.panel => Some(Mensaje::Negro),
             _ => None,
         }
     }

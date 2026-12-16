@@ -17,6 +17,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 ### Cambiado
 - Letras Source Serif 4 y Source Sans 3.
 - Un versículo largo repartido en varias pantallas dice «2 de 3».
+- «b» y «.» en el buscador se escriben como cualquier letra; el botón de negro del control remoto sigue funcionando con la proyección al frente.
+- `--captura` usa `--fondo` (lamina, oscuro, claro), rechaza opciones que no conoce y dice por qué una cita no se puede mostrar.
 
 ## [0.1.0]
 

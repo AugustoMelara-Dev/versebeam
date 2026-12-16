@@ -32,8 +32,9 @@ fn teclado_las_teclas_del_culto() {
     assert_eq!(c("-", Modifiers::CTRL), Some(Mensaje::Letra(-1)));
     assert_eq!(c("t", Modifiers::CTRL), Some(Mensaje::Fondo));
     // Fuera del panel (proyección al frente) el control remoto pone negro.
-    assert_eq!(c("b", Modifiers::empty()), Some(Mensaje::Escribir("b".into())));
-    assert_eq!(c(".", Modifiers::empty()), Some(Mensaje::Escribir(".".into())));
+    assert_eq!(c("b", Modifiers::empty()), Some(Mensaje::Negro));
+    assert_eq!(c("B", Modifiers::empty()), Some(Mensaje::Negro));
+    assert_eq!(c(".", Modifiers::empty()), Some(Mensaje::Negro));
     // Una letra cualquiera no manda nada: la escribe el buscador.
     assert_eq!(c("j", Modifiers::empty()), None);
     assert_eq!(c("t", Modifiers::empty()), None);

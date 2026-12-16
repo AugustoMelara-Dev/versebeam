@@ -38,5 +38,8 @@ mod pruebas {
         assert_eq!(notas(LOG, "0.2.0").as_deref(), Some("Primera versión pública. Dos. Tres. …"));
         assert_eq!(notas(LOG, "0.9.9"), None);
         assert_eq!(notas("", "0.3.0"), None);
+        // Tres puntos entran enteros, sin «…».
+        let tres = "## [1.0.0]\n- Uno\n- Dos\n- Tres\n";
+        assert_eq!(notas(tres, "1.0.0").as_deref(), Some("Uno. Dos. Tres."));
     }
 }

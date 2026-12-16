@@ -429,5 +429,59 @@ mod pruebas {
         assert_eq!(distancia("jaun", "juan"), 1);
         assert_eq!(distancia("genisis", "genesis"), 1);
         assert_eq!(distancia("", "abc"), 3);
+        // Borrar, agregar y cambiar cuestan uno cada uno.
+        assert_eq!(distancia("abc", "ab"), 1);
+        assert_eq!(distancia("ab", "abc"), 1);
+        assert_eq!(distancia("kitten", "sitting"), 3);
+    }
+
+    fn libros_de(clave: &str, con_ordinal: bool) -> Vec<&'static str> {
+        resolver(clave, con_ordinal).into_iter().map(|l| LIBROS[l].nombre).collect()
+    }
+
+    #[test]
+    fn libros_por_comienzo_y_por_parecido() {
+        // El comienzo del nombre sin el número sirve para los libros numerados...
+        assert_eq!(libros_de("corin", false), ["1 Corintios", "2 Corintios"]);
+        // ...pero a los demás no se les saca la primera letra.
+        assert!(libros_de("oman", false).is_empty());
+        assert!(libros_de("uanx", false).is_empty());
+        // Con una letra de más o de menos, también sin el número.
+        assert_eq!(libros_de("reys", false), ["1 Reyes", "2 Reyes"]);
+        // Dos letras que no empiezan ningún nombre no se adivinan.
+        assert!(libros_de("ob", false).is_empty());
+        // Tres letras sí se corrigen.
+        assert_eq!(libros_de("jun", false), ["Juan"]);
+        // Hasta cuatro letras se perdona un error; desde cinco, dos.
+        assert!(libros_de("jxxn", false).is_empty());
+        assert_eq!(libros_de("gexesix", false), ["Génesis"]);
+    }
+
+    #[test]
+    fn sin_palabras_de_relleno() {
+        assert_eq!(pasaje("el apocalipsis 1:1"), "Apocalipsis 1:1");
+        assert_eq!(pasaje("los hechos 2:1"), "Hechos 2:1");
+    }
+
+    #[test]
+    fn libro_que_la_biblia_no_tiene() {
+        let vacia = Biblia::vacia("Prueba");
+        assert_eq!(leer("gn 1:1", &vacia), Lectura::Problema("Esta Biblia no tiene Génesis.".into()));
+    }
+
+    #[test]
+    fn libro_ambiguo_sin_numeros_nombra_los_candidatos() {
+        assert_eq!(problema("corintios"), "¿Cuál libro? 1 Corintios, 2 Corintios");
+    }
+
+    #[test]
+    fn opciones_sin_repetir() {
+        for q in ["jud11", "abd11", "flm11", "3jn11", "sal11", "sal111", "gn11", "jn11", "jud 1 1", "abd 1:1"] {
+            if let Lectura::Opciones(o) = leer(q, &B) {
+                for (i, p) in o.iter().enumerate() {
+                    assert!(!o[i + 1..].contains(p), "«{q}» repite {}", p.titulo());
+                }
+            }
+        }
     }
 }

@@ -565,7 +565,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
     // La cabeza: qué está pasando, en una línea.
     let mut cabeza = row![].spacing(8).align_y(Center).height(24);
     let detalle = |t: String| text(t).size(15).color(p::TENUE);
-    if !e.presentando() {
+    if !e.presentando() || pa.duplicadas {
         if pa.duplicadas {
             cabeza = cabeza.push(text(t("pantallas.duplicadas")).size(15).font(SANS_SEMI).color(p::AVISO));
             cabeza = cabeza.push(space().width(Fill));
@@ -587,7 +587,8 @@ fn monitor(app: &App) -> Element<'_, Msj> {
         let (rotulo, que) = match cuadro {
             Cuadro::Diapositiva(d) => (t("monitor.en_vivo"), d.cita.texto.clone()),
             Cuadro::Portada(_) => (t("monitor.en_vivo"), t("portada").to_owned()),
-            // A qué vuelve «Mostrar».
+            // A qué vuelve «Mostrar»: la portada, si es lo que estaba.
+            Cuadro::Negro if e.portada().is_some() => (t("negro"), t("portada").to_owned()),
             Cuadro::Negro => (t("negro"), cita_en_vivo(e).unwrap_or_default()),
         };
         cabeza = cabeza.push(text(rotulo).size(15).font(SANS_SEMI));

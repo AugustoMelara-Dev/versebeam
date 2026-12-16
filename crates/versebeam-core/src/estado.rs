@@ -428,14 +428,11 @@ impl Estado {
         let destino_antes = self.destino().cloned();
         let por_pantallas = matches!(m, Mensaje::Pantallas(_) | Mensaje::ElegirPantalla(_));
         match m {
+            // Escribir nunca cambia el proyector. El control remoto («b», «.»)
+            // llega como `Negro` desde la ventana de proyección.
             Mensaje::Escribir(s) => {
-                if self.consulta.is_empty() && matches!(s.as_str(), "." | "b" | "B") {
-                    // Clicker: con el buscador vacío, «.» y «b» ponen negro.
-                    self.alternar_negro();
-                } else {
-                    self.consulta = s.chars().take(MAX_CONSULTA).collect();
-                    self.releer();
-                }
+                self.consulta = s.chars().take(MAX_CONSULTA).collect();
+                self.releer();
             }
             // Enter nunca confirma un aviso: quien escribe la próxima cita y da
             // Enter no puede terminar la presentación por accidente.
@@ -965,16 +962,35 @@ mod pruebas {
     }
 
     #[test]
-    fn estado_clicker_punto_y_b_con_buscador_vacio() {
+    fn estado_el_clicker_pone_negro_y_vuelve() {
+        // El control remoto manda «b» o «.» a la ventana de proyección: la app
+        // lo traduce a `Negro` (prueba `teclado`).
         let mut e = nuevo();
         e.actualizar(Mensaje::Presentar);
         e.actualizar(Mensaje::Escribir("jn316".into()));
         e.actualizar(Mensaje::Enter);
-        e.actualizar(Mensaje::Escribir("b".into()));
+        e.actualizar(Mensaje::Negro);
         assert_eq!(texto(&e), None);
-        assert_eq!(e.consulta, "");
-        e.actualizar(Mensaje::Escribir(".".into()));
+        e.actualizar(Mensaje::Negro);
         assert!(texto(&e).is_some());
+    }
+
+    #[test]
+    fn estado_escribir_b_o_punto_en_el_buscador_solo_escribe() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn316".into()));
+        e.actualizar(Mensaje::Enter);
+        e.actualizar(Mensaje::Escape);
+        e.actualizar(Mensaje::Escape);
+        let antes = e.visible().cloned();
+        assert!(antes.is_some());
+        for s in ["b", "B", "."] {
+            e.actualizar(Mensaje::Escribir(s.into()));
+            assert_eq!(e.visible().cloned(), antes, "escribir «{s}» cambió el proyector");
+            assert_eq!(e.consulta, s);
+            e.actualizar(Mensaje::Escribir(String::new()));
+        }
     }
 
     #[test]

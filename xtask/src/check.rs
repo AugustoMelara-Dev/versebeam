@@ -157,9 +157,13 @@ fn modo_captura(raiz: &Path, exe: &Path) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&dir);
     let exe = exe.to_string_lossy();
     for tam in ["1920x1080", "1366x768", "1024x768"] {
-        for tema in ["oscuro", "claro"] {
-            let s = format!("salida/captura/jn316-{tam}-{tema}.png");
-            correr(raiz, &exe, &["--captura", "jn 3:16", "--tema", tema, "--tam", tam, "--salida", &s])?;
+        for fondo in ["oscuro", "claro"] {
+            let s = format!("salida/captura/jn316-{tam}-{fondo}.png");
+            correr(raiz, &exe, &["--captura", "jn 3:16", "--fondo", fondo, "--tam", tam, "--salida", &s])?;
+        }
+        let leer = |f: &str| std::fs::read(dir.join(format!("jn316-{tam}-{f}.png"))).map_err(|e| e.to_string());
+        if leer("oscuro")? == leer("claro")? {
+            return Err(format!("en {tam}, --fondo oscuro y --fondo claro dan la misma imagen"));
         }
     }
     correr(

@@ -16,12 +16,13 @@ The interface follows the Windows language: Spanish, or English for any other (`
 | Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7` |
 | Enter | Send what comes next to the projector |
 | ↓ ↑ (Page Down, Page Up, presenter remote) | Next or previous verse |
-| Esc | Black screen; Esc again brings it back |
+| Esc | Clears the search box; when it is empty, black screen, and Esc again brings it back |
+| B or . (the remote's black-screen button) | Black screen and back, with the projection in front |
 | F6 | Title screen: church name, city and logo |
 | Ctrl − / Ctrl + | Smaller or larger text |
 | Ctrl T | Background: engraving, dark or light |
 
-Only what the operator sends with Enter, F6, ↓ ↑ or Esc reaches the projector. Typing, searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+The projector only changes with the non-search keys in this table: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new. A test with 100,000 random sequences checks it.
 
 ## Install
 

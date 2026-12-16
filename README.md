@@ -18,12 +18,13 @@ Proyecto independiente, sin relación oficial con ninguna iglesia ni denominaci�
 | Escribir | Busca: `jn316`, `juan 3 16`, `Juan 3:16`, `sal 23`, `1co 13:4-7`, `judas 5` |
 | Enter | Manda al proyector lo que sigue |
 | ↓ ↑ (o Av Pág, Re Pág, el control remoto) | Versículo siguiente o anterior |
-| Esc | Negro; otra vez Esc, vuelve |
+| Esc | Borra el buscador; con el buscador vacío, negro, y otra vez Esc vuelve |
+| B o . (el botón de negro del control remoto) | Negro y vuelve, con la proyección al frente |
 | F6 | Portada: el nombre de la iglesia, la ciudad y el logo |
 | Ctrl − / Ctrl + | Letra más chica o más grande |
 | Ctrl T | Fondo: lámina, oscuro o claro |
 
-Al proyector solo llega lo que el operador manda con Enter, F6, ↓ ↑ o Esc. Escribir, buscar, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
+El proyector solo cambia con las teclas de esta tabla que no son de búsqueda: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo. Una prueba con 100.000 secuencias al azar lo comprueba.
 
 **La primera vez** la app pide el nombre de la iglesia, la ciudad y, si se quiere, el logo (PNG o SVG). Se puede saltar con «Ahora no» y cambiar después en Ajustes. Todo queda en esa computadora (`%APPDATA%\Versebeam`); con Exportar e Importar se pasa a otra en un solo archivo. La app no trae ningún logo.
 
