@@ -5,7 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 ## [0.2.0] - sin publicar
 
 ### Nuevo
-- Grabados de Gustave Doré detrás del versículo, uno para cada libro de la Biblia.
+- Grabados de Gustave Doré detrás del versículo: 23 grabados que cubren los 66 libros de la Biblia.
 - Panel nuevo: el capítulo entero como una página, lo que está en vivo y lo que sigue.
 - Nombre, ciudad y logo de la iglesia en la portada; el logo también puede ir chico en la esquina.
 - Fondo a elegir: lámina, oscuro o claro.
@@ -23,6 +23,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - `cargo xtask capturas --nuevas` también acepta las capturas que cambiaron, no solo las que faltan.
 - El nombre de la Biblia ya no se corta, aunque tenga 60 letras: si «2 de 3 · Reina-Valera 1909» no entra al lado de la cita, baja a los renglones que necesite. En una pantalla vertical la cita no crece más que el versículo.
 - `--captura --letra` da los siete tamaños de -3 a 3 y rechaza los que no existen.
+- La portada mide el nombre de la iglesia: entra entero en cualquier pantalla, también vertical, achicando la letra si hace falta y dejando lugar para el logo. Un nombre de más de 80 letras (por ejemplo, de una configuración importada) se acorta entre palabras y la app lo avisa.
 
 ## [0.1.0]
 

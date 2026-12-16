@@ -463,15 +463,28 @@ impl Estado {
             Mensaje::Portada => self.mostrar_portada(),
             Mensaje::EditarIglesia => self.editar_iglesia = true,
             Mensaje::GuardarIglesia(i) => {
-                let corto = |t: &str| {
+                // Lo que pasa de MAX_IGLESIA letras se acorta entre palabras
+                // (o por letras, si es una sola palabra), y se avisa.
+                let mut acortado = false;
+                let mut corto = |t: &str| {
                     let t: String = t.chars().filter(|&c| crate::biblia::se_puede_dibujar(c)).collect();
-                    t.trim().chars().take(MAX_IGLESIA).collect::<String>().trim_end().to_owned()
+                    let t = t.trim();
+                    if t.chars().count() <= MAX_IGLESIA {
+                        return t.to_owned();
+                    }
+                    acortado = true;
+                    let mas: String = t.chars().take(MAX_IGLESIA + 1).collect();
+                    let entra = &mas[..mas.char_indices().last().map_or(0, |(k, _)| k)];
+                    let corte =
+                        if mas.ends_with(' ') { entra } else { entra.rsplit_once(' ').map_or(entra, |(a, _)| a) };
+                    corte.trim_end().to_owned()
                 };
                 let i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
                 if i.nombre.is_empty() {
                     self.aviso = Some(t("aviso.falta_nombre").into());
                 } else {
-                    self.aviso = Some(t("aviso.portada_guardada").into());
+                    self.aviso =
+                        Some(if acortado { t("aviso.portada_acortada") } else { t("aviso.portada_guardada") }.into());
                     self.iglesia = Some(i.clone());
                     self.editar_iglesia = false;
                     efectos.push(Efecto::GuardarIglesia(i));
@@ -1217,6 +1230,21 @@ mod pruebas {
         let i = e.iglesia.expect("guardada");
         assert!(i.nombre.chars().count() <= MAX_IGLESIA && i.ciudad.chars().count() <= MAX_IGLESIA);
         assert!(!i.nombre.ends_with(' '));
+    }
+
+    /// Un nombre de más de 80 letras (un guion, una configuración importada)
+    /// se acorta entre palabras, nunca en medio de una, y la app lo dice.
+    #[test]
+    fn portada_larga_se_acorta_entre_palabras_y_avisa() {
+        let mut e = nuevo();
+        let largo = "Iglesia de Dios en Cristo Jesús la Roca de la Eternidad y el Monte de Sion de Gloria Eterna";
+        assert!(largo.chars().count() > MAX_IGLESIA);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: largo.into(), ciudad: "Lima".into() }));
+        let i = e.iglesia.clone().expect("guardada");
+        assert!(i.nombre.chars().count() <= MAX_IGLESIA);
+        assert!(largo.starts_with(&i.nombre));
+        assert_eq!(largo[i.nombre.len()..].chars().next(), Some(' '), "cortó en medio de una palabra: «{}»", i.nombre);
+        assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_acortada")));
     }
 
     fn diapositiva(e: &Estado) -> crate::maqueta::Diapositiva {

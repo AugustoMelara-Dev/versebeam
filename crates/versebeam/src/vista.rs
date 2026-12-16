@@ -17,7 +17,7 @@ use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     cita::Lectura,
     estado::{Confirmacion, Cuadro, Estado, Fondo, Mensaje, lamina_de},
-    maqueta::{Estilo, Linea},
+    maqueta::{Estilo, Linea, Portada},
 };
 
 pub const SANS: Font = Font::with_name("Source Sans 3");
@@ -120,7 +120,7 @@ pub fn proyeccion(app: &App) -> Element<'_, Msj> {
         fondo: e.fondo,
         logo: app.logo.as_ref(),
         laminas: &app.laminas,
-        lineas_nombre: app.lineas_nombre,
+        portada: app.portada.as_ref().map(|(_, p)| p),
         ventana: true,
         esquina: app.estado.logo_en_esquina,
         atenuado: false,
@@ -137,8 +137,8 @@ pub struct Lienzo<'a> {
     pub fondo: Fondo,
     pub logo: Option<&'a Logo>,
     pub laminas: &'a Laminas,
-    /// Renglones del nombre de la iglesia en la portada (el logo va encima).
-    pub lineas_nombre: usize,
+    /// El nombre de la iglesia medido para la portada (el logo va encima).
+    pub portada: Option<&'a Portada>,
     /// Es la ventana de proyección (no una miniatura del panel).
     pub ventana: bool,
     /// El logo chico en la esquina de cada versículo.
@@ -260,7 +260,7 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
         Cuadro::Portada(i) => {
             let (izq, der, _, _) = Estilo::default().caja(w, h, l.fondo.lamina());
             let ancho = der - izq;
-            let (tam_ciudad, tam_nombre) = (h * 0.037, h * 0.088);
+            let tam_ciudad = h * 0.037;
             let base = h * 0.9;
             f.fill_text(canvas::Text {
                 content: i.ciudad.clone(),
@@ -273,24 +273,17 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
                 shaping: Shaping::Advanced,
                 ..canvas::Text::default()
             });
-            let pie_nombre = base - tam_ciudad * 1.25 - h * 0.022;
-            f.fill_text(canvas::Text {
-                content: i.nombre.clone(),
-                position: Point::new(izq, pie_nombre),
-                max_width: ancho,
-                color: con(tinta, a),
-                size: Pixels(tam_nombre),
-                line_height: LineHeight::Relative(1.1),
-                font: SERIF_SEMI,
-                align_x: Alinear::Left,
-                align_y: Vertical::Bottom,
-                shaping: Shaping::Advanced,
-            });
+            // El nombre ya viene medido para el proyector; acá se escala.
+            let Some(p) = l.portada else { return };
+            let s = w / p.ancho as f32;
+            for x in &p.nombre {
+                f.fill_text(texto(x, p.tam_nombre, p.alto_nombre, SERIF_SEMI, s, con(tinta, a)));
+            }
             if let Some(logo) = l.logo {
-                let alto = h * 0.15;
+                let alto = h * versebeam_core::maqueta::LOGO_PORTADA;
                 let ancho_logo = (alto * logo.ancho as f32 / logo.alto.max(1) as f32).min(ancho * 0.6);
                 let alto = ancho_logo * logo.alto as f32 / logo.ancho.max(1) as f32;
-                let pie = pie_nombre - l.lineas_nombre.max(1) as f32 * tam_nombre * 1.1 - h * 0.04;
+                let pie = p.pie_logo * s;
                 let caja = Rectangle::new(Point::new(izq, pie - alto), Size::new(ancho_logo, alto));
                 dibujar_logo(f, logo, caja, l.fondo, a);
             }
@@ -298,8 +291,6 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
     }
 }
 
-/// El logo tal cual, sin recolorear ni recortar. Si no se vería sobre el
-/// fondo (oscuro sobre oscuro o claro sobre claro), lleva una placa detrás.
 /// El logo chico arriba a la derecha, donde el texto nunca llega. Va en su
 /// propia capa: en un mismo cuadro las imágenes se pintan después de los
 /// trazos y la lámina taparía la placa.
@@ -315,6 +306,8 @@ fn esquina(r: &Renderer, b: Rectangle, c: &Cuadro, l: &Lienzo, alfa: f32) -> Opt
     Some(f.into_geometry())
 }
 
+/// El logo tal cual, sin recolorear ni recortar. Si no se vería sobre el
+/// fondo (oscuro sobre oscuro o claro sobre claro), lleva una placa detrás.
 fn dibujar_logo(f: &mut canvas::Frame, logo: &Logo, caja: Rectangle, fondo: Fondo, a: f32) {
     if let Some(placa) = versebeam_core::iglesia::placa(logo.luminancia, fondo != Fondo::Claro) {
         let m = caja.height * crate::app::MARGEN_PLACA;
@@ -638,7 +631,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
                 fondo: e.fondo,
                 logo: app.logo.as_ref(),
                 laminas: &app.laminas,
-                lineas_nombre: app.lineas_nombre,
+                portada: app.portada.as_ref().map(|(_, p)| p),
                 ventana: false,
                 esquina: e.logo_en_esquina,
                 atenuado,
@@ -721,7 +714,7 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         fondo: e.fondo,
         logo: app.logo.as_ref(),
         laminas: &app.laminas,
-        lineas_nombre: 1,
+        portada: None,
         ventana: false,
         esquina: e.logo_en_esquina,
         atenuado: false,

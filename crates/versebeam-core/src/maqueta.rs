@@ -70,6 +70,25 @@ impl Default for Estilo {
     }
 }
 
+/// El nombre de la iglesia en la portada, medido: renglones dentro de la
+/// columna del texto, apoyados sobre la ciudad.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Portada {
+    /// La pantalla para la que se midió.
+    pub ancho: u32,
+    pub alto: u32,
+    pub nombre: Vec<Linea>,
+    pub tam_nombre: f32,
+    pub alto_nombre: f32,
+    /// Dónde va el pie del logo, si hay: arriba del nombre.
+    pub pie_logo: f32,
+}
+
+/// La base de la portada (el renglón de la ciudad), como fracción del alto.
+pub const BASE_PORTADA: f32 = 0.9;
+/// Alto máximo del logo en la portada, como fracción del alto.
+pub const LOGO_PORTADA: f32 = 0.15;
+
 /// La lámina más ancha, en múltiplos del alto de la pantalla.
 pub const LAMINA_MAX: f32 = 1.0;
 /// Hasta qué fracción de su ancho una lámina no tiene caras (`laminas.toml`).
@@ -121,7 +140,7 @@ pub struct Diapositiva {
     pub alto_linea: f32,
     pub peso: u16,
     pub lineas: Vec<Linea>,
-    /// La cita (Inter SemiBold) y, al lado, el nombre de la Biblia (Inter Regular).
+    /// La cita (Source Sans 3 Semibold) y el nombre de la Biblia (Source Sans 3 Regular).
     pub cita: Linea,
     pub cita_tam: f32,
     pub cita_alto_linea: f32,
@@ -347,7 +366,7 @@ impl Medidor {
             let hace_falta = if rotulos.iter().all(|r| self.ancho(r, biblia_tam, fuentes::PANEL, 400) <= al_lado) {
                 0
             } else {
-                rotulos.iter().map(|r| self.partir(r, biblia_tam, debajo).len()).max().unwrap_or(1)
+                rotulos.iter().map(|r| self.partir(r, biblia_tam, fuentes::PANEL, 400, debajo).len()).max().unwrap_or(1)
             };
             if hace_falta <= renglones {
                 break;
@@ -364,7 +383,7 @@ impl Medidor {
                     let ancho = self.ancho(&r, biblia_tam, fuentes::PANEL, 400);
                     vec![Linea { texto: r, x: (izq + cita_ancho + cita_tam * 0.6).round(), y: 0.0, ancho }]
                 } else {
-                    self.partir(&r, biblia_tam, debajo)
+                    self.partir(&r, biblia_tam, fuentes::PANEL, 400, debajo)
                         .into_iter()
                         .enumerate()
                         .map(|(n, texto)| {
@@ -417,14 +436,47 @@ impl Medidor {
 }
 
 impl Medidor {
-    /// Parte `texto` (letra de la cita) en renglones de `ancho` como máximo:
-    /// por palabras, y una palabra que sola no entra, por letras.
-    fn partir(&mut self, texto: &str, tam: f32, ancho: f32) -> Vec<String> {
+    /// Mide el nombre de la iglesia para la portada de una pantalla de
+    /// `ancho`×`alto`, con lugar arriba para el logo si `logo`.
+    pub fn portada(&mut self, nombre: &str, ancho: u32, alto: u32, lamina: bool, logo: bool) -> Portada {
+        let (w, h) = (ancho.max(64) as f32, alto.max(48) as f32);
+        let (izq, der, arriba, _) = self.estilo.caja(w, h, lamina);
+        // El nombre se apoya sobre la ciudad (un renglón de Source Sans al
+        // 3,7 % del alto, sobre la base) y no sube más que el margen de
+        // arriba, más el logo y su aire si hay logo.
+        let pie = h * BASE_PORTADA - h * 0.037 * 1.25 - h * 0.022;
+        let tope = arriba + if logo { h * (LOGO_PORTADA + 0.04) } else { 0.0 };
+        // 8,8 % del alto, o 7,05 % del ancho en una pantalla angosta (en 5:4 o
+        // más ancha da lo mismo).
+        let mut tam = (h * 0.088).min(w * 0.0705);
+        let renglones = loop {
+            let r = self.partir(nombre, tam, fuentes::PROYECCION, 600, der - izq);
+            if pie - r.len() as f32 * tam * 1.1 >= tope || tam <= 8.0 {
+                break r;
+            }
+            tam = (tam - 1.0).max(8.0);
+        };
+        let alto_nombre = tam * 1.1;
+        let n = renglones.len() as f32;
+        let nombre = renglones
+            .into_iter()
+            .enumerate()
+            .map(|(k, texto)| {
+                let ancho = self.ancho(&texto, tam, fuentes::PROYECCION, 600);
+                Linea { texto, x: izq, y: pie - (n - k as f32) * alto_nombre, ancho }
+            })
+            .collect();
+        Portada { ancho, alto, nombre, tam_nombre: tam, alto_nombre, pie_logo: pie - n * alto_nombre - h * 0.04 }
+    }
+
+    /// Parte `texto` en renglones de `ancho` como máximo: por palabras, y una
+    /// palabra que sola no entra, por letras.
+    fn partir(&mut self, texto: &str, tam: f32, familia: &str, peso: u16, ancho: f32) -> Vec<String> {
         let mut renglones = Vec::new();
         let mut actual = String::new();
         for palabra in texto.split(' ') {
             let prueba = if actual.is_empty() { palabra.to_owned() } else { format!("{actual} {palabra}") };
-            if self.ancho(&prueba, tam, fuentes::PANEL, 400) <= ancho {
+            if self.ancho(&prueba, tam, familia, peso) <= ancho {
                 actual = prueba;
                 continue;
             }
@@ -434,7 +486,7 @@ impl Medidor {
             for c in palabra.chars() {
                 let mut con = actual.clone();
                 con.push(c);
-                if !actual.is_empty() && self.ancho(&con, tam, fuentes::PANEL, 400) > ancho {
+                if !actual.is_empty() && self.ancho(&con, tam, familia, peso) > ancho {
                     renglones.push(std::mem::replace(&mut actual, c.to_string()));
                 } else {
                     actual = con;
@@ -717,6 +769,43 @@ mod pruebas {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /// El nombre de la iglesia (hasta 80 letras, con o sin espacios) entra
+    /// entero en la portada de cualquier pantalla, con logo o sin él: dentro
+    /// de la columna, debajo del margen de arriba y del lugar del logo.
+    #[test]
+    fn portada_el_nombre_entra_entero_en_cualquier_pantalla() {
+        let mut m = Medidor::default();
+        let nombres = [
+            "Iglesia Central",
+            "Iglesia de Dios en Cristo Jesús, Roca de la Eternidad y el Monte de Sion, Gloria",
+            "Iglesiaevangelicadelossantosdeloultimosdiasenlaciudaddelvallealtodelsurdelpaisxy",
+        ];
+        for n in &nombres[1..] {
+            assert_eq!(n.chars().count(), 80, "{n}");
+        }
+        for nombre in nombres {
+            for (w, h) in [(1920, 1080), (1366, 768), (1024, 768), (1280, 1024), (1080, 1920), (1200, 1200), (800, 600)]
+            {
+                for lamina in [true, false] {
+                    for logo in [true, false] {
+                        let p = m.portada(nombre, w, h, lamina, logo);
+                        let (wf, hf) = (w as f32, h as f32);
+                        let (izq, der, arriba, _) = m.estilo.caja(wf, hf, lamina);
+                        let junto: String = p.nombre.iter().map(|l| l.texto.replace(' ', "")).collect();
+                        assert_eq!(junto, nombre.replace(' ', ""), "{w}x{h} {lamina} {logo}");
+                        for l in &p.nombre {
+                            let real = m.ancho(&l.texto, p.tam_nombre, fuentes::PROYECCION, 600);
+                            assert!(l.x >= izq - 0.5 && l.x + real <= der + 0.5, "{w}x{h} {lamina} {logo}: {l:?}");
+                        }
+                        let tope = if logo { arriba + hf * LOGO_PORTADA } else { arriba };
+                        assert!(p.nombre[0].y >= tope - 0.5, "{w}x{h} {lamina} {logo}: arriba en {}", p.nombre[0].y);
+                        assert!(p.pie_logo >= arriba + hf * LOGO_PORTADA - 0.5 || !logo, "{w}x{h}: logo afuera");
                     }
                 }
             }

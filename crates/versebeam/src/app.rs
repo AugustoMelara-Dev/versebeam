@@ -111,6 +111,9 @@ pub enum Msj {
     Nada,
 }
 
+/// Nombre, ancho, alto, con lámina y con logo.
+pub type ClavePortada = (String, u32, u32, bool, bool);
+
 pub struct App {
     pub estado: Estado,
     /// El formulario se abrió solo, la primera vez que se usa la app.
@@ -142,8 +145,9 @@ pub struct App {
     pub tam_panel: Size,
     /// Las láminas ya decodificadas.
     pub laminas: Laminas,
-    /// Renglones del nombre de la iglesia en la portada.
-    pub lineas_nombre: usize,
+    /// El nombre de la iglesia medido para la portada del proyector, con lo
+    /// que se usó para medirlo (nombre, pantalla, lámina y logo).
+    pub portada: Option<(ClavePortada, versebeam_core::maqueta::Portada)>,
     /// Demostración: milisegundos de cada Enter hasta el cuadro en la ventana.
     enter_ms: Vec<[f64; 3]>,
     /// La medición en curso: cuándo fue el Enter y cuánto tardó la foto.
@@ -250,7 +254,7 @@ impl App {
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
             tam_panel: Size::new(1366.0, 768.0),
             laminas: Laminas::default(),
-            lineas_nombre: 1,
+            portada: None,
             enter_ms: Vec::new(),
             medicion: None,
             foto_ms: None,
@@ -317,7 +321,7 @@ impl App {
     }
 
     /// Deja listo lo que la vista va a dibujar: las láminas decodificadas y
-    /// cuántos renglones ocupa el nombre de la iglesia en la portada.
+    /// el nombre de la iglesia medido para la portada.
     pub fn preparar(&mut self) {
         self.laminas.preparar(&self.estado, self.listo.as_ref());
         if !self.estado.presentando() {
@@ -326,15 +330,18 @@ impl App {
             self.ultimo = Some(c.clone());
         }
         let (w, h) = self.estado.resolucion();
-        let (w, h) = (w as f32, h as f32);
         let lamina = self.estado.fondo.lamina();
-        let (izq, der, _, _) = self.estado.medidor().estilo.caja(w, h, lamina);
         let nombre = match self.estado.visible() {
             Some(Cuadro::Portada(i)) => Some(i.nombre.clone()),
             _ => self.estado.iglesia.as_ref().map(|i| i.nombre.clone()),
         };
         if let Some(n) = nombre {
-            self.lineas_nombre = self.estado.medidor().lineas(&n, h * 0.088, fuentes::PROYECCION, 600, der - izq);
+            // Se mide de nuevo solo si cambió algo de lo que depende.
+            let clave = (n, w, h, lamina, self.logo.is_some());
+            if self.portada.as_ref().map(|(c, _)| c) != Some(&clave) {
+                let p = self.estado.medidor().portada(&clave.0, w, h, lamina, clave.4);
+                self.portada = Some((clave, p));
+            }
         }
     }
 

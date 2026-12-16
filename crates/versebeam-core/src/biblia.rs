@@ -5,7 +5,7 @@
 
 use crate::libros::{self, LIBROS};
 
-/// Lo que Noto Serif e Inter dibujan: latín, griego, cirílico y su puntuación.
+/// Lo que Source Serif 4 y Source Sans 3 dibujan: latín, griego, cirílico y su puntuación.
 /// Otra letra se dibujaría con una fuente del sistema, más ancha que la medida,
 /// y saldría de la pantalla.
 /// Sin los caracteres invisibles que cambian la dirección del texto.
