@@ -10,7 +10,9 @@ const AYUDA: &str = "Versebeam: proyecta versículos de la Biblia.
   versebeam                         abre el panel
   versebeam --captura \"jn 3:16\" [--tema oscuro|claro] [--tam 1920x1080] [--salida x.png]
             [--vista panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
-  versebeam --guion culto.txt [--salida carpeta]";
+  versebeam --guion culto.txt [--salida carpeta]
+  versebeam --version
+  versebeam --actualizar            instala la versión nueva sin abrir el panel";
 
 fn main() -> ExitCode {
     // Lo primero: el instalador llama a la app al instalar, actualizar y
@@ -20,7 +22,10 @@ fn main() -> ExitCode {
     sistema::elegir_dibujante();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let resultado = match args.first().map(String::as_str) {
-        None => return app::correr().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
+        None => {
+            sistema::elegir_idioma();
+            return app::correr().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
+        }
         Some("--captura") => captura::captura(&args),
         Some("--guion") => {
             let salida = args.iter().position(|a| a == "--salida").and_then(|i| args.get(i + 1));
@@ -29,6 +34,11 @@ fn main() -> ExitCode {
                 None => Err("Falta el archivo del guion.".to_owned()),
             }
         }
+        Some("--version") => Ok(format!("Versebeam {}", env!("CARGO_PKG_VERSION"))),
+        Some("--actualizar") => sistema::actualizar_sin_abrir().map(|v| match v {
+            Some(v) => format!("Versebeam {v} instalada: se usa la próxima vez que se abra."),
+            None => format!("Versebeam {} está al día.", env!("CARGO_PKG_VERSION")),
+        }),
         Some(_) => Err(AYUDA.to_owned()),
     };
     sistema::consola();

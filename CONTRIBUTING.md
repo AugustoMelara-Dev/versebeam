@@ -1,0 +1,60 @@
+# Cómo colaborar
+
+Gracias por querer ayudar. Versebeam lo mantiene una sola persona en su tiempo libre, así que las respuestas pueden tardar unos días.
+
+## Tres comandos
+
+Hace falta [Rust](https://rustup.rs) (la versión la fija `rust-toolchain.toml` y rustup la baja sola). En Windows, además, las Build Tools de Visual Studio con el SDK de Windows.
+
+```
+cargo run --release -p versebeam      # abre la app
+cargo xtask check                     # lo mismo que el CI: formato, clippy, pruebas, guion y capturas
+cargo xtask capturas                  # rehace las capturas en target/capturas para mirarlas
+```
+
+`cargo xtask check` tiene que terminar en verde antes de abrir un pull request. No abre ventanas: todo se dibuja sin pantalla.
+
+Otros dos, para cuando hacen falta: `cargo xtask guion` corre un culto entero sin pantalla y guarda cada cuadro en `salida/guion`; `cargo xtask laminas` vuelve a armar los grabados desde `laminas/laminas.toml` (baja los originales de Wikimedia Commons).
+
+## Probar sin ventanas
+
+Después de `cargo build --release -p versebeam`, el mismo ejecutable dibuja sin abrir ninguna ventana:
+
+```
+target/release/versebeam --captura "jn 3:16" --tema oscuro --tam 1366x768 --salida jn316.png
+target/release/versebeam --captura "sal 23" --vista panel --salida panel.png
+target/release/versebeam --guion guiones/culto.txt --salida salida/guion
+```
+
+Una cita que no existe hace que `--captura` termine con error y diga por qué. Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1080` (agregar `duplicadas` para ese caso), `f5`, `f6`, `escribir jn316`, `enter`, `siguiente`, `anterior`, `negro`, `esc`, `opcion 1`, `clic 17`, `shift-clic 18`, `capitulo 1`, `letra 1`, `fondo`, `elegir-pantalla 1`, `extender`, `confirmar`, `cancelar`, `esperar 400`, `ver nota` (anota en `ver.txt` qué está en el proyector) y `captura nombre` (guarda la proyección y el panel). `guiones/culto.txt` es un ejemplo completo.
+
+## Cómo está armado
+
+- `crates/versebeam-core`: la lógica, sin interfaz ni sistema operativo: citas, la Biblia, cómo se reparte un versículo en la pantalla, el estado de la app. Una prueba falla si este crate pasa a depender de la interfaz o del sistema.
+- `crates/versebeam`: la app (iced). Todo lo que toca el sistema operativo está en `src/sistema.rs`.
+- `xtask`: las tareas de arriba.
+- `docs/adr`: las decisiones grandes y por qué.
+
+## Cómo proponer un cambio
+
+1. Para algo más grande que un arreglo chico, abrí primero un issue y contá qué querés cambiar. Así no trabajás en algo que después no entra.
+2. Hacé el cambio en una rama, con pruebas. Un arreglo viene con la prueba que fallaba antes.
+3. Si cambia lo que se ve, las capturas de referencia cambian: corré `cargo xtask capturas`, miralas en `target/capturas`, aceptalas con `cargo xtask capturas --nuevas` y mencioná en el pull request qué cambió.
+4. Abrí el pull request contando qué y por qué. Agregá una línea a `CHANGELOG.md` si lo nota quien usa la app.
+
+## Qué no se acepta
+
+- Otras traducciones de la Biblia dentro del programa, salvo de dominio público. Cada iglesia puede abrir la suya con su licencia.
+- Telemetría, cuentas, publicidad o cualquier conexión nueva a internet.
+- Cosas que puedan mostrar algo en el proyector sin que el operador lo mande.
+- Logos o marcas de iglesias o denominaciones.
+- Imágenes que no sean de dominio público o con licencia libre comprobada.
+- Pruebas borradas o debilitadas para que algo pase.
+
+## Textos de la interfaz
+
+Están en `crates/versebeam-core/textos/`, un archivo por idioma (`es.toml` y `en.toml`). Para traducir a otro, copiá `es.toml` con el código del idioma, traducí los valores dejando los `{}` y sumalo a `ARCHIVOS` e `IDIOMAS` en `crates/versebeam-core/src/textos.rs`. Una prueba falla si a un idioma le falta una clave o un `{}`. La app elige el idioma de Windows; `VERSEBEAM_IDIOMA=en` lo fuerza.
+
+## Conducta
+
+Este proyecto sigue el [Código de conducta](CODE_OF_CONDUCT.md). Los problemas de seguridad se informan como dice [SECURITY.md](SECURITY.md), no en un issue público.

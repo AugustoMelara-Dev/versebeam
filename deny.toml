@@ -1,0 +1,50 @@
+# cargo deny check: licencias permitidas, avisos de seguridad y orígenes.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+all-features = false
+
+[advisories]
+# Cada aviso ignorado dice por qué no alcanza a Versebeam. Se revisan al subir velopack.
+# `zip` 8.6 llega por velopack 1.2.161, que lee el paquete con `by_index` y
+# escribe cada archivo con su propio código: nunca llama a `ZipArchive::extract`
+# ni a `ZipStreamReader`. `zip` se compila solo con `deflate` (sin AES ni los
+# decodificadores viejos). El paquete viene de las Releases de este repositorio.
+ignore = [
+    { id = "RUSTSEC-2026-0367", reason = "bits SUID/SGID de Unix al usar extract(); velopack no lo usa y Versebeam es para Windows" },
+    { id = "RUSTSEC-2026-0368", reason = "enlaces simbólicos en extract(); velopack no lo usa" },
+    { id = "RUSTSEC-2026-0369", reason = "permisos de Unix en extract() y ZipStreamReader; velopack no usa ninguno" },
+    { id = "RUSTSEC-2026-0429", reason = "enlaces simbólicos grandes en extract(); velopack no lo usa" },
+    { id = "RUSTSEC-2026-0545", reason = "entradas AES; zip se compila sin la función aes-crypto" },
+    { id = "RUSTSEC-2026-0546", reason = "enlaces simbólicos en extract(); velopack no lo usa" },
+    { id = "RUSTSEC-2026-0547", reason = "decodificadores Shrink, Reduce e Implode; zip se compila sin legacy-zip" },
+    { id = "RUSTSEC-2026-0548", reason = "nombres de ZipStreamReader; velopack no lo usa" },
+]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Zlib",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "0BSD",
+    "Unlicense",
+    # Los certificados raíz de webpki-roots (velopack los usa para HTTPS).
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

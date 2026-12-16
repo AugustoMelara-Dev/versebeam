@@ -2,6 +2,7 @@
 //! que existe en la Biblia activa. Nunca adivina: si hay más de una lectura
 //! válida, las devuelve todas.
 
+use crate::textos::{t, tf};
 use crate::{
     Biblia,
     libros::{self, LIBROS},
@@ -72,7 +73,7 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
     let pegado = letras.chars().last().is_some_and(char::is_alphabetic);
     let palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
     if palabras.is_empty() {
-        return Lectura::Problema("Escribí primero el libro, por ejemplo: Juan 3:16".into());
+        return Lectura::Problema(t("cita.primero_libro").into());
     }
     let prefijo = ordinal.map(|o| o.to_string()).unwrap_or_default();
     let clave = format!("{prefijo}{}", palabras.concat());
@@ -83,21 +84,21 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
         candidatos = resolver(&sin_relleno, ordinal.is_some());
     }
     if candidatos.is_empty() {
-        return Lectura::Problema(format!("No encuentro el libro «{}».", letras.trim()));
+        return Lectura::Problema(tf("cita.sin_libro", &[&letras.trim()]));
     }
     let presentes: Vec<usize> = candidatos.iter().copied().filter(|&l| biblia.capitulos(l) > 0).collect();
     if presentes.is_empty() {
-        return Lectura::Problema(format!("Esta Biblia no tiene {}.", LIBROS[candidatos[0]].nombre));
+        return Lectura::Problema(tf("cita.libro_falta", &[&LIBROS[candidatos[0]].nombre]));
     }
     let numeros = match grupos(numeros) {
         Ok(g) => g,
-        Err(()) => return Lectura::Problema(format!("No entiendo «{}».", consulta.trim())),
+        Err(()) => return Lectura::Problema(tf("cita.no_entiendo", &[&consulta.trim()])),
     };
     if numeros.digitos.is_empty() {
         return if let [l] = presentes[..] {
-            Lectura::Problema(format!("Falta el capítulo, por ejemplo: {} 1", LIBROS[l].nombre))
+            Lectura::Problema(tf("cita.falta_capitulo", &[&LIBROS[l].nombre]))
         } else {
-            Lectura::Problema(format!("¿Cuál libro? {}", nombres(&presentes)))
+            Lectura::Problema(tf("cita.cual_libro", &[&nombres(&presentes)]))
         };
     }
 
@@ -123,10 +124,10 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
         }
     }
     match validas.len() {
-        0 => Lectura::Problema(primer_error.unwrap_or_else(|| "No encuentro esa cita.".into())),
+        0 => Lectura::Problema(primer_error.unwrap_or_else(|| t("cita.no_encuentro").into())),
         1 => Lectura::Pasaje(validas[0]),
         _ => {
-            // El capítulo completo primero (D50); el resto, en el orden en que se leyó.
+            // El capítulo completo primero («sal 23» es el salmo entero); el resto, en el orden en que se leyó.
             validas.sort_by_key(|p| !p.entero);
             validas.truncate(MAX_OPCIONES);
             Lectura::Opciones(validas)
@@ -301,10 +302,10 @@ fn lecturas(n: &Numeros, pegado: bool, unico: bool, capitulos: u16) -> Result<Ve
         (2, None) => vec![(num(d[0]), num(d[1]), num(d[1]), false)],
         (2, Some(1)) if unico => vec![(1, num(d[0]), num(d[1]), false)],
         (2, Some(1)) if d[0].len() >= 2 => cortes(d[0]).map(|(c, v)| (c, v, num(d[1]), false)).collect(),
-        (2, Some(1)) => return Err("Escribí capítulo y versículos, por ejemplo: Juan 3:16-18".into()),
+        (2, Some(1)) => return Err(t("cita.falta_versiculos").into()),
         (3, Some(2)) => vec![(num(d[0]), num(d[1]), num(d[2]), false)],
         (3, None) if unico && num(d[0]) == 1 => vec![(1, num(d[1]), num(d[2]), false)],
-        _ => return Err("Escribí libro, capítulo y versículo, por ejemplo: Juan 3:16".into()),
+        _ => return Err(t("cita.falta_todo").into()),
     })
 }
 
@@ -313,13 +314,13 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     let caps = b.capitulos(libro);
     let unico = crate::libros::un_capitulo(libro);
     if cap == 0 {
-        return Err("No hay capítulo 0.".into());
+        return Err(t("cita.capitulo_cero").into());
     }
     let Some(vs) = u16::try_from(cap).ok().and_then(|c| b.capitulo(libro, c)) else {
         return Err(if caps == 1 {
-            format!("{nombre} tiene un solo capítulo.")
+            tf("cita.un_capitulo", &[&nombre])
         } else {
-            format!("{nombre} tiene {caps} capítulos.")
+            tf("cita.capitulos", &[&nombre, &caps])
         });
     };
     let cap = cap as u16;
@@ -329,16 +330,16 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     }
     let donde = if unico { nombre.to_owned() } else { format!("{nombre} {cap}") };
     if desde == 0 || hasta == 0 {
-        return Err("No hay versículo 0.".into());
+        return Err(t("cita.versiculo_cero").into());
     }
     if hasta < desde {
-        return Err("El rango está al revés: el primer versículo va antes.".into());
+        return Err(t("cita.al_reves").into());
     }
     if hasta > total {
-        return Err(format!("{donde} tiene {total} versículos."));
+        return Err(tf("cita.versiculos", &[&donde, &total]));
     }
     if (desde..=hasta).any(|v| b.versiculo(libro, cap, v as u16).is_none()) {
-        return Err(format!("{donde}:{desde} no está en esta Biblia."));
+        return Err(tf("cita.no_esta", &[&donde, &desde]));
     }
     Ok(Pasaje { libro, capitulo: cap, desde: desde as u16, hasta: hasta as u16, entero: false, unico })
 }
@@ -372,7 +373,7 @@ mod pruebas {
     }
 
     #[test]
-    fn citas_del_encargo() {
+    fn citas_de_ejemplo() {
         assert_eq!(pasaje("jn316"), "Juan 3:16");
         assert_eq!(pasaje("jn 3 16"), "Juan 3:16");
         assert_eq!(pasaje("Juan 3:16-18"), "Juan 3:16-18");
@@ -401,7 +402,7 @@ mod pruebas {
 
     #[test]
     fn nunca_adivina() {
-        // El capítulo completo va primero (D50).
+        // El capítulo completo va primero.
         assert_eq!(opciones("sal23"), ["Salmos 23", "Salmos 2:3"]);
         assert_eq!(opciones("gn11"), ["Génesis 11", "Génesis 1:1"]);
         assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);

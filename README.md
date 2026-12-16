@@ -1,12 +1,14 @@
 # Versebeam
 
-Versículos en el proyector de la iglesia, sin mouse y sin sorpresas. Escribís `jn316`, apretás Enter y Juan 3:16 sale a pantalla completa en el proyector. El panel queda en la laptop, como la vista del presentador.
+[English](README.en.md)
 
-![Versebeam: a la izquierda el panel del operador, a la derecha lo que ve la iglesia](docs/versebeam.gif)
+Versículos en el proyector de la iglesia, sin mouse y sin sorpresas. Escribís `jn316`, apretás Enter y Juan 3:16 sale a pantalla completa, sobre un grabado de Gustave Doré. El panel queda en la laptop, con el capítulo entero a la vista.
 
-*El GIF es la app de verdad, dibujada sin pantalla: a la izquierda el panel, a la derecha el proyector. Se rehace con `cargo run --release -p versebeam --example gif`.*
+![El panel del operador: a la izquierda el capítulo, a la derecha lo que ve la iglesia y lo que sigue](docs/panel.png)
 
-Proyecto independiente, sin relación oficial con la Iglesia Adventista del Séptimo Día.
+![Juan 3:16 en el proyector, con el grabado de la crucifixión a la derecha](docs/proyeccion.png)
+
+Proyecto independiente, sin relación oficial con ninguna iglesia ni denominación.
 
 ## Cómo se usa
 
@@ -14,54 +16,43 @@ Proyecto independiente, sin relación oficial con la Iglesia Adventista del Sép
 |---|---|
 | F5 | Empieza o termina de presentar |
 | Escribir | Busca: `jn316`, `juan 3 16`, `Juan 3:16`, `sal 23`, `1co 13:4-7`, `judas 5` |
-| Enter | Manda al proyector lo que está en **Listo** |
+| Enter | Manda al proyector lo que sigue |
 | ↓ ↑ (o Av Pág, Re Pág, el control remoto) | Versículo siguiente o anterior |
 | Esc | Negro; otra vez Esc, vuelve |
-| F6 | Portada: el nombre de la iglesia y la ciudad |
+| F6 | Portada: el nombre de la iglesia, la ciudad y el logo |
 | Ctrl − / Ctrl + | Letra más chica o más grande |
-| Ctrl T | Fondo claro u oscuro |
+| Ctrl T | Fondo: lámina, oscuro o claro |
 
-Al proyector solo llega lo que el operador manda con Enter, F6, ↓ ↑ o Esc. Escribir, buscar, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
+Al proyector solo llega lo que el operador manda con Enter, F6, ↓ ↑ o Esc. Escribir, buscar, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
 
-**Portada.** La primera vez que se aprieta F6, el panel pide el nombre de la iglesia, la ciudad y, si se quiere, un logo propio en PNG. Se guarda en esa computadora (`%APPDATA%\Versebeam`). Para cambiarlo, clic derecho en «Portada». La app no trae ningún logo.
+**La primera vez** la app pide el nombre de la iglesia, la ciudad y, si se quiere, el logo (PNG o SVG). Se puede saltar con «Ahora no» y cambiar después en Ajustes. Todo queda en esa computadora (`%APPDATA%\Versebeam`); con Exportar e Importar se pasa a otra en un solo archivo. La app no trae ningún logo.
 
-**Pantallas.** Con un proyector conectado como pantalla extendida, la proyección va a ese monitor. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa antes y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
+**Pantallas.** Con un proyector conectado como pantalla extendida, la proyección va a ese monitor. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
 
-## Descargar o compilar
+**Idioma.** La interfaz sigue el idioma de Windows: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
 
-Hace falta Windows 10 u 11. El `.exe` es portable: no se instala, se abre. Trae todo lo que necesita: no pide el «Visual C++ Redistributable».
+## Instalar
+
+Hace falta Windows 10 u 11. En [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) hay dos opciones:
+
+- `Versebeam-win-Setup.exe`: se instala sin pedir permisos de administrador, deja un acceso directo y se desinstala desde «Aplicaciones instaladas».
+- `Versebeam-win-Portable.zip`: se descomprime y se abre, sin instalar.
+
+Cada archivo tiene su SHA-256 en `SHA256SUMS.txt`.
 
 ### El aviso azul de Windows
 
-El `.exe` no está firmado: firmarlo cuesta un certificado que se paga cada año. Por eso, la primera vez que lo abrís, Windows puede mostrar una ventana azul que dice **«Windows protegió su PC»**. No es un error ni un virus encontrado: es lo que Windows muestra con cualquier programa sin firma que todavía casi nadie descargó.
+Mientras el programa no esté firmado, la primera vez Windows puede mostrar **«Windows protegió su PC»**. Es lo que muestra con cualquier programa sin firma que todavía casi nadie descargó. Hacé clic en **Más información** y después en **Ejecutar de todas formas**. Bajalo solo de este repositorio, o compilalo vos mismo.
 
-Para abrirlo:
+## Privacidad
 
-1. En la ventana azul, hacé clic en **Más información**.
-2. Abajo aparece **Ejecutar de todas formas**: hacé clic ahí.
-
-Windows recuerda la respuesta y no lo vuelve a preguntar para ese archivo. Si el botón no aparece, hacé clic derecho en `versebeam.exe` → **Propiedades** → marcá **Desbloquear** → **Aceptar**, y abrilo de nuevo.
-
-Bajalo solo de este repositorio. Si querés, compilalo vos mismo con los pasos de abajo: sale el mismo programa.
-
-### Compilar
-
-Para compilarlo: Rust 1.88 o más nuevo y las Build Tools de Visual Studio (con el SDK de Windows).
-
-```
-git clone <este repositorio>
-cd versebeam
-cargo build --release --locked -p versebeam
-target\release\versebeam.exe
-```
-
-Para verificar todo (formato, clippy, pruebas, guion de culto, capturas y tamaño): `pwsh -NoProfile -File scripts/check.ps1`.
+Versebeam no manda datos a ningún lado y no tiene telemetría. La única conexión a internet es una: al abrir, si no se está presentando, pregunta a las Releases de este repositorio si hay una versión nueva. Si la hay, el panel lo dice en una línea y un clic la instala. Nunca aparece mientras se presenta, nunca en el proyector, y sin internet no pasa nada. Se apaga en Ajustes → «Avisar cuando haya una versión nueva».
 
 ## Otra Biblia
 
-Viene con la Reina-Valera 1909, que es de dominio público. «Cambiar Biblia» abre un archivo en uno de estos dos formatos:
+Viene con la Reina-Valera 1909, que es de dominio público. El nombre de la versión en la página abre otro archivo, en uno de estos formatos:
 
-**Formato de texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
+**Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 
 ```
 #nombre: Mi versión
@@ -69,10 +60,24 @@ Génesis 1:1	En el principio crió Dios los cielos y la tierra.
 Juan 3:16	Porque de tal manera amó Dios al mundo…
 ```
 
-**Formato USFX** (XML), el que publican muchos proyectos de Biblias libres: `<book id="JHN">`, `<c id="3"/>`, `<v id="16"/>`texto`<ve/>`.
+**USFX** (XML), el que publican muchos proyectos de Biblias libres.
 
-Si el archivo tiene un error, la app dice qué está mal (en el formato de texto, en qué línea) y sigue usando la Biblia que tenía. Cada versículo puede tener hasta 2.000 letras, y solo letras latinas, griegas o cirílicas, porque son las que tienen las fuentes de la app. Usá solo versiones que tengas derecho a usar.
+Si el archivo tiene un error, la app dice qué está mal y sigue con la Biblia que tenía. Usá solo versiones que tengas derecho a usar.
 
-## Licencias
+## Compilar y colaborar
 
-El código va con licencia MIT (`LICENSE`). Las fuentes Inter y Noto Serif van con la SIL Open Font License, y el texto de la Reina-Valera 1909 es de dominio público. El detalle está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md).
+Ver [CONTRIBUTING.md](CONTRIBUTING.md). En corto:
+
+```
+cargo build --release --locked -p versebeam
+cargo xtask check
+```
+
+## Créditos
+
+- Grabados: Gustave Doré, *La Sainte Bible* (1866) y la Biblia de 1874; dominio público. Cada lámina, con su fuente, en [`laminas/CREDITOS.md`](laminas/CREDITOS.md).
+- Fuentes: Source Serif 4 y Source Sans 3, de Adobe (SIL Open Font License 1.1).
+- Texto: Reina-Valera 1909, dominio público.
+- Iconos: [Lucide](https://lucide.dev) (ISC).
+
+El detalle de cada licencia está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). El código de Versebeam va con licencia MIT (`LICENSE`).

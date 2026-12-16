@@ -5,7 +5,7 @@
 //!
 //! La fuente trae once capítulos con versículos pegados, partidos o con el
 //! límite de capítulo corrido. Cada corrección se contrastó con
-//! es.wikisource.org/wiki/Biblia_Reina-Valera_1909 (ver decisiones.md).
+//! es.wikisource.org/wiki/Biblia_Reina-Valera_1909 (ver docs/adr/0003-biblia-y-citas.md).
 
 use versebeam_core::{Biblia, libros};
 

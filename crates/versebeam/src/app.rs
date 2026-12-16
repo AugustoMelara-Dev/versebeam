@@ -8,6 +8,7 @@ use iced::{Element, Event, Size, Subscription, Task, event, window};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     Biblia,
     estado::{Cuadro, Efecto, Estado, Iglesia, Mensaje, Pantalla},
@@ -454,15 +455,15 @@ impl App {
             }
             Msj::Actualizado(r) => {
                 if let Err(e) = r {
-                    self.estado.aviso = Some(format!("No se pudo actualizar: {e}"));
+                    self.estado.aviso = Some(tf("error.actualizar", &[&e]));
                 }
                 return Task::none();
             }
             Msj::Exportar => return sistema::elegir_donde_exportar(),
             Msj::Exportado(Some(ruta)) => {
                 self.estado.aviso = Some(match sistema::exportar(&ruta, &self.estado, self.logo.as_ref()) {
-                    Ok(()) => "Configuración guardada.".to_owned(),
-                    Err(e) => format!("No se pudo exportar: {e}"),
+                    Ok(()) => t("config.exportada").to_owned(),
+                    Err(e) => tf("error.exportar", &[&e]),
                 });
                 return Task::none();
             }
@@ -476,9 +477,9 @@ impl App {
                         }
                         self.logo = logo.and_then(Logo::leer);
                         self.abrir_formulario();
-                        self.estado.aviso = Some("Configuración importada.".to_owned());
+                        self.estado.aviso = Some(t("config.importada").to_owned());
                     }
-                    Err(e) => self.estado.aviso = Some(format!("No se pudo importar: {e}")),
+                    Err(e) => self.estado.aviso = Some(tf("error.importar", &[&e])),
                 }
                 return Task::none();
             }
@@ -504,13 +505,13 @@ impl App {
                 Efecto::Salir => iced::exit(),
                 Efecto::BuscarNovedades => sistema::buscar_novedades(),
                 Efecto::Actualizar(v) => {
-                    self.estado.aviso = Some(format!("Bajando Versebeam {v}…"));
+                    self.estado.aviso = Some(tf("version.bajando", &[&v]));
                     sistema::actualizar()
                 }
                 Efecto::GuardarIglesia(i) => {
                     match sistema::guardar_iglesia(&i, self.logo_borrador.as_deref()) {
                         Ok(logo) => self.logo = logo.and_then(Logo::leer),
-                        Err(e) => self.estado.aviso = Some(format!("No se pudo guardar la portada: {e}")),
+                        Err(e) => self.estado.aviso = Some(tf("error.portada", &[&e])),
                     }
                     Task::none()
                 }

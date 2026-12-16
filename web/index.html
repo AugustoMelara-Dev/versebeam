@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versebeam: versículos en el proyector de la iglesia</title>
+<meta name="description" content="Versículos de la Reina-Valera 1909 en el proyector de la iglesia. Se escribe la cita, se aprieta Enter y sale. Gratis, sin internet, para Windows.">
+<link rel="icon" href="favicon.ico">
+<style>
+  @font-face { font-family: "Source Serif 4 Subhead"; src: url("fuentes/SourceSerif4Subhead-Regular.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "Source Sans 3"; src: url("fuentes/SourceSans3-Regular.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "Source Sans 3"; font-weight: 600; src: url("fuentes/SourceSans3-Semibold.ttf") format("truetype"); font-display: swap; }
+
+  :root {
+    --fondo: #05090d; --pagina: #17191b; --linea: #303437;
+    --tinta: #f3f1ec; --tenue: #a3a8ab; --rojo: #e8483f;
+    --serif: "Source Serif 4 Subhead", Georgia, serif;
+    --sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--fondo); color: var(--tinta); font: 18px/1.55 var(--sans); }
+  body { margin: 0; }
+  a { color: inherit; text-underline-offset: 3px; }
+  a:focus-visible { outline: 2px solid var(--tinta); outline-offset: 3px; border-radius: 4px; }
+  .ancho { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  header { padding: 22px 0; }
+  header .ancho { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+  .marca { font-weight: 600; letter-spacing: .01em; }
+  nav a { color: var(--tenue); margin-left: 20px; text-decoration: none; }
+  nav a:hover { color: var(--tinta); }
+
+  .portada { padding-top: 40px; padding-bottom: 56px; }
+  h1 { font: 400 clamp(36px, 5.4vw, 60px)/1.15 var(--serif); margin: 0 0 20px; max-width: 16ch; }
+  .bajada { color: var(--tenue); font-size: 20px; max-width: 46ch; margin: 0 0 32px; }
+  .boton { display: inline-block; background: var(--tinta); color: var(--fondo); font-weight: 600; text-decoration: none;
+           padding: 0 22px; line-height: 46px; border-radius: 7px; }
+  .boton:hover { background: #fff; }
+  .nota { color: var(--tenue); font-size: 15px; margin: 14px 0 0; }
+
+  figure { margin: 0; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--linea); }
+  figcaption { color: var(--tenue); font-size: 15px; margin-top: 10px; }
+
+  section { padding: 64px 0; border-top: 1px solid var(--linea); }
+  h2 { font: 400 32px/1.2 var(--serif); margin: 0 0 28px; }
+  .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  .tres p { margin: 0; color: var(--tenue); }
+  code { font-family: var(--sans); font-weight: 600; color: var(--tinta); background: var(--pagina);
+         border: 1px solid var(--linea); border-radius: 4px; padding: 1px 6px; }
+  .dos { display: grid; grid-template-columns: 5fr 4fr; gap: 48px; align-items: start; }
+  ul.limpia { list-style: none; padding: 0; margin: 0; }
+  ul.limpia li { padding: 10px 0; border-bottom: 1px solid var(--linea); color: var(--tenue); }
+  ul.limpia li strong { color: var(--tinta); font-weight: 600; }
+
+  footer { border-top: 1px solid var(--linea); padding: 32px 0 48px; color: var(--tenue); font-size: 15px; }
+  footer p { margin: 0 0 8px; max-width: 70ch; }
+
+  @media (max-width: 800px) {
+    .tres, .dos { grid-template-columns: 1fr; gap: 28px; }
+    nav a { margin-left: 14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="ancho">
+    <span class="marca">Versebeam</span>
+    <nav aria-label="Enlaces">
+      <a href="https://github.com/AugustoMelara-Dev/versebeam">Código</a>
+      <a href="https://github.com/AugustoMelara-Dev/versebeam/blob/main/README.en.md" hreflang="en">English</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="ancho portada">
+    <h1>Versículos en el proyector, sin mouse y sin sorpresas.</h1>
+    <p class="bajada">Escribís <code>jn316</code>, apretás Enter y Juan 3:16 sale a pantalla completa. El capítulo entero queda en la laptop, a la vista del operador.</p>
+    <a class="boton" href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest">Bajar para Windows</a>
+    <p class="nota">Gratis y de código abierto. Windows 10 u 11. Funciona sin internet.</p>
+  </div>
+
+  <div class="ancho">
+    <figure>
+      <img src="proyeccion.png" width="1280" height="720" alt="Juan 3:16 en el proyector, en letra grande y clara, con un grabado de la crucifixión a la derecha">
+      <figcaption>Lo que ve la iglesia. El grabado es de Gustave Doré (1866), de dominio público.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <div class="ancho">
+      <h2>Hecho para el culto</h2>
+      <div class="tres">
+        <div>
+          <h3>Escribís la cita como sale</h3>
+          <p><code>jn316</code>, <code>juan 3 16</code>, <code>sal 23</code> o <code>1co 13:4-7</code>. Si el libro no existe o el capítulo no tiene ese versículo, la app lo dice antes de que nadie lo vea.</p>
+        </div>
+        <div>
+          <h3>Nada sale por error</h3>
+          <p>Al proyector solo llega lo que el operador manda con Enter. Buscar, hacer clic o conectar el cable no muestran nada. Una prueba de 100.000 secuencias al azar lo vigila.</p>
+        </div>
+        <div>
+          <h3>Se lee desde el fondo</h3>
+          <p>La letra tiene contraste de 7 a 1 o más en los 31.102 versículos, con cualquiera de los tres fondos: grabado, oscuro o claro.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="ancho dos">
+      <figure>
+        <img src="panel.png" width="1366" height="768" loading="lazy" alt="El panel del operador: a la izquierda Juan 3, a la derecha lo que está en vivo y lo que sigue">
+        <figcaption>El panel del operador: el capítulo, lo que está en vivo y lo que sigue.</figcaption>
+      </figure>
+      <ul class="limpia">
+        <li><strong>F5</strong> empieza o termina de presentar.</li>
+        <li><strong>Enter</strong> manda lo que sigue.</li>
+        <li><strong>↓ ↑</strong> o el control remoto pasan de versículo.</li>
+        <li><strong>Esc</strong> deja la pantalla en negro; otra vez Esc, vuelve.</li>
+        <li><strong>F6</strong> muestra la portada con el nombre y el logo de la iglesia.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="ancho dos">
+      <div>
+        <h2>La Biblia</h2>
+        <p>Trae la Reina-Valera 1909, de dominio público. Cada iglesia puede abrir otra versión que tenga con su licencia, en formato USFX o texto.</p>
+      </div>
+      <div>
+        <h2>Privacidad</h2>
+        <p>Sin cuentas, sin publicidad y sin telemetría. La única conexión es para ver si hay una versión nueva, y se puede apagar en Ajustes. Nunca busca mientras se presenta.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="ancho">
+    <p>Versebeam es un proyecto independiente, sin relación oficial con ninguna iglesia ni denominación. Código bajo licencia MIT.</p>
+    <p>Letras Source Serif 4 y Source Sans 3 (SIL Open Font License). Grabados de Gustave Doré, de dominio público, vía Wikimedia Commons. Iconos de Lucide (ISC).</p>
+  </div>
+</footer>
+</body>
+</html>

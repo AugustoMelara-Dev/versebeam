@@ -1,0 +1,124 @@
+//! Textos de la interfaz, un archivo por idioma en `textos/`. El español es
+//! el de siempre; si a otro idioma le falta una clave, se usa la española.
+
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+const ARCHIVOS: [&str; 2] = [include_str!("../textos/es.toml"), include_str!("../textos/en.toml")];
+
+/// Los idiomas, en el orden de `ARCHIVOS`.
+pub const IDIOMAS: [&str; 2] = ["es", "en"];
+
+static ACTUAL: AtomicU8 = AtomicU8::new(0);
+static TABLAS: OnceLock<Vec<HashMap<&'static str, &'static str>>> = OnceLock::new();
+
+fn leer(texto: &'static str) -> HashMap<&'static str, &'static str> {
+    texto
+        .lines()
+        .filter_map(|l| {
+            let (clave, valor) = l.split_once(" = ")?;
+            Some((clave.trim(), valor.trim().strip_prefix('"')?.strip_suffix('"')?))
+        })
+        .collect()
+}
+
+fn tablas() -> &'static [HashMap<&'static str, &'static str>] {
+    TABLAS.get_or_init(|| ARCHIVOS.iter().map(|a| leer(a)).collect())
+}
+
+/// Elige el idioma por su código («es», «en», «es-HN»…). Uno que no hay deja
+/// el inglés, salvo las variantes del español.
+pub fn elegir(codigo: &str) {
+    ACTUAL.store(indice(codigo) as u8, Ordering::Relaxed);
+}
+
+fn indice(codigo: &str) -> usize {
+    let base = codigo.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    IDIOMAS.iter().position(|&x| x == base).unwrap_or(1)
+}
+
+pub fn actual() -> &'static str {
+    IDIOMAS[ACTUAL.load(Ordering::Relaxed) as usize % IDIOMAS.len()]
+}
+
+/// El texto de una clave en el idioma elegido.
+pub fn t(clave: &str) -> &'static str {
+    en(ACTUAL.load(Ordering::Relaxed) as usize, clave)
+}
+
+fn en(idioma: usize, clave: &str) -> &'static str {
+    let tablas = tablas();
+    tablas[idioma % tablas.len()].get(clave).or_else(|| tablas[0].get(clave)).copied().unwrap_or("")
+}
+
+/// Una plantilla con `{}`, completada en orden.
+pub fn tf(clave: &str, valores: &[&dyn Display]) -> String {
+    let mut partes = t(clave).split("{}");
+    let mut s = partes.next().unwrap_or("").to_owned();
+    for (i, p) in partes.enumerate() {
+        if let Some(v) = valores.get(i) {
+            s.push_str(&v.to_string());
+        }
+        s.push_str(p);
+    }
+    s
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn todos_los_idiomas_tienen_las_mismas_claves_y_huecos() {
+        let tablas = tablas();
+        for (i, tabla) in tablas.iter().enumerate().skip(1) {
+            for (clave, es) in &tablas[0] {
+                let otro = tabla.get(clave).unwrap_or_else(|| panic!("a «{}» le falta {clave}", IDIOMAS[i]));
+                assert_eq!(es.matches("{}").count(), otro.matches("{}").count(), "{clave} en «{}»", IDIOMAS[i]);
+                assert!(!otro.is_empty());
+            }
+            assert_eq!(tabla.len(), tablas[0].len(), "«{}» tiene claves de más", IDIOMAS[i]);
+        }
+    }
+
+    #[test]
+    fn cada_clave_que_usa_el_codigo_existe() {
+        let fuentes = [
+            include_str!("estado.rs"),
+            include_str!("cita.rs"),
+            include_str!("../../versebeam/src/vista.rs"),
+            include_str!("../../versebeam/src/app.rs"),
+            include_str!("../../versebeam/src/sistema.rs"),
+        ];
+        let tablas = tablas();
+        let mut usadas = 0;
+        for f in fuentes {
+            for pre in ["t(\"", "tf(\""] {
+                let trozos: Vec<&str> = f.split(pre).collect();
+                for (antes, trozo) in trozos.iter().zip(trozos.iter().skip(1)) {
+                    // `t(` suelto, no la cola de otra palabra (`expect(`).
+                    if antes.chars().last().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                        continue;
+                    }
+                    let clave = trozo.split('"').next().unwrap_or("");
+                    if clave.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_') && !clave.is_empty() {
+                        assert!(tablas[0].contains_key(clave), "falta la clave {clave} en es.toml");
+                        usadas += 1;
+                    }
+                }
+            }
+        }
+        assert!(usadas > 80, "solo {usadas} textos usan la tabla");
+    }
+
+    #[test]
+    fn plantillas_y_cambio_de_idioma() {
+        // Sin tocar el idioma de todo el proceso: las otras pruebas corren a la vez.
+        assert_eq!(actual(), "es");
+        assert_eq!(tf("cita.capitulos", &[&"Juan", &21]), "Juan tiene 21 capítulos.");
+        assert_eq!((indice("en-US"), indice("es-HN"), indice("es"), indice("pt-BR")), (1, 0, 0, 1));
+        assert_eq!((en(1, "presentar"), en(0, "presentar")), ("Present", "Presentar"));
+    }
+}

@@ -22,14 +22,12 @@ jobs:
           $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           if ($version -ne $cargo) { throw "El tag dice $version y Cargo.toml dice $cargo" }
           "VERSION=$version" >> $env:GITHUB_ENV
-      - name: cargo test
-        run: cargo test --workspace --release --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: typos-cli,cargo-machete,cargo-deny
+      - run: cargo xtask check
         env:
-          ICED_TEST_BACKEND: tiny-skia
-      - run: cargo build --release --locked -p versebeam
-      - name: Imports del .exe (sin VCRUNTIME140.dll)
-        shell: pwsh
-        run: ./scripts/imports.ps1 target/release/versebeam.exe
+          CI: "true"
       # Firma con SignPath Foundation: apagada hasta que aprueben la solicitud
       # (ver docs/firma.md). Cuando esté, poner `if: true` y los secretos.
       - name: Firmar el .exe

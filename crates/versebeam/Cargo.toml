@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "versebeam"
 description = "Proyecta versículos de la Biblia en la iglesia."
 version.workspace = true
@@ -14,6 +15,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 png = "0.18"
 resvg = "0.45"
 rfd = "0.15"
+sys-locale = "0.3"
 velopack = "1.2.161"
 versebeam-core = { path = "../versebeam-core" }
 

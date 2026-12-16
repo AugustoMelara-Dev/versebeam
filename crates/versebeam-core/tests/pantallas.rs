@@ -1,4 +1,4 @@
-//! Ola 4: estados de borde de las pantallas. Una sola pantalla, duplicadas, el
+//! Estados de borde de las pantallas. Una sola pantalla, duplicadas, el
 //! panel en la segunda, y el HDMI que se desconecta y se vuelve a conectar.
 
 use std::sync::Arc;
@@ -88,7 +88,7 @@ fn pantallas_sin_ninguna_no_se_rompe() {
     assert!(e.destino().is_none() || e.visible().is_some());
 }
 
-/// Hallazgo grave de la ola 5: si el proyector se va y otro monitor ocupa su
+/// Si el proyector se va y otro monitor ocupa su
 /// número, el versículo no puede saltar a ese monitor; vuelve en negro.
 #[test]
 fn pantallas_otro_monitor_en_el_lugar_del_proyector_va_en_negro() {
@@ -109,7 +109,7 @@ fn pantallas_otro_monitor_en_el_lugar_del_proyector_va_en_negro() {
     }
 }
 
-/// Ronda 2 de la ola 5: la pantalla nueva arranca en negro desde el primer
+/// La pantalla nueva arranca en negro desde el primer
 /// cuadro; el fundido del versículo anterior no viaja a otro monitor.
 #[test]
 fn pantallas_la_pantalla_nueva_no_hereda_el_fundido() {
@@ -141,7 +141,7 @@ fn pantallas_la_pantalla_nueva_no_hereda_el_fundido() {
     assert!(e.proyeccion().1.is_none(), "presentación nueva: arrancó con el versículo anterior");
 }
 
-/// Ronda 2 de la ola 5: un libro de una Biblia importada que solo trae el
+/// Un libro de una Biblia importada que solo trae el
 /// capítulo 1 sigue citándose con capítulo («Génesis 1:2», no «Génesis 2»).
 #[test]
 fn pantallas_cita_correcta_en_una_biblia_parcial() {

@@ -12,6 +12,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Recuerda el último capítulo, el fondo y el tamaño de letra.
 - Exportar e importar la configuración en un archivo.
 - Instalador para Windows y aviso cuando hay una versión nueva (se puede apagar).
+- La interfaz en inglés cuando Windows no está en español.
 
 ### Cambiado
 - Letras Source Serif 4 y Source Sans 3.

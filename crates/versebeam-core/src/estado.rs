@@ -4,6 +4,7 @@
 //! proyecta sale de `vivo`, y `vivo` solo cambia con Enter, avanzar y
 //! retroceder. Negro, letra, tema y F5 cambian cómo se ve. Nada más lo toca.
 
+use crate::textos::{t, tf};
 use crate::{
     Biblia,
     cita::{self, Lectura, Pasaje},
@@ -471,9 +472,9 @@ impl Estado {
                 };
                 let i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
                 if i.nombre.is_empty() {
-                    self.aviso = Some("Falta el nombre de la iglesia.".into());
+                    self.aviso = Some(t("aviso.falta_nombre").into());
                 } else {
-                    self.aviso = Some("Listo. F6 muestra la portada.".into());
+                    self.aviso = Some(t("aviso.portada_guardada").into());
                     self.iglesia = Some(i.clone());
                     self.editar_iglesia = false;
                     efectos.push(Efecto::GuardarIglesia(i));
@@ -502,7 +503,7 @@ impl Estado {
                 }
             }
             Mensaje::BibliaLeida(Ok(b)) => {
-                self.aviso = Some(format!("Ahora se usa {} ({} versículos).", b.nombre, b.total_versiculos()));
+                self.aviso = Some(tf("aviso.biblia_nueva", &[&b.nombre, &b.total_versiculos()]));
                 self.biblia = b;
                 self.releer_sin_aviso();
                 if let Some((l, c)) = self.capitulo
@@ -512,7 +513,7 @@ impl Estado {
                 }
             }
             Mensaje::BibliaLeida(Err(e)) => {
-                self.aviso = Some(format!("No se pudo usar ese archivo. {e} Se sigue usando {}.", self.biblia.nombre));
+                self.aviso = Some(tf("aviso.biblia_mala", &[&e, &self.biblia.nombre]));
             }
             Mensaje::Pantallas(p) => {
                 self.pantallas = p;
@@ -615,7 +616,7 @@ impl Estado {
     fn mandar(&mut self) {
         let Some(p) = self.listo else {
             self.aviso = match &self.lectura {
-                Lectura::Opciones(_) => Some("Hay más de una lectura. Elegí una de la lista.".into()),
+                Lectura::Opciones(_) => Some(t("aviso.opciones").into()),
                 Lectura::Problema(m) => Some(m.clone()),
                 Lectura::Vacia | Lectura::Pasaje(_) => None,
             };
@@ -624,7 +625,7 @@ impl Estado {
         let Some(texto) = self.biblia.versiculo(p.libro, p.capitulo, p.desde) else { return };
         let (texto, biblia) = (texto.to_owned(), self.biblia.nombre.clone());
         let Some(s) = self.sesion.as_mut() else {
-            self.aviso = Some("Presioná F5 para empezar.".into());
+            self.aviso = Some(t("aviso.presionar_f5").into());
             return;
         };
         s.vivo = Some(Vivo { pasaje: p, versiculo: p.desde, parte: 0, texto, biblia, palabra: None });
@@ -693,12 +694,12 @@ impl Estado {
     /// F6: la portada sale solo presentando y solo con datos guardados.
     fn mostrar_portada(&mut self) {
         if self.sesion.is_none() {
-            self.aviso = Some("La portada sale en el proyector: primero presioná F5.".into());
+            self.aviso = Some(t("aviso.portada_sin_presentar").into());
             return;
         }
         let Some(i) = self.iglesia.clone() else {
             self.editar_iglesia = true;
-            self.aviso = Some("Escribí el nombre de la iglesia y la ciudad. Después, F6 la muestra.".into());
+            self.aviso = Some(t("aviso.portada_sin_datos").into());
             return;
         };
         if let Some(s) = self.sesion.as_mut() {
@@ -1186,12 +1187,12 @@ mod pruebas {
         e.actualizar(Mensaje::Escribir("sal23".into()));
         assert!(matches!(e.lectura, Lectura::Opciones(_)));
         assert_eq!(e.capitulo, antes, "la lista sigue en lo anterior hasta que se elija");
-        // La segunda opción es Salmos 2:3: el capítulo completo va primero (D50).
+        // La segunda opción es Salmos 2:3: el capítulo completo va primero.
         e.actualizar(Mensaje::ElegirOpcion(1));
         assert_eq!(e.capitulo.map(|c| c.1), Some(2));
     }
 
-    /// Hallazgo de la ola 5: una portada de miles de letras tapaba la séptima columna.
+    /// Una portada de miles de letras tapaba la séptima columna.
     #[test]
     fn portada_textos_largos_se_acortan_al_guardar() {
         let mut e = nuevo();
@@ -1209,7 +1210,7 @@ mod pruebas {
         }
     }
 
-    /// Ronda 3 de la ola 5: lo que está en vivo conserva el nombre de la Biblia
+    /// Lo que está en vivo conserva el nombre de la Biblia
     /// de la que salió, aunque después se cambie de Biblia y se toque la letra.
     #[test]
     fn cambiar_biblia_no_cambia_el_nombre_de_lo_que_esta_en_vivo() {

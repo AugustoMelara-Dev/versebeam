@@ -10,7 +10,7 @@ use versebeam_core::{
     maqueta::{Medidor, TAMANOS},
 };
 
-/// Pantallas donde puede proyectarse: las de la meta 3 y otras comunes.
+/// Pantallas donde puede proyectarse: las de la prueba `todo_cabe` y otras comunes.
 const PANTALLAS: [(u32, u32); 9] = [
     (1920, 1080),
     (1366, 768),
@@ -257,7 +257,7 @@ fn contraste_de_7_a_1_en_cada_versiculo() {
         fallas.len()
     );
     print!("{informe}");
-    let _ = std::fs::create_dir_all("../../target/metas");
-    let _ = std::fs::write("../../target/metas/contraste.txt", &informe);
+    let _ = std::fs::create_dir_all("../../target/informes");
+    let _ = std::fs::write("../../target/informes/contraste.txt", &informe);
     assert!(fallas.is_empty(), "primeras fallas:\n{}", fallas[..fallas.len().min(20)].join("\n"));
 }

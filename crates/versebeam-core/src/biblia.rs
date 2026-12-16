@@ -47,9 +47,10 @@ impl Biblia {
         Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()] }
     }
 
-    /// La Biblia incluida.
+    /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si
+    /// algún día no se pudiera, la app abre sin versículos en vez de caerse.
     pub fn rv1909() -> Self {
-        Self::leer_texto(RV1909).expect("la RV1909 incluida es válida")
+        Self::leer_texto(RV1909).unwrap_or_else(|_| Self::vacia("Reina-Valera 1909"))
     }
 
     /// Texto del versículo, si existe en esta versión.

@@ -13,6 +13,7 @@ use iced::{
     Background, Border, Center, Color, Element, Fill, Font, Length, Padding, Pixels, Point, Rectangle, Renderer, Size,
     Theme, mouse,
 };
+use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     cita::Lectura,
     estado::{Confirmacion, Cuadro, Estado, Fondo, Mensaje, lamina_de},
@@ -370,7 +371,7 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
 fn barra(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
     let m = |m: Mensaje| Some(Msj::Estado(m));
-    let campo = text_input("Buscar: jn316, sal 23, 1co 13:4-7", &e.consulta)
+    let campo = text_input(t("buscar.ayuda"), &e.consulta)
         .id(BUSCAR)
         .on_input(|s| Msj::Estado(Mensaje::Escribir(s)))
         .size(17)
@@ -386,7 +387,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
         });
     let lectura = match &e.lectura {
         Lectura::Pasaje(pa) => pa.titulo(),
-        Lectura::Vacia if e.biblia.total_versiculos() == 0 => "Cargando la Biblia…".to_owned(),
+        Lectura::Vacia if e.biblia.total_versiculos() == 0 => t("biblia.cargando").to_owned(),
         _ => String::new(),
     };
     let caja = container(
@@ -410,22 +411,26 @@ fn barra(app: &App) -> Element<'_, Msj> {
         _ => String::new(),
     };
     let presentar = if e.presentando() {
-        boton(None, Some("Terminar"), None, Tipo::Rojo, m(Mensaje::Presentar))
+        boton(None, Some(t("presentar.terminar")), None, Tipo::Rojo, m(Mensaje::Presentar))
     } else {
-        boton(None, Some("Presentar"), Some("F5"), Tipo::Primario, m(Mensaje::Presentar))
+        boton(None, Some(t("presentar")), Some("F5"), Tipo::Primario, m(Mensaje::Presentar))
     };
-    let portada = mouse_area(boton(Some("church"), Some("Portada"), None, Tipo::Plano, m(Mensaje::Portada)))
+    let portada = mouse_area(boton(Some("church"), Some(t("portada")), None, Tipo::Plano, m(Mensaje::Portada)))
         .on_right_press(Msj::Estado(Mensaje::EditarIglesia));
     let nombre_fondo = match e.fondo {
-        Fondo::Lamina => "Lámina",
-        Fondo::Oscuro => "Oscuro",
-        Fondo::Claro => "Claro",
+        Fondo::Lamina => t("fondo.lamina"),
+        Fondo::Oscuro => t("fondo.oscuro"),
+        Fondo::Claro => t("fondo.claro"),
     };
     let fondo_boton = button(
         container(
-            row![icono("image", 18.0, p::TINTA), text("Fondo").size(15), text(nombre_fondo).size(15).color(p::TENUE)]
-                .spacing(8)
-                .align_y(Center),
+            row![
+                icono("image", 18.0, p::TINTA),
+                text(t("fondo")).size(15),
+                text(nombre_fondo).size(15).color(p::TENUE)
+            ]
+            .spacing(8)
+            .align_y(Center),
         )
         .center_y(Fill),
     )
@@ -434,7 +439,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
     .on_press(Msj::Estado(Mensaje::Fondo))
     .style(estilo(Tipo::Plano, true));
     let letra = row![
-        container(text("Letra").size(15)).padding([0, 6]),
+        container(text(t("letra")).size(15)).padding([0, 6]),
         boton(Some("minus"), None, None, Tipo::Plano, m(Mensaje::Letra(-1))),
         boton(Some("plus"), None, None, Tipo::Plano, m(Mensaje::Letra(1))),
     ]
@@ -442,8 +447,8 @@ fn barra(app: &App) -> Element<'_, Msj> {
     // Lo que no se pudo hacer, o, si no hay nada, una versión nueva lista.
     let medio: Element<Msj> = match e.aviso_novedad().filter(|_| problema.is_empty()) {
         Some(v) => row![
-            text(format!("Versebeam {v} está lista.")).size(14).color(p::TENUE),
-            boton(None, Some("Actualizar"), None, Tipo::Plano, m(Mensaje::Actualizar)),
+            text(tf("version.lista", &[&v])).size(14).color(p::TENUE),
+            boton(None, Some(t("version.actualizar")), None, Tipo::Plano, m(Mensaje::Actualizar)),
             space().width(Fill)
         ]
         .spacing(2)
@@ -469,7 +474,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
 fn pagina(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
     let Some((titulo, vs)) = e.capitulo_visible() else {
-        return hoja(center(text("Cargando la Biblia…").size(15).color(p::TENUE)).into());
+        return hoja(center(text(t("biblia.cargando")).size(15).color(p::TENUE)).into());
     };
     let m = |m: Mensaje| Some(Msj::Estado(m));
     let cabeza = row![
@@ -562,14 +567,14 @@ fn monitor(app: &App) -> Element<'_, Msj> {
     let detalle = |t: String| text(t).size(15).color(p::TENUE);
     if !e.presentando() {
         if pa.duplicadas {
-            cabeza = cabeza.push(text("Pantallas duplicadas").size(15).font(SANS_SEMI).color(p::AVISO));
+            cabeza = cabeza.push(text(t("pantallas.duplicadas")).size(15).font(SANS_SEMI).color(p::AVISO));
             cabeza = cabeza.push(space().width(Fill));
-            cabeza = cabeza.push(boton(None, Some("Extender"), None, Tipo::Borde, m(Mensaje::Extender)));
+            cabeza = cabeza.push(boton(None, Some(t("pantallas.extender")), None, Tipo::Borde, m(Mensaje::Extender)));
         } else {
-            cabeza = cabeza.push(text("Sin presentar").size(15).font(SANS_SEMI).color(p::TENUE));
+            cabeza = cabeza.push(text(t("monitor.sin_presentar")).size(15).font(SANS_SEMI).color(p::TENUE));
         }
     } else if desconectado {
-        cabeza = cabeza.push(text("Sin proyector").size(15).font(SANS_SEMI).color(p::AVISO));
+        cabeza = cabeza.push(text(t("monitor.sin_proyector")).size(15).font(SANS_SEMI).color(p::AVISO));
         cabeza = cabeza.push(detalle(cita_en_vivo(e).unwrap_or_default()));
     } else {
         // En negro el punto es gris: la iglesia no ve nada, pero se sigue presentando.
@@ -580,16 +585,16 @@ fn monitor(app: &App) -> Element<'_, Msj> {
             ..Default::default()
         }));
         let (rotulo, que) = match cuadro {
-            Cuadro::Diapositiva(d) => ("En vivo", d.cita.texto.clone()),
-            Cuadro::Portada(_) => ("En vivo", "Portada".to_owned()),
+            Cuadro::Diapositiva(d) => (t("monitor.en_vivo"), d.cita.texto.clone()),
+            Cuadro::Portada(_) => (t("monitor.en_vivo"), t("portada").to_owned()),
             // A qué vuelve «Mostrar».
-            Cuadro::Negro => ("Negro", cita_en_vivo(e).unwrap_or_default()),
+            Cuadro::Negro => (t("negro"), cita_en_vivo(e).unwrap_or_default()),
         };
         cabeza = cabeza.push(text(rotulo).size(15).font(SANS_SEMI));
         cabeza = cabeza.push(detalle(que));
         if e.superpuesta() {
             cabeza = cabeza.push(space().width(Fill));
-            cabeza = cabeza.push(detalle("Tapa este panel: Esc vuelve".to_owned()));
+            cabeza = cabeza.push(detalle(t("monitor.tapa_el_panel").to_owned()));
         }
     }
     // Varias pantallas para proyectar: se elige cuál.
@@ -601,7 +606,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
             let tipo = if destino == Some(s.id) { Tipo::Borde } else { Tipo::Tenue };
             cabeza = cabeza.push(boton(
                 Some("projector"),
-                Some(&format!("Pantalla {}", i + 2)),
+                Some(&tf("pantalla.n", &[&(i + 2)])),
                 None,
                 tipo,
                 m(Mensaje::ElegirPantalla(s.id)),
@@ -639,15 +644,22 @@ fn monitor(app: &App) -> Element<'_, Msj> {
     if ve_algo {
         let hay_vivo = e.vivo().is_some();
         let negro = if e.negro() {
-            boton_ancho(Some("eye"), Some("Mostrar"), Some("Esc"), Tipo::Primario, m(Mensaje::Negro), Fill)
+            boton_ancho(Some("eye"), Some(t("negro.mostrar")), Some("Esc"), Tipo::Primario, m(Mensaje::Negro), Fill)
         } else {
-            boton_ancho(Some("eye-off"), Some("Negro"), Some("Esc"), Tipo::Borde, m(Mensaje::Negro), Fill)
+            boton_ancho(Some("eye-off"), Some(t("negro")), Some("Esc"), Tipo::Borde, m(Mensaje::Negro), Fill)
         };
         let ir = |d: Mensaje| hay_vivo.then_some(Msj::Estado(d));
         col = col.push(
             row![
-                boton_ancho(Some("chevron-left"), Some("Anterior"), None, Tipo::Borde, ir(Mensaje::Anterior), Fill),
-                boton_ancho(Some("chevron-right"), Some("Siguiente"), None, Tipo::Borde, ir(Mensaje::Siguiente), Fill),
+                boton_ancho(Some("chevron-left"), Some(t("anterior")), None, Tipo::Borde, ir(Mensaje::Anterior), Fill),
+                boton_ancho(
+                    Some("chevron-right"),
+                    Some(t("siguiente")),
+                    None,
+                    Tipo::Borde,
+                    ir(Mensaje::Siguiente),
+                    Fill
+                ),
                 negro,
             ]
             .spacing(8),
@@ -712,15 +724,24 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
     if !e.presentando() {
         // Sin presentar, lo que sigue se ve grande; «Presentar» está arriba.
         return Some(
-            column![column![text("Sigue").size(15).color(p::TENUE), titulo].spacing(2), pantalla(e, lienzo, interior)]
-                .spacing(12)
-                .into(),
+            column![
+                column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2),
+                pantalla(e, lienzo, interior)
+            ]
+            .spacing(12)
+            .into(),
         );
     }
-    let accion =
-        boton_ancho(None, Some("Mandar"), Some("Enter"), Tipo::Primario, Some(Msj::Estado(Mensaje::Enter)), Fill);
+    let accion = boton_ancho(
+        None,
+        Some(t("sigue.mandar")),
+        Some("Enter"),
+        Tipo::Primario,
+        Some(Msj::Estado(Mensaje::Enter)),
+        Fill,
+    );
     let alto = chico * 9.0 / 16.0;
-    let info = column![column![text("Sigue").size(15).color(p::TENUE), titulo].spacing(2), accion]
+    let info = column![column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2), accion]
         .spacing(14)
         .height(alto)
         .width(Fill);
@@ -754,19 +775,18 @@ fn pantalla<'a>(e: &Estado, lienzo: Option<Lienzo<'a>>, ancho: f32) -> Element<'
 fn confirmacion<'a>(c: Confirmacion) -> Element<'a, Msj> {
     let (pregunta, botones): (&str, Vec<(&str, Mensaje)>) = match c {
         Confirmacion::Terminar => (
-            "¿Terminar la presentación? La pantalla de la iglesia se apaga.",
-            vec![("Terminar", Mensaje::Confirmar), ("Seguir presentando", Mensaje::Cancelar)],
+            t("confirmar.terminar"),
+            vec![(t("presentar.terminar"), Mensaje::Confirmar), (t("confirmar.seguir"), Mensaje::Cancelar)],
         ),
-        Confirmacion::Cerrar => (
-            "¿Cerrar Versebeam? Se está proyectando un versículo.",
-            vec![("Cerrar", Mensaje::Confirmar), ("Cancelar", Mensaje::Cancelar)],
-        ),
+        Confirmacion::Cerrar => {
+            (t("confirmar.cerrar"), vec![(t("cerrar"), Mensaje::Confirmar), (t("cancelar"), Mensaje::Cancelar)])
+        }
         Confirmacion::Duplicadas => (
-            "Las pantallas están duplicadas: la iglesia vería este panel.",
+            t("confirmar.duplicadas"),
             vec![
-                ("Extender pantallas", Mensaje::Extender),
-                ("Proyectar igual", Mensaje::Confirmar),
-                ("Cancelar", Mensaje::Cancelar),
+                (t("confirmar.extender"), Mensaje::Extender),
+                (t("confirmar.proyectar_igual"), Mensaje::Confirmar),
+                (t("cancelar"), Mensaje::Cancelar),
             ],
         ),
     };
@@ -798,25 +818,29 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
     let etiqueta = |t: &'static str| text(t).size(15).color(p::TENUE);
     let logo = match &app.logo_borrador {
         Some(r) => r.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()),
-        None => "Sin logo".to_owned(),
+        None => t("ajustes.sin_logo").to_owned(),
     };
     let mut botones_logo =
-        row![boton(Some("upload"), Some("Elegir"), None, Tipo::Borde, Some(Msj::ElegirLogo))].spacing(8);
+        row![boton(Some("upload"), Some(t("ajustes.elegir")), None, Tipo::Borde, Some(Msj::ElegirLogo))].spacing(8);
     if app.logo_borrador.is_some() {
-        botones_logo = botones_logo.push(boton(Some("x"), Some("Quitar"), None, Tipo::Tenue, Some(Msj::QuitarLogo)));
+        botones_logo =
+            botones_logo.push(boton(Some("x"), Some(t("ajustes.quitar")), None, Tipo::Tenue, Some(Msj::QuitarLogo)));
     }
-    let titulo = if app.bienvenida { "Tu iglesia" } else { "Ajustes" };
+    let titulo = if app.bienvenida { t("ajustes.bienvenida") } else { t("ajustes") };
     let mut cuerpo = column![
         text(titulo).size(26).font(SERIF_SEMI),
         column![
-            etiqueta("Nombre de la iglesia"),
-            campo(NOMBRE, "Iglesia Central", &app.borrador.nombre, Msj::BorradorNombre)
+            etiqueta(t("ajustes.nombre")),
+            campo(NOMBRE, t("ajustes.nombre_ejemplo"), &app.borrador.nombre, Msj::BorradorNombre)
         ]
         .spacing(6),
-        column![etiqueta("Ciudad o lema"), campo(CIUDAD, "Tegucigalpa", &app.borrador.ciudad, Msj::BorradorCiudad)]
-            .spacing(6),
         column![
-            etiqueta("Logo (PNG o SVG)"),
+            etiqueta(t("ajustes.ciudad")),
+            campo(CIUDAD, t("ajustes.ciudad_ejemplo"), &app.borrador.ciudad, Msj::BorradorCiudad)
+        ]
+        .spacing(6),
+        column![
+            etiqueta(t("ajustes.logo")),
             row![text(logo).size(15).width(Fill), botones_logo].spacing(12).align_y(Center)
         ]
         .spacing(6),
@@ -842,21 +866,21 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
             })
         };
         cuerpo = cuerpo
-            .push(casilla(app.borrador_esquina, "Logo chico en la esquina de cada versículo", Msj::BorradorEsquina))
-            .push(casilla(app.borrador_novedades, "Avisar cuando haya una versión nueva", Msj::BorradorNovedades))
+            .push(casilla(app.borrador_esquina, t("ajustes.logo_esquina"), Msj::BorradorEsquina))
+            .push(casilla(app.borrador_novedades, t("ajustes.novedades"), Msj::BorradorNovedades))
             .push(
                 row![
-                    boton(Some("download"), Some("Exportar"), None, Tipo::Tenue, Some(Msj::Exportar)),
-                    boton(Some("upload"), Some("Importar"), None, Tipo::Tenue, Some(Msj::Importar)),
+                    boton(Some("download"), Some(t("ajustes.exportar")), None, Tipo::Tenue, Some(Msj::Exportar)),
+                    boton(Some("upload"), Some(t("ajustes.importar")), None, Tipo::Tenue, Some(Msj::Importar)),
                 ]
                 .spacing(8),
             );
     }
-    let cancelar = if app.bienvenida { "Ahora no" } else { "Cancelar" };
+    let cancelar = if app.bienvenida { t("ajustes.ahora_no") } else { t("cancelar") };
     cuerpo
         .push(
             row![
-                boton(None, Some("Guardar"), None, Tipo::Primario, Some(Msj::GuardarPortada)),
+                boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
                 boton(None, Some(cancelar), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
             ]
             .spacing(8),
@@ -956,12 +980,10 @@ fn boton_ancho<'a>(
     match tecla {
         Some(k) => tooltip(
             b,
-            container(text(format!("Tecla {k}")).size(13).color(p::TINTA)).padding([4, 8]).style(|_| {
-                container::Style {
-                    background: Some(Background::Color(p::CAMPO)),
-                    border: Border { color: p::CAMPO_BORDE, width: 1.0, radius: 5.0.into() },
-                    ..container::Style::default()
-                }
+            container(text(tf("tecla", &[&k])).size(13).color(p::TINTA)).padding([4, 8]).style(|_| container::Style {
+                background: Some(Background::Color(p::CAMPO)),
+                border: Border { color: p::CAMPO_BORDE, width: 1.0, radius: 5.0.into() },
+                ..container::Style::default()
             }),
             tooltip::Position::Bottom,
         )

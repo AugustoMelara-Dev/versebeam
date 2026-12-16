@@ -133,7 +133,7 @@ impl Diapositiva {
 
 const REF: f32 = 100.0;
 /// La suma de palabras puede diferir unas centésimas de la línea entera;
-/// se reserva este margen y la meta 3 lo verifica con la línea entera.
+/// se reserva este margen y la prueba `todo_cabe` lo verifica con la línea entera.
 const SEGURIDAD: f32 = 0.985;
 
 /// Texto, cita, Biblia, ancho, alto, tamaño de letra y si hay lámina.
@@ -620,7 +620,7 @@ mod pruebas {
         assert_eq!(d[0].tam, normal);
     }
 
-    /// Ronda 2 de la ola 5: un texto sin espacios (chino, japonés, o una
+    /// Un texto sin espacios (chino, japonés, o una
     /// palabra larguísima) se corta en líneas y no sale de la pantalla.
     #[test]
     fn texto_sin_espacios_se_corta_y_cabe() {

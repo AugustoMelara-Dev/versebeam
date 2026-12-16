@@ -13,4 +13,6 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 dbg_macro = "deny"
+# Cada `allow` o `expect` dice por qué.
+allow_attributes_without_reason = "deny"
 todo = "deny"

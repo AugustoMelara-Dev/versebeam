@@ -31,7 +31,7 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
 | Línea | `#303437` | separadores de 1 px |
 | Tinta | `#eceae6` | texto |
 | Tenue | `#a3a8ab` | atajos, nombre de la Biblia |
-| Elegido | `#2c3a44` | lo que sigue, en la página |
+| Elegido | `#34373b` | lo que sigue, en la página (gris neutro, sin azul) |
 | En vivo | `#e8483f` | punto de «En vivo» y número del versículo al aire |
 | Rojo | `#b8322a` | «Terminar» |
 | Aviso | `#e5a93d` | problemas: sin proyector, pantallas duplicadas, cita que no existe |
