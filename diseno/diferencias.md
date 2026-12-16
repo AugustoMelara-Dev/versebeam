@@ -36,7 +36,7 @@ Estado de cada diferencia: **arreglada** (se cambió la app), **explicada** (que
 | Vacío, opciones, error, sin presentar, negro, portada, formulario, duplicadas | (no tiene) | `panel-1366x768-*.png` | diseñados con las mismas reglas |
 | En vivo y los demás estados, 1920×1080 | (no tiene) | `panel-1920x1080-*.png` | igual, con miniaturas más grandes |
 
-6. **La lista no baja hasta el versículo en las capturas — explicada.** La referencia muestra los versículos 12 a 19. Las capturas sin pantalla no corren `snap_to`, así que la lista empieza en el 1. En la ventana real sí baja: la foto de la demostración `salida/en_vivo/4-jn316-panel.png` muestra el 16 marcado.
+6. **La lista no bajaba hasta el versículo en las capturas — arreglada (ola 5, D41).** La referencia muestra los versículos 12 a 19. Antes, las capturas sin pantalla no movían la lista y empezaba en el 1. Ahora una operación lleva la lista al comienzo exacto de la fila, dos versículos antes de lo que está en Listo. Es la misma operación en la ventana real y en las capturas: `panel-1366x768-en-vivo.png` empieza en el 15, con el 16 en rojo y el 17 resaltado.
 7. **Barra de abajo floja — arreglada.** El primer dibujo separaba «Letra − +» en botones sueltos. Ahora es «Letra Ctrl − +» como en la referencia, y el − y el + se pueden tocar igual.
 8. **Miniaturas vacías como cajas en blanco — arreglada.** Ahora dicen «Nada listo», «Elegí una lectura» o «Apagada».
 9. **Teclas apagadas con color pleno — arreglada.** Si el botón está apagado, su tecla también se ve apagada.
