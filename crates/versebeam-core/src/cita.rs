@@ -126,6 +126,8 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
         0 => Lectura::Problema(primer_error.unwrap_or_else(|| "No encuentro esa cita.".into())),
         1 => Lectura::Pasaje(validas[0]),
         _ => {
+            // El capítulo completo primero (D50); el resto, en el orden en que se leyó.
+            validas.sort_by_key(|p| !p.entero);
             validas.truncate(MAX_OPCIONES);
             Lectura::Opciones(validas)
         }
@@ -399,8 +401,9 @@ mod pruebas {
 
     #[test]
     fn nunca_adivina() {
-        assert_eq!(opciones("sal23"), ["Salmos 2:3", "Salmos 23"]);
-        assert_eq!(opciones("gn11"), ["Génesis 1:1", "Génesis 11"]);
+        // El capítulo completo va primero (D50).
+        assert_eq!(opciones("sal23"), ["Salmos 23", "Salmos 2:3"]);
+        assert_eq!(opciones("gn11"), ["Génesis 11", "Génesis 1:1"]);
         assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);
         assert_eq!(opciones("jud15"), ["Judas 15", "Judas 5"]);
     }

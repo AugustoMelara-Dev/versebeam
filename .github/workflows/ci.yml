@@ -23,6 +23,10 @@ jobs:
         env:
           ICED_TEST_BACKEND: tiny-skia
       - run: cargo build --release --locked -p versebeam
+      - name: Imports del .exe (sin VCRUNTIME140.dll)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/imports.ps1 target/release/versebeam.exe
       - name: Guion de culto sin pantalla
         if: runner.os == 'Windows'
         run: target/release/versebeam.exe --guion guiones/culto.txt --salida salida/guion

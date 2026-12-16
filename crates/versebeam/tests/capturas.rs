@@ -308,3 +308,99 @@ fn capturas_con_la_portada_el_panel_dice_que_esta_al_aire() {
     let mut sim = Simulator::with_size(ajustes, Size::new(1366.0, 768.0), vista::panel(&e.app));
     assert!(sim.find("Esc pone negro. Enter manda lo que está en Listo.").is_ok());
 }
+
+/// Antes de publicar: si se desconecta el proyector mientras se presenta, la
+/// iglesia no ve nada; el panel no puede seguir diciendo «En vivo».
+#[test]
+fn capturas_proyector_desconectado_lo_dice() {
+    let _t = turno();
+    let mut e = ensayo(Tema::Oscuro, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    let textos = |e: &Ensayo| {
+        let ajustes = Settings { fonts: fuentes::TODAS.iter().map(|f| (*f).into()).collect(), ..Settings::default() };
+        let mut sim = Simulator::with_size(ajustes, Size::new(1366.0, 768.0), vista::panel(&e.app));
+        (sim.find("En vivo").is_ok(), sim.find("Proyector desconectado").is_ok())
+    };
+    assert_eq!(textos(&e), (true, false));
+    e.pantallas(&[(1366, 768)], false);
+    e.esperar(1000);
+    assert_eq!(textos(&e), (false, true), "desconectado: no dice «En vivo»");
+    let ajustes = Settings { fonts: fuentes::TODAS.iter().map(|f| (*f).into()).collect(), ..Settings::default() };
+    let pie = Simulator::with_size(ajustes, Size::new(1366.0, 768.0), vista::panel(&e.app))
+        .find("Una sola pantalla: la proyección tapa el panel y Esc vuelve")
+        .is_ok();
+    assert!(!pie, "el pie no dice que la proyección tapa el panel: no hay proyección");
+    revisar_todo(vec![sacar_panel(&mut e, "panel-1366x768-desconectado")]);
+    // Al volver el proyector, vuelve «En vivo» (en negro, como siempre).
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.esperar(1000);
+    assert_eq!(textos(&e), (true, false));
+}
+
+/// Antes de publicar: cada versículo de la lista entra en dos líneas como
+/// máximo, medidas con el mismo motor de texto que la interfaz, y el corte
+/// nunca deja un signo pegado al «…» («....»).
+#[test]
+fn lista_cada_fila_en_dos_lineas_sin_cuatro_puntos() {
+    let biblia = Biblia::rv1909();
+    let mut m = versebeam_core::maqueta::Medidor::default();
+    let (mut largas, mut puntos, mut total) = (Vec::new(), Vec::new(), 0);
+    let capitulos = (0..66).flat_map(|l| (1..=biblia.capitulos(l)).map(move |c| (l, c)));
+    for (libro, cap) in capitulos {
+        let vs = biblia.capitulo(libro, cap).unwrap_or_default();
+        for (i, t) in vs.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+            total += 1;
+            let f = vista::texto_fila(&mut m, t);
+            let lineas = m.lineas(&f, vista::FILA_TAM, fuentes::PANEL, 400, vista::FILA_ANCHO);
+            if lineas > 2 {
+                largas.push(format!("{libro} {cap}:{} ({lineas} líneas)", i + 1));
+            }
+            if f.ends_with('…') && f.trim_end_matches('…').ends_with(['.', ',', ';', ':', '¿', '?', '¡', '!', '('])
+            {
+                puntos.push(format!(
+                    "{libro} {cap}:{}: …{}",
+                    i + 1,
+                    f.chars().rev().take(12).collect::<String>().chars().rev().collect::<String>()
+                ));
+            }
+        }
+    }
+    eprintln!(
+        "lista: {total} versículos, {} en más de dos líneas, {} con un signo antes del «…»",
+        largas.len(),
+        puntos.len()
+    );
+    assert!(largas.is_empty(), "más de dos líneas: {:?}", &largas[..largas.len().min(5)]);
+    assert!(puntos.is_empty(), "signo antes del «…»: {:?}", &puntos[..puntos.len().min(5)]);
+}
+
+/// Antes de publicar: ninguna fila de la lista queda cortada arriba ni abajo,
+/// en ningún tamaño de panel ni lugar del capítulo.
+#[test]
+fn capturas_lista_sin_filas_cortadas() {
+    let _t = turno();
+    let mut cortadas = Vec::new();
+    for panel in [(1366, 768), (1920, 1080), (1280, 720), (1024, 768), (1600, 900), (1366, 700)] {
+        for cita in ["jn316", "gn 1 1", "sal 119 176", "sal 119 80", "jud 25", "ap 22 21"] {
+            let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+            e.pantallas(&[panel, (1920, 1080)], false);
+            e.enviar(Mensaje::Escribir(cita.into()));
+            let (vista, filas) = e.medir_lista();
+            assert!(vista.height > 100.0, "{panel:?} {cita}: no se encontró la lista");
+            for f in filas {
+                let (arriba, abajo) = (f.y, f.y + f.height);
+                let adentro = arriba >= vista.y - 0.5 && abajo <= vista.y + vista.height + 0.5;
+                let afuera = abajo <= vista.y + 0.5 || arriba >= vista.y + vista.height - 0.5;
+                if !adentro && !afuera {
+                    cortadas.push(format!(
+                        "{panel:?} {cita}: fila {arriba:.1}–{abajo:.1}, lista {:.1}–{:.1}",
+                        vista.y,
+                        vista.y + vista.height
+                    ));
+                }
+            }
+        }
+    }
+    assert!(cortadas.is_empty(), "{} filas cortadas: {:?}", cortadas.len(), &cortadas[..cortadas.len().min(6)]);
+}

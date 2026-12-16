@@ -67,6 +67,8 @@ pub enum Msj {
     LogoElegido(Option<PathBuf>),
     QuitarLogo,
     GuardarPortada,
+    /// La lista del capítulo se movió (rueda, barra): se acomoda a una fila entera.
+    ListaMovida(f32),
     Nada,
 }
 
@@ -90,6 +92,10 @@ pub struct App {
     medir_arranque: Option<PathBuf>,
     /// Tamaño lógico de la ventana del panel.
     pub tam_panel: Size,
+    /// Los versículos del capítulo de la lista, ya cortados para su fila, y de
+    /// qué Biblia y capítulo son (se miden una vez por capítulo).
+    pub filas: Vec<String>,
+    filas_de: Option<(String, (usize, u16))>,
     /// Demostración: milisegundos de cada Enter hasta el cuadro en la ventana.
     enter_ms: Vec<[f64; 3]>,
     /// La medición en curso: cuándo fue el Enter y cuánto tardó la foto.
@@ -190,6 +196,8 @@ impl App {
             logo_borrador: None,
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
             tam_panel: Size::new(1366.0, 768.0),
+            filas: Vec::new(),
+            filas_de: None,
             enter_ms: Vec::new(),
             medicion: None,
             foto_ms: None,
@@ -229,6 +237,18 @@ impl App {
     /// Milisegundos desde que arrancó la app (el reloj del estado).
     pub fn ms(&self) -> u64 {
         self.inicio.elapsed().as_millis() as u64
+    }
+
+    /// Corta los versículos del capítulo para la lista si cambió el capítulo o la Biblia.
+    pub fn preparar_lista(&mut self) {
+        let clave = self.estado.capitulo.map(|c| (self.estado.biblia.nombre.clone(), c));
+        if clave == self.filas_de {
+            return;
+        }
+        let vs: Vec<Box<str>> = self.estado.capitulo_visible().map(|(_, vs)| vs.to_vec()).unwrap_or_default();
+        let m = self.estado.medidor();
+        self.filas = vs.iter().map(|t| vista::texto_fila(m, t)).collect();
+        self.filas_de = clave;
     }
 
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
@@ -315,6 +335,17 @@ impl App {
                 return Task::none();
             }
             Msj::GuardarPortada => Some(Mensaje::GuardarIglesia(self.borrador.clone())),
+            Msj::ListaMovida(y) => {
+                // Ninguna fila queda cortada: el desplazamiento va de fila en fila.
+                let fila = (y / vista::FILA_ALTO).round() * vista::FILA_ALTO;
+                if (fila - y).abs() < 0.5 {
+                    return Task::none();
+                }
+                return iced::widget::operation::scroll_to(
+                    LISTA,
+                    iced::widget::scrollable::AbsoluteOffset { x: None, y: Some(fila) },
+                );
+            }
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };
         let Some(m) = mensaje else { return Task::none() };
@@ -339,6 +370,7 @@ impl App {
             });
         }
         self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
+        self.preparar_lista();
         let lista = (self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
         if lista != lista_antes
             && let Some(desde) = lista.1

@@ -251,7 +251,7 @@ fn texto(l: &Linea, tam: f32, alto: f32, font: Font, s: f32, color: Color) -> ca
 /// El panel del operador.
 pub fn panel(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
-    let cuerpo = row![capitulo(e), linea(false), derecha(app)].height(Fill);
+    let cuerpo = row![capitulo(app), linea(false), derecha(app)].height(Fill);
     let base = container(column![cabecera(app), linea(true), cuerpo, linea(true), barra(e)]).style(fondo(p::FONDO));
     let modal: Option<Element<Msj>> =
         if e.editar_iglesia { Some(formulario(app)) } else { e.confirmar.map(confirmacion) };
@@ -372,7 +372,8 @@ fn cabecera(app: &App) -> Element<'_, Msj> {
     container(fila).padding([0, 24]).height(76).center_y(76).into()
 }
 
-fn capitulo(e: &Estado) -> Element<'_, Msj> {
+fn capitulo(app: &App) -> Element<'_, Msj> {
+    let e = &app.estado;
     let Some((titulo, vs)) = e.capitulo_visible() else {
         let ayuda = column![
             text("Cómo buscar").size(20).font(SERIF_SEMI),
@@ -387,11 +388,11 @@ fn capitulo(e: &Estado) -> Element<'_, Msj> {
         return container(ayuda).width(410).padding([18, 24]).into();
     };
     let (libro, cap) = e.capitulo.unwrap_or_default();
-    let en = |p: Option<versebeam_core::cita::Pasaje>, v: u16| {
+    let en = move |p: Option<versebeam_core::cita::Pasaje>, v: u16| {
         p.is_some_and(|p| p.libro == libro && p.capitulo == cap && (p.desde..=p.hasta).contains(&v))
     };
     let vivo = e.vivo.as_ref().filter(|v| v.pasaje.libro == libro && v.pasaje.capitulo == cap).map(|v| v.versiculo);
-    let filas = vs.iter().enumerate().filter(|(_, t)| !t.is_empty()).map(|(i, t)| {
+    let fila_de = move |i: usize, t: &str| -> Element<'_, Msj> {
         let n = i as u16 + 1;
         // Con la portada al aire el versículo no se ve: no se marca en rojo.
         let (listo, en_vivo) = (en(e.listo, n), vivo == Some(n) && e.presentando && e.portada.is_none());
@@ -401,30 +402,44 @@ fn capitulo(e: &Estado) -> Element<'_, Msj> {
             _ => p::TENUE,
         };
         let numero = text(n).size(15).font(INTER_MEDIA).width(30).color(color_n);
-        let fila = row![numero, text(recortar(t, LETRAS_POR_FILA * 2)).size(15).line_height(1.45)];
-        let boton = button(fila).padding([8, 10]).width(Fill).on_press(Msj::Clic(n)).style(move |_, s| button::Style {
-            background: match (listo, en_vivo, s) {
-                (true, _, _) => Some(Background::Color(p::TINTA)),
-                (_, true, _) | (_, _, button::Status::Hovered) => Some(Background::Color(p::SUPERFICIE)),
-                _ => None,
-            },
-            text_color: if listo { p::FONDO } else { p::TINTA },
-            border: Border { radius: 6.0.into(), ..Border::default() },
-            ..button::Style::default()
-        });
+        // Ya cortado a dos líneas (`App::preparar_lista`); si todavía no, se corta aproximado.
+        let corto = app.filas.get(i).filter(|_| app.filas.len() == vs.len()).cloned();
+        let t = corto.unwrap_or_else(|| recortar(t, LETRAS_POR_FILA * 2));
+        let fila = row![numero, text(t).size(FILA_TAM).line_height(1.45)];
+        let boton =
+            button(fila).padding([8, 10]).width(Fill).height(FILA_ALTO).on_press(Msj::Clic(n)).style(move |_, s| {
+                button::Style {
+                    background: match (listo, en_vivo, s) {
+                        (true, _, _) => Some(Background::Color(p::TINTA)),
+                        (_, true, _) | (_, _, button::Status::Hovered) => Some(Background::Color(p::SUPERFICIE)),
+                        _ => None,
+                    },
+                    text_color: if listo { p::FONDO } else { p::TINTA },
+                    border: Border { radius: 6.0.into(), ..Border::default() },
+                    ..button::Style::default()
+                }
+            });
         container(boton).id(fila_id(n)).into()
+    };
+    // La lista mide un número entero de filas, todas del mismo alto: ninguna
+    // queda cortada abajo, y el desplazamiento va de fila en fila (arriba).
+    let lista = iced::widget::responsive(move |tam| {
+        let filas = vs.iter().enumerate().filter(|(_, t)| !t.is_empty()).map(|(i, t)| fila_de(i, t));
+        let alto = (tam.height / FILA_ALTO).floor().max(1.0) * FILA_ALTO;
+        let barra = scrollable::Scrollbar::new().width(4).scroller_width(4).margin(2);
+        let lista = scrollable(column(filas).padding(iced::Padding { right: 12.0, ..iced::Padding::ZERO }))
+            .id(LISTA)
+            .direction(scrollable::Direction::Vertical(barra))
+            .height(alto)
+            .on_scroll(|v| Msj::ListaMovida(v.absolute_offset().y))
+            .style(|t, s| {
+                let mut e = scrollable::default(t, s);
+                e.vertical_rail.background = None;
+                e.vertical_rail.scroller.background = Background::Color(p::LINEA);
+                e
+            });
+        lista.into()
     });
-    let barra = scrollable::Scrollbar::new().width(4).scroller_width(4).margin(2);
-    let lista = scrollable(column(filas).padding(iced::Padding { right: 12.0, ..iced::Padding::ZERO }))
-        .id(LISTA)
-        .direction(scrollable::Direction::Vertical(barra))
-        .height(Fill)
-        .style(|t, s| {
-            let mut e = scrollable::default(t, s);
-            e.vertical_rail.background = None;
-            e.vertical_rail.scroller.background = Background::Color(p::LINEA);
-            e
-        });
     column![container(text(titulo).size(20).font(SERIF_SEMI)).padding([0, 10]), lista]
         .spacing(10)
         .width(410)
@@ -434,6 +449,45 @@ fn capitulo(e: &Estado) -> Element<'_, Msj> {
 
 /// Letras aproximadas por fila de la lista (para recortar y para bajar hasta el versículo).
 pub const LETRAS_POR_FILA: usize = 44;
+
+/// Ancho del texto de una fila de la lista: 410 de la columna, menos los
+/// márgenes (14 + 4), el lugar de la barra (12), el relleno del botón (2 × 10)
+/// y el número (30).
+pub const FILA_ANCHO: f32 = 330.0;
+/// Letra de las filas de la lista.
+pub const FILA_TAM: f32 = 15.0;
+
+/// Alto de cada fila de la lista: dos líneas (2 × 15 × 1,45) y el relleno (2 × 8).
+pub const FILA_ALTO: f32 = 60.0;
+
+/// El texto de un versículo como entra en su fila de la lista: dos líneas como
+/// máximo, medidas con el mismo motor de texto que la interfaz. Si no entra, se
+/// corta en la última palabra que deja lugar al «…», sin signo pegado a él.
+pub fn texto_fila(m: &mut versebeam_core::maqueta::Medidor, t: &str) -> String {
+    // Un punto de margen por redondeos entre la medida y el dibujo.
+    let entra = |m: &mut versebeam_core::maqueta::Medidor, x: &str| {
+        m.lineas(x, FILA_TAM, versebeam_core::maqueta::fuentes::PANEL, 400, FILA_ANCHO - 1.0) <= 2
+    };
+    if entra(m, t) {
+        return t.to_owned();
+    }
+    let palabras: Vec<&str> = t.split_whitespace().collect();
+    if palabras.len() < 2 {
+        // Una sola palabra enorme (los archivos importados las limitan): se corta por letras.
+        return recortar(t, LETRAS_POR_FILA * 2);
+    }
+    let con = |k: usize| {
+        let s = palabras[..k].join(" ");
+        format!("{}…", s.trim_end_matches(['.', ',', ';', ':', '¿', '?', '¡', '!', '(', ' ']))
+    };
+    // Búsqueda binaria de cuántas palabras entran.
+    let (mut lo, mut hi) = (1, palabras.len() - 1);
+    while lo < hi {
+        let medio = (lo + hi).div_ceil(2);
+        if entra(m, &con(medio)) { lo = medio } else { hi = medio - 1 }
+    }
+    con(lo)
+}
 
 fn derecha(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
@@ -478,7 +532,21 @@ fn derecha(app: &App) -> Element<'_, Msj> {
 
     // En vivo
     let (cuadro, anterior) = e.proyeccion();
+    let desconectado = e.proyector_desconectado();
     let (etiqueta, punto, titulo, cuerpo) = match (e.presentando, e.negro, cuadro) {
+        _ if desconectado => (
+            "Proyector desconectado",
+            false,
+            "La iglesia no ve nada".to_owned(),
+            cita_en_vivo(e).map_or_else(
+                || "Revisá el cable y que el proyector esté prendido. Cuando vuelva, la pantalla sale en negro.".to_owned(),
+                |c| {
+                    format!(
+                        "Revisá el cable y que el proyector esté prendido. Cuando vuelva, la pantalla sale en negro: Esc muestra {c}."
+                    )
+                },
+            ),
+        ),
         (false, _, _) => (
             "Sin presentar",
             false,
@@ -517,10 +585,15 @@ fn derecha(app: &App) -> Element<'_, Msj> {
         ),
     ]
     .spacing(8);
-    let lienzo_vivo =
-        e.presentando.then_some(Lienzo { cuadro, anterior, tema: e.tema, logo: app.logo.as_ref(), ventana: false });
-    let vivo =
-        bloque(e, tam, lienzo_vivo, "Apagada", etiqueta, Some(punto), titulo, cuerpo, p::LECTURA, botones.into());
+    let lienzo_vivo = (e.presentando && !desconectado).then_some(Lienzo {
+        cuadro,
+        anterior,
+        tema: e.tema,
+        logo: app.logo.as_ref(),
+        ventana: false,
+    });
+    let vacio = if desconectado { "Sin proyector" } else { "Apagada" };
+    let vivo = bloque(e, tam, lienzo_vivo, vacio, etiqueta, Some(punto), titulo, cuerpo, p::LECTURA, botones.into());
     column![listo, linea(true), vivo].width(Fill).into()
 }
 
@@ -611,7 +684,9 @@ fn barra(e: &Estado) -> Element<'_, Msj> {
     if pa.duplicadas {
         r = r.push(text("Pantallas duplicadas").size(13).color(p::AVISO));
         r = r.push(accion("Extender", None, m(Mensaje::Extender)));
-    } else if otras.is_empty() && !pa.lista.is_empty() {
+    } else if otras.is_empty() && !pa.lista.is_empty() && !e.proyector_desconectado() {
+        // Desconectado mientras se presenta no hay proyección que tape nada: lo
+        // dice el bloque En vivo.
         r = r.push(text("Una sola pantalla: la proyección tapa el panel y Esc vuelve").size(13).color(p::TENUE));
     } else if otras.len() > 1 {
         let destino = e.destino().map(|d| d.id).or(e.elegida);
@@ -706,7 +781,7 @@ pub fn recortar(t: &str, max: usize) -> String {
     format!("{}…", corte.trim_end_matches([',', ';', ':']))
 }
 
-fn fila_id(n: u16) -> iced::widget::Id {
+pub fn fila_id(n: u16) -> iced::widget::Id {
     iced::widget::Id::from(format!("versiculo-{n}"))
 }
 

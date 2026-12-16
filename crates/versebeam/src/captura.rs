@@ -115,6 +115,7 @@ impl Ensayo {
         self.app.estado.actualizar(Mensaje::Tic(self.t));
         self.app.estado.actualizar(m);
         self.app.listo = self.app.estado.vista_listo().map(versebeam_core::estado::Cuadro::Diapositiva);
+        self.app.preparar_lista();
     }
 
     pub fn esperar(&mut self, ms: u64) {
@@ -129,6 +130,27 @@ impl Ensayo {
 
     pub fn panel(&mut self) -> (Vec<u8>, u32, u32) {
         self.panel_a(1.0)
+    }
+
+    /// Dónde queda la lista del capítulo en el panel, después de bajar hasta lo
+    /// listo como hace la app: el rectángulo visible y el de cada fila, ya
+    /// movidas por el desplazamiento.
+    pub fn medir_lista(&mut self) -> (iced::Rectangle, Vec<iced::Rectangle>) {
+        let tam = Size::new(self.panel.0 as f32, self.panel.1 as f32);
+        let mut ui = UserInterface::build(vista::panel(&self.app), tam, Cache::default(), &mut self.pintor.renderer);
+        let mut op = vista::arriba_de_la_lista(&self.app.estado)
+            .map(|d| Box::new(vista::AlVersiculo::new(d)) as Box<dyn iced::advanced::widget::Operation>);
+        while let Some(mut o) = op.take() {
+            ui.operate(&self.pintor.renderer, o.as_mut());
+            if let iced::advanced::widget::operation::Outcome::Chain(s) = o.finish() {
+                op = Some(s);
+            }
+        }
+        let mut m = MedirLista::default();
+        ui.operate(&self.pintor.renderer, &mut m);
+        let corrida = m.corrimiento;
+        let filas = m.filas.into_iter().map(|f| iced::Rectangle { y: f.y - corrida, ..f }).collect();
+        (m.visible, filas)
     }
 
     /// El panel con `escala` píxeles por punto (2 = pantalla de alta densidad).
@@ -348,4 +370,38 @@ pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
         png::ColorType::Indexed => return None,
     };
     Some((rgba, w, h))
+}
+
+#[derive(Default)]
+struct MedirLista {
+    visible: iced::Rectangle,
+    corrimiento: f32,
+    filas: Vec<iced::Rectangle>,
+}
+
+impl iced::advanced::widget::Operation for MedirLista {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&iced::widget::Id>,
+        limites: iced::Rectangle,
+        _: iced::Rectangle,
+        corrimiento: iced::Vector,
+        _: &mut dyn iced::advanced::widget::operation::Scrollable,
+    ) {
+        if id == Some(&iced::widget::Id::new(crate::app::LISTA)) {
+            self.visible = limites;
+            self.corrimiento = corrimiento.y;
+        }
+    }
+
+    fn container(&mut self, id: Option<&iced::widget::Id>, limites: iced::Rectangle) {
+        // El capítulo más largo (Salmos 119) tiene 176 versículos.
+        if id.is_some_and(|i| (1..=176).any(|n| *i == vista::fila_id(n))) {
+            self.filas.push(limites);
+        }
+    }
 }

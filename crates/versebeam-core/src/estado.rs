@@ -254,6 +254,12 @@ impl Estado {
         p.lista.iter().find(|s| Some(s.id) == p.panel).or(p.lista.first())
     }
 
+    /// Se está presentando, pero el proyector se fue (cable, apagado): la iglesia
+    /// no ve nada y el panel tiene que decirlo.
+    pub fn proyector_desconectado(&self) -> bool {
+        self.presentando && !self.superpuesta && !self.hay_proyector()
+    }
+
     /// Hay otra pantalla además de la del panel.
     pub fn hay_proyector(&self) -> bool {
         !self.pantallas.duplicadas && self.pantallas.lista.iter().any(|s| Some(s.id) != self.pantallas.panel)
@@ -1000,8 +1006,9 @@ mod pruebas {
         e.actualizar(Mensaje::Escribir("sal23".into()));
         assert!(matches!(e.lectura, Lectura::Opciones(_)));
         assert_eq!(e.capitulo, antes, "la lista sigue en lo anterior hasta que se elija");
+        // La segunda opción es Salmos 2:3: el capítulo completo va primero (D50).
         e.actualizar(Mensaje::ElegirOpcion(1));
-        assert_eq!(e.capitulo.map(|c| c.1), Some(23));
+        assert_eq!(e.capitulo.map(|c| c.1), Some(2));
     }
 
     /// Hallazgo de la ola 5: una portada de miles de letras tapaba la séptima columna.

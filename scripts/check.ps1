@@ -53,6 +53,7 @@ Invoke-Paso 'Modo captura' {
     $n = (Get-ChildItem salida/captura -Filter *.png).Count
     if ($n -ne 8) { Write-Host "Se esperaban 8 capturas y hay $n"; $global:LASTEXITCODE = 1 }
 }
+Invoke-Paso 'Imports del ejecutable (sin VCRUNTIME140.dll)' { pwsh -NoProfile -File scripts/imports.ps1 $exe }
 Invoke-Paso 'Tamaño del ejecutable (meta 6: menos de 30 MB)' {
     $mb = (Get-Item $exe).Length / 1MB
     Write-Host ("   {0:N1} MB" -f $mb)

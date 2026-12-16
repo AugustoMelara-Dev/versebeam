@@ -11,7 +11,7 @@ esperar 400
 captura 2-juan-3-18
 escribir sal23
 captura 3-opciones
-opcion 2
+opcion 1
 enter
 esperar 400
 siguiente

@@ -29,7 +29,22 @@ Al proyector solo llega lo que el operador manda con Enter, F6, ↓ ↑ o Esc. E
 
 ## Descargar o compilar
 
-Hace falta Windows 10 u 11. El `.exe` es portable: no se instala, se abre.
+Hace falta Windows 10 u 11. El `.exe` es portable: no se instala, se abre. Trae todo lo que necesita: no pide el «Visual C++ Redistributable».
+
+### El aviso azul de Windows
+
+El `.exe` no está firmado: firmarlo cuesta un certificado que se paga cada año. Por eso, la primera vez que lo abrís, Windows puede mostrar una ventana azul que dice **«Windows protegió su PC»**. No es un error ni un virus encontrado: es lo que Windows muestra con cualquier programa sin firma que todavía casi nadie descargó.
+
+Para abrirlo:
+
+1. En la ventana azul, hacé clic en **Más información**.
+2. Abajo aparece **Ejecutar de todas formas**: hacé clic ahí.
+
+Windows recuerda la respuesta y no lo vuelve a preguntar para ese archivo. Si el botón no aparece, hacé clic derecho en `versebeam.exe` → **Propiedades** → marcá **Desbloquear** → **Aceptar**, y abrilo de nuevo.
+
+Bajalo solo de este repositorio. Si querés, compilalo vos mismo con los pasos de abajo: sale el mismo programa.
+
+### Compilar
 
 Para compilarlo: Rust 1.88 o más nuevo y las Build Tools de Visual Studio (con el SDK de Windows).
 

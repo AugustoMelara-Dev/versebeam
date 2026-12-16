@@ -177,6 +177,18 @@ impl Medidor {
         letras[..lo].iter().collect::<String>().trim_end().to_owned() + "…"
     }
 
+    /// Cuántas líneas ocupa `texto` partido por palabras en `ancho`, con el mismo
+    /// motor de texto que la interfaz.
+    pub fn lineas(&mut self, texto: &str, tam: f32, familia: &str, peso: u16, ancho: f32) -> usize {
+        let mut b = Buffer::new(&mut self.fuentes, Metrics::new(tam, tam * 1.45));
+        b.set_wrap(&mut self.fuentes, Wrap::WordOrGlyph);
+        b.set_size(&mut self.fuentes, Some(ancho), None);
+        let attrs = Attrs::new().family(Family::Name(familia)).weight(Weight(peso));
+        b.set_text(&mut self.fuentes, texto, &attrs, Shaping::Advanced, None);
+        b.shape_until_scroll(&mut self.fuentes, false);
+        b.layout_runs().count()
+    }
+
     pub fn ancho(&mut self, texto: &str, tam: f32, familia: &str, peso: u16) -> f32 {
         let mut b = Buffer::new(&mut self.fuentes, Metrics::new(tam, tam * 1.3));
         b.set_wrap(&mut self.fuentes, Wrap::None);
