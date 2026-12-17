@@ -382,7 +382,6 @@ impl Estado {
         !self.pantallas.duplicadas && self.pantallas.lista.iter().any(|s| Some(s.id) != self.pantallas.panel)
     }
 
-    /// Tamaño de la proyección: la pantalla de destino o, si no hay, 1920×1080.
     /// Cómo se ve la ciudad en la portada de este proyector. Como en
     /// `vista`: un renglón de Source Sans de `tam_ciudad` en la columna del
     /// texto; si no entra, se acorta con «…» (y al guardar se avisa).
@@ -394,10 +393,14 @@ impl Estado {
         self.medidor.acortar(ciudad, tam, crate::maqueta::fuentes::PANEL, 400, der - izq)
     }
 
+    /// Tamaño de la proyección: la pantalla de destino; sin presentar, la que
+    /// lo sería (la elegida, otra que no sea la del panel o, con una sola, la
+    /// del panel, que la proyección tapa); sin pantallas, 1920×1080.
     pub fn resolucion(&self) -> (u32, u32) {
         let p = self.destino().or_else(|| {
             let p = &self.pantallas;
-            p.lista.iter().find(|s| Some(s.id) != p.panel && !p.duplicadas)
+            let otras = || p.lista.iter().filter(|s| Some(s.id) != p.panel && !p.duplicadas);
+            otras().find(|s| Some(s.id) == self.elegida).or_else(|| otras().next()).or_else(|| self.pantalla_panel())
         });
         p.map_or((1920, 1080), |s| (s.ancho.max(1), s.alto.max(1)))
     }
@@ -1287,6 +1290,48 @@ mod pruebas {
     /// La ciudad de todos los días entra entera en la portada, también en un
     /// proyector vertical; una que no entra se acorta con «…», pero la app lo
     /// dice al guardar.
+    #[test]
+    fn portada_lo_que_avisa_al_guardar_es_lo_que_se_ve() {
+        let ciudades = [
+            "San Pedro Sula, Cortés, Honduras",
+            "Villa Carlos Paz, Departamento Punilla, Provincia de Córdoba, Argentina",
+            "Santiago de los Caballeros, Santiago, República Dominicana",
+            "Ciudad de Guatemala, Guatemala",
+        ];
+        let pantalla = |id, ancho, alto| Pantalla { id, x: 0, y: 0, ancho, alto, escala: 1.0 };
+        let casos = [
+            (vec![pantalla(1, 1080, 1920)], None),
+            (vec![pantalla(1, 1024, 768)], None),
+            (vec![pantalla(1, 768, 1366)], None),
+            (vec![pantalla(1, 1366, 768), pantalla(2, 1920, 1080), pantalla(3, 768, 1366)], Some(3)),
+        ];
+        for (lista, elegida) in casos {
+            for ciudad in ciudades {
+                let mut e = nuevo();
+                e.actualizar(Mensaje::Pantallas(Pantallas { lista: lista.clone(), duplicadas: false, panel: Some(1) }));
+                if let Some(id) = elegida {
+                    e.actualizar(Mensaje::ElegirPantalla(id));
+                }
+                // Se guarda sin presentar, como la primera vez en una laptop sola.
+                e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+                    nombre: "Iglesia Central".into(),
+                    ciudad: ciudad.into(),
+                }));
+                let aviso = e.aviso.clone().unwrap_or_default();
+                e.actualizar(Mensaje::Presentar);
+                e.actualizar(Mensaje::Portada);
+                let Some(Cuadro::Portada(i)) = e.visible() else { panic!("sin portada") };
+                if i.ciudad != ciudad {
+                    assert!(
+                        aviso.contains(&i.ciudad),
+                        "{lista:?}: se ve «{}» y al guardar se avisó «{aviso}»",
+                        i.ciudad
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn portada_nombre_acortado_y_ciudad_que_no_entra_avisan_las_dos_cosas() {
         let mut e = nuevo();

@@ -518,6 +518,61 @@ fn capturas_aviso_largo_queda_dentro_de_la_barra() {
     assert!(abajo.is_empty(), "letras del aviso debajo de la barra (línea en y={linea}): {abajo:?}");
 }
 
+/// En un panel angosto (1024) el buscador cede lugar: el aviso más largo de
+/// la portada no queda en una columna de una palabra por renglón.
+#[test]
+fn capturas_aviso_en_panel_angosto_no_es_una_columna() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1024, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::GuardarIglesia(Iglesia {
+        nombre: "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes".into(),
+        ciudad: "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras, Centroamérica".into(),
+    }));
+    let (px, w, h) = e.panel_a(1.0);
+    let linea = (0..h)
+        .find(|&y| {
+            (0..w)
+                .filter(|&x| {
+                    let i = ((y * w + x) * 4) as usize;
+                    px[i].abs_diff(0x30) <= 3 && px[i + 1].abs_diff(0x34) <= 3 && px[i + 2].abs_diff(0x37) <= 3
+                })
+                .count() as u32
+                > w * 9 / 10
+        })
+        .expect("la barra termina en una línea");
+    // 7 renglones de 18 px más el margen de arriba y abajo.
+    assert!(linea <= 7 * 18 + 22, "la barra mide {linea} px: el aviso quedó en una columna angosta");
+}
+
+/// Una palabra larga sin espacios en el aviso se parte por letras: no pisa
+/// los botones de la derecha.
+#[test]
+fn capturas_aviso_sin_espacios_no_pisa_los_botones() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::GuardarIglesia(Iglesia {
+        nombre: "Iglesia Central".into(),
+        ciudad: "SanMiguelDeTucumánProvinciaDeTucumánRepúblicaArgentinaSudamérica".into(),
+    }));
+    let aviso = e.app.estado.aviso.clone().unwrap_or_default();
+    assert!(aviso.contains('…'), "{aviso}");
+    let boton = {
+        let mut sim = Simulator::with_size(ajustes(), Size::new(1366.0, 768.0), vista::panel(&e.app));
+        sim.find("Portada").expect("botón Portada").bounds().x - 30.0
+    };
+    let (px, w, h) = e.panel_a(1.0);
+    let pisan: Vec<(u32, u32)> = (0..h.min(200))
+        .flat_map(|y| (boton as u32..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let i = ((y * w + x) * 4) as usize;
+            px[i].abs_diff(0xE5) <= 40 && px[i + 1].abs_diff(0xA9) <= 40 && px[i + 2].abs_diff(0x3D) <= 40
+        })
+        .take(5)
+        .collect();
+    assert!(pisan.is_empty(), "letras del aviso sobre los botones (desde x={boton}): {pisan:?}");
+}
+
 /// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
 /// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
 /// la diferencia es una falla.

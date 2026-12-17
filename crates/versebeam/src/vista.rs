@@ -394,7 +394,10 @@ fn barra(app: &App) -> Element<'_, Msj> {
             .align_y(Center),
     )
     .padding([0, 12])
-    .width(420)
+    // 420 cuando hay lugar; en un panel angosto el buscador cede espacio al
+    // aviso (4 a 3), para que no quede en una columna de una palabra.
+    .width(Length::FillPortion(4))
+    .max_width(420)
     .height(38)
     .center_y(38)
     .style(|_| container::Style {
@@ -449,14 +452,20 @@ fn barra(app: &App) -> Element<'_, Msj> {
             boton(None, Some(t("version.actualizar")), None, Tipo::Plano, m(Mensaje::Actualizar)),
             space().width(Fill)
         ]
+        .width(Length::FillPortion(3))
         .spacing(2)
         .align_y(Center)
         .into(),
         // Renglones de 18 px justos: la barra mide píxeles enteros y la línea
         // que la cierra sale nítida.
-        None => {
-            text(problema).size(14).line_height(LineHeight::Absolute(Pixels(18.0))).color(p::AVISO).width(Fill).into()
-        }
+        // Una palabra que no entra en el renglón se parte por letras.
+        None => text(problema)
+            .size(14)
+            .line_height(LineHeight::Absolute(Pixels(18.0)))
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+            .color(p::AVISO)
+            .width(Length::FillPortion(3))
+            .into(),
     };
     let fila = row![
         caja,
