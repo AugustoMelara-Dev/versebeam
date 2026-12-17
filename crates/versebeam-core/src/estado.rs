@@ -383,6 +383,17 @@ impl Estado {
     }
 
     /// Tamaño de la proyección: la pantalla de destino o, si no hay, 1920×1080.
+    /// Cómo se ve la ciudad en la portada de este proyector. Como en
+    /// `vista`: un renglón de Source Sans de `tam_ciudad` en la columna del
+    /// texto; si no entra, se acorta con «…» (y al guardar se avisa).
+    fn ciudad_en_portada(&mut self, ciudad: &str) -> String {
+        let (w, h) = self.resolucion();
+        let (w, h) = (w as f32, h as f32);
+        let (izq, der, _, _) = self.medidor.estilo.caja(w, h, true);
+        let tam = crate::maqueta::tam_ciudad(w, h).round();
+        self.medidor.acortar(ciudad, tam, crate::maqueta::fuentes::PANEL, 400, der - izq)
+    }
+
     pub fn resolucion(&self) -> (u32, u32) {
         let p = self.destino().or_else(|| {
             let p = &self.pantallas;
@@ -483,8 +494,14 @@ impl Estado {
                 if i.nombre.is_empty() {
                     self.aviso = Some(t("aviso.falta_nombre").into());
                 } else {
-                    self.aviso =
-                        Some(if acortado { t("aviso.portada_acortada") } else { t("aviso.portada_guardada") }.into());
+                    let se_ve = self.ciudad_en_portada(&i.ciudad);
+                    self.aviso = Some(if se_ve != i.ciudad {
+                        tf("aviso.ciudad_no_entra", &[&se_ve])
+                    } else if acortado {
+                        t("aviso.portada_acortada").into()
+                    } else {
+                        t("aviso.portada_guardada").into()
+                    });
                     self.iglesia = Some(i.clone());
                     self.editar_iglesia = false;
                     efectos.push(Efecto::GuardarIglesia(i));
@@ -787,12 +804,7 @@ impl Estado {
         let nuevo = match (vivo, negro) {
             (_, false) if portada.is_some() => {
                 let mut i = portada.unwrap_or_default();
-                // Como en `vista`: la ciudad va en una línea de Source Sans al 3,7 % del
-                // alto, en la columna del texto. Si no entra, se acorta con «…».
-                let (w, h) = self.resolucion();
-                let (izq, der, _, _) = self.medidor.estilo.caja(w as f32, h as f32, true);
-                let tam = (h as f32 * 0.037).round();
-                i.ciudad = self.medidor.acortar(&i.ciudad, tam, crate::maqueta::fuentes::PANEL, 400, der - izq);
+                i.ciudad = self.ciudad_en_portada(&i.ciudad);
                 Cuadro::Portada(i)
             }
             (Some(v), false) => {
@@ -1245,6 +1257,34 @@ mod pruebas {
         assert!(largo.starts_with(&i.nombre));
         assert_eq!(largo[i.nombre.len()..].chars().next(), Some(' '), "cortó en medio de una palabra: «{}»", i.nombre);
         assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_acortada")));
+    }
+
+    /// La ciudad de todos los días entra entera en la portada, también en un
+    /// proyector vertical; una que no entra se acorta con «…», pero la app lo
+    /// dice al guardar.
+    #[test]
+    fn portada_la_ciudad_no_se_corta_sin_avisar() {
+        let mut e = nuevo();
+        let mut vertical = dos_pantallas();
+        vertical.lista[1] = Pantalla { id: 2, x: 1366, y: 0, ancho: 768, alto: 1366, escala: 1.0 };
+        e.actualizar(Mensaje::Pantallas(vertical));
+        for ciudad in ["San Pedro Sula, Cortés, Honduras", "Ciudad de Guatemala, Guatemala"] {
+            e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+                nombre: "Iglesia Bautista Central".into(),
+                ciudad: ciudad.into(),
+            }));
+            assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_guardada")), "{ciudad}");
+            e.actualizar(Mensaje::Presentar);
+            e.actualizar(Mensaje::Portada);
+            let Some(Cuadro::Portada(i)) = e.visible() else { panic!("sin portada") };
+            assert_eq!(i.ciudad, ciudad);
+            e.actualizar(Mensaje::Presentar);
+            e.actualizar(Mensaje::Confirmar);
+        }
+        let larga = "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras";
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia".into(), ciudad: larga.into() }));
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains('…'), "una ciudad que no entra se guarda sin avisar: «{aviso}»");
     }
 
     fn diapositiva(e: &Estado) -> crate::maqueta::Diapositiva {

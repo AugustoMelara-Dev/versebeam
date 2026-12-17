@@ -260,7 +260,7 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
         Cuadro::Portada(i) => {
             let (izq, der, _, _) = Estilo::default().caja(w, h, l.fondo.lamina());
             let ancho = der - izq;
-            let tam_ciudad = h * 0.037;
+            let tam_ciudad = versebeam_core::maqueta::tam_ciudad(w, h);
             let base = h * 0.9;
             f.fill_text(canvas::Text {
                 content: i.ciudad.clone(),

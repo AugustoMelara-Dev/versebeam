@@ -112,6 +112,9 @@ impl Biblia {
     }
 
     fn terminar(self) -> Result<Self, String> {
+        if self.nombre.trim().is_empty() {
+            return Err("Falta el nombre de la versión: la línea «#nombre:» está vacía.".into());
+        }
         if self.nombre.chars().count() > MAX_NOMBRE {
             return Err(format!("El nombre de la versión tiene más de {MAX_NOMBRE} letras."));
         }
@@ -188,6 +191,7 @@ impl Biblia {
         let (mut libro, mut cap, mut vers) = (None::<usize>, 0u16, 0u16);
         let mut texto = String::new();
         let mut ignorando = 0usize;
+        let mut completo = false;
         let mut resto = xml;
         let cerrar =
             |b: &mut Self, libro: Option<usize>, cap, vers: &mut u16, texto: &mut String| -> Result<(), String> {
@@ -244,8 +248,12 @@ impl Biblia {
                     vers = id().and_then(|c| numero_inicial(&c)).unwrap_or(0);
                 }
                 ("ve", false) | ("book", true) => cerrar(&mut b, libro, cap, &mut vers, &mut texto)?,
+                ("usfx", true) => completo = true,
                 _ => {}
             }
+        }
+        if !completo {
+            return Err("El archivo USFX está incompleto: falta «</usfx>» al final.".into());
         }
         cerrar(&mut b, libro, cap, &mut vers, &mut texto)?;
         b.terminar()
@@ -362,5 +370,23 @@ mod pruebas {
         assert!(Biblia::leer_texto("").is_err());
         assert!(Biblia::leer(&[0xff, 0xfe, 0x00]).is_err());
         assert!(Biblia::leer_usfx("<usfx><book id=\"GEN\"><c id=\"1\"/><v id=\"1\"").is_err());
+    }
+
+    /// Un USFX cortado a la mitad no es una Biblia: la app tiene que decir qué
+    /// está mal y seguir con la que tenía.
+    #[test]
+    fn usfx_incompleto_es_un_error() {
+        let e = Biblia::leer_usfx("<usfx><book id=\"JHN\"><c id=\"3\"/><v id=\"16\"/>Sin cerrar").unwrap_err();
+        assert!(e.contains("incompleto"), "{e}");
+        let e = Biblia::leer_usfx("<usfx><book id=\"JHN\"><c id=\"3\"/><v id=\"16\"/>Uno.<ve/></book>").unwrap_err();
+        assert!(e.contains("incompleto"), "{e}");
+    }
+
+    /// Sin nombre la versión no se ve en el proyector ni en el botón que abre
+    /// otra Biblia.
+    #[test]
+    fn nombre_vacio_es_un_error() {
+        let e = Biblia::leer_texto("#nombre:   \nJuan 3:16\tTexto.\n").unwrap_err();
+        assert!(e.contains("nombre"), "{e}");
     }
 }

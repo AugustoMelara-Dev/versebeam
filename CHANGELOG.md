@@ -24,6 +24,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - El nombre de la Biblia ya no se corta, aunque tenga 60 letras: si «2 de 3 · Reina-Valera 1909» no entra al lado de la cita, baja a los renglones que necesite. En una pantalla vertical la cita no crece más que el versículo.
 - `--captura --letra` da los siete tamaños de -3 a 3 y rechaza los que no existen.
 - La portada mide el nombre de la iglesia: entra entero en cualquier pantalla, también vertical, achicando la letra si hace falta y dejando lugar para el logo. Un nombre de más de 80 letras (por ejemplo, de una configuración importada) se acorta entre palabras y la app lo avisa.
+- La ciudad de la portada se ve entera en un proyector vertical; si en el proyector conectado no entra, al guardar la app dice cómo se va a ver.
+- Una Biblia USFX cortada a la mitad, o un archivo con «#nombre:» vacío, da un error que dice qué está mal, y la app sigue con la Biblia que tenía.
 
 ## [0.1.0]
 

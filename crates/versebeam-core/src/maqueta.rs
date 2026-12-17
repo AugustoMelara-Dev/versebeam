@@ -86,6 +86,12 @@ pub struct Portada {
 
 /// La base de la portada (el renglón de la ciudad), como fracción del alto.
 pub const BASE_PORTADA: f32 = 0.9;
+/// La letra de la ciudad en la portada: 3,7 % del alto, o 3 % del ancho en
+/// una pantalla angosta (en 5:4 o más ancha da lo mismo).
+pub fn tam_ciudad(w: f32, h: f32) -> f32 {
+    (h * 0.037).min(w * 0.03)
+}
+
 /// Alto máximo del logo en la portada, como fracción del alto.
 pub const LOGO_PORTADA: f32 = 0.15;
 
@@ -441,10 +447,10 @@ impl Medidor {
     pub fn portada(&mut self, nombre: &str, ancho: u32, alto: u32, lamina: bool, logo: bool) -> Portada {
         let (w, h) = (ancho.max(64) as f32, alto.max(48) as f32);
         let (izq, der, arriba, _) = self.estilo.caja(w, h, lamina);
-        // El nombre se apoya sobre la ciudad (un renglón de Source Sans al
-        // 3,7 % del alto, sobre la base) y no sube más que el margen de
+        // El nombre se apoya sobre la ciudad (un renglón de Source Sans de
+        // `tam_ciudad`, sobre la base) y no sube más que el margen de
         // arriba, más el logo y su aire si hay logo.
-        let pie = h * BASE_PORTADA - h * 0.037 * 1.25 - h * 0.022;
+        let pie = h * BASE_PORTADA - tam_ciudad(w, h) * 1.25 - h * 0.022;
         let tope = arriba + if logo { h * (LOGO_PORTADA + 0.04) } else { 0.0 };
         // 8,8 % del alto, o 7,05 % del ancho en una pantalla angosta (en 5:4 o
         // más ancha da lo mismo).
