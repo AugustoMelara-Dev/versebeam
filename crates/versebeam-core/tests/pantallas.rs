@@ -84,6 +84,21 @@ fn pantallas_duplicadas_proyectando_igual_esc_pone_negro() {
     assert!(e.superpuesta_visible(), "F6 le mostró el panel a la iglesia");
 }
 
+/// Con las pantallas duplicadas y «Proyectar igual», F6 sin portada no abre
+/// el formulario: quedaría detrás de la proyección, y lo que el operador
+/// escribiera a ciegas se guardaría como nombre de la iglesia.
+#[test]
+fn pantallas_duplicadas_f6_sin_datos_no_abre_un_formulario_escondido() {
+    let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Confirmar);
+    mandar(&mut e, "jn316");
+    e.actualizar(Mensaje::Portada);
+    assert!(!e.editar_iglesia, "abrió un formulario que nadie ve");
+    assert!(e.aviso.is_some());
+    assert!(e.superpuesta_visible() && es_texto(&e));
+}
+
 #[test]
 fn pantallas_duplicadas_preguntan_antes_de_proyectar() {
     let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);

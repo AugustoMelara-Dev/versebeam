@@ -3,6 +3,7 @@
 extend-exclude = ["crates/versebeam-core/datos/", "*.png", "*.jpg", "*.ttf", "*.ico", "*.usfx", "Cargo.lock"]
 
 [default.extend-words]
+varios = "varios"
 ine = "ine"
 internacional = "internacional"
 comando = "comando"

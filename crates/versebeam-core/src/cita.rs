@@ -232,11 +232,14 @@ struct Numeros<'a> {
     digitos: Vec<&'a str>,
     /// Índice del grupo que va después de un guion o «al».
     rango: Option<usize>,
+    /// Hay una coma o una «y» entre números («3:16,18»): versículos sueltos.
+    sueltos: bool,
 }
 
 fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
     let mut digitos = Vec::new();
     let mut rango = None;
+    let mut sueltos = false;
     let mut i = 0;
     while i < s.len() {
         let c = s[i..].chars().next().ok_or(())?;
@@ -248,7 +251,8 @@ fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
             let fin = s[i..].find(|c: char| !c.is_alphabetic()).map_or(s.len(), |f| f + i);
             match &s[i..fin] {
                 "al" | "a" | "hasta" => rango = Some(digitos.len()),
-                "v" | "vs" | "ver" | "vers" | "versiculo" | "versiculos" | "y" => {}
+                "y" => sueltos = !digitos.is_empty(),
+                "v" | "vs" | "ver" | "vers" | "versiculo" | "versiculos" => {}
                 _ => return Err(()),
             }
             i = fin;
@@ -256,13 +260,16 @@ fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
             if matches!(c, '-' | '–' | '—') {
                 rango = Some(digitos.len());
             }
+            if c == ',' && !digitos.is_empty() {
+                sueltos = true;
+            }
             i += c.len_utf8();
         }
     }
     if rango.is_some_and(|r| r == 0 || r >= digitos.len()) {
         rango = None;
     }
-    Ok(Numeros { digitos, rango })
+    Ok(Numeros { digitos, rango, sueltos })
 }
 
 type Crudo = (u32, u32, u32, bool);
@@ -305,6 +312,10 @@ fn lecturas(n: &Numeros, pegado: bool, unico: bool, capitulos: u16) -> Result<Ve
         (2, Some(1)) => return Err(t("cita.falta_versiculos").into()),
         (3, Some(2)) => vec![(num(d[0]), num(d[1]), num(d[2]), false)],
         (3, None) if unico && num(d[0]) == 1 => vec![(1, num(d[1]), num(d[2]), false)],
+        // «3:16-3:18»: el capítulo repetido después del guion.
+        (4, Some(2)) if d[0] == d[2] => vec![(num(d[0]), num(d[1]), num(d[3]), false)],
+        (4, Some(2)) => return Err(t("cita.rango_un_capitulo").into()),
+        _ if n.sueltos => return Err(t("cita.sueltos").into()),
         _ => return Err(t("cita.falta_todo").into()),
     })
 }
@@ -407,6 +418,19 @@ mod pruebas {
         assert_eq!(opciones("gn11"), ["Génesis 11", "Génesis 1:1"]);
         assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);
         assert_eq!(opciones("jud15"), ["Judas 15", "Judas 5"]);
+    }
+
+    /// Varios versículos sueltos no se mandan juntos: el mensaje dice cómo
+    /// se manda un rango (antes pedía libro, capítulo y versículo, que ya
+    /// estaban). El capítulo repetido en un rango se entiende.
+    #[test]
+    fn rangos_con_coma_o_con_el_capitulo_repetido() {
+        assert_eq!(problema("jn 3:16,18"), "Se manda un versículo o un rango seguido, por ejemplo: Juan 3:16-18");
+        assert_eq!(problema("jn 3:16 y 18"), "Se manda un versículo o un rango seguido, por ejemplo: Juan 3:16-18");
+        assert_eq!(pasaje("jn 3:16-3:18"), "Juan 3:16-18");
+        assert_eq!(problema("jn 3:16-4:2"), "Un rango va dentro de un capítulo, por ejemplo: Juan 3:16-18");
+        // La coma entre capítulo y versículo, como se escribe a veces, sigue valiendo.
+        assert_eq!(pasaje("jn 3,16"), "Juan 3:16");
     }
 
     #[test]

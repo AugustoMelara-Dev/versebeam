@@ -518,6 +518,31 @@ fn capturas_aviso_largo_queda_dentro_de_la_barra() {
     assert!(abajo.is_empty(), "letras del aviso debajo de la barra (línea en y={linea}): {abajo:?}");
 }
 
+/// El formulario de la portada no corta en silencio lo que se escribe o se
+/// pega: un nombre con las tildes sueltas de 71 letras se guarda entero, y
+/// uno de más de 80 letras se acorta entre palabras al guardar, con aviso.
+#[test]
+fn capturas_el_formulario_no_corta_el_nombre_en_silencio() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    let nfd = "Iglesia de Jesu\u{301}s Mari\u{301}a Jose\u{301} Ramo\u{301}n A\u{301}ngel I\u{301}n\u{303}igo O\u{301}scar U\u{301}rsula E\u{301}l Ine\u{301}s Rau\u{301}l";
+    let _ = e.app.update(Msj::BorradorNombre(nfd.into()));
+    let _ = e.app.update(Msj::BorradorCiudad("Lima".into()));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert_eq!(e.app.estado.iglesia.as_ref().map(|i| i.nombre.as_str()), Some(nfd));
+    let largo =
+        "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes y Señor de Señores";
+    let _ = e.app.update(Msj::BorradorNombre(largo.into()));
+    let _ = e.app.update(Msj::GuardarPortada);
+    let nombre = e.app.estado.iglesia.as_ref().map(|i| i.nombre.clone()).unwrap_or_default();
+    assert!(
+        largo.starts_with(&nombre) && largo[nombre.len()..].starts_with(' '),
+        "cortó en medio de una palabra: «{nombre}»"
+    );
+    assert!(e.app.estado.aviso.as_deref().is_some_and(|a| a.contains("80 letras")), "{:?}", e.app.estado.aviso);
+}
+
 /// Con una sola pantalla y el formulario de la portada abierto, Esc cierra el
 /// formulario: el panel no dice «Esc vuelve».
 #[test]

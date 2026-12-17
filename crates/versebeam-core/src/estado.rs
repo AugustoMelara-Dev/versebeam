@@ -769,6 +769,13 @@ impl Estado {
             return;
         }
         let Some(i) = self.iglesia.clone() else {
+            // Con las pantallas duplicadas y la proyección encima, el
+            // formulario quedaría escondido y recibiría lo que se escriba a
+            // ciegas: no se abre, se dice qué hacer.
+            if self.superpuesta() && self.pantallas.duplicadas {
+                self.aviso = Some(t("aviso.portada_duplicadas").into());
+                return;
+            }
             self.editar_iglesia = true;
             // Con una sola pantalla el formulario estaría detrás de la
             // proyección; con las pantallas duplicadas, correrla le mostraría
@@ -876,7 +883,10 @@ impl Estado {
                 };
                 if let Some(vivo) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) {
                     vivo.parte = parte;
-                    vivo.palabra = inicios.get(parte).copied();
+                    // El lugar se guarda una vez, cuando el operador elige la
+                    // parte; cambiar la letra lo busca pero no lo corre (si no,
+                    // cada cambio lo llevaba al comienzo de la parte nueva).
+                    vivo.palabra = v.palabra.or_else(|| inicios.get(parte).copied());
                 }
                 if d.is_empty() {
                     Cuadro::Negro
@@ -1488,6 +1498,17 @@ mod pruebas {
         assert!(e.iglesia.is_some());
     }
 
+    /// Un lugar sin letra asignada (U+0378) en la portada se rechaza con aviso,
+    /// como las letras que las fuentes no tienen; antes se borraba al dibujar.
+    #[test]
+    fn portada_con_letra_sin_asignar_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::EditarIglesia);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia".into(), ciudad: "Ciudad \u{378}".into() }));
+        assert!(e.iglesia.is_none(), "se guardó con un carácter sin asignar");
+        assert!(e.aviso.as_deref().is_some_and(|a| a.contains('\u{378}')), "{:?}", e.aviso);
+    }
+
     /// Con una sola pantalla, F6 sin datos abre el formulario: tiene que verse.
     #[test]
     fn portada_sin_datos_con_una_sola_pantalla_deja_ver_el_formulario() {
@@ -1581,6 +1602,47 @@ mod pruebas {
         e.actualizar(Mensaje::Letra(-1));
         let despues = diapositiva(&e).texto();
         assert!(despues.contains(&comienzo.join(" ")), "antes: «{antes}»\ndespués: «{despues}»");
+    }
+
+    /// Ronda 12: bajar y subir la letra varias veces vuelve exactamente a lo
+    /// que se veía; el lugar no se corre hacia atrás con cada cambio.
+    #[test]
+    fn letra_sube_y_baja_y_vuelve_al_mismo_texto() {
+        let armar = |siguientes: usize| {
+            let mut e = nuevo();
+            e.actualizar(Mensaje::Pantallas(Pantallas {
+                lista: vec![
+                    Pantalla { id: 1, x: 0, y: 0, ancho: 1366, alto: 768, escala: 1.0 },
+                    Pantalla { id: 2, x: 1366, y: 0, ancho: 1024, alto: 768, escala: 1.0 },
+                ],
+                duplicadas: false,
+                panel: Some(1),
+            }));
+            e.actualizar(Mensaje::Presentar);
+            for _ in 0..8 {
+                e.actualizar(Mensaje::Letra(1));
+            }
+            e.actualizar(Mensaje::Escribir("est 8 9".into()));
+            e.actualizar(Mensaje::Enter);
+            for _ in 0..siguientes {
+                e.actualizar(Mensaje::Siguiente);
+            }
+            e
+        };
+        // La última parte de Ester 8:9, tenga las que tenga.
+        let ultima = (0..10).take_while(|&n| armar(n).vivo().is_some_and(|v| v.versiculo == 9)).last().unwrap_or(0);
+        assert!(ultima >= 2, "Ester 8:9 tiene que ocupar tres pantallas o más");
+        let mut e = armar(ultima);
+        let antes = diapositiva(&e).texto();
+        for pasos in [1, 2, 3] {
+            for _ in 0..pasos {
+                e.actualizar(Mensaje::Letra(-1));
+            }
+            for _ in 0..pasos {
+                e.actualizar(Mensaje::Letra(1));
+            }
+            assert_eq!(diapositiva(&e).texto(), antes, "después de bajar y subir {pasos} pasos");
+        }
     }
 
     /// Ronda 3: la ciudad de la portada se acorta para que entre en una línea

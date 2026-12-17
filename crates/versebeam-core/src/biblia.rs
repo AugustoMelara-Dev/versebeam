@@ -10,8 +10,31 @@ use crate::libros::{self, LIBROS};
 /// y saldría de la pantalla.
 /// Sin los caracteres invisibles que cambian la dirección del texto.
 pub(crate) fn se_puede_dibujar(c: char) -> bool {
-    matches!(u32::from(c), 0x20..=0x52F | 0x1E00..=0x1FFF | 0x2010..=0x2027 | 0x2030..=0x205E | 0x20A0..=0x20CF | 0x2100..=0x214F)
+    static TIENEN: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let tienen = TIENEN.get_or_init(|| {
+        use cosmic_text::skrifa::{FontRef, MetadataProvider as _};
+        let fuentes: Vec<FontRef<'_>> = [
+            crate::maqueta::fuentes::SERIF_REGULAR,
+            crate::maqueta::fuentes::SERIF_SEMIBOLD,
+            crate::maqueta::fuentes::SANS_REGULAR,
+            crate::maqueta::fuentes::SANS_SEMIBOLD,
+        ]
+        .iter()
+        .filter_map(|d| FontRef::new(d).ok())
+        .collect();
+        (0..=FIN_DIBUJABLE).map(|n| fuentes.iter().any(|f| f.charmap().map(n).is_some())).collect()
+    });
+    let n = u32::from(c);
+    // Un carácter de control o un lugar sin letra asignada no está en ninguna
+    // de las cuatro fuentes: se dibujaba como un hueco o con otro alfabeto.
+    // (La serif no trae el griego con acentos; esas letras salen de la sans,
+    // que se mide igual.)
+    matches!(n, 0x20..=0x52F | 0x1E00..=0x1FFF | 0x2010..=0x2027 | 0x2030..=0x205E | 0x20A0..=0x20CF | 0x2100..=0x214F)
+        && tienen.get(n as usize).copied().unwrap_or(false)
 }
+
+/// El último lugar que puede pasar `se_puede_dibujar`.
+const FIN_DIBUJABLE: u32 = 0x214F;
 
 /// Marcas (tildes, diéresis) seguidas sobre una misma letra: más de tres se
 /// apilan hasta salir de la pantalla.
@@ -407,6 +430,20 @@ mod pruebas {
         // Con una tilde suelta por letra (NFD), el nombre se cuenta por letras.
         let sesenta = "e\u{301}".repeat(60);
         assert!(Biblia::leer_texto(&format!("#nombre: {sesenta}\nJuan 3:16\tTexto.\n")).is_ok());
+    }
+
+    /// Caracteres de control (C1, como las comillas de cp1252 leídas mal) y
+    /// lugares sin letra asignada no son letras: se dibujaban como huecos o
+    /// como otro alfabeto. Son un error que nombra el carácter.
+    #[test]
+    fn caracteres_de_control_o_sin_asignar_son_un_error() {
+        for malo in ['\u{93}', '\u{96}', '\u{90}', '\u{7f}', '\u{378}', '\u{3a2}', '\u{1f16}', '\u{20cf}'] {
+            let e = Biblia::leer_texto(&format!("#nombre: Prueba\nJuan 3:16\tUno {malo}dos.\n")).unwrap_err();
+            assert!(e.contains("Juan 3:16"), "U+{:04X}: {e}", u32::from(malo));
+            assert!(Biblia::leer_texto(&format!("#nombre: Biblia{malo}Rara\nJuan 3:16\tUno.\n")).is_err());
+        }
+        // Griego, cirílico, comillas y rayas de verdad, sí.
+        assert!(Biblia::leer_texto("#nombre: Ἀγάπη Любовь\nJuan 3:16\t«Uno» — “dos” – ‘tres’ €.\n").is_ok());
     }
 
     /// Sin nombre la versión no se ve en el proyector ni en el botón que abre

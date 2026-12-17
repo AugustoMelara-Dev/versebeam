@@ -39,6 +39,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Los nombres se cuentan por letras: un nombre con las tildes sueltas (texto descompuesto) no se acorta antes de tiempo. El nombre de una Biblia con marcas apiladas es un error.
 - La ciudad de la portada se mide con la misma letra con que se dibuja.
 - `--captura` y `--guion` rechazan una opción sin valor, repetida o desconocida, `--momento` sin `--antes` y una salida que no termina en .png; `--tam` acepta 1920X1080.
+- Bajar y subir la letra vuelve exactamente a lo que se veía; antes cada cambio corría el texto hacia atrás.
+- Una Biblia o una portada con caracteres de control (como las comillas de un archivo cp1252 mal leído) o lugares sin letra se rechaza con un aviso que nombra el carácter, en vez de mostrar huecos u otro alfabeto.
+- Con las pantallas duplicadas y la proyección encima, F6 sin portada no abre un formulario escondido: dice cómo hacerlo.
+- El formulario de la portada no corta lo que se escribe o se pega: al guardar se acorta entre palabras, con aviso.
+- «jn 3:16,18» explica cómo se manda un rango, y «jn 3:16-3:18» se entiende.
 
 ## [0.1.0]
 

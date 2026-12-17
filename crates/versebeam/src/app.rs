@@ -448,11 +448,13 @@ impl App {
                 Some(Mensaje::Escribir(consulta))
             }
             Msj::BorradorNombre(t) => {
-                self.borrador.nombre = t.chars().take(80).collect();
+                // Sin cortar: al guardar se acorta entre palabras, con aviso.
+                // El tope solo evita pegar un libro entero.
+                self.borrador.nombre = t.chars().take(1000).collect();
                 return Task::none();
             }
             Msj::BorradorCiudad(t) => {
-                self.borrador.ciudad = t.chars().take(80).collect();
+                self.borrador.ciudad = t.chars().take(1000).collect();
                 return Task::none();
             }
             Msj::ElegirLogo => return sistema::elegir_logo(),
