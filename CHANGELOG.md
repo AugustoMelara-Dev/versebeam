@@ -44,6 +44,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Con las pantallas duplicadas y la proyección encima, F6 sin portada no abre un formulario escondido: dice cómo hacerlo.
 - El formulario de la portada no corta lo que se escribe o se pega: al guardar se acorta entre palabras, con aviso.
 - «jn 3:16,18» explica cómo se manda un rango, y «jn 3:16-3:18» se entiende.
+- En una Biblia parcial, siguiente y anterior saltan los versículos y capítulos que faltan.
+- `--help` nombra `--help` y dónde quedan las capturas sin `--salida`; `--version` o `--help` con algo de más es un error. `tiempos.txt` dice «1 paso».
 
 ## [0.1.0]
 

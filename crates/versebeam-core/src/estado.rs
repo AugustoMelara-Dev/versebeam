@@ -734,14 +734,19 @@ impl Estado {
         } else {
             let b = &self.biblia;
             let (l, c) = (v.pasaje.libro, v.pasaje.capitulo);
+            // En una Biblia parcial faltan versículos y capítulos: se salta
+            // al próximo que hay, en este capítulo o en los que siguen.
+            let hay = |c: u16, n: u16| b.versiculo(l, c, n).is_some();
+            let largo = |c: u16| b.capitulo(l, c).map_or(0, |vs| vs.len() as u16);
+            let capitulos = b.capitulos(l);
             let destino = if adelante {
-                b.versiculo(l, c, v.versiculo + 1)
-                    .map(|_| (c, v.versiculo + 1))
-                    .or_else(|| b.versiculo(l, c + 1, 1).map(|_| (c + 1, 1)))
-            } else if v.versiculo > 1 && b.versiculo(l, c, v.versiculo - 1).is_some() {
-                Some((c, v.versiculo - 1))
+                (v.versiculo + 1..=largo(c)).find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
+                    (c + 1..=capitulos).find_map(|nc| (1..=largo(nc)).find(|&n| hay(nc, n)).map(|n| (nc, n)))
+                })
             } else {
-                c.checked_sub(1).and_then(|pc| b.capitulo(l, pc).map(|vs| (pc, vs.len() as u16)))
+                (1..v.versiculo).rev().find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
+                    (1..c).rev().find_map(|pc| (1..=largo(pc)).rev().find(|&n| hay(pc, n)).map(|n| (pc, n)))
+                })
             };
             let Some((nc, nv)) = destino else { return };
             let Some(texto) = b.versiculo(l, nc, nv) else { return };
@@ -1602,6 +1607,31 @@ mod pruebas {
         e.actualizar(Mensaje::Letra(-1));
         let despues = diapositiva(&e).texto();
         assert!(despues.contains(&comienzo.join(" ")), "antes: «{antes}»\ndespués: «{despues}»");
+    }
+
+    /// Ronda 12: en una Biblia parcial con huecos, siguiente y anterior saltan
+    /// al versículo que hay (antes se quedaban quietos sin decir nada).
+    #[test]
+    fn biblia_parcial_siguiente_y_anterior_saltan_los_huecos() {
+        let b = Biblia::leer_texto(
+            "#nombre: Parcial\nJuan 3:16\tUno.\nJuan 3:17\tDos.\nJuan 3:19\tTres.\nJuan 5:2\tCuatro.\nJuan 5:3\tCinco.\n",
+        )
+        .expect("parcial");
+        let mut e = Estado::new(Arc::new(b));
+        e.actualizar(Mensaje::Pantallas(dos_pantallas()));
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn 3:17".into()));
+        e.actualizar(Mensaje::Enter);
+        let lugar = |e: &Estado| e.vivo().map(|v| (v.pasaje.capitulo, v.versiculo));
+        assert_eq!(lugar(&e), Some((3, 17)));
+        e.actualizar(Mensaje::Siguiente);
+        assert_eq!(lugar(&e), Some((3, 19)));
+        e.actualizar(Mensaje::Siguiente);
+        assert_eq!(lugar(&e), Some((5, 2)), "el capítulo 4 no está y el 5 empieza en el 2");
+        e.actualizar(Mensaje::Anterior);
+        assert_eq!(lugar(&e), Some((3, 19)));
+        e.actualizar(Mensaje::Anterior);
+        assert_eq!(lugar(&e), Some((3, 17)));
     }
 
     /// Ronda 12: bajar y subir la letra varias veces vuelve exactamente a lo

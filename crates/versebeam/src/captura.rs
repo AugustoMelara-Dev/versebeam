@@ -403,8 +403,9 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
     }
     let _ = writeln!(
         informe,
-        "Enter/avanzar → diapositiva dibujada: {} pasos, p50 {:.1} ms, p95 {:.1} ms, máx {:.1} ms",
+        "Enter/avanzar → diapositiva dibujada: {} {}, p50 {:.1} ms, p95 {:.1} ms, máx {:.1} ms",
         tiempos.len(),
+        if tiempos.len() == 1 { "paso" } else { "pasos" },
         p(0.5),
         p(0.95),
         p(1.0)

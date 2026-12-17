@@ -10,8 +10,11 @@ const AYUDA: &str = "Versebeam: proyecta versículos de la Biblia.
   versebeam                         abre el panel
   versebeam --captura \"jn 3:16\" [--fondo lamina|oscuro|claro] [--tam 1920x1080] [--salida x.png]
             [--vista proyeccion|panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
+                                    dibuja sin ventana; sin --salida, en captura.png
   versebeam --guion culto.txt [--salida carpeta]
+                                    corre un guion sin ventana; sin --salida, en salida/guion
   versebeam --version
+  versebeam --help (-h, /?)         esta ayuda
   versebeam --actualizar            instala la versión nueva sin abrir el panel";
 
 fn main() -> ExitCode {
@@ -34,6 +37,9 @@ fn main() -> ExitCode {
             }),
             None => Err("Falta el archivo del guion.".to_owned()),
         },
+        Some("--help" | "-h" | "/?" | "--version") if args.len() > 1 => {
+            Err(format!("«{}» va sola; sobra «{}».\n\n{AYUDA}", args[0], args[1]))
+        }
         Some("--help" | "-h" | "/?") => Ok(AYUDA.to_owned()),
         Some("--version") => Ok(format!("Versebeam {}", env!("CARGO_PKG_VERSION"))),
         Some("--actualizar") => sistema::actualizar_sin_abrir().map(|v| match v {

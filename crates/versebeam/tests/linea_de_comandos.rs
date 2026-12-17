@@ -180,3 +180,20 @@ fn linea_de_comandos_letra_da_siete_tamanos() {
     assert!(!o.status.success() && !png.exists(), "--letra 9 se aceptó");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// La ayuda nombra todo lo que la app acepta, con lo que hace sin opciones, y
+/// `--version` o `--help` con algo de más es un error (antes salía con 0).
+#[test]
+fn linea_de_comandos_la_ayuda_dice_todo_y_no_acepta_de_mas() {
+    let o = correr(&["--help"]);
+    assert!(o.status.success());
+    let ayuda = String::from_utf8_lossy(&o.stdout).into_owned();
+    for dice in ["--help", "captura.png", "salida/guion"] {
+        assert!(ayuda.contains(dice), "la ayuda no dice «{dice}»:\n{ayuda}");
+    }
+    for de_mas in [&["--version", "extra"][..], &["--help", "--captura", "x"], &["-h", "y"]] {
+        let o = correr(de_mas);
+        assert!(!o.status.success(), "{de_mas:?} salió con 0");
+        assert!(!error(&o).is_empty(), "{de_mas:?} no dijo qué pasó");
+    }
+}
