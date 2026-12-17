@@ -46,7 +46,7 @@ fn main() -> ExitCode {
             Some(v) => format!("Versebeam {v} instalada: se usa la próxima vez que se abra."),
             None => format!("Versebeam {} está al día.", env!("CARGO_PKG_VERSION")),
         }),
-        Some(_) => Err(AYUDA.to_owned()),
+        Some(x) => Err(format!("No entiendo «{x}»: lo primero va --captura, --guion, --version o --help.\n\n{AYUDA}")),
     };
     sistema::consola();
     match resultado {

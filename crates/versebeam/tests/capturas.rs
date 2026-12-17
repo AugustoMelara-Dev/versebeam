@@ -677,6 +677,28 @@ fn capturas_nombre_largo_de_la_biblia_no_tapa_el_titulo() {
     }
 }
 
+/// Ronda 14: la ventana del panel no se achica de 960×600 (`MINIMO_PANEL`):
+/// en una pantalla más chica el panel se dibuja con ese tamaño, como la
+/// ventana, y en ese tamaño el título del capítulo más largo se ve entero
+/// con el botón de la Biblia y las flechas.
+#[test]
+fn capturas_el_panel_mas_chico_es_el_de_la_ventana_y_el_titulo_entra() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    for (pantalla, esperado) in [((800, 600), (960, 600)), ((768, 1366), (960, 1366)), ((1366, 768), (1366, 768))] {
+        e.pantallas(&[pantalla, (1920, 1080)], false);
+        let (_, w, h) = e.panel();
+        assert_eq!((w, h), esperado, "panel en una pantalla de {pantalla:?}");
+    }
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
+    for (cita, titulo) in [("1ts 5:17", "1 Tesalonicenses 5"), ("jn 3:16", "Juan 3"), ("sal 119:105", "Salmos 119")] {
+        mandar(&mut e, cita);
+        let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
+        let b = sim.find(titulo).unwrap_or_else(|_| panic!("no se ve «{titulo}»")).bounds();
+        assert!(b.height < 60.0 && b.width >= 60.0, "«{titulo}» aplastado o partido: {b:?}");
+    }
+}
+
 /// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
 /// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
 /// la diferencia es una falla.

@@ -217,3 +217,46 @@ fn linea_de_comandos_el_guion_dice_lo_que_no_puede_hacer() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Ronda 14: más órdenes del guion que recortaban o aceptaban en silencio, y
+/// lo visto antes de una línea con error no se pierde.
+#[test]
+fn linea_de_comandos_el_guion_no_recorta_ni_escribe_fuera() {
+    let d = carpeta("guion-ronda14");
+    for (linea, dice) in [
+        ("esperar -5", "esperar"),
+        ("clic 0", "clic"),
+        ("opcion 0", "opcion"),
+        ("elegir-pantalla -1", "elegir-pantalla"),
+        ("captura", "captura"),
+        ("captura ../../x", "captura"),
+    ] {
+        let g = d.join("g.txt");
+        std::fs::write(&g, format!("pantallas 1366x768 1920x1080\nver antes\n{linea}\n")).unwrap();
+        let out = d.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        let o = correr(&["--guion", g.to_str().unwrap(), "--salida", out.to_str().unwrap()]);
+        assert!(!o.status.success(), "«{linea}» salió con 0");
+        assert!(error(&o).contains(dice), "«{linea}»: {}", error(&o));
+        let ver = std::fs::read_to_string(out.join("ver.txt")).unwrap_or_default();
+        assert!(ver.contains("antes"), "«{linea}»: se perdió ver.txt");
+    }
+    assert!(!d.parent().unwrap().join("x-panel.png").exists() && !d.join("x-panel.png").exists());
+    // «duplicadas» vale en cualquier lugar de la línea.
+    let g = d.join("g.txt");
+    std::fs::write(&g, "pantallas duplicadas 1366x768 1366x768\nf5\n").unwrap();
+    let o = correr(&["--guion", g.to_str().unwrap(), "--salida", d.join("out2").to_str().unwrap()]);
+    assert!(o.status.success(), "{}", error(&o));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Ronda 14: un primer argumento que no es una opción de la app dice qué
+/// está mal antes de la ayuda.
+#[test]
+fn linea_de_comandos_lo_primero_que_no_entiende_lo_nombra() {
+    for primero in [&["--fondo", "oscuro", "--captura", "jn316"][..], &["--ayuda"], &[""]] {
+        let o = correr(primero);
+        assert!(!o.status.success());
+        assert!(error(&o).contains("No entiendo"), "{primero:?}: {}", error(&o));
+    }
+}

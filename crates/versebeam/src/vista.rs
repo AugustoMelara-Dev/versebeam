@@ -497,16 +497,33 @@ fn pagina(app: &App) -> Element<'_, Msj> {
     } else {
         nombre.clone()
     };
-    let cabeza = move |titulo: String| {
-        row![
-            text(titulo).size(30).font(SERIF_SEMI).width(Fill),
-            boton(None, Some(&rotulo), None, Tipo::Tenue, m(Mensaje::CambiarBiblia)),
-            boton(Some("chevron-left"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(-1))),
-            boton(Some("chevron-right"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(1))),
-        ]
-        .spacing(4)
-        .align_y(Center)
-        .padding(Padding { top: 18.0, right: 24.0, bottom: 10.0, left: 44.0 })
+    // Con la página angosta (la ventana cerca de su mínimo), el botón de la
+    // Biblia baja a su propio renglón: en la misma fila, un título largo
+    // («1 Tesalonicenses 5») se partía en tres.
+    let angosta = app.tam_panel.width - ancho_monitor(app.tam_panel) < 560.0;
+    let cabeza = move |titulo: String| -> Element<'_, Msj> {
+        let biblia = || boton(None, Some(&rotulo), None, Tipo::Tenue, m(Mensaje::CambiarBiblia));
+        let mut fila = row![text(titulo).size(if angosta { 26 } else { 30 }).font(SERIF_SEMI).width(Fill)]
+            .spacing(4)
+            .align_y(Center);
+        if !angosta {
+            fila = fila.push(biblia());
+        }
+        let fila = fila
+            .push(boton(Some("chevron-left"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(-1))))
+            .push(boton(Some("chevron-right"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(1))));
+        let relleno = Padding { top: 18.0, right: 24.0, bottom: 10.0, left: 44.0 };
+        if angosta {
+            // El texto del botón queda alineado con el título (el botón tiene
+            // 11 px de margen propio).
+            column![
+                fila.padding(Padding { bottom: 0.0, ..relleno }),
+                container(biblia()).padding(Padding { top: 0.0, right: 24.0, bottom: 6.0, left: 33.0 }),
+            ]
+            .into()
+        } else {
+            fila.padding(relleno).into()
+        }
     };
     let Some((titulo, vs)) = e.capitulo_visible() else {
         // Una Biblia parcial sin el capítulo abierto: se dice, y queda el

@@ -340,7 +340,9 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     let cap = cap as u16;
     let total = vs.len() as u32;
     if entero {
-        return Ok(Pasaje { libro, capitulo: cap, desde: 1, hasta: total as u16, entero: true, unico });
+        // En una Biblia parcial el capítulo empieza en el primer versículo que hay.
+        let desde = (1..=total as u16).find(|&v| b.versiculo(libro, cap, v).is_some()).unwrap_or(1);
+        return Ok(Pasaje { libro, capitulo: cap, desde, hasta: total as u16, entero: true, unico });
     }
     let donde = if unico { nombre.to_owned() } else { format!("{nombre} {cap}") };
     if desde == 0 || hasta == 0 {
@@ -352,8 +354,8 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     if hasta > total {
         return Err(tf("cita.versiculos", &[&donde, &total]));
     }
-    if (desde..=hasta).any(|v| b.versiculo(libro, cap, v as u16).is_none()) {
-        return Err(tf("cita.no_esta", &[&donde, &desde]));
+    if let Some(falta) = (desde..=hasta).find(|&v| b.versiculo(libro, cap, v as u16).is_none()) {
+        return Err(tf("cita.no_esta", &[&donde, &falta]));
     }
     Ok(Pasaje { libro, capitulo: cap, desde: desde as u16, hasta: hasta as u16, entero: false, unico })
 }
@@ -436,6 +438,22 @@ mod pruebas {
         }
         match leer("jn 9", &b) {
             Lectura::Problema(p) => assert_eq!(p, "Juan tiene 5 capítulos."),
+            otra => panic!("{otra:?}"),
+        }
+    }
+
+    /// Ronda 14: en una Biblia parcial, el aviso nombra el versículo que
+    /// falta (no el primero del rango), y el capítulo entero empieza en el
+    /// primer versículo que hay.
+    #[test]
+    fn biblia_parcial_nombra_el_versiculo_que_falta_y_el_capitulo_empieza_donde_hay() {
+        let b = Biblia::leer_texto("#nombre: Parcial\nJuan 3:16\tUno.\nJuan 3:18\tTres.\n").expect("parcial");
+        match leer("jn 3:16-18", &b) {
+            Lectura::Problema(p) => assert_eq!(p, "Juan 3:17 no está en esta Biblia."),
+            otra => panic!("{otra:?}"),
+        }
+        match leer("jn 3", &b) {
+            Lectura::Pasaje(p) => assert_eq!((p.desde, p.entero), (16, true)),
             otra => panic!("{otra:?}"),
         }
     }

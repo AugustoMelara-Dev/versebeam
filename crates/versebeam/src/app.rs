@@ -114,6 +114,10 @@ pub enum Msj {
 /// Nombre, ancho, alto, con lámina y con logo.
 pub type ClavePortada = (String, u32, u32, bool, bool);
 
+/// Lo más chico que puede ser la ventana del panel. En una pantalla más
+/// chica la ventana no se achica más (y las capturas la dibujan así).
+pub const MINIMO_PANEL: (u32, u32) = (960, 600);
+
 pub struct App {
     pub estado: Estado,
     /// El formulario se abrió solo, la primera vez que se usa la app.
@@ -306,7 +310,7 @@ impl App {
         }
         let (id, abrir) = window::open(window::Settings {
             size: Size::new(1366.0, 768.0),
-            min_size: Some(Size::new(960.0, 600.0)),
+            min_size: Some(Size::new(MINIMO_PANEL.0 as f32, MINIMO_PANEL.1 as f32)),
             maximized: true,
             exit_on_close_request: false,
             icon: icono_ventana(),

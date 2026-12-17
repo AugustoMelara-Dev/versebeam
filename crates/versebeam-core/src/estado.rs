@@ -248,6 +248,11 @@ pub struct Estado {
     /// Lo que determinó el cuadro actual; si no cambia, no se recalcula.
     clave_cuadro: Option<ClaveCuadro>,
     medidor: Medidor,
+    /// La proyección se corrió para que se vea una pregunta: si se cancela,
+    /// vuelve a tapar.
+    destapada: bool,
+    /// Pantalla en la que ya se avisó que la ciudad de la portada se corta.
+    ciudad_avisada: Option<(u32, u32)>,
 }
 
 impl Estado {
@@ -305,6 +310,8 @@ impl Estado {
             anterior: None,
             clave_cuadro: None,
             medidor,
+            destapada: false,
+            ciudad_avisada: None,
         }
     }
 
@@ -469,7 +476,8 @@ impl Estado {
                 if !self.consulta.is_empty() {
                     self.consulta.clear();
                     self.releer();
-                } else if self.confirmar.take().is_some() {
+                } else if self.confirmar.is_some() {
+                    self.cancelar_pregunta();
                 } else if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && !duplicadas) {
                     // Una sola pantalla: Esc deja ver el panel y otra vez Esc vuelve.
                     s.superpuesta_visible = !s.superpuesta_visible;
@@ -529,11 +537,17 @@ impl Estado {
                     };
                     corte.trim_end().to_owned()
                 };
-                let i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
-                if i.nombre.is_empty() {
+                let mut i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
+                // Sin ninguna letra que se vea (una tilde suelta, un guion
+                // invisible) es como vacío.
+                if !i.ciudad.chars().any(char::is_alphanumeric) {
+                    i.ciudad.clear();
+                }
+                if !i.nombre.chars().any(char::is_alphanumeric) {
                     self.aviso = Some(t("aviso.falta_nombre").into());
                 } else {
                     let se_ve = self.ciudad_en_portada(&i.ciudad);
+                    self.ciudad_avisada = (se_ve != i.ciudad).then(|| self.resolucion());
                     self.aviso = Some(if se_ve != i.ciudad && acortado {
                         tf("aviso.acortada_y_ciudad_no_entra", &[&se_ve])
                     } else if se_ve != i.ciudad {
@@ -596,7 +610,10 @@ impl Estado {
                 efectos.push(Efecto::ExtenderPantallas);
             }
             Mensaje::Confirmar => match self.confirmar.take() {
-                Some(Confirmacion::Terminar) => self.terminar(),
+                Some(Confirmacion::Terminar) => {
+                    self.destapada = false;
+                    self.terminar();
+                }
                 Some(Confirmacion::Cerrar) => efectos.push(Efecto::Salir),
                 Some(Confirmacion::Duplicadas) => {
                     self.empezar();
@@ -608,11 +625,16 @@ impl Estado {
                 None => {}
             },
             Mensaje::Cancelar => {
+                // El botón no cambia lo que se ve (ADR 0002): el panel queda a
+                // la vista y Esc vuelve a tapar.
                 self.confirmar = None;
+                self.destapada = false;
                 self.editar_iglesia = false;
             }
             Mensaje::Cerrar => {
                 if self.en_vivo_visible() {
+                    // Cerrar no cambia lo que se ve (ADR 0002): pregunta sin
+                    // correr la proyección.
                     self.confirmar = Some(Confirmacion::Cerrar);
                 } else {
                     efectos.push(Efecto::Salir);
@@ -813,10 +835,39 @@ impl Estado {
         self.aviso = None;
     }
 
+    /// F5 con algo al aire pregunta antes de terminar. Con una sola pantalla
+    /// la proyección se corre para que la pregunta se vea (Esc la cancela y
+    /// vuelve a tapar); con las pantallas duplicadas la pregunta nunca se
+    /// vería sin mostrarle el panel a la iglesia: primero negro, otra vez
+    /// termina.
+    fn preguntar(&mut self, c: Confirmacion) {
+        let duplicadas = self.pantallas.duplicadas;
+        let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && s.superpuesta_visible) else {
+            self.confirmar = Some(c);
+            return;
+        };
+        if duplicadas {
+            s.negro = true;
+        } else {
+            s.superpuesta_visible = false;
+            self.destapada = true;
+            self.confirmar = Some(c);
+        }
+    }
+
+    fn cancelar_pregunta(&mut self) {
+        self.confirmar = None;
+        if std::mem::take(&mut self.destapada)
+            && let Some(s) = self.sesion.as_mut()
+        {
+            s.superpuesta_visible = true;
+        }
+    }
+
     fn presentar(&mut self) {
         if self.sesion.is_some() {
             if self.en_vivo_visible() {
-                self.confirmar = Some(Confirmacion::Terminar);
+                self.preguntar(Confirmacion::Terminar);
             } else {
                 self.terminar();
             }
@@ -830,6 +881,7 @@ impl Estado {
     fn terminar(&mut self) {
         self.sesion = None;
         self.confirmar = None;
+        self.destapada = false;
     }
 
     fn clic(&mut self, versiculo: u16, extender: bool) {
@@ -869,7 +921,15 @@ impl Estado {
         let nuevo = match (vivo, negro) {
             (_, false) if portada.is_some() => {
                 let mut i = portada.unwrap_or_default();
-                i.ciudad = self.ciudad_en_portada(&i.ciudad);
+                let se_ve = self.ciudad_en_portada(&i.ciudad);
+                // Guardada en otro proyector, la ciudad puede no entrar en
+                // este: se avisa una vez por pantalla.
+                let aqui = self.resolucion();
+                if se_ve != i.ciudad && self.ciudad_avisada != Some(aqui) {
+                    self.aviso = Some(tf("aviso.ciudad_cortada", &[&se_ve]));
+                    self.ciudad_avisada = Some(aqui);
+                }
+                i.ciudad = se_ve;
                 Cuadro::Portada(i)
             }
             (Some(v), false) => {
@@ -1535,6 +1595,61 @@ mod pruebas {
             ciudad: "Tegucigalpa".into(),
         }));
         assert_eq!(e.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia Central"));
+    }
+
+    /// Ronda 14: un capítulo entero de una Biblia parcial sin el versículo 1
+    /// sale desde el primero que hay (antes Enter no hacía nada).
+    #[test]
+    fn biblia_parcial_el_capitulo_entero_sale() {
+        let b = Biblia::leer_texto("#nombre: Parcial\nJuan 3:16\tUno.\nJuan 3:17\tDos.\n").expect("parcial");
+        let mut e = Estado::new(Arc::new(b));
+        e.actualizar(Mensaje::Pantallas(dos_pantallas()));
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn 3".into()));
+        e.actualizar(Mensaje::Enter);
+        assert_eq!(e.vivo().map(|v| v.versiculo), Some(16));
+    }
+
+    /// Ronda 14: un nombre sin ninguna letra que se vea (una tilde suelta, un
+    /// guion invisible) es como un nombre vacío.
+    #[test]
+    fn portada_sin_letras_visibles_es_un_nombre_vacio() {
+        for nombre in ["\u{301}", "\u{ad}\u{ad}", "\u{34f}", " \u{301} "] {
+            let mut e = nuevo();
+            e.actualizar(Mensaje::EditarIglesia);
+            e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: "Lima".into() }));
+            assert!(e.iglesia.is_none(), "{nombre:?} se guardó");
+            assert!(e.aviso.is_some());
+        }
+    }
+
+    /// Ronda 14: la ciudad se guardó entera en un proyector ancho; si después
+    /// se proyecta en uno más angosto y se corta, la app lo avisa.
+    #[test]
+    fn portada_la_ciudad_que_se_corta_en_otro_proyector_se_avisa() {
+        let ciudad = "Tegucigalpa, Francisco Morazán, Honduras, Centroamérica";
+        let mut e = nuevo();
+        let pantallas = |ancho, alto| {
+            Mensaje::Pantallas(Pantallas {
+                lista: vec![
+                    Pantalla { id: 1, x: 0, y: 0, ancho: 1366, alto: 768, escala: 1.0 },
+                    Pantalla { id: 2, x: 1366, y: 0, ancho, alto, escala: 1.0 },
+                ],
+                duplicadas: false,
+                panel: Some(1),
+            })
+        };
+        e.actualizar(pantallas(2560, 1080));
+        e.actualizar(Mensaje::EditarIglesia);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia Central".into(), ciudad: ciudad.into() }));
+        assert!(e.aviso.as_deref().is_some_and(|a| !a.contains('…')), "{:?}", e.aviso);
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Portada);
+        e.actualizar(pantallas(1024, 768));
+        e.actualizar(Mensaje::Negro);
+        let Some(Cuadro::Portada(i)) = e.visible().cloned() else { panic!("{:?}", e.visible()) };
+        assert_ne!(i.ciudad, ciudad, "en 1024x768 tendría que cortarse");
+        assert!(e.aviso.as_deref().is_some_and(|a| a.contains(&i.ciudad)), "se cortó sin avisar: {:?}", e.aviso);
     }
 
     /// Con una sola pantalla, F6 sin datos abre el formulario: tiene que verse.

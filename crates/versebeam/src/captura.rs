@@ -97,7 +97,9 @@ impl Ensayo {
     }
 
     pub fn pantallas(&mut self, tams: &[(u32, u32)], duplicadas: bool) {
-        self.panel = tams.first().copied().unwrap_or((1366, 768));
+        let (w, h) = tams.first().copied().unwrap_or((1366, 768));
+        // Como la ventana: no se achica de su mínimo.
+        self.panel = (w.max(crate::app::MINIMO_PANEL.0), h.max(crate::app::MINIMO_PANEL.1));
         self.app.tam_panel = iced::Size::new(self.panel.0 as f32, self.panel.1 as f32);
         let mut x = 0;
         let lista = tams
@@ -301,6 +303,11 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
         let (orden, resto) = linea.split_once(' ').map_or((linea, ""), |(a, b)| (a, b.trim()));
         let error = |m: &str| format!("Línea {}: {m}", n + 1);
         let numero = || resto.parse::<i64>().map_err(|_| error(&format!("«{resto}» no es un número.")));
+        // Un número fuera de lo que la orden acepta es un error, no se recorta.
+        let entre = |min: i64, max: i64| match numero()? {
+            n if (min..=max).contains(&n) => Ok(n),
+            _ => Err(error(&format!("«{orden} {resto}»: {orden} va de {min} a {max}."))),
+        };
         // `letra` y `capitulo` dan un paso: 1 o -1, nada se recorta en silencio.
         let paso = || match numero()? {
             n @ (-1 | 1) => Ok(n as i8),
@@ -317,7 +324,7 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             "cerrar" => Some(Mensaje::Cerrar),
             "extender" => Some(Mensaje::Extender),
             "cambiar-biblia" => Some(Mensaje::CambiarBiblia),
-            "elegir-pantalla" => Some(Mensaje::ElegirPantalla(numero()?.clamp(0, 99) as u32)),
+            "elegir-pantalla" => Some(Mensaje::ElegirPantalla(entre(0, 99)? as u32)),
             "ver" => {
                 let est = &e.app.estado;
                 let visto = match est.visible() {
@@ -334,6 +341,10 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
                     n + 1,
                     est.presentando()
                 );
+                // Se escribe en el momento: si una línea de más abajo falla,
+                // lo visto hasta ahí queda.
+                std::fs::create_dir_all(salida).map_err(|x| x.to_string())?;
+                std::fs::write(salida.join("ver.txt"), &vistos).map_err(|x| x.to_string())?;
                 None
             }
             "enter" => Some(Mensaje::Enter),
@@ -346,9 +357,9 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             "confirmar" => Some(Mensaje::Confirmar),
             "cancelar" => Some(Mensaje::Cancelar),
             "letra" => Some(Mensaje::Letra(paso()?)),
-            "opcion" => Some(Mensaje::ElegirOpcion(numero()?.max(1) as usize - 1)),
+            "opcion" => Some(Mensaje::ElegirOpcion(entre(1, 99)? as usize - 1)),
             "clic" | "shift-clic" => {
-                Some(Mensaje::Clic { versiculo: numero()?.clamp(1, 999) as u16, extender: orden == "shift-clic" })
+                Some(Mensaje::Clic { versiculo: entre(1, 999)? as u16, extender: orden == "shift-clic" })
             }
             "escribir" => Some(Mensaje::Escribir(resto.to_owned())),
             "biblia" => {
@@ -357,7 +368,7 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
                 Some(Mensaje::BibliaLeida(Biblia::leer(&bytes).map(Arc::new)))
             }
             "pantallas" => {
-                let duplicadas = resto.ends_with("duplicadas");
+                let duplicadas = resto.split_whitespace().any(|t| t == "duplicadas");
                 let tams = resto.split_whitespace().filter(|t| *t != "duplicadas").map(medida);
                 let tams = tams.collect::<Result<Vec<_>, _>>().map_err(|x| error(&x))?;
                 if tams.is_empty() {
@@ -369,10 +380,16 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
                 None
             }
             "esperar" => {
-                e.esperar(numero()?.max(0) as u64);
+                e.esperar(entre(0, 600_000)? as u64);
                 None
             }
             "captura" => {
+                // Un nombre de archivo, dentro de la carpeta de salida.
+                if resto.is_empty() || resto.contains(['/', '\\', ':']) || resto.starts_with('.') {
+                    return Err(error(&format!(
+                        "«captura {resto}»: captura lleva un nombre de archivo, sin carpetas, por ejemplo: captura jn316"
+                    )));
+                }
                 let (px, w, h) = e.proyeccion();
                 guardar_png(&salida.join(format!("{resto}-proyeccion.png")), &px, w, h)?;
                 let (px, w, h) = e.panel();

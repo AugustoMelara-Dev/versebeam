@@ -51,6 +51,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - En una Biblia parcial, un capítulo que falta se nombra («Juan 4 no está en esta Biblia»).
 - El botón de la Biblia muestra el comienzo de un nombre largo, sin tapar el título del capítulo.
 - En los guiones, `letra` y `capitulo` van con 1 o -1, `pantallas` lleva al menos un tamaño, y `biblia` nombra el archivo que no puede leer.
+- Con una sola pantalla, F5 con algo al aire corre la proyección para que la pregunta se vea; Esc la cancela y vuelve a tapar. Con las pantallas duplicadas y «Proyectar igual», donde una pregunta no se vería, F5 pone negro y otra vez F5 termina.
+- Con las pantallas duplicadas, el aviso de F6 sin portada queda en el panel y se lee al terminar la presentación.
+- En una Biblia parcial, el aviso nombra el versículo que falta, y un capítulo entero sin el versículo 1 sale desde el primero que hay.
+- Si la portada se guardó en un proyector y en otro más angosto la ciudad no entra, la app lo avisa al mostrarla.
+- Un nombre (de la portada o de la Biblia) sin ninguna letra que se vea es como un nombre vacío.
+- Con el panel cerca de su tamaño mínimo (960×600), el botón de la Biblia baja a su renglón y el título del capítulo entra entero. Las capturas dibujan el panel con ese mínimo, como la ventana.
+- Guiones: `esperar`, `clic`, `opcion` y `elegir-pantalla` fuera de rango son error; `captura` lleva un nombre sin carpetas; `duplicadas` vale en cualquier lugar de `pantallas`; `ver.txt` se escribe en el momento. `versebeam` y `cargo xtask` nombran lo que no entienden.
 
 ## [0.1.0]
 

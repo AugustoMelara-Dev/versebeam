@@ -148,7 +148,9 @@ impl Biblia {
     }
 
     fn terminar(self) -> Result<Self, String> {
-        if self.nombre.trim().is_empty() {
+        // Sin ninguna letra que se vea (una tilde suelta, un guion
+        // invisible), es como vacío.
+        if !self.nombre.chars().any(char::is_alphanumeric) {
             return Err("Falta el nombre de la versión: la línea «#nombre:» está vacía.".into());
         }
         if letras(&self.nombre) > MAX_NOMBRE {
@@ -435,6 +437,15 @@ mod pruebas {
         // Con una tilde suelta por letra (NFD), el nombre se cuenta por letras.
         let sesenta = "e\u{301}".repeat(60);
         assert!(Biblia::leer_texto(&format!("#nombre: {sesenta}\nJuan 3:16\tTexto.\n")).is_ok());
+    }
+
+    /// Ronda 14: un nombre sin ninguna letra que se vea (una tilde suelta, un
+    /// guion invisible) es como un nombre vacío.
+    #[test]
+    fn nombre_sin_letras_visibles_es_un_error() {
+        for nombre in ["\u{301}", "\u{ad}\u{ad}", "\u{34f}"] {
+            assert!(Biblia::leer_texto(&format!("#nombre: {nombre}\nJuan 3:16\tUno.\n")).is_err(), "{nombre:?}");
+        }
     }
 
     /// Ronda 13: el error que nombra un carácter invisible lo muestra por su

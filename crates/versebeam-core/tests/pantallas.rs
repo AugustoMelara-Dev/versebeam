@@ -97,6 +97,54 @@ fn pantallas_duplicadas_f6_sin_datos_no_abre_un_formulario_escondido() {
     assert!(!e.editar_iglesia, "abrió un formulario que nadie ve");
     assert!(e.aviso.is_some());
     assert!(e.superpuesta_visible() && es_texto(&e));
+    // El aviso queda en el panel y se lee al terminar (ronda 14).
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Presentar);
+    assert!(!e.presentando());
+    assert!(e.aviso.as_deref().is_some_and(|a| a.contains("extendé")), "{:?}", e.aviso);
+}
+
+/// Ronda 14: con una sola pantalla, F5 con algo al aire pregunta en el
+/// panel: la proyección se corre para que la pregunta se vea, y Esc la
+/// cancela y vuelve a tapar. El botón Cancelar no cambia lo que se ve
+/// (ADR 0002): deja el panel a la vista, y Esc tapa.
+#[test]
+fn pantallas_una_sola_la_pregunta_de_f5_se_ve() {
+    let mut e = con(vec![p(1, 0)], false, 1);
+    e.actualizar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    assert!(e.superpuesta_visible());
+    e.actualizar(Mensaje::Presentar);
+    assert_eq!(e.confirmar, Some(Confirmacion::Terminar));
+    assert!(!e.superpuesta_visible(), "la pregunta quedó debajo de la proyección");
+    e.actualizar(Mensaje::Escape);
+    assert_eq!(e.confirmar, None);
+    assert!(e.superpuesta_visible() && es_texto(&e), "cancelar vuelve a tapar con lo que estaba");
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Cancelar);
+    assert_eq!(e.confirmar, None);
+    assert!(!e.superpuesta_visible(), "el botón no cambia lo que se ve");
+    e.actualizar(Mensaje::Escape);
+    assert!(e.superpuesta_visible() && es_texto(&e));
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Confirmar);
+    assert!(!e.presentando());
+}
+
+/// Ronda 14: con las pantallas duplicadas y «Proyectar igual», una pregunta
+/// en el panel nunca se vería (y correr la proyección se la mostraría a la
+/// iglesia). F5 con algo al aire pone negro primero; otra vez termina.
+#[test]
+fn pantallas_duplicadas_f5_pone_negro_y_otra_vez_termina() {
+    let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Confirmar);
+    mandar(&mut e, "jn316");
+    e.actualizar(Mensaje::Presentar);
+    assert_eq!(e.confirmar, None, "una pregunta que nadie ve");
+    assert!(e.presentando() && e.negro() && e.superpuesta_visible());
+    e.actualizar(Mensaje::Presentar);
+    assert!(!e.presentando());
 }
 
 #[test]
