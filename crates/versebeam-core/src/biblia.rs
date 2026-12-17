@@ -15,7 +15,7 @@ pub(crate) fn se_puede_dibujar(c: char) -> bool {
 
 /// Marcas (tildes, diéresis) seguidas sobre una misma letra: más de tres se
 /// apilan hasta salir de la pantalla.
-fn marcas_apiladas(texto: &str) -> bool {
+pub(crate) fn marcas_apiladas(texto: &str) -> bool {
     let mut seguidas = 0;
     texto.chars().any(|c| {
         seguidas = if matches!(u32::from(c), 0x300..=0x36F) { seguidas + 1 } else { 0 };

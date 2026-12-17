@@ -489,13 +489,21 @@ impl Estado {
             {
                 self.aviso = Some(tf("aviso.portada_letra", &[&c.to_string()]));
             }
+            Mensaje::GuardarIglesia(i)
+                if crate::biblia::marcas_apiladas(&i.nombre) || crate::biblia::marcas_apiladas(&i.ciudad) =>
+            {
+                self.aviso = Some(t("aviso.portada_marcas").into());
+            }
             Mensaje::GuardarIglesia(i) => {
                 // Lo que pasa de MAX_IGLESIA letras se acorta entre palabras
                 // (o por letras, si es una sola palabra), y se avisa.
                 let mut acortado = false;
                 let mut corto = |t: &str| {
-                    let t: String = t.chars().filter(|&c| crate::biblia::se_puede_dibujar(c)).collect();
-                    let t = t.trim();
+                    // Un tabulador o un salto de renglón son un espacio, y
+                    // los espacios seguidos, uno.
+                    let t: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+                    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let t = t.as_str();
                     if t.chars().count() <= MAX_IGLESIA {
                         return t.to_owned();
                     }
@@ -548,14 +556,12 @@ impl Estado {
                 }
             }
             Mensaje::BibliaLeida(Ok(b)) => {
-                self.aviso = Some(tf("aviso.biblia_nueva", &[&b.nombre, &b.total_versiculos()]));
+                let clave = if b.total_versiculos() == 1 { "aviso.biblia_nueva_uno" } else { "aviso.biblia_nueva" };
+                self.aviso = Some(tf(clave, &[&b.nombre, &b.total_versiculos()]));
                 self.biblia = b;
+                // Si no tiene el capítulo abierto, el panel lo dice
+                // (`capitulo_que_falta`) en vez de quedarse en «Cargando».
                 self.releer_sin_aviso();
-                if let Some((l, c)) = self.capitulo
-                    && self.biblia.capitulo(l, c).is_none()
-                {
-                    self.capitulo = None;
-                }
             }
             Mensaje::BibliaLeida(Err(e)) => {
                 self.aviso = Some(tf("aviso.biblia_mala", &[&e, &self.biblia.nombre]));
@@ -897,12 +903,19 @@ impl Estado {
     pub fn capitulo_visible(&self) -> Option<(String, &[Box<str>])> {
         let (l, c) = self.capitulo?;
         let vs = self.biblia.capitulo(l, c)?;
-        let titulo = if crate::libros::un_capitulo(l) {
-            LIBROS[l].nombre.to_owned()
-        } else {
-            format!("{} {c}", LIBROS[l].nombre)
-        };
-        Some((titulo, vs))
+        Some((self.titulo_capitulo(), vs))
+    }
+
+    /// El capítulo abierto, si la Biblia (ya cargada) no lo tiene: pasa al
+    /// abrir una Biblia parcial con otro libro a la vista.
+    pub fn capitulo_que_falta(&self) -> Option<String> {
+        let (l, c) = self.capitulo?;
+        (self.biblia.total_versiculos() > 0 && self.biblia.capitulo(l, c).is_none()).then(|| self.titulo_capitulo())
+    }
+
+    fn titulo_capitulo(&self) -> String {
+        let (l, c) = self.capitulo.unwrap_or_default();
+        if crate::libros::un_capitulo(l) { LIBROS[l].nombre.to_owned() } else { format!("{} {c}", LIBROS[l].nombre) }
     }
 }
 
@@ -1365,6 +1378,46 @@ mod pruebas {
             ciudad: "Asunción".into(),
         }));
         assert_eq!(e.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia «Ñandú» — Über & Café"));
+    }
+
+    #[test]
+    fn biblia_de_un_versiculo_dice_versiculo_en_singular() {
+        let mut e = nuevo();
+        let una = Biblia::leer_texto("#nombre: Una\nJuan 3:16\tTexto.\n").unwrap();
+        e.actualizar(Mensaje::BibliaLeida(Ok(Arc::new(una))));
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("(1 versículo)"), "{aviso}");
+    }
+
+    /// Un tabulador o un salto de renglón (pegados de una planilla) son un
+    /// espacio, no se borran pegando las palabras.
+    #[test]
+    fn portada_tabulador_es_un_espacio() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia\tCentral".into(),
+            ciudad: "San\t\tSalvador\r\nEl Salvador".into(),
+        }));
+        let i = e.iglesia.clone().expect("guardada");
+        assert_eq!((i.nombre.as_str(), i.ciudad.as_str()), ("Iglesia Central", "San Salvador El Salvador"));
+    }
+
+    /// Marcas apiladas sobre una letra suben hasta pisar otro renglón: la
+    /// portada las rechaza como la Biblia.
+    #[test]
+    fn portada_con_marcas_apiladas_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::EditarIglesia);
+        let zalgo = format!("Ig{}lesia", "\u{301}".repeat(8));
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: zalgo, ciudad: "Lima".into() }));
+        assert!(e.iglesia.is_none(), "se guardó con marcas apiladas");
+        assert!(e.aviso.is_some() && e.editar_iglesia);
+        // Con una sola tilde o diéresis por letra, sí.
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia Pingüino Ñandú".into(),
+            ciudad: "Lima".into(),
+        }));
+        assert!(e.iglesia.is_some());
     }
 
     /// Con una sola pantalla, F6 sin datos abre el formulario: tiene que verse.

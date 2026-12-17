@@ -518,6 +518,50 @@ fn capturas_aviso_largo_queda_dentro_de_la_barra() {
     assert!(abajo.is_empty(), "letras del aviso debajo de la barra (línea en y={linea}): {abajo:?}");
 }
 
+/// Una Biblia que no tiene el capítulo abierto: el panel no dice «Cargando»
+/// para siempre, dice que falta, y deja el botón para abrir otra Biblia.
+#[test]
+fn capturas_biblia_sin_el_capitulo_abierto_lo_dice() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Oscuro, (1920, 1080));
+    mandar(&mut e, "gn 1:1");
+    let parcial = Biblia::leer_texto("#nombre: Solo Juan\nJuan 3:16\tTexto.\n").expect("biblia");
+    e.enviar(Mensaje::BibliaLeida(Ok(Arc::new(parcial))));
+    assert_eq!(textos(&e, &["Cargando la Biblia…", "Solo Juan"]), vec![false, true]);
+}
+
+/// Guardar otra portada con una al aire no cambia lo que se ve: ni el fundido
+/// a negro del proyector ni la vista previa del panel mezclan el nombre nuevo
+/// con la ciudad vieja.
+#[test]
+fn capturas_guardar_portada_con_otra_al_aire_no_la_mezcla() {
+    let _t = turno();
+    let correr = |guardar: bool| {
+        let mut e = ensayo(Fondo::Oscuro, (1920, 1080));
+        e.enviar(Mensaje::Presentar);
+        e.enviar(Mensaje::Portada);
+        e.esperar(1000);
+        if guardar {
+            e.enviar(Mensaje::GuardarIglesia(Iglesia {
+                nombre: "Iglesia Beta Muy Distinta".into(),
+                ciudad: "Quito, Ecuador".into(),
+            }));
+            e.app.estado.aviso = None;
+        }
+        e.enviar(Mensaje::Negro);
+        e.esperar(120);
+        let fundido = e.proyeccion().0;
+        e.esperar(1000);
+        (fundido, e.panel_a(1.0).0)
+    };
+    let (sin, con) = (correr(false), correr(true));
+    let distintos = |a: &[u8], b: &[u8]| {
+        a.chunks(4).zip(b.chunks(4)).filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > 24)).count()
+    };
+    assert_eq!(distintos(&sin.0, &con.0), 0, "el fundido a negro muestra otra portada");
+    assert_eq!(distintos(&sin.1, &con.1), 0, "la vista previa del panel muestra otra portada");
+}
+
 /// En un panel angosto (1024) el buscador cede lugar: el aviso más largo de
 /// la portada no queda en una columna de una palabra por renglón.
 #[test]

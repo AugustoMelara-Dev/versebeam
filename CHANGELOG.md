@@ -30,6 +30,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - La portada no borra en silencio las letras que las fuentes no tienen: dice cuál es y no guarda. Si el nombre se acortó y además la ciudad no entra, el aviso dice las dos cosas. Con una sola pantalla, F6 sin datos deja ver el formulario.
 - Un aviso largo hace crecer la barra de arriba y se lee entero; una palabra que no entra se parte, y en un panel angosto el buscador le cede lugar.
 - Al guardar la portada sin presentar, el aviso de la ciudad se calcula para la pantalla donde se va a proyectar (con una sola pantalla, esa misma).
+- Guardar otra portada con una al aire no cambia lo que se ve: el fundido y la vista previa usan el nombre de la portada que se dibuja.
+- En la portada, un tabulador o un salto de renglón pegados son un espacio, y las marcas apiladas sobre una letra se rechazan con un aviso, como en la Biblia.
+- Si la Biblia nueva no tiene el capítulo abierto, el panel lo dice y deja el botón para abrir otra (antes quedaba en «Cargando la Biblia…»).
+- «(1 versículo)» en singular.
 
 ## [0.1.0]
 

@@ -145,9 +145,11 @@ pub struct App {
     pub tam_panel: Size,
     /// Las láminas ya decodificadas.
     pub laminas: Laminas,
-    /// El nombre de la iglesia medido para la portada del proyector, con lo
-    /// que se usó para medirlo (nombre, pantalla, lámina y logo).
-    pub portada: Option<(ClavePortada, versebeam_core::maqueta::Portada)>,
+    /// Los nombres de iglesia medidos para la portada del proyector, con lo
+    /// que se usó para medirlos (nombre, pantalla, lámina y logo): el de la
+    /// portada al aire, el de la que se desvanece, el de la vista previa y el
+    /// guardado. Cada portada se dibuja con el suyo.
+    pub portadas: Vec<(ClavePortada, versebeam_core::maqueta::Portada)>,
     /// Demostración: milisegundos de cada Enter hasta el cuadro en la ventana.
     enter_ms: Vec<[f64; 3]>,
     /// La medición en curso: cuándo fue el Enter y cuánto tardó la foto.
@@ -254,7 +256,7 @@ impl App {
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
             tam_panel: Size::new(1366.0, 768.0),
             laminas: Laminas::default(),
-            portada: None,
+            portadas: Vec::new(),
             enter_ms: Vec::new(),
             medicion: None,
             foto_ms: None,
@@ -331,17 +333,29 @@ impl App {
         }
         let (w, h) = self.estado.resolucion();
         let lamina = self.estado.fondo.lamina();
-        let nombre = match self.estado.visible() {
-            Some(Cuadro::Portada(i)) => Some(i.nombre.clone()),
-            _ => self.estado.iglesia.as_ref().map(|i| i.nombre.clone()),
-        };
-        if let Some(n) = nombre {
+        let (cuadro, anterior) = self.estado.proyeccion();
+        let mut nombres: Vec<String> = [Some(cuadro), anterior.map(|(c, _)| c), self.ultimo.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|c| if let Cuadro::Portada(i) = c { Some(i.nombre.clone()) } else { None })
+            .chain(self.estado.iglesia.as_ref().map(|i| i.nombre.clone()))
+            .collect();
+        nombres.dedup();
+        let mut antes = std::mem::take(&mut self.portadas);
+        for n in nombres {
+            if self.portadas.iter().any(|(c, _)| c.0 == n) {
+                continue;
+            }
             // Se mide de nuevo solo si cambió algo de lo que depende.
             let clave = (n, w, h, lamina, self.logo.is_some());
-            if self.portada.as_ref().map(|(c, _)| c) != Some(&clave) {
-                let p = self.estado.medidor().portada(&clave.0, w, h, lamina, clave.4);
-                self.portada = Some((clave, p));
-            }
+            let medida = match antes.iter().position(|(c, _)| *c == clave) {
+                Some(k) => antes.swap_remove(k),
+                None => {
+                    let p = self.estado.medidor().portada(&clave.0, w, h, lamina, clave.4);
+                    (clave, p)
+                }
+            };
+            self.portadas.push(medida);
         }
     }
 

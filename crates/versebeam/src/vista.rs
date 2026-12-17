@@ -120,7 +120,7 @@ pub fn proyeccion(app: &App) -> Element<'_, Msj> {
         fondo: e.fondo,
         logo: app.logo.as_ref(),
         laminas: &app.laminas,
-        portada: app.portada.as_ref().map(|(_, p)| p),
+        portadas: &app.portadas,
         ventana: true,
         esquina: app.estado.logo_en_esquina,
         atenuado: false,
@@ -137,8 +137,9 @@ pub struct Lienzo<'a> {
     pub fondo: Fondo,
     pub logo: Option<&'a Logo>,
     pub laminas: &'a Laminas,
-    /// El nombre de la iglesia medido para la portada (el logo va encima).
-    pub portada: Option<&'a Portada>,
+    /// Los nombres de iglesia medidos para la portada (el logo va encima):
+    /// cada portada se dibuja con el de su nombre.
+    pub portadas: &'a [(crate::app::ClavePortada, Portada)],
     /// Es la ventana de proyección (no una miniatura del panel).
     pub ventana: bool,
     /// El logo chico en la esquina de cada versículo.
@@ -274,7 +275,7 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
                 ..canvas::Text::default()
             });
             // El nombre ya viene medido para el proyector; acá se escala.
-            let Some(p) = l.portada else { return };
+            let Some((_, p)) = l.portadas.iter().find(|(c, _)| c.0 == i.nombre) else { return };
             let s = w / p.ancho as f32;
             for x in &p.nombre {
                 f.fill_text(texto(x, p.tam_nombre, p.alto_nombre, SERIF_SEMI, s, con(tinta, a)));
@@ -486,19 +487,27 @@ fn barra(app: &App) -> Element<'_, Msj> {
 /// La izquierda: el capítulo como una página de Biblia.
 fn pagina(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
+    let m = |m: Mensaje| Some(Msj::Estado(m));
+    let cabeza = |titulo: String| {
+        row![
+            text(titulo).size(30).font(SERIF_SEMI).width(Fill),
+            boton(None, Some(&e.biblia.nombre), None, Tipo::Tenue, m(Mensaje::CambiarBiblia)),
+            boton(Some("chevron-left"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(-1))),
+            boton(Some("chevron-right"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(1))),
+        ]
+        .spacing(4)
+        .align_y(Center)
+        .padding(Padding { top: 18.0, right: 24.0, bottom: 10.0, left: 44.0 })
+    };
     let Some((titulo, vs)) = e.capitulo_visible() else {
+        // Una Biblia parcial sin el capítulo abierto: se dice, y queda el
+        // botón para abrir otra.
+        if let Some(titulo) = e.capitulo_que_falta() {
+            let aviso = text(tf("biblia.sin_capitulo", &[&titulo])).size(15).color(p::TENUE);
+            return hoja(column![cabeza(titulo), container(aviso).padding([12, 44])].into());
+        }
         return hoja(center(text(t("biblia.cargando")).size(15).color(p::TENUE)).into());
     };
-    let m = |m: Mensaje| Some(Msj::Estado(m));
-    let cabeza = row![
-        text(titulo).size(30).font(SERIF_SEMI).width(Fill),
-        boton(None, Some(&e.biblia.nombre), None, Tipo::Tenue, m(Mensaje::CambiarBiblia)),
-        boton(Some("chevron-left"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(-1))),
-        boton(Some("chevron-right"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(1))),
-    ]
-    .spacing(4)
-    .align_y(Center)
-    .padding(Padding { top: 18.0, right: 24.0, bottom: 10.0, left: 44.0 });
     let (libro, cap) = e.capitulo.unwrap_or_default();
     let listo = e.listo.filter(|p| p.libro == libro && p.capitulo == cap);
     // Con la portada al aire el versículo no se ve: no se marca en rojo. En
@@ -548,7 +557,7 @@ fn pagina(app: &App) -> Element<'_, Msj> {
             e.vertical_rail.scroller.background = Background::Color(p::LINEA);
             e
         });
-    hoja(column![cabeza, lista].into())
+    hoja(column![cabeza(titulo), lista].into())
 }
 
 fn hoja(contenido: Element<'_, Msj>) -> Element<'_, Msj> {
@@ -646,7 +655,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
                 fondo: e.fondo,
                 logo: app.logo.as_ref(),
                 laminas: &app.laminas,
-                portada: app.portada.as_ref().map(|(_, p)| p),
+                portadas: &app.portadas,
                 ventana: false,
                 esquina: e.logo_en_esquina,
                 atenuado,
@@ -729,7 +738,7 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         fondo: e.fondo,
         logo: app.logo.as_ref(),
         laminas: &app.laminas,
-        portada: None,
+        portadas: &[],
         ventana: false,
         esquina: e.logo_en_esquina,
         atenuado: false,
