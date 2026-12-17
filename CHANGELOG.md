@@ -26,6 +26,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - La portada mide el nombre de la iglesia: entra entero en cualquier pantalla, también vertical, achicando la letra si hace falta y dejando lugar para el logo. Un nombre de más de 80 letras (por ejemplo, de una configuración importada) se acorta entre palabras y la app lo avisa.
 - La ciudad de la portada se ve entera en un proyector vertical; si en el proyector conectado no entra, al guardar la app dice cómo se va a ver.
 - Una Biblia USFX cortada a la mitad, o un archivo con «#nombre:» vacío, da un error que dice qué está mal, y la app sigue con la Biblia que tenía.
+- Con una sola pantalla, después de Esc otra vez Esc vuelve a tapar el panel con lo mismo, y ↓ ↑ pasan de versículo y lo muestran, como dice el panel.
 
 ## [0.1.0]
 

@@ -40,6 +40,30 @@ fn pantallas_una_sola_la_proyeccion_tapa_y_esc_vuelve() {
     assert!(e.superpuesta_visible() && es_texto(&e), "Enter vuelve a tapar con lo nuevo");
 }
 
+/// El panel dice «Tapa este panel: Esc vuelve»: con el panel a la vista,
+/// otra vez Esc vuelve a tapar con lo mismo, y ↓ ↑ pasan al versículo que
+/// sigue y lo muestran.
+#[test]
+fn pantallas_una_sola_esc_otra_vez_vuelve_y_las_flechas_muestran() {
+    let mut e = con(vec![p(1, 0)], false, 1);
+    e.actualizar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    let antes = format!("{:?}", e.visible());
+    e.actualizar(Mensaje::Escape);
+    assert!(!e.superpuesta_visible());
+    e.actualizar(Mensaje::Escape);
+    assert!(e.superpuesta_visible(), "otra vez Esc vuelve");
+    assert_eq!(format!("{:?}", e.visible()), antes, "vuelve con lo mismo, no en negro");
+    e.actualizar(Mensaje::Escape);
+    e.actualizar(Mensaje::Siguiente);
+    assert!(e.superpuesta_visible(), "↓ muestra lo que sigue");
+    let Some(Cuadro::Diapositiva(d)) = e.visible() else { panic!("sin versículo") };
+    assert!(d.cita.texto.contains("3:17"), "{}", d.cita.texto);
+    e.actualizar(Mensaje::Escape);
+    e.actualizar(Mensaje::Anterior);
+    assert!(e.superpuesta_visible(), "↑ también");
+}
+
 #[test]
 fn pantallas_duplicadas_preguntan_antes_de_proyectar() {
     let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);

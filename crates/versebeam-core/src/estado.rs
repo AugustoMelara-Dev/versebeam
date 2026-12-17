@@ -452,16 +452,21 @@ impl Estado {
             Mensaje::Enter => self.mandar(),
             // Con la portada en el proyector, las flechas no la tapan: hace falta Enter.
             Mensaje::Siguiente | Mensaje::Anterior if self.portada().is_some() && !self.negro() => {}
-            Mensaje::Siguiente => self.mover(true),
-            Mensaje::Anterior => self.mover(false),
+            Mensaje::Siguiente | Mensaje::Anterior => {
+                // Con una sola pantalla y el panel a la vista, la flecha
+                // pasa de versículo y lo muestra.
+                self.mostrar_superpuesta();
+                self.mover(matches!(m, Mensaje::Siguiente));
+            }
             Mensaje::Escape if self.editar_iglesia => self.editar_iglesia = false,
             Mensaje::Escape => {
                 if !self.consulta.is_empty() {
                     self.consulta.clear();
                     self.releer();
                 } else if self.confirmar.take().is_some() {
-                } else if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && s.superpuesta_visible) {
-                    s.superpuesta_visible = false;
+                } else if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta) {
+                    // Una sola pantalla: Esc deja ver el panel y otra vez Esc vuelve.
+                    s.superpuesta_visible = !s.superpuesta_visible;
                 } else {
                     self.alternar_negro();
                 }
@@ -637,6 +642,12 @@ impl Estado {
         if let Some(p) = primero {
             self.capitulo = Some((p.libro, p.capitulo));
             self.ancla = Some(p.desde);
+        }
+    }
+
+    fn mostrar_superpuesta(&mut self) {
+        if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta) {
+            s.superpuesta_visible = true;
         }
     }
 
