@@ -52,6 +52,40 @@ fn linea_de_comandos_lo_que_no_entiende_es_un_error() {
     assert!(!hizo, "con una opción que no entiende no tiene que dibujar nada");
 }
 
+/// Una opción sin su valor, repetida o que no va sola es un error que la
+/// nombra: no se adivina ni se usa un valor por defecto en silencio.
+#[test]
+fn linea_de_comandos_opcion_sin_valor_repetida_o_suelta_es_un_error() {
+    let d = carpeta("estricta");
+    let png = d.join("x.png");
+    let png = png.to_str().unwrap();
+    let guion = d.join("g.txt");
+    std::fs::write(&guion, "pantallas 1366x768 1920x1080\n").unwrap();
+    let guion = guion.to_str().unwrap();
+    for (args, dice) in [
+        (vec!["--captura", "jn316", "--salida"], "--salida"),
+        (vec!["--captura", "jn316", "--tam", "--salida", png], "--tam"),
+        (vec!["--captura", "jn316", "--fondo", "--salida", png], "--fondo"),
+        (vec!["--captura", "jn316", "--fondo", "oscuro", "--fondo", "claro", "--salida", png], "--fondo"),
+        (vec!["--captura", "jn316", "--captura", "jn317", "--salida", png], "--captura"),
+        (vec!["--captura", "jn316", "--momento", "200", "--salida", png], "--antes"),
+        (vec!["--captura", "jn316", "--salida", "x.jpg"], ".png"),
+        (vec!["--guion", guion, "--otra"], "--otra"),
+        (vec!["--guion", guion, "--salida"], "--salida"),
+    ] {
+        let o = correr(&args);
+        assert!(!o.status.success(), "{args:?} tendría que fallar");
+        assert!(error(&o).contains(dice), "{args:?}: «{}» no nombra {dice}", error(&o));
+    }
+    // Un número negativo es un valor, no una opción.
+    let o = correr(&["--captura", "jn316", "--letra", "-2", "--tam", "640x360", "--salida", png]);
+    assert!(o.status.success(), "--letra -2: {}", error(&o));
+    // 1920X1080 con X mayúscula, como 1920x1080 y 1920×1080.
+    let o = correr(&["--captura", "jn316", "--tam", "640X360", "--salida", png]);
+    assert!(o.status.success(), "--tam 640X360: {}", error(&o));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn linea_de_comandos_una_cita_que_no_se_puede_dice_por_que() {
     let d = carpeta("cita");

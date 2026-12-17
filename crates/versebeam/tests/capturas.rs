@@ -518,6 +518,20 @@ fn capturas_aviso_largo_queda_dentro_de_la_barra() {
     assert!(abajo.is_empty(), "letras del aviso debajo de la barra (línea en y={linea}): {abajo:?}");
 }
 
+/// Con una sola pantalla y el formulario de la portada abierto, Esc cierra el
+/// formulario: el panel no dice «Esc vuelve».
+#[test]
+fn capturas_con_el_formulario_abierto_no_promete_esc_vuelve() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768)], false);
+    e.enviar(Mensaje::Presentar);
+    assert_eq!(textos(&e, &["Tapa este panel: Esc vuelve"]), vec![true]);
+    e.enviar(Mensaje::Portada);
+    assert!(e.app.estado.editar_iglesia);
+    assert_eq!(textos(&e, &["Tapa este panel: Esc vuelve"]), vec![false]);
+}
+
 /// Una Biblia que no tiene el capítulo abierto: el panel no dice «Cargando»
 /// para siempre, dice que falta, y deja el botón para abrir otra Biblia.
 #[test]

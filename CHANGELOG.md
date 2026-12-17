@@ -34,6 +34,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - En la portada, un tabulador o un salto de renglón pegados son un espacio, y las marcas apiladas sobre una letra se rechazan con un aviso, como en la Biblia.
 - Si la Biblia nueva no tiene el capítulo abierto, el panel lo dice y deja el botón para abrir otra (antes quedaba en «Cargando la Biblia…»).
 - «(1 versículo)» en singular.
+- Con las pantallas duplicadas y «Proyectar igual», Esc pone negro y la proyección nunca se corre para mostrarle el panel a la iglesia.
+- F5 con la portada al aire pide confirmar, como con un versículo.
+- Los nombres se cuentan por letras: un nombre con las tildes sueltas (texto descompuesto) no se acorta antes de tiempo. El nombre de una Biblia con marcas apiladas es un error.
+- La ciudad de la portada se mide con la misma letra con que se dibuja.
+- `--captura` y `--guion` rechazan una opción sin valor, repetida o desconocida, `--momento` sin `--antes` y una salida que no termina en .png; `--tam` acepta 1920X1080.
 
 ## [0.1.0]
 

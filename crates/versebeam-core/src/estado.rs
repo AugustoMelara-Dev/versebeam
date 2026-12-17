@@ -389,7 +389,7 @@ impl Estado {
         let (w, h) = self.resolucion();
         let (w, h) = (w as f32, h as f32);
         let (izq, der, _, _) = self.medidor.estilo.caja(w, h, true);
-        let tam = crate::maqueta::tam_ciudad(w, h).round();
+        let tam = crate::maqueta::tam_ciudad(w, h);
         self.medidor.acortar(ciudad, tam, crate::maqueta::fuentes::PANEL, 400, der - izq)
     }
 
@@ -463,11 +463,14 @@ impl Estado {
             }
             Mensaje::Escape if self.editar_iglesia => self.editar_iglesia = false,
             Mensaje::Escape => {
+                // Con las pantallas duplicadas la iglesia ve lo mismo que el
+                // operador: la proyección nunca se corre, Esc pone negro.
+                let duplicadas = self.pantallas.duplicadas;
                 if !self.consulta.is_empty() {
                     self.consulta.clear();
                     self.releer();
                 } else if self.confirmar.take().is_some() {
-                } else if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta) {
+                } else if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && !duplicadas) {
                     // Una sola pantalla: Esc deja ver el panel y otra vez Esc vuelve.
                     s.superpuesta_visible = !s.superpuesta_visible;
                 } else {
@@ -504,14 +507,24 @@ impl Estado {
                     let t: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
                     let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
                     let t = t.as_str();
-                    if t.chars().count() <= MAX_IGLESIA {
+                    // Se cuentan letras, no las tildes sueltas de un texto
+                    // descompuesto.
+                    if crate::biblia::letras(t) <= MAX_IGLESIA {
                         return t.to_owned();
                     }
                     acortado = true;
-                    let mas: String = t.chars().take(MAX_IGLESIA + 1).collect();
-                    let entra = &mas[..mas.char_indices().last().map_or(0, |(k, _)| k)];
-                    let corte =
-                        if mas.ends_with(' ') { entra } else { entra.rsplit_once(' ').map_or(entra, |(a, _)| a) };
+                    // Donde empieza la letra que ya no entra.
+                    let fin = t
+                        .char_indices()
+                        .filter(|&(_, c)| !crate::biblia::es_marca(c))
+                        .nth(MAX_IGLESIA)
+                        .map_or(t.len(), |(k, _)| k);
+                    let entra = &t[..fin];
+                    let corte = if t[fin..].starts_with(' ') {
+                        entra
+                    } else {
+                        entra.rsplit_once(' ').map_or(entra, |(a, _)| a)
+                    };
                     corte.trim_end().to_owned()
                 };
                 let i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
@@ -632,8 +645,9 @@ impl Estado {
         efectos
     }
 
+    /// La iglesia está viendo algo: un versículo o la portada.
     fn en_vivo_visible(&self) -> bool {
-        self.vivo().is_some() && !self.negro()
+        (self.vivo().is_some() || self.portada().is_some()) && !self.negro()
     }
 
     fn alternar_negro(&mut self) {
@@ -756,8 +770,11 @@ impl Estado {
         }
         let Some(i) = self.iglesia.clone() else {
             self.editar_iglesia = true;
-            // Con una sola pantalla el formulario estaría detrás de la proyección.
-            if let Some(s) = self.sesion.as_mut() {
+            // Con una sola pantalla el formulario estaría detrás de la
+            // proyección; con las pantallas duplicadas, correrla le mostraría
+            // el panel a la iglesia.
+            let duplicadas = self.pantallas.duplicadas;
+            if let Some(s) = self.sesion.as_mut().filter(|_| !duplicadas) {
                 s.superpuesta_visible = false;
             }
             self.aviso = Some(t("aviso.portada_sin_datos").into());
@@ -1387,6 +1404,57 @@ mod pruebas {
         e.actualizar(Mensaje::BibliaLeida(Ok(Arc::new(una))));
         let aviso = e.aviso.clone().unwrap_or_default();
         assert!(aviso.contains("(1 versículo)"), "{aviso}");
+    }
+
+    /// La ciudad se mide con la misma letra con que se dibuja (sin redondear):
+    /// la acortada entra en la columna en cualquier pantalla.
+    #[test]
+    fn portada_la_ciudad_acortada_entra_con_la_letra_que_se_dibuja() {
+        let ciudad = "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras, Centroamérica";
+        for (w, h) in
+            [(1366, 768), (1280, 800), (1024, 768), (1080, 1920), (1200, 1200), (800, 600), (2560, 1080), (1919, 1079)]
+        {
+            let mut e = nuevo();
+            let mut p = dos_pantallas();
+            p.lista[1].ancho = w;
+            p.lista[1].alto = h;
+            e.actualizar(Mensaje::Pantallas(p));
+            let se_ve = e.ciudad_en_portada(ciudad);
+            let (w, h) = (w as f32, h as f32);
+            let (izq, der, _, _) = e.medidor.estilo.caja(w, h, true);
+            let ancho = e.medidor.ancho(&se_ve, crate::maqueta::tam_ciudad(w, h), crate::maqueta::fuentes::PANEL, 400);
+            assert!(ancho <= der - izq, "{w}x{h}: «{se_ve}» mide {ancho} y la columna {}", der - izq);
+        }
+    }
+
+    /// Un nombre con las tildes sueltas (texto descompuesto, NFD) se cuenta
+    /// por letras: 71 letras entran enteras aunque sean 83 caracteres.
+    #[test]
+    fn portada_nombre_con_tildes_sueltas_se_cuenta_por_letras() {
+        let mut e = nuevo();
+        let nfd = "Iglesia de Jesu\u{301}s Mari\u{301}a Jose\u{301} Rámon Ángel I\u{301}n\u{303}igo O\u{301}scar U\u{301}rsula E\u{301}l Ine\u{301}s Rau\u{301}l";
+        assert!(nfd.chars().count() > MAX_IGLESIA);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nfd.into(), ciudad: "Lima".into() }));
+        assert_eq!(
+            e.iglesia.as_ref().map(|i| i.nombre.as_str()),
+            Some(nfd),
+            "se acortó un nombre de menos de 80 letras"
+        );
+        assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_guardada")));
+    }
+
+    /// La portada también es algo que la iglesia está viendo: F5 pregunta
+    /// antes de apagar la pantalla.
+    #[test]
+    fn portada_al_aire_f5_pide_confirmar() {
+        let mut e = con_iglesia();
+        guardar(&mut e);
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Portada);
+        assert!(matches!(e.visible(), Some(Cuadro::Portada(_))));
+        e.actualizar(Mensaje::Presentar);
+        assert_eq!(e.confirmar, Some(Confirmacion::Terminar));
+        assert!(e.presentando());
     }
 
     /// Un tabulador o un salto de renglón (pegados de una planilla) son un

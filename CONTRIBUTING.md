@@ -8,11 +8,11 @@ Hace falta [Rust](https://rustup.rs) (la versión la fija `rust-toolchain.toml` 
 
 ```
 cargo run --release -p versebeam      # abre la app
-cargo xtask check                     # lo mismo que el CI: formato, clippy, pruebas, guion y capturas
+cargo xtask check                     # formato, clippy, pruebas, guion y capturas (como el CI)
 cargo xtask capturas                  # rehace las capturas en target/capturas para mirarlas
 ```
 
-`cargo xtask check` tiene que terminar en verde antes de abrir un pull request. No abre ventanas: todo se dibuja sin pantalla.
+`cargo xtask check` tiene que terminar en verde antes de abrir un pull request. No abre ventanas: todo se dibuja sin pantalla. En el CI corre además `typos` (erratas), `cargo-machete` (dependencias que sobran) y `cargo-deny` (licencias y avisos de seguridad); si no los tenés instalados, `check` los salta y lo dice.
 
 Otros dos, para cuando hacen falta: `cargo xtask guion` corre un culto entero sin pantalla y guarda en `salida/guion` las capturas que pide; `cargo xtask laminas` vuelve a armar los grabados desde `laminas/laminas.toml` (baja los originales de Wikimedia Commons).
 

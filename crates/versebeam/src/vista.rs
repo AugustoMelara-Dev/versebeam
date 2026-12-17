@@ -615,7 +615,9 @@ fn monitor(app: &App) -> Element<'_, Msj> {
         };
         cabeza = cabeza.push(text(rotulo).size(15).font(SANS_SEMI));
         cabeza = cabeza.push(detalle(que));
-        if e.superpuesta() {
+        // Con el formulario de la portada abierto, Esc lo cierra: no se promete
+        // que vuelve la proyección.
+        if e.superpuesta() && !e.editar_iglesia {
             cabeza = cabeza.push(space().width(Fill));
             cabeza = cabeza.push(detalle(t("monitor.tapa_el_panel").to_owned()));
         }

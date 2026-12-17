@@ -27,13 +27,13 @@ fn main() -> ExitCode {
             return app::correr().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
         }
         Some("--captura") => captura::captura(&args),
-        Some("--guion") => {
-            let salida = args.iter().position(|a| a == "--salida").and_then(|i| args.get(i + 1));
-            match args.get(1) {
-                Some(g) => captura::guion(g.as_ref(), &PathBuf::from(salida.map_or("salida/guion", |s| s))),
-                None => Err("Falta el archivo del guion.".to_owned()),
-            }
-        }
+        Some("--guion") => match args.get(1).filter(|g| !g.starts_with("--")) {
+            Some(g) => captura::opciones(&args[2..], &["--salida"], &[]).and_then(|o| {
+                let salida = o.get("--salida").map_or("salida/guion", String::as_str);
+                captura::guion(g.as_ref(), &PathBuf::from(salida))
+            }),
+            None => Err("Falta el archivo del guion.".to_owned()),
+        },
         Some("--help" | "-h" | "/?") => Ok(AYUDA.to_owned()),
         Some("--version") => Ok(format!("Versebeam {}", env!("CARGO_PKG_VERSION"))),
         Some("--actualizar") => sistema::actualizar_sin_abrir().map(|v| match v {

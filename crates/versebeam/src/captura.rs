@@ -170,17 +170,16 @@ impl Ensayo {
 pub fn captura(args: &[String]) -> Result<String, String> {
     const CON_VALOR: [&str; 8] =
         ["--captura", "--fondo", "--tam", "--salida", "--vista", "--antes", "--momento", "--letra"];
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            a if CON_VALOR.contains(&a) => i += 2,
-            "--negro" => i += 1,
-            otro => return Err(format!("No entiendo «{otro}». Mirá `versebeam --help`.")),
-        }
-    }
-    let valor = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+    let o = opciones(args, &CON_VALOR, &["--negro"])?;
+    let valor = |n: &str| o.get(n).cloned();
     let cita = valor("--captura").ok_or("Falta la cita después de --captura.")?;
+    if o.contains_key("--momento") && !o.contains_key("--antes") {
+        return Err("--momento va con --antes: es el tiempo desde la cita de --antes.".into());
+    }
     let salida = PathBuf::from(valor("--salida").unwrap_or_else(|| "captura.png".to_owned()));
+    if !salida.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")) {
+        return Err(format!("La captura se guarda en PNG: «{}» tiene que terminar en .png.", salida.display()));
+    }
     let tam = valor("--tam").map_or(Ok((1920, 1080)), |t| medida(&t))?;
     let panel = match valor("--vista").as_deref() {
         None | Some("proyeccion") => false,
@@ -245,8 +244,42 @@ fn mandar(e: &mut Ensayo, cita: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Lee las opciones de la línea de comandos: cada una de `con_valor` lleva
+/// su valor después (que no empieza con «--»), ninguna se repite, y lo que no
+/// está en la lista es un error que lo nombra. Devuelve opción → valor; las
+/// `banderas` van con valor vacío.
+pub fn opciones(
+    args: &[String],
+    con_valor: &[&str],
+    banderas: &[&str],
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let mut o = std::collections::HashMap::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        let v = if con_valor.contains(&a) {
+            match args.get(i + 1) {
+                Some(v) if !v.starts_with("--") => {
+                    i += 2;
+                    v.clone()
+                }
+                _ => return Err(format!("Falta el valor de «{a}». Mirá `versebeam --help`.")),
+            }
+        } else if banderas.contains(&a) {
+            i += 1;
+            String::new()
+        } else {
+            return Err(format!("No entiendo «{a}». Mirá `versebeam --help`."));
+        };
+        if o.insert(a.to_owned(), v).is_some() {
+            return Err(format!("«{a}» está más de una vez."));
+        }
+    }
+    Ok(o)
+}
+
 fn medida(t: &str) -> Result<(u32, u32), String> {
-    let (w, h) = t.split_once(['x', '×']).ok_or_else(|| format!("Tamaño inválido «{t}»: usá 1920x1080."))?;
+    let (w, h) = t.split_once(['x', 'X', '×']).ok_or_else(|| format!("Tamaño inválido «{t}»: usá 1920x1080."))?;
     match (w.trim().parse(), h.trim().parse()) {
         (Ok(w), Ok(h)) if (320..=8192).contains(&w) && (240..=8192).contains(&h) => Ok((w, h)),
         _ => Err(format!("Tamaño inválido «{t}»: usá 1920x1080.")),

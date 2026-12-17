@@ -64,6 +64,26 @@ fn pantallas_una_sola_esc_otra_vez_vuelve_y_las_flechas_muestran() {
     assert!(e.superpuesta_visible(), "↑ también");
 }
 
+/// Con las pantallas duplicadas y «Proyectar igual», la iglesia ve lo mismo
+/// que el operador: Esc pone negro, como en la tabla del README, y la
+/// proyección nunca se corre para dejar ver el panel.
+#[test]
+fn pantallas_duplicadas_proyectando_igual_esc_pone_negro() {
+    let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Confirmar);
+    mandar(&mut e, "jn316");
+    assert!(e.superpuesta_visible() && es_texto(&e));
+    e.actualizar(Mensaje::Escape);
+    assert!(e.superpuesta_visible(), "Esc le mostró el panel a la iglesia");
+    assert!(matches!(e.visible(), Some(Cuadro::Negro)), "Esc tiene que poner negro");
+    e.actualizar(Mensaje::Escape);
+    assert!(e.superpuesta_visible() && es_texto(&e), "otra vez Esc vuelve");
+    // F6 sin portada guardada tampoco corre la proyección.
+    e.actualizar(Mensaje::Portada);
+    assert!(e.superpuesta_visible(), "F6 le mostró el panel a la iglesia");
+}
+
 #[test]
 fn pantallas_duplicadas_preguntan_antes_de_proyectar() {
     let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);

@@ -18,9 +18,21 @@ pub(crate) fn se_puede_dibujar(c: char) -> bool {
 pub(crate) fn marcas_apiladas(texto: &str) -> bool {
     let mut seguidas = 0;
     texto.chars().any(|c| {
-        seguidas = if matches!(u32::from(c), 0x300..=0x36F) { seguidas + 1 } else { 0 };
+        seguidas = if es_marca(c) { seguidas + 1 } else { 0 };
         seguidas > 3
     })
+}
+
+/// Una marca que va sobre la letra de antes (tilde o diéresis sueltas, como
+/// en un texto descompuesto): no es una letra más.
+pub(crate) fn es_marca(c: char) -> bool {
+    matches!(u32::from(c), 0x300..=0x36F | 0x483..=0x489)
+}
+
+/// Letras de un texto, sin contar las marcas sueltas: «José» son 4 letras
+/// escrito con «é» o con «e» y una tilde aparte.
+pub(crate) fn letras(texto: &str) -> usize {
+    texto.chars().filter(|&c| !es_marca(c)).count()
 }
 
 /// Letras como máximo del nombre de una versión.
@@ -115,13 +127,16 @@ impl Biblia {
         if self.nombre.trim().is_empty() {
             return Err("Falta el nombre de la versión: la línea «#nombre:» está vacía.".into());
         }
-        if self.nombre.chars().count() > MAX_NOMBRE {
+        if letras(&self.nombre) > MAX_NOMBRE {
             return Err(format!("El nombre de la versión tiene más de {MAX_NOMBRE} letras."));
         }
         if let Some(c) = self.nombre.chars().find(|&c| !se_puede_dibujar(c)) {
             return Err(format!(
                 "El nombre de la versión tiene «{c}», una letra que las fuentes de Versebeam no tienen."
             ));
+        }
+        if marcas_apiladas(&self.nombre) {
+            return Err("El nombre de la versión tiene más de tres tildes o marcas sobre una misma letra.".into());
         }
         match self.total_versiculos() {
             0 => Err("El archivo no tiene versículos.".into()),
@@ -380,6 +395,18 @@ mod pruebas {
         assert!(e.contains("incompleto"), "{e}");
         let e = Biblia::leer_usfx("<usfx><book id=\"JHN\"><c id=\"3\"/><v id=\"16\"/>Uno.<ve/></book>").unwrap_err();
         assert!(e.contains("incompleto"), "{e}");
+    }
+
+    /// Marcas apiladas en el nombre de la versión se rechazan como en el
+    /// texto: se apilan sobre la cita en el proyector.
+    #[test]
+    fn nombre_con_marcas_apiladas_es_un_error() {
+        let nombre = format!("B{}iblia", "\u{302}\u{308}".repeat(20));
+        let e = Biblia::leer_texto(&format!("#nombre: {nombre}\nJuan 3:16\tTexto.\n")).unwrap_err();
+        assert!(e.contains("marcas"), "{e}");
+        // Con una tilde suelta por letra (NFD), el nombre se cuenta por letras.
+        let sesenta = "e\u{301}".repeat(60);
+        assert!(Biblia::leer_texto(&format!("#nombre: {sesenta}\nJuan 3:16\tTexto.\n")).is_ok());
     }
 
     /// Sin nombre la versión no se ve en el proyector ni en el botón que abre
