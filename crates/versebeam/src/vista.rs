@@ -452,7 +452,11 @@ fn barra(app: &App) -> Element<'_, Msj> {
         .spacing(2)
         .align_y(Center)
         .into(),
-        None => text(problema).size(14).color(p::AVISO).width(Fill).into(),
+        // Renglones de 18 px justos: la barra mide píxeles enteros y la línea
+        // que la cierra sale nítida.
+        None => {
+            text(problema).size(14).line_height(LineHeight::Absolute(Pixels(18.0))).color(p::AVISO).width(Fill).into()
+        }
     };
     let fila = row![
         caja,
@@ -465,7 +469,9 @@ fn barra(app: &App) -> Element<'_, Msj> {
     ]
     .spacing(6)
     .align_y(Center);
-    container(fila).padding([0, 16]).height(60).center_y(60).into()
+    // 60 de alto (38 de los botones más 11 arriba y abajo); un aviso de más
+    // renglones la hace crecer, para que se lea entero.
+    container(fila).padding([11, 16]).into()
 }
 
 /// La izquierda: el capítulo como una página de Biblia.

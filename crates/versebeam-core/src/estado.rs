@@ -478,6 +478,14 @@ impl Estado {
             Mensaje::Presentar => self.presentar(),
             Mensaje::Portada => self.mostrar_portada(),
             Mensaje::EditarIglesia => self.editar_iglesia = true,
+            // Una letra que las fuentes no tienen no se borra en silencio:
+            // se dice cuál es y el formulario sigue abierto (como la Biblia).
+            Mensaje::GuardarIglesia(i)
+                if let Some(c) = (i.nombre.chars().chain(i.ciudad.chars()))
+                    .find(|&c| !c.is_control() && !crate::biblia::se_puede_dibujar(c)) =>
+            {
+                self.aviso = Some(tf("aviso.portada_letra", &[&c.to_string()]));
+            }
             Mensaje::GuardarIglesia(i) => {
                 // Lo que pasa de MAX_IGLESIA letras se acorta entre palabras
                 // (o por letras, si es una sola palabra), y se avisa.
@@ -500,7 +508,9 @@ impl Estado {
                     self.aviso = Some(t("aviso.falta_nombre").into());
                 } else {
                     let se_ve = self.ciudad_en_portada(&i.ciudad);
-                    self.aviso = Some(if se_ve != i.ciudad {
+                    self.aviso = Some(if se_ve != i.ciudad && acortado {
+                        tf("aviso.acortada_y_ciudad_no_entra", &[&se_ve])
+                    } else if se_ve != i.ciudad {
                         tf("aviso.ciudad_no_entra", &[&se_ve])
                     } else if acortado {
                         t("aviso.portada_acortada").into()
@@ -737,6 +747,10 @@ impl Estado {
         }
         let Some(i) = self.iglesia.clone() else {
             self.editar_iglesia = true;
+            // Con una sola pantalla el formulario estaría detrás de la proyección.
+            if let Some(s) = self.sesion.as_mut() {
+                s.superpuesta_visible = false;
+            }
             self.aviso = Some(t("aviso.portada_sin_datos").into());
             return;
         };
@@ -1274,6 +1288,55 @@ mod pruebas {
     /// proyector vertical; una que no entra se acorta con «…», pero la app lo
     /// dice al guardar.
     #[test]
+    fn portada_nombre_acortado_y_ciudad_que_no_entra_avisan_las_dos_cosas() {
+        let mut e = nuevo();
+        let nombre = "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes";
+        let ciudad = "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras";
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: ciudad.into() }));
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("80 letras"), "el nombre se acortó sin avisar: «{aviso}»");
+        assert!(aviso.contains('…'), "la ciudad no entra y no se avisa: «{aviso}»");
+    }
+
+    /// La portada no borra en silencio lo que no puede dibujar: lo dice, como
+    /// la Biblia, y no guarda.
+    #[test]
+    fn portada_con_letras_que_no_se_pueden_dibujar_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        for (nombre, ciudad, letra) in [
+            ("Iglesia ✝ Central", "Tegucigalpa", '✝'),
+            ("Iglesia Central", "Tegucigalpa 🙏", '🙏'),
+            ("教会", "Lima", '教'),
+        ] {
+            e.actualizar(Mensaje::EditarIglesia);
+            e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: ciudad.into() }));
+            let aviso = e.aviso.clone().unwrap_or_default();
+            assert!(aviso.contains(letra), "«{nombre}|{ciudad}»: «{aviso}»");
+            assert!(e.iglesia.is_none(), "se guardó «{nombre}|{ciudad}»");
+            assert!(e.editar_iglesia, "el formulario sigue abierto para corregir");
+        }
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia «Ñandú» — Über & Café".into(),
+            ciudad: "Asunción".into(),
+        }));
+        assert_eq!(e.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia «Ñandú» — Über & Café"));
+    }
+
+    /// Con una sola pantalla, F6 sin datos abre el formulario: tiene que verse.
+    #[test]
+    fn portada_sin_datos_con_una_sola_pantalla_deja_ver_el_formulario() {
+        let mut e = nuevo();
+        let mut una = dos_pantallas();
+        una.lista.truncate(1);
+        e.actualizar(Mensaje::Pantallas(una));
+        e.actualizar(Mensaje::Presentar);
+        assert!(e.superpuesta_visible());
+        e.actualizar(Mensaje::Portada);
+        assert!(e.editar_iglesia);
+        assert!(!e.superpuesta_visible(), "el formulario quedó detrás de la proyección");
+    }
+
+    #[test]
     fn portada_la_ciudad_no_se_corta_sin_avisar() {
         let mut e = nuevo();
         let mut vertical = dos_pantallas();
@@ -1355,7 +1418,8 @@ mod pruebas {
     }
 
     /// Ronda 3: la ciudad de la portada se acorta para que entre en una línea
-    /// sin llegar a la séptima columna, y solo con letras que la fuente tiene.
+    /// sin llegar a la séptima columna, y solo con letras que la fuente tiene
+    /// (desde la ronda 8 las otras se rechazan al guardar, con un aviso).
     #[test]
     fn portada_ciudad_larga_entra_en_la_pantalla() {
         let mut e = con_iglesia();
@@ -1367,9 +1431,16 @@ mod pruebas {
             duplicadas: false,
             panel: Some(1),
         }));
+        // Las letras que la fuente no tiene no llegan al proyector: se rechazan
+        // con un aviso que las nombra (ronda 8), y se guarda sin ellas.
         e.actualizar(Mensaje::GuardarIglesia(Iglesia {
             nombre: "Iglesia Central 聖經".into(),
             ciudad: "Ciudad Autónoma de Buenos Aires, República Argentina, Sudamérica 😀".into(),
+        }));
+        assert!(e.aviso.as_deref().is_some_and(|a| a.contains('聖')), "{:?}", e.aviso);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia Central".into(),
+            ciudad: "Ciudad Autónoma de Buenos Aires, República Argentina, Sudamérica".into(),
         }));
         e.actualizar(Mensaje::Presentar);
         e.actualizar(Mensaje::Portada);

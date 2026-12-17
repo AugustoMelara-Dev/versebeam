@@ -27,6 +27,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - La ciudad de la portada se ve entera en un proyector vertical; si en el proyector conectado no entra, al guardar la app dice cómo se va a ver.
 - Una Biblia USFX cortada a la mitad, o un archivo con «#nombre:» vacío, da un error que dice qué está mal, y la app sigue con la Biblia que tenía.
 - Con una sola pantalla, después de Esc otra vez Esc vuelve a tapar el panel con lo mismo, y ↓ ↑ pasan de versículo y lo muestran, como dice el panel.
+- La portada no borra en silencio las letras que las fuentes no tienen: dice cuál es y no guarda. Si el nombre se acortó y además la ciudad no entra, el aviso dice las dos cosas. Con una sola pantalla, F6 sin datos deja ver el formulario.
+- Un aviso largo hace crecer la barra de arriba y se lee entero.
 
 ## [0.1.0]
 

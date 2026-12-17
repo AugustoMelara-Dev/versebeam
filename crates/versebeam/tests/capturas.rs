@@ -485,6 +485,39 @@ fn capturas_aviso_de_version_nueva_solo_sin_presentar() {
     assert_eq!(textos(&e, &buscar), vec![true, true]);
 }
 
+/// Un aviso de cuatro renglones (nombre acortado y ciudad que no entra) se lee
+/// entero: la barra de arriba crece y ninguna letra del aviso queda debajo de
+/// la línea que la cierra.
+#[test]
+fn capturas_aviso_largo_queda_dentro_de_la_barra() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::GuardarIglesia(Iglesia {
+        nombre: "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes".into(),
+        ciudad: "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras, Centroamérica".into(),
+    }));
+    let aviso = e.app.estado.aviso.clone().unwrap_or_default();
+    assert!(aviso.contains("80 letras") && aviso.contains('…'), "{aviso}");
+    let (px, w, h) = e.panel_a(1.0);
+    let color = |x: u32, y: u32| {
+        let i = ((y * w + x) * 4) as usize;
+        (px[i], px[i + 1], px[i + 2])
+    };
+    let cerca = |(r, g, b): (u8, u8, u8), (r2, g2, b2): (u8, u8, u8), d: u8| {
+        r.abs_diff(r2) <= d && g.abs_diff(g2) <= d && b.abs_diff(b2) <= d
+    };
+    // La línea que cierra la barra: la primera fila casi toda de color LINEA.
+    let linea = (0..h)
+        .find(|&y| (0..w).filter(|&x| cerca(color(x, y), (0x30, 0x34, 0x37), 3)).count() as u32 > w * 9 / 10)
+        .expect("la barra termina en una línea");
+    let abajo: Vec<(u32, u32)> = (linea + 1..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| cerca(color(x, y), (0xE5, 0xA9, 0x3D), 40))
+        .take(5)
+        .collect();
+    assert!(abajo.is_empty(), "letras del aviso debajo de la barra (línea en y={linea}): {abajo:?}");
+}
+
 /// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
 /// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
 /// la diferencia es una falla.
