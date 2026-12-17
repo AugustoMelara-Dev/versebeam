@@ -46,6 +46,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - «jn 3:16,18» explica cómo se manda un rango, y «jn 3:16-3:18» se entiende.
 - En una Biblia parcial, siguiente y anterior saltan los versículos y capítulos que faltan.
 - `--help` nombra `--help` y dónde quedan las capturas sin `--salida`; `--version` o `--help` con algo de más es un error. `tiempos.txt` dice «1 paso».
+- Los avisos muestran por su código (U+202E, U+0093…) los caracteres invisibles o de control que repiten: metidos tal cual no se veían o daban vuelta el texto.
+- La portada rechaza los caracteres de control nombrándolos; solo el tabulador y el salto de línea pasan a espacio.
+- En una Biblia parcial, un capítulo que falta se nombra («Juan 4 no está en esta Biblia»).
+- El botón de la Biblia muestra el comienzo de un nombre largo, sin tapar el título del capítulo.
+- En los guiones, `letra` y `capitulo` van con 1 o -1, `pantallas` lleva al menos un tamaño, y `biblia` nombra el archivo que no puede leer.
 
 ## [0.1.0]
 

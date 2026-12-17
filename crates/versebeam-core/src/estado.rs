@@ -488,8 +488,10 @@ impl Estado {
             // se dice cuál es y el formulario sigue abierto (como la Biblia).
             Mensaje::GuardarIglesia(i)
                 if let Some(c) = (i.nombre.chars().chain(i.ciudad.chars()))
-                    .find(|&c| !c.is_control() && !crate::biblia::se_puede_dibujar(c)) =>
+                    .find(|&c| !matches!(c, '\t' | '\n' | '\r') && !crate::biblia::se_puede_dibujar(c)) =>
             {
+                // Solo el tabulador y el salto de línea pasan a espacio; otro
+                // carácter de control se nombra (por su código, con `tf`).
                 self.aviso = Some(tf("aviso.portada_letra", &[&c.to_string()]));
             }
             Mensaje::GuardarIglesia(i)
@@ -1512,6 +1514,27 @@ mod pruebas {
         e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia".into(), ciudad: "Ciudad \u{378}".into() }));
         assert!(e.iglesia.is_none(), "se guardó con un carácter sin asignar");
         assert!(e.aviso.as_deref().is_some_and(|a| a.contains('\u{378}')), "{:?}", e.aviso);
+    }
+
+    /// Ronda 13: las comillas de un texto cp1252 mal leído (U+0093, U+0094)
+    /// son caracteres de control: la portada no las cambia por espacios en
+    /// silencio, las rechaza nombrándolas. El tabulador sigue siendo un espacio.
+    #[test]
+    fn portada_con_caracteres_de_control_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::EditarIglesia);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia \u{93}Central\u{94}".into(),
+            ciudad: "Tegucigalpa".into(),
+        }));
+        assert!(e.iglesia.is_none(), "se guardó {:?}", e.iglesia);
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("U+0093") && !aviso.contains('\u{93}'), "{aviso:?}");
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia\tCentral".into(),
+            ciudad: "Tegucigalpa".into(),
+        }));
+        assert_eq!(e.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia Central"));
     }
 
     /// Con una sola pantalla, F6 sin datos abre el formulario: tiene que verse.

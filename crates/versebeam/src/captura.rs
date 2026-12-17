@@ -301,6 +301,11 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
         let (orden, resto) = linea.split_once(' ').map_or((linea, ""), |(a, b)| (a, b.trim()));
         let error = |m: &str| format!("Línea {}: {m}", n + 1);
         let numero = || resto.parse::<i64>().map_err(|_| error(&format!("«{resto}» no es un número.")));
+        // `letra` y `capitulo` dan un paso: 1 o -1, nada se recorta en silencio.
+        let paso = || match numero()? {
+            n @ (-1 | 1) => Ok(n as i8),
+            _ => Err(error(&format!("«{orden} {resto}»: {orden} va con 1 o -1."))),
+        };
         let m = match orden {
             "f5" => Some(Mensaje::Presentar),
             "f6" => Some(Mensaje::Portada),
@@ -337,23 +342,30 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             "esc" => Some(Mensaje::Escape),
             "negro" => Some(Mensaje::Negro),
             "fondo" => Some(Mensaje::Fondo),
-            "capitulo" => Some(Mensaje::Capitulo(numero()?.clamp(-1, 1) as i8)),
+            "capitulo" => Some(Mensaje::Capitulo(paso()?)),
             "confirmar" => Some(Mensaje::Confirmar),
             "cancelar" => Some(Mensaje::Cancelar),
-            "letra" => Some(Mensaje::Letra(numero()?.clamp(-1, 1) as i8)),
+            "letra" => Some(Mensaje::Letra(paso()?)),
             "opcion" => Some(Mensaje::ElegirOpcion(numero()?.max(1) as usize - 1)),
             "clic" | "shift-clic" => {
                 Some(Mensaje::Clic { versiculo: numero()?.clamp(1, 999) as u16, extender: orden == "shift-clic" })
             }
             "escribir" => Some(Mensaje::Escribir(resto.to_owned())),
             "biblia" => {
-                let bytes = std::fs::read(ruta.with_file_name(resto)).map_err(|x| error(&x.to_string()))?;
+                let bytes = std::fs::read(ruta.with_file_name(resto))
+                    .map_err(|x| error(&format!("no puedo leer «{resto}»: {x}")))?;
                 Some(Mensaje::BibliaLeida(Biblia::leer(&bytes).map(Arc::new)))
             }
             "pantallas" => {
                 let duplicadas = resto.ends_with("duplicadas");
                 let tams = resto.split_whitespace().filter(|t| *t != "duplicadas").map(medida);
-                e.pantallas(&tams.collect::<Result<Vec<_>, _>>().map_err(|x| error(&x))?, duplicadas);
+                let tams = tams.collect::<Result<Vec<_>, _>>().map_err(|x| error(&x))?;
+                if tams.is_empty() {
+                    return Err(error(
+                        "«pantallas» lleva al menos un tamaño, por ejemplo: pantallas 1366x768 1920x1080",
+                    ));
+                }
+                e.pantallas(&tams, duplicadas);
                 None
             }
             "esperar" => {

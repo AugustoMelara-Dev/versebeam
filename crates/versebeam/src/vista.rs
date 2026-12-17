@@ -488,10 +488,19 @@ fn barra(app: &App) -> Element<'_, Msj> {
 fn pagina(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
     let m = |m: Mensaje| Some(Msj::Estado(m));
-    let cabeza = |titulo: String| {
+    // El botón muestra el comienzo de un nombre largo: entero empujaba el
+    // título y las flechas fuera de la página. Entero se lee en la
+    // proyección y en el aviso al abrir la Biblia.
+    let nombre = &e.biblia.nombre;
+    let rotulo = if nombre.chars().count() > 20 {
+        format!("{}…", nombre.chars().take(19).collect::<String>().trim_end())
+    } else {
+        nombre.clone()
+    };
+    let cabeza = move |titulo: String| {
         row![
             text(titulo).size(30).font(SERIF_SEMI).width(Fill),
-            boton(None, Some(&e.biblia.nombre), None, Tipo::Tenue, m(Mensaje::CambiarBiblia)),
+            boton(None, Some(&rotulo), None, Tipo::Tenue, m(Mensaje::CambiarBiblia)),
             boton(Some("chevron-left"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(-1))),
             boton(Some("chevron-right"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(1))),
         ]

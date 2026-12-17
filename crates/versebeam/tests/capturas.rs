@@ -656,6 +656,27 @@ fn capturas_aviso_sin_espacios_no_pisa_los_botones() {
     assert!(pisan.is_empty(), "letras del aviso sobre los botones (desde x={boton}): {pisan:?}");
 }
 
+/// Ronda 13: el nombre largo de una Biblia (60 letras sin espacios) no tapa
+/// el título del capítulo ni se mete en la columna del proyector.
+#[test]
+fn capturas_nombre_largo_de_la_biblia_no_tapa_el_titulo() {
+    let _t = turno();
+    let nombre = "VersionReinaValeraRevisadaYCorregidaEdicionEspecialDeEstudio";
+    assert_eq!(nombre.chars().count(), 60);
+    let b = Biblia::leer_texto(&format!("#nombre: {nombre}\nJuan 3:16\tPorque de tal manera amó Dios al mundo.\n"))
+        .unwrap();
+    let mut e = Ensayo::new(Arc::new(b)).expect("ensayo");
+    e.pantallas(&[(1024, 768), (1920, 1080)], false);
+    mandar(&mut e, "jn 3:16");
+    let mut sim = Simulator::with_size(ajustes(), Size::new(1024.0, 768.0), vista::panel(&e.app));
+    let titulo = sim.find("Juan 3").expect("el título del capítulo").bounds();
+    assert!(titulo.width >= 60.0, "el título quedó aplastado: {titulo:?}");
+    let busca = sim.find(e.app.estado.biblia.nombre.as_str()).map(|n| n.bounds());
+    if let Ok(n) = busca {
+        assert!(n.x + n.width <= 1024.0 * 0.62, "el nombre se mete en la columna del proyector: {n:?}");
+    }
+}
+
 /// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
 /// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
 /// la diferencia es una falla.

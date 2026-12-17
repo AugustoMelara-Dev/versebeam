@@ -197,3 +197,23 @@ fn linea_de_comandos_la_ayuda_dice_todo_y_no_acepta_de_mas() {
         assert!(!error(&o).is_empty(), "{de_mas:?} no dijo qué pasó");
     }
 }
+
+/// Ronda 13: el guion no recorta ni acepta en silencio lo que no entiende, y
+/// un archivo que falta se nombra.
+#[test]
+fn linea_de_comandos_el_guion_dice_lo_que_no_puede_hacer() {
+    let d = carpeta("guion-estricto");
+    for (linea, dice) in [
+        ("biblia noexiste.txt", "noexiste.txt"),
+        ("letra 5", "letra"),
+        ("capitulo -4", "capitulo"),
+        ("pantallas", "pantallas"),
+    ] {
+        let g = d.join("g.txt");
+        std::fs::write(&g, format!("pantallas 1366x768 1920x1080\n{linea}\n")).unwrap();
+        let o = correr(&["--guion", g.to_str().unwrap(), "--salida", d.join("out").to_str().unwrap()]);
+        assert!(!o.status.success(), "«{linea}» salió con 0");
+        assert!(error(&o).contains(dice), "«{linea}»: {}", error(&o));
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

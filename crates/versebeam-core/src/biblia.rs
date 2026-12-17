@@ -134,8 +134,9 @@ impl Biblia {
         }
         if let Some(c) = texto.chars().find(|&c| !se_puede_dibujar(c)) {
             return Err(format!(
-                "{} {cap}:{vers} tiene «{c}», una letra que las fuentes de Versebeam no tienen (solo latinas, griegas y cirílicas).",
-                LIBROS[libro].nombre
+                "{} {cap}:{vers} tiene «{}», una letra que las fuentes de Versebeam no tienen (solo latinas, griegas y cirílicas).",
+                LIBROS[libro].nombre,
+                crate::textos::visible(&c.to_string())
             ));
         }
         let lugar = &mut vs[usize::from(vers) - 1];
@@ -155,7 +156,8 @@ impl Biblia {
         }
         if let Some(c) = self.nombre.chars().find(|&c| !se_puede_dibujar(c)) {
             return Err(format!(
-                "El nombre de la versión tiene «{c}», una letra que las fuentes de Versebeam no tienen."
+                "El nombre de la versión tiene «{}», una letra que las fuentes de Versebeam no tienen.",
+                crate::textos::visible(&c.to_string())
             ));
         }
         if marcas_apiladas(&self.nombre) {
@@ -189,14 +191,17 @@ impl Biblia {
             let libro = match ultimo {
                 Some((previo, l)) if previo == nombre => l,
                 _ => {
-                    let l = libros::exacto(&libros::clave(nombre))
-                        .ok_or_else(|| error(&format!("no reconozco el libro «{nombre}».")))?;
+                    let l = libros::exacto(&libros::clave(nombre)).ok_or_else(|| {
+                        error(&format!("no reconozco el libro «{}».", crate::textos::visible(nombre)))
+                    })?;
                     ultimo = Some((nombre, l));
                     l
                 }
             };
             let (c, v) = numeros.split_once(':').ok_or_else(|| error("falta «:» entre capítulo y versículo."))?;
-            let num = |s: &str| s.trim().parse::<u16>().map_err(|_| error(&format!("«{s}» no es un número.")));
+            let num = |s: &str| {
+                s.trim().parse::<u16>().map_err(|_| error(&format!("«{}» no es un número.", crate::textos::visible(s))))
+            };
             let cuerpo = limpiar(cuerpo);
             if cuerpo.is_empty() {
                 return Err(error("el versículo está vacío."));
@@ -430,6 +435,22 @@ mod pruebas {
         // Con una tilde suelta por letra (NFD), el nombre se cuenta por letras.
         let sesenta = "e\u{301}".repeat(60);
         assert!(Biblia::leer_texto(&format!("#nombre: {sesenta}\nJuan 3:16\tTexto.\n")).is_ok());
+    }
+
+    /// Ronda 13: el error que nombra un carácter invisible lo muestra por su
+    /// código; metido tal cual, U+202E daba vuelta el aviso.
+    #[test]
+    fn el_error_nombra_los_invisibles_por_su_codigo() {
+        for (archivo, codigo) in [
+            ("#nombre: Prueba\nJuan 3:16\tUno \u{202e}dos.\n", "U+202E"),
+            ("#nombre: Pru\u{202e}eba\nJuan 3:16\tUno.\n", "U+202E"),
+            ("#nombre: Prueba\nJuan 3:16\tUno \u{93}dos\u{94}.\n", "U+0093"),
+            ("#nombre: Prueba\nXy\u{202e}z 3:16\tUno.\n", "U+202E"),
+        ] {
+            let e = Biblia::leer_texto(archivo).unwrap_err();
+            assert!(!e.chars().any(|c| c.is_control() || c == '\u{202e}'), "{e:?}");
+            assert!(e.contains(codigo), "{e}");
+        }
     }
 
     /// Caracteres de control (C1, como las comillas de cp1252 leídas mal) y

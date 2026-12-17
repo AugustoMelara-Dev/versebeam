@@ -59,9 +59,29 @@ pub fn tf(clave: &str, valores: &[&dyn Display]) -> String {
     let mut s = partes.next().unwrap_or("").to_owned();
     for (i, p) in partes.enumerate() {
         if let Some(v) = valores.get(i) {
-            s.push_str(&v.to_string());
+            s.push_str(&visible(&v.to_string()));
         }
         s.push_str(p);
+    }
+    s
+}
+
+/// Lo que se repite en un aviso, con los caracteres invisibles (de control,
+/// de formato o que cambian la dirección del texto) escritos por su código:
+/// metidos tal cual no se ven o dan vuelta lo que sigue.
+pub fn visible(texto: &str) -> String {
+    let mut s = String::with_capacity(texto.len());
+    for c in texto.chars() {
+        let n = u32::from(c);
+        let invisible = c.is_control()
+            || matches!(n, 0xAD | 0x34F | 0x61C | 0x115F | 0x1160 | 0x17B4 | 0x17B5 | 0x180B..=0x180F)
+            || matches!(n, 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xFE00..=0xFE0F | 0xFEFF)
+            || matches!(n, 0xFFF0..=0xFFFB | 0xE0000..=0xE0FFF);
+        if invisible {
+            s.push_str(&format!("U+{n:04X}"));
+        } else {
+            s.push(c);
+        }
     }
     s
 }
@@ -69,6 +89,17 @@ pub fn tf(clave: &str, valores: &[&dyn Display]) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Ronda 13: un carácter invisible que cambia la dirección del texto
+    /// (U+202E) metido en un aviso daba vuelta todo lo que seguía. Lo que se
+    /// repite en un aviso muestra esos caracteres por su código.
+    #[test]
+    fn los_invisibles_se_nombran_por_su_codigo() {
+        let a = tf("cita.no_entiendo", &[&"jn\u{202e} 3:16\u{93}\t"]);
+        assert!(!a.chars().any(|c| c == '\u{202e}' || c == '\u{93}' || c == '\t'), "{a:?}");
+        assert!(a.contains("U+202E") && a.contains("U+0093") && a.contains("U+0009"), "{a}");
+        assert!(tf("cita.no_entiendo", &[&"Jesús «Rey» — ἀγάπη"]).contains("Jesús «Rey» — ἀγάπη"));
+    }
 
     #[test]
     fn todos_los_idiomas_tienen_las_mismas_claves_y_huecos() {

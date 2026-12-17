@@ -328,7 +328,10 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
         return Err(t("cita.capitulo_cero").into());
     }
     let Some(vs) = u16::try_from(cap).ok().and_then(|c| b.capitulo(libro, c)) else {
-        return Err(if caps == 1 {
+        return Err(if cap <= u32::from(caps) {
+            // Una Biblia parcial: el capítulo está en el medio y falta.
+            tf("cita.capitulo_no_esta", &[&nombre, &cap])
+        } else if caps == 1 {
             tf("cita.un_capitulo", &[&nombre])
         } else {
             tf("cita.capitulos", &[&nombre, &caps])
@@ -418,6 +421,23 @@ mod pruebas {
         assert_eq!(opciones("gn11"), ["Génesis 11", "Génesis 1:1"]);
         assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);
         assert_eq!(opciones("jud15"), ["Judas 15", "Judas 5"]);
+    }
+
+    /// Ronda 13: en una Biblia parcial, un capítulo que falta en el medio no
+    /// se explica con «Juan tiene 5 capítulos»: se dice que ese no está.
+    #[test]
+    fn biblia_parcial_el_capitulo_que_falta_se_nombra() {
+        let b = Biblia::leer_texto("#nombre: Parcial\nJuan 3:16\tUno.\nJuan 5:2\tDos.\n").expect("parcial");
+        for (q, dice) in [("jn 4", "Juan 4 no está en esta Biblia."), ("jn 1:1", "Juan 1 no está en esta Biblia.")] {
+            match leer(q, &b) {
+                Lectura::Problema(p) => assert_eq!(p, dice, "«{q}»"),
+                otra => panic!("«{q}» → {otra:?}"),
+            }
+        }
+        match leer("jn 9", &b) {
+            Lectura::Problema(p) => assert_eq!(p, "Juan tiene 5 capítulos."),
+            otra => panic!("{otra:?}"),
+        }
     }
 
     /// Varios versículos sueltos no se mandan juntos: el mensaje dice cómo
