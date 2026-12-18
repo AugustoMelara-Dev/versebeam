@@ -194,7 +194,7 @@ impl canvas::Program<Msj> for Lienzo<'_> {
                 let nuevo = |a| esquina(r, b, self.cuadro, self, a, self.logo, self.esquina);
                 // El logo no parpadea entre dos versículos con el mismo logo: se queda.
                 let mismo = self.esquina == self.esquina_anterior
-                    && self.logo.map(|l| &l.ruta) == self.logo_anterior.map(|l| &l.ruta);
+                    && self.logo.map(|l| l.imagen.id()) == self.logo_anterior.map(|l| l.imagen.id());
                 match (c, self.cuadro) {
                     (Cuadro::Diapositiva(_), Cuadro::Diapositiva(_)) if mismo => nuevo(1.0),
                     _ => esquina(r, b, c, self, o.texto_anterior, self.logo_anterior, self.esquina_anterior)

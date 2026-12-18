@@ -233,6 +233,44 @@ fn pantallas_una_sola_que_se_duplica_con_el_panel_a_la_vista_lo_tapa() {
     }
 }
 
+/// Ronda 21: mandar es Enter con una cita (aunque sea la misma), ↓ ↑ y F6
+/// (aunque sea la misma portada). Volver del negro, Esc, la letra y otro
+/// proyector no mandan nada: el logo nuevo sale solo con lo mandado.
+#[test]
+fn pantallas_mandar_cuenta_cada_envio_y_nada_mas() {
+    let mut e = con(vec![p(1, 0), p(2, 1920)], false, 1);
+    e.iglesia = Some(versebeam_core::estado::Iglesia { nombre: "Iglesia Central".into(), ciudad: String::new() });
+    e.actualizar(Mensaje::Presentar);
+    let mut n = e.mandados();
+    let mut paso = |e: &mut Estado, m: Mensaje, manda: bool| {
+        e.actualizar(m.clone());
+        let ahora = e.mandados();
+        assert_eq!(ahora > n, manda, "{m:?}");
+        n = ahora;
+    };
+    for _ in 0..3 {
+        paso(&mut e, Mensaje::Letra(1), false);
+    }
+    e.actualizar(Mensaje::Escribir("est 8:9".into()));
+    paso(&mut e, Mensaje::Enter, true);
+    paso(&mut e, Mensaje::Siguiente, true);
+    paso(&mut e, Mensaje::Siguiente, true);
+    paso(&mut e, Mensaje::Letra(-1), false);
+    paso(&mut e, Mensaje::Negro, false);
+    paso(&mut e, Mensaje::Negro, false);
+    paso(
+        &mut e,
+        Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0), p(3, 1920)], duplicadas: false, panel: Some(1) }),
+        false,
+    );
+    paso(&mut e, Mensaje::Negro, false);
+    e.actualizar(Mensaje::Escribir("est 8:9".into()));
+    paso(&mut e, Mensaje::Enter, true);
+    paso(&mut e, Mensaje::Portada, true);
+    paso(&mut e, Mensaje::Portada, true);
+    paso(&mut e, Mensaje::Fondo, false);
+}
+
 /// Ronda 16: en negro el panel muestra tenue lo que «Mostrar» proyectaría,
 /// armado para el proyector de ahora: el del proyector anterior se salía de
 /// su cuadro y pisaba los botones.

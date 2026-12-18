@@ -64,6 +64,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Con una sola pantalla y el panel a la vista, si Windows duplica al conectar el proyector, la proyección tapa el panel en negro. El fundido se lleva lo que estaba al aire con el logo que tenía.
 - Enter en un campo de Ajustes solo guarda: ya no manda también lo escrito en el buscador. El logo nuevo no sale con «Mostrar» ni con Esc: sale con lo próximo que se mande.
 - Importar una configuración sin portada deja la portada guardada y su logo como estaban. Esc en Ajustes cierra sin perder lo escrito: queda para la próxima vez y se avisa (Cancelar lo descarta).
+- El logo nuevo sale cada vez que se manda algo (Enter, ↓ ↑, F6), aunque sea lo mismo que estaba, y nunca sin mandar (la letra o un proyector nuevo no lo sacan).
 
 ## [0.1.0]
 

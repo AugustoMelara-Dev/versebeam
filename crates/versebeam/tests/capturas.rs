@@ -580,6 +580,60 @@ fn capturas_guardar_ajustes_no_cambia_lo_que_esta_al_aire() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Ronda 21: el logo nuevo sale cada vez que se manda algo, aunque sea lo
+/// mismo (F6 otra vez), y no sale con la letra aunque cambie la parte.
+#[test]
+fn capturas_el_logo_nuevo_sale_cada_vez_que_se_manda_y_solo_entonces() {
+    let _t = turno();
+    let dir = carpeta("logo-mandar");
+    let (rojo, azul) = (dir.join("rojo.svg"), dir.join("azul.svg"));
+    std::fs::write(&rojo, LOGO.replace("#e0e0e0", "#e02020")).expect("logo");
+    std::fs::write(&azul, LOGO.replace("#e0e0e0", "#2040e0")).expect("logo");
+    let azules = |px: &[u8]| px.chunks(4).filter(|p| p[2] > 150 && p[0] < 100).count();
+    let rojos = |px: &[u8]| px.chunks(4).filter(|p| p[0] > 150 && p[2] < 100).count();
+    let guardar = |e: &mut Ensayo, logo: &std::path::Path| {
+        let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+        let _ = e.app.update(Msj::LogoElegido(Some(logo.to_path_buf())));
+        let _ = e.app.update(Msj::BorradorEsquina(true));
+        let _ = e.app.update(Msj::GuardarPortada);
+        assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
+        e.esperar(1000);
+    };
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::ElegirFondo(Fondo::Oscuro));
+    e.app.estado.iglesia = Some(Iglesia { nombre: "Iglesia Central".into(), ciudad: "Lima".into() });
+    e.app.logo = versebeam::app::Logo::leer(rojo.clone());
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::Portada);
+    e.esperar(1000);
+    guardar(&mut e, &azul);
+    assert_eq!(azules(&e.proyeccion().0), 0, "guardar cambió la portada al aire");
+    e.enviar(Mensaje::Portada);
+    e.esperar(1000);
+    assert!(azules(&e.proyeccion().0) > 0, "F6 otra vez no sacó el logo nuevo");
+    // Un versículo largo en su tercera parte, con el logo azul en la esquina.
+    for _ in 0..3 {
+        e.enviar(Mensaje::Letra(1));
+    }
+    mandar(&mut e, "est 8:9");
+    e.enviar(Mensaje::Siguiente);
+    e.enviar(Mensaje::Siguiente);
+    e.esperar(1000);
+    assert!(azules(&e.proyeccion().0) > 0, "la esquina no lleva el logo azul");
+    guardar(&mut e, &rojo);
+    for _ in 0..3 {
+        e.enviar(Mensaje::Letra(-1));
+    }
+    e.esperar(1000);
+    let px = e.proyeccion().0;
+    assert!(rojos(&px) == 0 && azules(&px) > 0, "la letra sacó el logo nuevo sin mandar nada");
+    mandar(&mut e, "est 8:9");
+    e.esperar(1000);
+    assert!(rojos(&e.proyeccion().0) > 0, "mandar otra vez no sacó el logo nuevo");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Ronda 20: Esc en Ajustes cierra el formulario, pero lo escrito no se
 /// pierde sin avisar: queda en Ajustes y se dice. Sin cambios, cierra y nada más.
 #[test]

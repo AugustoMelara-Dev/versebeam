@@ -139,8 +139,8 @@ pub struct App {
     /// Los de lo que estaba antes: el fundido se lo lleva como era.
     pub logo_antes: Option<Logo>,
     pub esquina_antes: bool,
-    /// Lo mandado (sin el negro ni el panel a la vista) y lo que se ve.
-    vivo_clave: Option<Mandado>,
+    /// Cuántas veces se había mandado algo (Enter, ↓ ↑, F6) y lo que se ve.
+    vivo_clave: Option<u64>,
     visible_clave: Option<Cuadro>,
     /// Lo escrito en el formulario cuando se cerró solo (las pantallas se
     /// duplicaron): al abrirlo otra vez sigue ahí.
@@ -368,10 +368,7 @@ impl App {
             self.esquina_antes = self.esquina_vivo;
             self.visible_clave = visible;
         }
-        let mandado = self
-            .estado
-            .presentando()
-            .then(|| (self.estado.vivo().map(|v| (v.pasaje, v.versiculo, v.parte)), self.estado.portada().cloned()));
+        let mandado = self.estado.presentando().then(|| self.estado.mandados());
         if mandado.is_none() || mandado != self.vivo_clave {
             self.logo_vivo = self.logo.clone();
             self.esquina_vivo = self.estado.logo_en_esquina;
@@ -847,9 +844,6 @@ pub fn resumen_enter(ms: &[[f64; 3]]) -> String {
     }
     out
 }
-
-/// Qué mandó el operador: el versículo y su parte, o la portada.
-type Mandado = (Option<(versebeam_core::cita::Pasaje, u16, usize)>, Option<Iglesia>);
 
 fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {
     match e {

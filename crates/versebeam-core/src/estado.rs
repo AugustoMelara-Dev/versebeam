@@ -297,6 +297,8 @@ pub struct Estado {
     anterior: Option<(Cuadro, u64)>,
     /// Lo que determinó el cuadro actual; si no cambia, no se recalcula.
     clave_cuadro: Option<ClaveCuadro>,
+    /// Cuántas veces se mandó algo al aire (Enter, ↓ ↑, F6).
+    mandados: u64,
     medidor: Medidor,
     /// La proyección se corrió para que se vea una pregunta: si se cancela,
     /// vuelve a tapar.
@@ -359,6 +361,7 @@ impl Estado {
             cuadro: Cuadro::Negro,
             anterior: None,
             clave_cuadro: None,
+            mandados: 0,
             debajo: None,
             medidor,
             destapada: false,
@@ -391,6 +394,11 @@ impl Estado {
 
     pub fn vivo(&self) -> Option<&Vivo> {
         self.sesion.as_ref()?.vivo.as_ref()
+    }
+
+    /// Cuántas veces el operador mandó algo al aire en esta sesión.
+    pub fn mandados(&self) -> u64 {
+        self.mandados
     }
 
     pub fn negro(&self) -> bool {
@@ -752,6 +760,7 @@ impl Estado {
         };
         s.vivo = Some(Vivo { pasaje: p, versiculo: p.desde, parte: 0, texto, biblia, palabra: None });
         s.negro = false;
+        self.mandados += 1;
         s.portada = None;
         if s.superpuesta {
             s.superpuesta_visible = true;
@@ -815,6 +824,7 @@ impl Estado {
         v.palabra = None;
         if let Some(s) = self.sesion.as_mut() {
             s.vivo = Some(v);
+            self.mandados += 1;
         }
     }
 
@@ -846,6 +856,7 @@ impl Estado {
         if let Some(s) = self.sesion.as_mut() {
             s.portada = Some(i);
             s.negro = false;
+            self.mandados += 1;
             if s.superpuesta {
                 s.superpuesta_visible = true;
             }
