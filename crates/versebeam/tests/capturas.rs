@@ -833,6 +833,42 @@ fn capturas_el_aviso_de_la_portada_se_lee_en_el_formulario() {
     assert!(b.y > 80.0, "el aviso quedó en la barra, detrás del velo: {b:?}");
 }
 
+/// Ronda 23: en el panel más chico (960×600), un logo con un nombre de
+/// archivo larguísimo y un aviso de dos renglones no se comen Guardar ni
+/// Cancelar: los dos quedan enteros, debajo del aviso y dentro del panel.
+#[test]
+fn capturas_ajustes_con_nombre_de_logo_largo_deja_ver_los_botones() {
+    let _t = turno();
+    let dir = carpeta("logo-largo");
+    let nombre = format!("{} final.svg", "Logo oficial de la Iglesia Evangelica Central de la ciudad".repeat(3));
+    let svg = dir.join(&nombre);
+    std::fs::write(&svg, LOGO).expect("logo");
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::EditarIglesia);
+    let _ = e.app.update(Msj::LogoElegido(Some(svg)));
+    let _ = e.app.update(Msj::BorradorNombre("Ca\u{301}\u{301}\u{301}\u{301}\u{301}ntral".into()));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
+    let aviso = e.app.estado.aviso.clone().expect("sin aviso");
+    let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
+    let a = sim.find(aviso.as_str()).expect("el aviso no está").bounds();
+    for boton in ["Guardar", "Cancelar"] {
+        let b = sim.find(boton).expect(boton).bounds();
+        let entero = b.height >= 15.0 && b.y >= a.y + a.height && b.y + b.height <= 600.0;
+        assert!(entero, "{boton} quedó aplastado o cortado: {b:?}, aviso {a:?}");
+    }
+    drop(sim);
+    // Un aviso que no entra: el formulario se desplaza, los botones no se aplastan.
+    e.app.estado.aviso = Some("No se pudo guardar la portada por un error del disco. ".repeat(20));
+    let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
+    for boton in ["Guardar", "Cancelar"] {
+        let b = sim.find(boton).expect(boton).bounds();
+        assert!(b.height >= 15.0, "{boton} quedó aplastado: {b:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Con una sola pantalla y el formulario de la portada abierto, Esc cierra el
 /// formulario: el panel no dice «Esc vuelve».
 #[test]

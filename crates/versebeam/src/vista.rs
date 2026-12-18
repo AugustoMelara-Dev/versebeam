@@ -902,8 +902,10 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
         )
     };
     let etiqueta = |t: &'static str| text(t).size(15).color(p::TENUE);
+    // Un nombre de archivo larguísimo ocuparía renglones y empujaría los
+    // botones: se muestra en uno, acortado por el medio (se ve la extensión).
     let logo = match &app.logo_borrador {
-        Some(r) => r.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()),
+        Some(r) => r.file_name().map_or(String::new(), |n| acortar_al_medio(&n.to_string_lossy(), 44)),
         None => t("ajustes.sin_logo").to_owned(),
     };
     let mut botones_logo =
@@ -973,15 +975,28 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
                 .color(p::AVISO),
         );
     }
-    cuerpo
-        .push(
-            row![
-                boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
-                boton(None, Some(cancelar), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
-            ]
-            .spacing(8),
-        )
-        .into()
+    let cuerpo = cuerpo.push(
+        row![
+            boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
+            boton(None, Some(cancelar), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
+        ]
+        .spacing(8),
+    );
+    // Si no entra en el panel (avisos largos en 960×600), se desplaza: nada
+    // queda aplastado.
+    iced::widget::scrollable(cuerpo).height(iced::Length::Shrink).into()
+}
+
+/// `texto` en a lo sumo `max` letras: el principio, «…» y el final.
+fn acortar_al_medio(texto: &str, max: usize) -> String {
+    let n = texto.chars().count();
+    if n <= max {
+        return texto.to_owned();
+    }
+    let fin = max / 3;
+    let principio: String = texto.chars().take(max - fin - 1).collect();
+    let final_: String = texto.chars().skip(n - fin).collect();
+    format!("{principio}…{final_}")
 }
 
 #[derive(Clone, Copy, PartialEq)]
