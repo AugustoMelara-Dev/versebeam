@@ -59,6 +59,14 @@ Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1
 
 Están en `crates/versebeam-core/textos/`, un archivo por idioma (`es.toml` y `en.toml`). Para traducir a otro, copiá `es.toml` con el código del idioma, traducí los valores dejando los `{}` y sumalo a `ARCHIVOS` e `IDIOMAS` en `crates/versebeam-core/src/textos.rs`. Una prueba falla si a un idioma le falta una clave o un `{}`. La app elige el idioma de Windows; `VERSEBEAM_IDIOMA=en` lo fuerza.
 
+## Publicar una versión (mantenedor)
+
+1. Subí `version` en `Cargo.toml`, corré `cargo build` para que se actualice `Cargo.lock` y agregá la sección `## [X.Y.Z]` en `CHANGELOG.md`.
+2. Con eso unido a `main`, subí el tag: `git tag vX.Y.Z` y `git push origin vX.Y.Z`.
+3. `release.yml` corre `cargo xtask check`, arma el instalador y el portable con Velopack y publica la Release. Desde ese momento, la app instalada ofrece la actualización y el botón de descarga del sitio baja la versión nueva.
+
+El sitio (`web/`) se publica solo en GitHub Pages cada vez que cambia en `main`.
+
 ## Conducta
 
 Este proyecto sigue el [Código de conducta](CODE_OF_CONDUCT.md). Los problemas de seguridad se informan como dice [SECURITY.md](SECURITY.md), no en un issue público.

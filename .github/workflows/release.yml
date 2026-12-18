@@ -1,6 +1,8 @@
 # Al subir un tag vX.Y.Z: compila, prueba, arma el instalador con Velopack,
-# calcula los SHA-256 y deja un borrador de Release con las notas del
-# CHANGELOG. El borrador lo publica a mano el mantenedor.
+# calcula los SHA-256 y publica la Release con las notas del CHANGELOG.
+# Apenas se publica, la app instalada la ofrece en el panel y el enlace
+# «releases/latest/download/Versebeam-win-Setup.exe» del sitio baja esta versión.
+# Si una prueba falla, no se publica nada.
 name: release
 on:
   push:
@@ -59,8 +61,8 @@ jobs:
           }
           if (-not $notas) { throw "CHANGELOG.md no tiene la sección [$env:VERSION]" }
           $notas | Set-Content -Encoding utf8 notas.md
-      - name: Borrador de Release
+      - name: Publicar la Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} --draft --title "Versebeam ${{ env.VERSION }}" --notes-file notas.md (Get-ChildItem publicar -File).FullName
+        run: gh release create ${{ github.ref_name }} --latest --verify-tag --title "Versebeam ${{ env.VERSION }}" --notes-file notas.md (Get-ChildItem publicar -File).FullName
         shell: pwsh

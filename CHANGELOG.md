@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
-## [0.2.0] - sin publicar
+## [0.2.0] - 2026-12-18
 
 ### Nuevo
 - Grabados de Gustave Doré detrás del versículo: 23 grabados que cubren los 66 libros de la Biblia.
@@ -13,6 +13,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Exportar e importar la configuración en un archivo.
 - Instalador para Windows y aviso cuando hay una versión nueva (se puede apagar).
 - La interfaz en inglés cuando Windows no está en español.
+- Sitio web nuevo, con capturas, preguntas frecuentes y un botón que siempre baja la última versión; se publica solo en GitHub Pages.
+- Al subir un tag `vX.Y.Z`, la Release se publica sola y la app instalada ofrece la actualización.
 
 ### Cambiado
 - Letras Source Serif 4 y Source Sans 3.
