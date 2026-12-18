@@ -385,7 +385,10 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
     match modal {
         None => base.into(),
         Some(m) => {
-            let hoja = container(m).padding(28).max_width(580).style(|_| container::Style {
+            // En Ajustes, parte del margen derecho es de la barra de desplazamiento.
+            let derecha = if e.editar_iglesia { 28.0 - MARGEN_BARRA } else { 28.0 };
+            let hoja = container(m).padding(iced::Padding { top: 28.0, right: derecha, bottom: 28.0, left: 28.0 });
+            let hoja = hoja.max_width(580).style(|_| container::Style {
                 background: Some(Background::Color(p::PAGINA)),
                 border: Border { color: p::LINEA, width: 1.0, radius: 10.0.into() },
                 ..container::Style::default()
@@ -978,17 +981,26 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
                 .color(p::AVISO),
         );
     }
-    let cuerpo = cuerpo.push(
-        row![
-            boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
-            boton(None, Some(cancelar), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
-        ]
-        .spacing(8),
-    );
-    // Si no entra en el panel (avisos largos en 960×600), se desplaza: nada
-    // queda aplastado.
-    iced::widget::scrollable(cuerpo).height(iced::Length::Shrink).into()
+    let botones = row![
+        boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
+        boton(None, Some(cancelar), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
+    ]
+    .spacing(8);
+    // Si no entra en el panel (avisos largos en 960×600), lo de arriba se
+    // desplaza y Guardar y Cancelar quedan fijos abajo, a la vista. Se ancla
+    // abajo: el aviso (lo último) queda a la vista; los campos, desplazando.
+    // La barra va en el margen derecho propio (ver `panel`): no pisa nada.
+    let alto = (app.tam_panel.height - 170.0).max(120.0);
+    let margen_barra = iced::Padding { right: MARGEN_BARRA, ..iced::Padding::ZERO };
+    let desplazable = iced::widget::scrollable(cuerpo.padding(margen_barra))
+        .id(crate::app::AJUSTES)
+        .height(iced::Length::Shrink)
+        .anchor_bottom();
+    column![container(desplazable).max_height(alto), botones].spacing(18).into()
 }
+
+/// Lo que la hoja de Ajustes le deja a la barra de desplazamiento a la derecha.
+const MARGEN_BARRA: f32 = 14.0;
 
 /// `texto` en a lo sumo `max` letras: el principio, «…» y el final.
 fn acortar_al_medio(texto: &str, max: usize) -> String {

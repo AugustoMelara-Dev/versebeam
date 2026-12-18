@@ -21,6 +21,8 @@ use versebeam_core::{
 pub const BUSCAR: &str = "buscar";
 pub const LISTA: &str = "lista";
 pub const NOMBRE: &str = "nombre";
+/// La parte de Ajustes que se desplaza.
+pub const AJUSTES: &str = "ajustes";
 pub const CIUDAD: &str = "ciudad";
 
 /// El logo de la iglesia (opcional), ya leído.

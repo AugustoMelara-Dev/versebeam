@@ -844,7 +844,7 @@ fn capturas_ajustes_con_nombre_de_logo_largo_deja_ver_los_botones() {
     let svg = dir.join(&nombre);
     std::fs::write(&svg, LOGO).expect("logo");
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
-    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
     e.enviar(Mensaje::EditarIglesia);
     let _ = e.app.update(Msj::LogoElegido(Some(svg)));
     let _ = e.app.update(Msj::BorradorNombre("Ca\u{301}\u{301}\u{301}\u{301}\u{301}ntral".into()));
@@ -852,19 +852,34 @@ fn capturas_ajustes_con_nombre_de_logo_largo_deja_ver_los_botones() {
     assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
     let aviso = e.app.estado.aviso.clone().expect("sin aviso");
     let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
-    let a = sim.find(aviso.as_str()).expect("el aviso no está").bounds();
+    let zona = sim.find(iced::widget::Id::new(versebeam::app::AJUSTES)).expect("ajustes").bounds();
     for boton in ["Guardar", "Cancelar"] {
         let b = sim.find(boton).expect(boton).bounds();
-        let entero = b.height >= 15.0 && b.y >= a.y + a.height && b.y + b.height <= 600.0;
-        assert!(entero, "{boton} quedó aplastado o cortado: {b:?}, aviso {a:?}");
+        let entero = b.height >= 15.0 && b.y >= zona.y + zona.height && b.y + b.height <= 600.0;
+        assert!(entero, "{boton} quedó aplastado, cortado o debajo de otra cosa: {b:?}, {zona:?}");
     }
+    // El aviso se ve (el simulador no corre lo desplazado: se mira el dibujo).
     drop(sim);
-    // Un aviso que no entra: el formulario se desplaza, los botones no se aplastan.
-    e.app.estado.aviso = Some("No se pudo guardar la portada por un error del disco. ".repeat(20));
-    let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
-    for boton in ["Guardar", "Cancelar"] {
-        let b = sim.find(boton).expect(boton).bounds();
-        assert!(b.height >= 15.0, "{boton} quedó aplastado: {b:?}");
+    let amarillos = |px: &[u8]| px.chunks(4).filter(|p| p[0] > 200 && (140..200).contains(&p[1]) && p[2] < 110).count();
+    assert!(amarillos(&e.panel().0) > 200, "el aviso no está a la vista: {aviso:?}");
+    // Ronda 25: un aviso que no entra. Lo de arriba se desplaza y los botones
+    // quedan fijos abajo, enteros y a la vista; la barra no pisa los campos.
+    for veces in [2, 20] {
+        e.app.estado.aviso = Some(aviso_largo(veces));
+        let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
+        for boton in ["Guardar", "Cancelar"] {
+            let b = sim.find(boton).expect(boton).bounds();
+            assert!(b.height >= 15.0 && b.y + b.height <= 600.0, "{veces}: {boton} cortado o fuera de la vista: {b:?}");
+        }
+        let zona = sim.find(iced::widget::Id::new(versebeam::app::AJUSTES)).expect("ajustes").bounds();
+
+        let campo = sim.find(iced::widget::Id::new(versebeam::app::NOMBRE)).expect("nombre").bounds();
+        assert!(
+            campo.x + campo.width <= zona.x + zona.width - 10.0,
+            "{veces}: la barra de desplazamiento pisa el campo: {campo:?} en {zona:?}"
+        );
+        drop(sim);
+        assert!(amarillos(&e.panel().0) > 200, "{veces}: el aviso no está a la vista");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -893,6 +908,30 @@ fn capturas_el_nombre_del_logo_va_en_un_renglon_sin_tapar_los_botones() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Ronda 25: el verificador vio las tildes de las mayúsculas casi borradas en
+/// el renglón del nombre del logo. No era un recorte: dibujado al 200 % se
+/// ven enteras (a 15 px miden uno o dos píxeles). Esto lo deja fijado.
+/// (No falló antes de ningún arreglo: es un resguardo.)
+#[test]
+fn capturas_el_nombre_del_logo_conserva_las_tildes() {
+    let _t = turno();
+    let dir = carpeta("logo-tildes");
+    let mut pixeles = Vec::new();
+    for n in ["ÑÁÉÍÓÚÜÑÁÉÍÓÚÜ_logo.png", "NAEIOUUNAEIOUU_logo.png"] {
+        let ruta = dir.join(n);
+        std::fs::write(&ruta, "no importa").expect("logo");
+        let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+        e.pantallas(&[(1366, 768), (1920, 1080)], false);
+        e.enviar(Mensaje::EditarIglesia);
+        let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+        pixeles.push(e.panel_a(2.0).0);
+    }
+    let distintos = pixeles[0].chunks(4).zip(pixeles[1].chunks(4)).filter(|(a, b)| a != b).count();
+    // Con las tildes enteras dan unos 850.
+    assert!(distintos > 600, "las tildes no se ven enteras: {distintos} píxeles distintos");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Ronda 24: un logo diez veces más ancho que alto (o al revés) se rechaza: su
 /// placa pediría cientos de megas (4096×1 serían 1,7 GB) y tumbaría la app.
 #[test]
@@ -911,6 +950,10 @@ fn capturas_un_logo_demasiado_alargado_se_rechaza() {
         .expect("svg");
     assert!(versebeam::captura::leer_logo(&svg).is_none(), "svg 10000×1");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn aviso_largo(veces: usize) -> String {
+    "No se pudo guardar la portada por un error del disco. ".repeat(veces)
 }
 
 /// Con una sola pantalla y el formulario de la portada abierto, Esc cierra el
