@@ -14,6 +14,10 @@ const USO: &str = "uso: cargo xtask <tarea>
 
 /// Lo que sobra en la línea de comandos de una tarea.
 fn sobra(args: &[String]) -> Option<String> {
+    // Una tarea que no existe también se nombra.
+    if let Some(t) = args.first().filter(|t| !["check", "guion", "capturas", "laminas"].contains(&t.as_str())) {
+        return Some(t.clone());
+    }
     let libres = match args.first().map(String::as_str) {
         Some("laminas") => 2,
         _ => 1,
@@ -55,5 +59,17 @@ mod pruebas {
         assert_eq!(sobra(&a(&["check", "x"])).as_deref(), Some("x"));
         assert_eq!(sobra(&a(&["laminas", "jn", "y"])).as_deref(), Some("y"));
         assert_eq!(sobra(&a(&["laminas", "jn"])), None);
+    }
+
+    /// Ronda 15: una tarea que no existe se nombra, como lo que sobra.
+    #[test]
+    fn xtask_una_tarea_que_no_existe_se_nombra() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(sobra(&a(&["foo"])).as_deref(), Some("foo"));
+        assert_eq!(sobra(&a(&["revisar", "x"])).as_deref(), Some("revisar"));
+        assert_eq!(sobra(&[]), None);
+        for t in ["check", "guion", "capturas", "laminas"] {
+            assert_eq!(sobra(&a(&[t])), None, "{t}");
+        }
     }
 }

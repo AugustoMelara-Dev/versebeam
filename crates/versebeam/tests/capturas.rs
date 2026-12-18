@@ -543,6 +543,24 @@ fn capturas_el_formulario_no_corta_el_nombre_en_silencio() {
     assert!(e.app.estado.aviso.as_deref().is_some_and(|a| a.contains("80 letras")), "{:?}", e.app.estado.aviso);
 }
 
+/// Ronda 15: si Guardar falla, el formulario sigue abierto y el aviso se lee
+/// dentro de él, no en la barra, detrás del velo.
+#[test]
+fn capturas_el_aviso_de_la_portada_se_lee_en_el_formulario() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::EditarIglesia);
+    let _ = e.app.update(Msj::BorradorNombre("\u{301}".into()));
+    let _ = e.app.update(Msj::BorradorCiudad("Lima".into()));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
+    let aviso = e.app.estado.aviso.clone().expect("sin aviso");
+    let mut sim = Simulator::with_size(ajustes(), Size::new(1366.0, 768.0), vista::panel(&e.app));
+    let b = sim.find(aviso.as_str()).expect("el aviso no está").bounds();
+    assert!(b.y > 80.0, "el aviso quedó en la barra, detrás del velo: {b:?}");
+}
+
 /// Con una sola pantalla y el formulario de la portada abierto, Esc cierra el
 /// formulario: el panel no dice «Esc vuelve».
 #[test]

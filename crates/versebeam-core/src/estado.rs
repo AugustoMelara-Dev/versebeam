@@ -491,7 +491,11 @@ impl Estado {
             Mensaje::ElegirFondo(f) => self.fondo = f,
             Mensaje::Presentar => self.presentar(),
             Mensaje::Portada => self.mostrar_portada(),
-            Mensaje::EditarIglesia => self.editar_iglesia = true,
+            Mensaje::EditarIglesia => {
+                // El formulario muestra el aviso: uno viejo no tiene qué hacer ahí.
+                self.editar_iglesia = true;
+                self.aviso = None;
+            }
             // Una letra que las fuentes no tienen no se borra en silencio:
             // se dice cuál es y el formulario sigue abierto (como la Biblia).
             Mensaje::GuardarIglesia(i)
@@ -597,6 +601,11 @@ impl Estado {
             }
             Mensaje::Pantallas(p) => {
                 self.pantallas = p;
+                // La pregunta de las duplicadas ya no es cierta si Windows
+                // las extendió: se cierra, y F5 presenta en el proyector.
+                if self.confirmar == Some(Confirmacion::Duplicadas) && !self.pantallas.duplicadas {
+                    self.confirmar = None;
+                }
                 // Apareció un proyector: la proyección deja de tapar el panel.
                 let hay = self.hay_proyector();
                 if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && hay) {
@@ -615,13 +624,9 @@ impl Estado {
                     self.terminar();
                 }
                 Some(Confirmacion::Cerrar) => efectos.push(Efecto::Salir),
-                Some(Confirmacion::Duplicadas) => {
-                    self.empezar();
-                    if let Some(s) = self.sesion.as_mut() {
-                        s.superpuesta = true;
-                        s.superpuesta_visible = true;
-                    }
-                }
+                // `empezar` mira las pantallas de ahora: con las duplicadas,
+                // la proyección va encima del panel.
+                Some(Confirmacion::Duplicadas) => self.empezar(),
                 None => {}
             },
             Mensaje::Cancelar => {

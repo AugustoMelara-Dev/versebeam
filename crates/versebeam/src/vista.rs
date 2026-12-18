@@ -406,8 +406,10 @@ fn barra(app: &App) -> Element<'_, Msj> {
         border: Border { color: p::CAMPO_BORDE, width: 1.0, radius: 7.0.into() },
         ..container::Style::default()
     });
-    // Lo que no se pudo hacer, al lado del buscador.
+    // Lo que no se pudo hacer, al lado del buscador. Con el formulario de la
+    // portada abierto el aviso va dentro de él: acá quedaría detrás del velo.
     let problema = match (&e.aviso, &e.lectura) {
+        (Some(_), _) if e.editar_iglesia => String::new(),
         (Some(a), _) => a.clone(),
         (_, Lectura::Problema(t)) => t.clone(),
         _ => String::new(),
@@ -928,6 +930,16 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
             );
     }
     let cancelar = if app.bienvenida { t("ajustes.ahora_no") } else { t("cancelar") };
+    // Lo que no dejó guardar (o por qué se abrió), arriba de los botones.
+    if let Some(a) = &app.estado.aviso {
+        cuerpo = cuerpo.push(
+            text(a.clone())
+                .size(15)
+                .line_height(1.4)
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .color(p::AVISO),
+        );
+    }
     cuerpo
         .push(
             row![

@@ -159,6 +159,26 @@ fn pantallas_duplicadas_preguntan_antes_de_proyectar() {
     assert!(e.presentando() && e.superpuesta());
 }
 
+/// Ronda 15: Windows extiende las pantallas mientras está abierta la
+/// pregunta de las duplicadas. La pregunta ya no es cierta: se cierra, y
+/// «Proyectar igual» no puede mandar la proyección a la laptop. F5 de nuevo
+/// presenta en el proyector.
+#[test]
+fn pantallas_duplicadas_que_se_extienden_con_la_pregunta_abierta_proyectan_en_el_proyector() {
+    let mut e = con(vec![p(1, 0), p(2, 0)], true, 1);
+    e.actualizar(Mensaje::Presentar);
+    assert_eq!(e.confirmar, Some(Confirmacion::Duplicadas));
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0), p(2, 1920)], duplicadas: false, panel: Some(1) }));
+    assert_eq!(e.confirmar, None, "la pregunta dice que están duplicadas y ya no lo están");
+    e.actualizar(Mensaje::Confirmar);
+    assert!(!e.superpuesta(), "la proyección quedó encima del panel, en la laptop");
+    e.actualizar(Mensaje::Presentar);
+    assert!(e.presentando() && !e.superpuesta());
+    assert_eq!(e.destino().map(|d| d.id), Some(2));
+    mandar(&mut e, "jn316");
+    assert!(es_texto(&e));
+}
+
 #[test]
 fn pantallas_el_panel_en_la_segunda_proyecta_en_la_primera() {
     let mut e = con(vec![p(1, 0), p(2, 1920)], false, 2);
