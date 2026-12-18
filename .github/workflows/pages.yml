@@ -1,8 +1,12 @@
-# Publica web/ en GitHub Pages. Se corre a mano (Actions → Página → Run workflow)
-# después de activar Pages con «GitHub Actions» como origen.
+# Publica web/ en GitHub Pages cada vez que cambia en main (y a mano desde
+# Actions → Página → Run workflow). Hace falta activar Pages una sola vez,
+# con «GitHub Actions» como origen.
 name: Página
 
 on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
