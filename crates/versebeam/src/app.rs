@@ -535,6 +535,14 @@ impl App {
             }
             // Importar cambia el fondo, la letra y el logo: con algo al aire
             // lo vería la iglesia.
+            // Importar reemplaza lo de Ajustes: lo escrito sin guardar (con
+            // el formulario abierto o cerrado con Esc) se perdería sin avisar.
+            Msj::Importar | Msj::Importado(Some(_))
+                if (self.estado.editar_iglesia || self.borrador_pendiente) && self.borrador_cambiado() =>
+            {
+                self.estado.aviso = Some(t("config.borrador").to_owned());
+                return Task::none();
+            }
             Msj::Importar | Msj::Importado(Some(_)) if self.estado.presentando() => {
                 self.estado.aviso = Some(t("config.presentando").to_owned());
                 return Task::none();

@@ -99,6 +99,36 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
     assert_eq!(en.app.estado.iglesia.as_ref(), Some(&con_logo));
     assert_eq!(sistema::leer_iglesia().map(|(i, l)| (i.nombre, l.is_some())), Some((con_logo.nombre.clone(), true)));
 
+    // Ronda 22: importar con algo escrito sin guardar en Ajustes (abierto, o
+    // cerrado con Esc) lo pisaría sin avisar: no se importa y se dice qué hacer.
+    let otra = base.join("otra.config");
+    let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+    e.iglesia = Some(Iglesia { nombre: "Iglesia Importada".into(), ciudad: String::new() });
+    sistema::exportar(&otra, &e, None).expect("exportar");
+    for cerrar_con_esc in [false, true] {
+        let mut en = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+        en.app.estado.iglesia = Some(con_logo.clone());
+        let _ = en.app.update(Msj::Estado(versebeam_core::estado::Mensaje::EditarIglesia));
+        let _ = en.app.update(Msj::BorradorNombre("Lo que escribí".into()));
+        if cerrar_con_esc {
+            let _ = en.app.update(Msj::Estado(versebeam_core::estado::Mensaje::Escape));
+        }
+        let _ = en.app.update(Msj::Importado(Some(otra.clone())));
+        let aviso = en.app.estado.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("Cancelar"), "esc {cerrar_con_esc}: {aviso:?}");
+        if cerrar_con_esc {
+            let _ = en.app.update(Msj::Estado(versebeam_core::estado::Mensaje::EditarIglesia));
+        }
+        assert_eq!(en.app.borrador.nombre, "Lo que escribí", "esc {cerrar_con_esc}: importar pisó lo escrito");
+        assert_eq!(en.app.estado.iglesia.as_ref(), Some(&con_logo), "esc {cerrar_con_esc}: importó igual");
+        assert_eq!(sistema::leer_iglesia().map(|(i, _)| i.nombre), Some(con_logo.nombre.clone()));
+        // Con Cancelar, lo escrito se descarta a propósito y se importa.
+        let _ = en.app.update(Msj::Estado(versebeam_core::estado::Mensaje::Cancelar));
+        let _ = en.app.update(Msj::Importado(Some(otra.clone())));
+        assert_eq!(en.app.estado.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia Importada"));
+        sistema::guardar_iglesia(&con_logo, Some(&svg)).expect("volver a guardar");
+    }
+
     // Escrita a mano en la carpeta tampoco entra.
     let portada = base.join("config").join("portada.txt");
     std::fs::write(&portada, "nombre\tIglesia \u{202E}Central\nciudad\tLima\n").expect("escribir");

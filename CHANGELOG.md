@@ -65,6 +65,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Enter en un campo de Ajustes solo guarda: ya no manda también lo escrito en el buscador. El logo nuevo no sale con «Mostrar» ni con Esc: sale con lo próximo que se mande.
 - Importar una configuración sin portada deja la portada guardada y su logo como estaban. Esc en Ajustes cierra sin perder lo escrito: queda para la próxima vez y se avisa (Cancelar lo descarta).
 - El logo nuevo sale cada vez que se manda algo (Enter, ↓ ↑, F6), aunque sea lo mismo que estaba, y nunca sin mandar (la letra o un proyector nuevo no lo sacan).
+- Importar con algo escrito sin guardar en Ajustes no se hace: el aviso pide guardarlo o tocar Cancelar.
 
 ## [0.1.0]
 
