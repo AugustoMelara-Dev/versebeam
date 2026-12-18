@@ -610,10 +610,63 @@ fn capturas_el_fundido_se_lleva_la_portada_con_su_logo() {
     e.enviar(Mensaje::Negro);
     e.esperar(20);
     assert_eq!(azules(&e.proyeccion().0), 0, "el fundido muestra el logo nuevo en la portada que se va");
-    // Con lo próximo que se manda, sí sale el logo nuevo.
+    // «Mostrar» devuelve la misma portada con su logo (ronda 19): el nuevo
+    // sale con lo próximo que se mande.
     e.enviar(Mensaje::Negro);
     e.esperar(1000);
-    assert!(azules(&e.proyeccion().0) > 0, "el logo nuevo no salió");
+    let px = e.proyeccion().0;
+    assert!(rojos(&px) > 0 && azules(&px) == 0, "«Mostrar» cambió el logo de la portada");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Ronda 19: el logo nuevo de Ajustes no sale con «Mostrar» después del negro
+/// ni cuando Esc vuelve a tapar el panel: lo que vuelve es lo mismo que estaba.
+/// En negro, la miniatura tenue es lo que «Mostrar» va a proyectar.
+#[test]
+fn capturas_el_logo_nuevo_no_sale_con_mostrar_ni_con_esc() {
+    let _t = turno();
+    let dir = carpeta("logo-mostrar");
+    let svg = dir.join("logo.svg");
+    std::fs::write(&svg, LOGO).expect("logo");
+    let guardar = |e: &mut Ensayo| {
+        let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+        let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
+        let _ = e.app.update(Msj::LogoElegido(Some(svg.clone())));
+        let _ = e.app.update(Msj::BorradorEsquina(true));
+        let _ = e.app.update(Msj::GuardarPortada);
+        assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
+    };
+    // Dos pantallas: negro, guardar, «Mostrar».
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.esperar(1000);
+    let antes = e.proyeccion().0;
+    e.enviar(Mensaje::Negro);
+    e.esperar(1000);
+    guardar(&mut e);
+    e.esperar(1000);
+    assert!(e.app.logo_vivo.is_none() && !e.app.esquina_vivo, "la miniatura tenue no es lo que «Mostrar» proyecta");
+    e.enviar(Mensaje::Negro);
+    e.esperar(1000);
+    assert!(e.proyeccion().0 == antes, "«Mostrar» trajo el logo nuevo");
+    mandar(&mut e, "jn317");
+    assert!(e.app.logo_vivo.is_some() && e.app.esquina_vivo, "lo próximo que se manda no lleva el logo nuevo");
+    // Una sola pantalla: Esc, guardar, Esc.
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.esperar(1000);
+    let antes = e.proyeccion().0;
+    e.enviar(Mensaje::Escape);
+    assert!(!e.app.estado.superpuesta_visible());
+    guardar(&mut e);
+    e.enviar(Mensaje::Escape);
+    e.esperar(1000);
+    assert!(e.app.estado.superpuesta_visible());
+    assert!(e.proyeccion().0 == antes, "Esc volvió a tapar el panel con el logo nuevo");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

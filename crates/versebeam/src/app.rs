@@ -139,7 +139,9 @@ pub struct App {
     /// Los de lo que estaba antes: el fundido se lo lleva como era.
     pub logo_antes: Option<Logo>,
     pub esquina_antes: bool,
-    vivo_clave: Option<Cuadro>,
+    /// Lo mandado (sin el negro ni el panel a la vista) y lo que se ve.
+    vivo_clave: Option<Mandado>,
+    visible_clave: Option<Cuadro>,
     /// Lo escrito en el formulario cuando se cerró solo (las pantallas se
     /// duplicaron): al abrirlo otra vez sigue ahí.
     borrador_pendiente: bool,
@@ -265,6 +267,7 @@ impl App {
             logo_antes: None,
             esquina_antes: false,
             vivo_clave: None,
+            visible_clave: None,
             borrador_pendiente: false,
             panel: None,
             proyeccion: None,
@@ -356,12 +359,23 @@ impl App {
         } else if let Some(c @ (Cuadro::Diapositiva(_) | Cuadro::Portada(_))) = self.estado.visible() {
             self.ultimo = Some(c.clone());
         }
-        // El logo de lo que está al aire cambia solo con lo que el operador manda.
-        let al_aire = self.estado.visible().cloned();
-        if !self.estado.presentando() || al_aire != self.vivo_clave {
-            self.logo_antes = std::mem::replace(&mut self.logo_vivo, self.logo.clone());
-            self.esquina_antes = std::mem::replace(&mut self.esquina_vivo, self.estado.logo_en_esquina);
-            self.vivo_clave = al_aire;
+        // El logo de lo que está al aire cambia solo con lo que el operador
+        // manda: el negro, «Mostrar» y Esc devuelven lo mismo, con su logo.
+        let visible = self.estado.visible().cloned();
+        if visible != self.visible_clave {
+            // Lo que se va en el fundido se lleva el logo que tenía.
+            self.logo_antes = self.logo_vivo.clone();
+            self.esquina_antes = self.esquina_vivo;
+            self.visible_clave = visible;
+        }
+        let mandado = self
+            .estado
+            .presentando()
+            .then(|| (self.estado.vivo().map(|v| (v.pasaje, v.versiculo, v.parte)), self.estado.portada().cloned()));
+        if mandado.is_none() || mandado != self.vivo_clave {
+            self.logo_vivo = self.logo.clone();
+            self.esquina_vivo = self.estado.logo_en_esquina;
+            self.vivo_clave = mandado;
         }
         let (w, h) = self.estado.resolucion();
         let lamina = self.estado.fondo.lamina();
@@ -818,12 +832,47 @@ pub fn resumen_enter(ms: &[[f64; 3]]) -> String {
     out
 }
 
-fn evento(e: Event, _: event::Status, id: window::Id) -> Option<Msj> {
+/// Qué mandó el operador: el versículo y su parte, o la portada.
+type Mandado = (Option<(versebeam_core::cita::Pasaje, u16, usize)>, Option<Iglesia>);
+
+fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {
     match e {
+        // Un campo de Ajustes ya usó el Enter para guardar: no es para el buscador.
+        Event::Keyboard(keyboard::Event::KeyPressed { key: Key::Named(Named::Enter), .. })
+            if estado == event::Status::Captured =>
+        {
+            None
+        }
         Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => Some(Msj::Tecla(key, modifiers, id)),
         Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Msj::Modificadores(m)),
         Event::Window(window::Event::CloseRequested) => Some(Msj::CerrarVentana(id)),
         Event::Window(window::Event::Resized(t) | window::Event::Opened { size: t, .. }) => Some(Msj::Tamano(id, t)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn enter() -> Event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: Key::Named(Named::Enter),
+            modified_key: Key::Named(Named::Enter),
+            physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Enter),
+            location: keyboard::Location::Standard,
+            modifiers: Modifiers::empty(),
+            text: None,
+            repeat: false,
+        })
+    }
+
+    /// Ronda 19: el Enter de un campo de Ajustes ya guardó (`on_submit`); si
+    /// además llegara como tecla, mandaría lo que quedó en el buscador.
+    #[test]
+    fn el_enter_que_tomo_un_campo_no_llega_como_tecla() {
+        let id = window::Id::unique();
+        assert!(evento(enter(), event::Status::Captured, id).is_none());
+        assert!(matches!(evento(enter(), event::Status::Ignored, id), Some(Msj::Tecla(..))));
     }
 }
