@@ -27,10 +27,11 @@ fn teclado_las_teclas_del_culto() {
     assert_eq!(n(Named::PageUp), Some(Mensaje::Anterior));
     assert_eq!(n(Named::Escape), Some(Mensaje::Escape));
     let c = |s: &str, m| a.tecla(&Key::Character(s.into()), m, w);
-    assert_eq!(c("+", Modifiers::CTRL), Some(Mensaje::Letra(1)));
-    assert_eq!(c("=", Modifiers::CTRL), Some(Mensaje::Letra(1)));
-    assert_eq!(c("-", Modifiers::CTRL), Some(Mensaje::Letra(-1)));
-    assert_eq!(c("t", Modifiers::CTRL), Some(Mensaje::Fondo));
+    // La tecla de los atajos es la del sistema: Ctrl en Windows y Cmd en macOS.
+    assert_eq!(c("+", Modifiers::COMMAND), Some(Mensaje::Letra(1)));
+    assert_eq!(c("=", Modifiers::COMMAND), Some(Mensaje::Letra(1)));
+    assert_eq!(c("-", Modifiers::COMMAND), Some(Mensaje::Letra(-1)));
+    assert_eq!(c("t", Modifiers::COMMAND), Some(Mensaje::Fondo));
     // Fuera del panel (proyección al frente) el control remoto pone negro.
     assert_eq!(c("b", Modifiers::empty()), Some(Mensaje::Negro));
     assert_eq!(c("B", Modifiers::empty()), Some(Mensaje::Negro));
