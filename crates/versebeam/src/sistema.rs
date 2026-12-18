@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use versebeam_core::estado::revisar_iglesia;
 use versebeam_core::textos::t;
 use versebeam_core::{
     Biblia,
@@ -262,7 +263,8 @@ pub fn iglesia_de_texto(texto: &str) -> Option<Iglesia> {
             _ => {}
         }
     }
-    (!i.nombre.is_empty()).then_some(i)
+    // Escrita a mano, también pasa por las reglas del formulario.
+    (!i.nombre.is_empty()).then_some(i).and_then(|i| revisar_iglesia(&i).ok()).map(|(i, _)| i)
 }
 
 /// Guarda la portada y copia el logo elegido. Devuelve dónde quedó el logo.
@@ -417,17 +419,20 @@ pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Lo
 pub fn importar(ruta: &std::path::Path) -> Result<(Paquete, Option<PathBuf>), String> {
     let texto = std::fs::read_to_string(ruta).map_err(|_| t("error.leer").to_owned())?;
     let paquete = Paquete::de_texto(&texto)?;
+    // La portada pasa por las mismas reglas que el formulario: lo que no se
+    // puede dibujar no se importa, y lo largo se guarda acortado.
+    let iglesia = paquete.iglesia.as_ref().map(revisar_iglesia).transpose()?.map(|(i, _)| i);
     let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let logo = match &paquete.logo {
         Some((bytes, ext)) => {
             let temporal = dir.join(format!("importado.{ext}"));
             std::fs::write(&temporal, bytes).map_err(|e| e.to_string())?;
-            let r = paquete.iglesia.as_ref().map_or(Ok(None), |i| guardar_iglesia(i, Some(&temporal)));
+            let r = iglesia.as_ref().map_or(Ok(None), |i| guardar_iglesia(i, Some(&temporal)));
             let _ = std::fs::remove_file(&temporal);
             r?
         }
-        None => match &paquete.iglesia {
+        None => match &iglesia {
             Some(i) => guardar_iglesia(i, None)?,
             None => None,
         },

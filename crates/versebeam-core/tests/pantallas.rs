@@ -179,6 +179,66 @@ fn pantallas_duplicadas_que_se_extienden_con_la_pregunta_abierta_proyectan_en_el
     assert!(es_texto(&e));
 }
 
+/// Ronda 16: si Windows duplica las pantallas en medio del culto, la
+/// iglesia no ve el panel: la proyección lo tapa (en negro, como todo cambio
+/// de pantalla), y no queda una pregunta o el formulario abiertos detrás.
+#[test]
+fn pantallas_que_se_duplican_en_medio_del_culto_tapan_el_panel() {
+    let duplicadas = Pantallas { lista: vec![p(1, 0), p(2, 0)], duplicadas: true, panel: Some(1) };
+    for abierto in [Mensaje::Presentar, Mensaje::EditarIglesia] {
+        let mut e = con(vec![p(1, 0), p(2, 1920)], false, 1);
+        e.actualizar(Mensaje::Presentar);
+        mandar(&mut e, "jn316");
+        e.actualizar(abierto.clone());
+        assert!(e.confirmar.is_some() || e.editar_iglesia, "{abierto:?}");
+        e.actualizar(Mensaje::Pantallas(duplicadas.clone()));
+        assert!(e.superpuesta_visible(), "{abierto:?}: la iglesia ve el panel");
+        assert!(e.negro(), "{abierto:?}");
+        assert_eq!(e.confirmar, None, "{abierto:?}: una pregunta que solo vería la iglesia");
+        assert!(!e.editar_iglesia, "{abierto:?}: un formulario escondido que recibe lo que se escribe");
+        // Esc muestra lo que estaba (con duplicadas, Esc es negro).
+        e.actualizar(Mensaje::Escape);
+        assert!(es_texto(&e) && e.superpuesta_visible(), "{abierto:?}");
+        // Extender otra vez vuelve al proyector, en negro.
+        e.actualizar(Mensaje::Pantallas(Pantallas {
+            lista: vec![p(1, 0), p(2, 1920)],
+            duplicadas: false,
+            panel: Some(1),
+        }));
+        assert!(!e.superpuesta() && e.negro(), "{abierto:?}");
+        assert_eq!(e.destino().map(|d| d.id), Some(2));
+    }
+}
+
+/// Ronda 16: en negro el panel muestra tenue lo que «Mostrar» proyectaría,
+/// armado para el proyector de ahora: el del proyector anterior se salía de
+/// su cuadro y pisaba los botones.
+#[test]
+fn pantallas_en_negro_lo_de_debajo_es_del_proyector_de_ahora() {
+    let mut e = con(vec![p(1, 0), p(2, 1920)], false, 1);
+    e.actualizar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.actualizar(Mensaje::Negro);
+    let chico = Pantalla { ancho: 800, alto: 600, ..p(2, 1920) };
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0), chico], duplicadas: false, panel: Some(1) }));
+    match e.debajo() {
+        Some(Cuadro::Diapositiva(d)) => {
+            assert_eq!((d.ancho, d.alto), (800, 600));
+            assert!(d.cita.texto.contains("Juan 3:16"), "{}", d.cita.texto);
+        }
+        otro => panic!("{otro:?}"),
+    }
+    // Sin proyector se manda otra cita; al volver (en negro) lo tenue es lo
+    // que «Mostrar» va a proyectar, no lo último que vio la iglesia.
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0)], duplicadas: false, panel: Some(1) }));
+    mandar(&mut e, "sal 23:1");
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1, 0), p(2, 1920)], duplicadas: false, panel: Some(1) }));
+    assert!(e.negro());
+    assert!(matches!(e.debajo(), Some(Cuadro::Diapositiva(d)) if d.cita.texto.contains("Salmos 23:1")));
+    e.actualizar(Mensaje::Negro);
+    assert!(matches!(e.visible(), Some(Cuadro::Diapositiva(d)) if d.cita.texto.contains("Salmos 23:1")));
+}
+
 #[test]
 fn pantallas_el_panel_en_la_segunda_proyecta_en_la_primera() {
     let mut e = con(vec![p(1, 0), p(2, 1920)], false, 2);

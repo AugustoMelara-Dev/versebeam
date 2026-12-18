@@ -195,6 +195,54 @@ const MAX_CONSULTA: usize = 120;
 /// Letras como máximo del nombre y de la ciudad de la portada: con más, tapaban la séptima columna.
 pub const MAX_IGLESIA: usize = 80;
 
+/// Las reglas de la portada, para el formulario y para lo que llega de un
+/// archivo (importado o escrito a mano). Una letra que las fuentes no tienen,
+/// un carácter de control o marcas apiladas no entran: el error dice cuál es.
+/// Lo que pasa de MAX_IGLESIA letras se acorta entre palabras (o por letras,
+/// si es una sola palabra); el `bool` dice si se acortó. Sin ninguna letra
+/// que se vea, la ciudad queda vacía y el nombre es un error.
+pub fn revisar_iglesia(i: &Iglesia) -> Result<(Iglesia, bool), String> {
+    // Solo el tabulador y el salto de línea pasan a espacio; otro carácter de
+    // control se nombra (por su código, con `tf`).
+    if let Some(c) = (i.nombre.chars().chain(i.ciudad.chars()))
+        .find(|&c| !matches!(c, '\t' | '\n' | '\r') && !crate::biblia::se_puede_dibujar(c))
+    {
+        return Err(tf("aviso.portada_letra", &[&c.to_string()]));
+    }
+    if crate::biblia::marcas_apiladas(&i.nombre) || crate::biblia::marcas_apiladas(&i.ciudad) {
+        return Err(t("aviso.portada_marcas").into());
+    }
+    let mut acortado = false;
+    let mut corto = |t: &str| {
+        // Un tabulador o un salto de renglón son un espacio, y los espacios
+        // seguidos, uno.
+        let t: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+        let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let t = t.as_str();
+        // Se cuentan letras, no las tildes sueltas de un texto descompuesto.
+        if crate::biblia::letras(t) <= MAX_IGLESIA {
+            return t.to_owned();
+        }
+        acortado = true;
+        // Donde empieza la letra que ya no entra.
+        let fin =
+            t.char_indices().filter(|&(_, c)| !crate::biblia::es_marca(c)).nth(MAX_IGLESIA).map_or(t.len(), |(k, _)| k);
+        let entra = &t[..fin];
+        let corte = if t[fin..].starts_with(' ') { entra } else { entra.rsplit_once(' ').map_or(entra, |(a, _)| a) };
+        corte.trim_end().to_owned()
+    };
+    let mut i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
+    // Sin ninguna letra que se vea (una tilde suelta, un guion invisible) es
+    // como vacío.
+    if !i.ciudad.chars().any(char::is_alphanumeric) {
+        i.ciudad.clear();
+    }
+    if !i.nombre.chars().any(char::is_alphanumeric) {
+        return Err(t("aviso.falta_nombre").into());
+    }
+    Ok((i, acortado))
+}
+
 /// Lo que existe solo mientras se presenta. Sin sesión no hay nada en vivo,
 /// ni negro, ni portada: el tipo no deja escribir otra cosa.
 ///
@@ -244,6 +292,8 @@ pub struct Estado {
     /// El panel muestra el formulario de la portada.
     pub editar_iglesia: bool,
     cuadro: Cuadro,
+    /// En negro: lo que «Mostrar» proyectaría (el panel lo muestra tenue).
+    debajo: Option<Cuadro>,
     anterior: Option<(Cuadro, u64)>,
     /// Lo que determinó el cuadro actual; si no cambia, no se recalcula.
     clave_cuadro: Option<ClaveCuadro>,
@@ -309,6 +359,7 @@ impl Estado {
             cuadro: Cuadro::Negro,
             anterior: None,
             clave_cuadro: None,
+            debajo: None,
             medidor,
             destapada: false,
             ciudad_avisada: None,
@@ -422,6 +473,11 @@ impl Estado {
         (&self.cuadro, anterior)
     }
 
+    /// En negro: lo que «Mostrar» proyectaría, armado para el proyector de ahora.
+    pub fn debajo(&self) -> Option<&Cuadro> {
+        self.debajo.as_ref()
+    }
+
     /// Lo que efectivamente se proyecta (None: la ventana no está).
     pub fn visible(&self) -> Option<&Cuadro> {
         self.destino().map(|_| &self.cuadro)
@@ -498,58 +554,9 @@ impl Estado {
             }
             // Una letra que las fuentes no tienen no se borra en silencio:
             // se dice cuál es y el formulario sigue abierto (como la Biblia).
-            Mensaje::GuardarIglesia(i)
-                if let Some(c) = (i.nombre.chars().chain(i.ciudad.chars()))
-                    .find(|&c| !matches!(c, '\t' | '\n' | '\r') && !crate::biblia::se_puede_dibujar(c)) =>
-            {
-                // Solo el tabulador y el salto de línea pasan a espacio; otro
-                // carácter de control se nombra (por su código, con `tf`).
-                self.aviso = Some(tf("aviso.portada_letra", &[&c.to_string()]));
-            }
-            Mensaje::GuardarIglesia(i)
-                if crate::biblia::marcas_apiladas(&i.nombre) || crate::biblia::marcas_apiladas(&i.ciudad) =>
-            {
-                self.aviso = Some(t("aviso.portada_marcas").into());
-            }
-            Mensaje::GuardarIglesia(i) => {
-                // Lo que pasa de MAX_IGLESIA letras se acorta entre palabras
-                // (o por letras, si es una sola palabra), y se avisa.
-                let mut acortado = false;
-                let mut corto = |t: &str| {
-                    // Un tabulador o un salto de renglón son un espacio, y
-                    // los espacios seguidos, uno.
-                    let t: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-                    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-                    let t = t.as_str();
-                    // Se cuentan letras, no las tildes sueltas de un texto
-                    // descompuesto.
-                    if crate::biblia::letras(t) <= MAX_IGLESIA {
-                        return t.to_owned();
-                    }
-                    acortado = true;
-                    // Donde empieza la letra que ya no entra.
-                    let fin = t
-                        .char_indices()
-                        .filter(|&(_, c)| !crate::biblia::es_marca(c))
-                        .nth(MAX_IGLESIA)
-                        .map_or(t.len(), |(k, _)| k);
-                    let entra = &t[..fin];
-                    let corte = if t[fin..].starts_with(' ') {
-                        entra
-                    } else {
-                        entra.rsplit_once(' ').map_or(entra, |(a, _)| a)
-                    };
-                    corte.trim_end().to_owned()
-                };
-                let mut i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
-                // Sin ninguna letra que se vea (una tilde suelta, un guion
-                // invisible) es como vacío.
-                if !i.ciudad.chars().any(char::is_alphanumeric) {
-                    i.ciudad.clear();
-                }
-                if !i.nombre.chars().any(char::is_alphanumeric) {
-                    self.aviso = Some(t("aviso.falta_nombre").into());
-                } else {
+            Mensaje::GuardarIglesia(i) => match revisar_iglesia(&i) {
+                Err(a) => self.aviso = Some(a),
+                Ok((i, acortado)) => {
                     let se_ve = self.ciudad_en_portada(&i.ciudad);
                     self.ciudad_avisada = (se_ve != i.ciudad).then(|| self.resolucion());
                     self.aviso = Some(if se_ve != i.ciudad && acortado {
@@ -565,7 +572,7 @@ impl Estado {
                     self.editar_iglesia = false;
                     efectos.push(Efecto::GuardarIglesia(i));
                 }
-            }
+            },
             Mensaje::Clic { versiculo, extender } => self.clic(versiculo, extender),
             Mensaje::ElegirOpcion(i) => {
                 if let Lectura::Opciones(o) = &self.lectura
@@ -605,6 +612,18 @@ impl Estado {
                 // las extendió: se cierra, y F5 presenta en el proyector.
                 if self.confirmar == Some(Confirmacion::Duplicadas) && !self.pantallas.duplicadas {
                     self.confirmar = None;
+                }
+                // Windows duplicó las pantallas en medio del culto: la iglesia
+                // vería el panel. La proyección lo tapa (en negro, como todo
+                // cambio de pantalla), como con «Proyectar igual»; una pregunta
+                // o el formulario quedarían escondidos detrás: se cierran.
+                let duplicadas = self.pantallas.duplicadas;
+                if let Some(s) = self.sesion.as_mut().filter(|s| duplicadas && !s.superpuesta) {
+                    s.superpuesta = true;
+                    s.superpuesta_visible = true;
+                    self.confirmar = None;
+                    self.destapada = false;
+                    self.editar_iglesia = false;
                 }
                 // Apareció un proyector: la proyección deja de tapar el panel.
                 let hay = self.hay_proyector();
@@ -923,8 +942,23 @@ impl Estado {
             return;
         }
         self.clave_cuadro = Some(clave);
-        let nuevo = match (vivo, negro) {
-            (_, false) if portada.is_some() => {
+        // En negro se arma igual lo que «Mostrar» proyectaría: el panel lo
+        // muestra tenue, del tamaño del proyector de ahora.
+        let arriba = self.armar(vivo, portada);
+        let (nuevo, debajo) = if negro { (Cuadro::Negro, Some(arriba)) } else { (arriba, None) };
+        self.debajo = debajo.filter(|c| *c != Cuadro::Negro);
+        if nuevo != self.cuadro {
+            let antes = std::mem::replace(&mut self.cuadro, nuevo);
+            let cambia_contenido = antes.contenido() != self.cuadro.contenido();
+            // Cambiar letra o fondo no se anima; cambiar de texto, sí.
+            self.anterior = cambia_contenido.then_some((antes, self.ahora));
+        }
+    }
+
+    /// El cuadro de lo que está en vivo (o de la portada), sin el negro.
+    fn armar(&mut self, vivo: Option<Vivo>, portada: Option<Iglesia>) -> Cuadro {
+        match vivo {
+            _ if portada.is_some() => {
                 let mut i = portada.unwrap_or_default();
                 let se_ve = self.ciudad_en_portada(&i.ciudad);
                 // Guardada en otro proyector, la ciudad puede no entrar en
@@ -937,7 +971,7 @@ impl Estado {
                 i.ciudad = se_ve;
                 Cuadro::Portada(i)
             }
-            (Some(v), false) => {
+            Some(v) => {
                 let (w, h) = self.resolucion();
                 let lamina = self.fondo.lamina();
                 let mut d =
@@ -968,13 +1002,7 @@ impl Estado {
                     Cuadro::Diapositiva(d)
                 }
             }
-            _ => Cuadro::Negro,
-        };
-        if nuevo != self.cuadro {
-            let antes = std::mem::replace(&mut self.cuadro, nuevo);
-            let cambia_contenido = antes.contenido() != self.cuadro.contenido();
-            // Cambiar letra o fondo no se anima; cambiar de texto, sí.
-            self.anterior = cambia_contenido.then_some((antes, self.ahora));
+            None => Cuadro::Negro,
         }
     }
 

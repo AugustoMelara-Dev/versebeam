@@ -543,6 +543,24 @@ fn capturas_el_formulario_no_corta_el_nombre_en_silencio() {
     assert!(e.app.estado.aviso.as_deref().is_some_and(|a| a.contains("80 letras")), "{:?}", e.app.estado.aviso);
 }
 
+/// Ronda 16: en negro, la miniatura tenue del panel está armada para el
+/// proyector de ahora, no para el anterior (se salía de su cuadro).
+#[test]
+fn capturas_en_negro_la_miniatura_es_del_proyector_de_ahora() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::Negro);
+    e.pantallas(&[(1366, 768), (800, 600)], false);
+    e.esperar(100);
+    match &e.app.ultimo {
+        Some(versebeam_core::estado::Cuadro::Diapositiva(d)) => assert_eq!((d.ancho, d.alto), (800, 600)),
+        otro => panic!("{otro:?}"),
+    }
+}
+
 /// Ronda 15: si Guardar falla, el formulario sigue abierto y el aviso se lee
 /// dentro de él, no en la barra, detrás del velo.
 #[test]

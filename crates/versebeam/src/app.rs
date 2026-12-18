@@ -8,6 +8,7 @@ use iced::{Element, Event, Size, Subscription, Task, event, window};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+use versebeam_core::estado::revisar_iglesia;
 use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     Biblia,
@@ -332,6 +333,9 @@ impl App {
         self.laminas.preparar(&self.estado, self.listo.as_ref());
         if !self.estado.presentando() {
             self.ultimo = None;
+        } else if self.estado.negro() {
+            // Lo que «Mostrar» proyectaría, armado para el proyector de ahora.
+            self.ultimo = self.estado.debajo().cloned();
         } else if let Some(c @ (Cuadro::Diapositiva(_) | Cuadro::Portada(_))) = self.estado.visible() {
             self.ultimo = Some(c.clone());
         }
@@ -499,12 +503,17 @@ impl App {
                 match sistema::importar(&ruta) {
                     Ok((paquete, logo)) => {
                         self.estado.aplicar(&paquete.preferencias);
-                        if let Some(i) = paquete.iglesia {
+                        // `importar` ya rechazó lo que no entra y guardó la
+                        // portada revisada; acá se sabe si se acortó.
+                        let revisada = paquete.iglesia.as_ref().and_then(|i| revisar_iglesia(i).ok());
+                        let acortada = revisada.as_ref().is_some_and(|(_, a)| *a);
+                        if let Some((i, _)) = revisada {
                             self.estado.iglesia = Some(i);
                         }
                         self.logo = logo.and_then(Logo::leer);
                         self.abrir_formulario();
-                        self.estado.aviso = Some(t("config.importada").to_owned());
+                        let clave = if acortada { "config.importada_acortada" } else { "config.importada" };
+                        self.estado.aviso = Some(t(clave).to_owned());
                     }
                     Err(e) => self.estado.aviso = Some(tf("error.importar", &[&e])),
                 }

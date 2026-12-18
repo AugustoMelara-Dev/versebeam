@@ -59,6 +59,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Con el panel cerca de su tamaño mínimo (960×600), el botón de la Biblia baja a su renglón y el título del capítulo entra entero. Las capturas dibujan el panel con ese mínimo, como la ventana.
 - Guiones: `esperar`, `clic`, `opcion` y `elegir-pantalla` fuera de rango son error; `captura` lleva un nombre sin carpetas; `duplicadas` vale en cualquier lugar de `pantallas`; `ver.txt` se escribe en el momento. `versebeam` y `cargo xtask` nombran lo que no entienden.
 - Si Windows extiende las pantallas mientras la app pregunta por las duplicadas, la pregunta se cierra y F5 presenta en el proyector (antes «Proyectar igual» proyectaba en la laptop). Si la portada no se puede guardar, el aviso se lee dentro del formulario. `cargo xtask` también nombra una tarea que no existe.
+- Una configuración importada, o la portada guardada en la carpeta, pasa por las mismas reglas que el formulario: lo que no se puede dibujar no entra y lo largo se acorta con aviso. Si Windows duplica las pantallas en medio del culto, la proyección tapa el panel en negro (Esc muestra). En negro, el panel muestra tenue lo que «Mostrar» va a proyectar, del tamaño del proyector conectado.
 
 ## [0.1.0]
 
