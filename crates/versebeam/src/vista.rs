@@ -905,7 +905,7 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
     // Un nombre de archivo larguísimo ocuparía renglones y empujaría los
     // botones: se muestra en uno, acortado por el medio (se ve la extensión).
     let logo = match &app.logo_borrador {
-        Some(r) => r.file_name().map_or(String::new(), |n| acortar_al_medio(&n.to_string_lossy(), 44)),
+        Some(r) => r.file_name().map_or(String::new(), |n| acortar_al_medio(&n.to_string_lossy(), 36)),
         None => t("ajustes.sin_logo").to_owned(),
     };
     let mut botones_logo =
@@ -927,11 +927,14 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
             campo(CIUDAD, t("ajustes.ciudad_ejemplo"), &app.borrador.ciudad, Msj::BorradorCiudad)
         ]
         .spacing(6),
+        // El nombre en su renglón, sin partirse: 36 letras entran aunque
+        // sean todas anchas; si no, se recorta y no pisa nada.
         column![
             etiqueta(t("ajustes.logo")),
-            row![text(logo).size(15).width(Fill), botones_logo].spacing(12).align_y(Center)
+            container(text(logo).size(15).wrapping(iced::widget::text::Wrapping::None)).width(Fill).clip(true),
+            botones_logo
         ]
-        .spacing(6),
+        .spacing(8),
     ]
     .spacing(18);
     if !app.bienvenida {

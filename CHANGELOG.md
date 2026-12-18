@@ -66,7 +66,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Importar una configuración sin portada deja la portada guardada y su logo como estaban. Esc en Ajustes cierra sin perder lo escrito: queda para la próxima vez y se avisa (Cancelar lo descarta).
 - El logo nuevo sale cada vez que se manda algo (Enter, ↓ ↑, F6), aunque sea lo mismo que estaba, y nunca sin mandar (la letra o un proyector nuevo no lo sacan).
 - Importar con algo escrito sin guardar en Ajustes no se hace: el aviso pide guardarlo o tocar Cancelar.
-- Ajustes se desplaza si no entra en el panel, y el nombre del archivo del logo va en un renglón: Guardar y Cancelar siempre se leen.
+- Ajustes se desplaza si no entra en el panel, y el nombre del archivo del logo va en su propio renglón, arriba de los botones: Guardar y Cancelar siempre se leen.
+- Un logo de más de 10 veces más ancho que alto (o al revés) se rechaza con un aviso: su placa pedía cientos de megas.
 
 ## [0.1.0]
 

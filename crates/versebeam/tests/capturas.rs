@@ -869,6 +869,50 @@ fn capturas_ajustes_con_nombre_de_logo_largo_deja_ver_los_botones() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Ronda 24: el nombre del archivo del logo va en su propio renglón, arriba
+/// de los botones, y nunca se parte: ni con letras anchas.
+#[test]
+fn capturas_el_nombre_del_logo_va_en_un_renglon_sin_tapar_los_botones() {
+    let _t = turno();
+    let dir = carpeta("logo-ancho");
+    for (n, tam) in
+        [(format!("{}.png", "M".repeat(30)), (960.0, 600.0)), (format!("{}.png", "W".repeat(32)), (1366.0, 768.0))]
+    {
+        let ruta = dir.join(&n);
+        std::fs::write(&ruta, "no importa").expect("logo");
+        let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+        e.pantallas(&[(1366, 768), (1920, 1080)], false);
+        e.enviar(Mensaje::EditarIglesia);
+        let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+        let mut sim = Simulator::with_size(ajustes(), Size::new(tam.0, tam.1), vista::panel(&e.app));
+        let elegir = sim.find("Elegir").expect("Elegir").bounds();
+        let nombre = sim.find(n.as_str()).unwrap_or_else(|_| panic!("no se ve el nombre {n}")).bounds();
+        assert!(nombre.height < 30.0, "{n}: el nombre se partió en renglones: {nombre:?}");
+        assert!(nombre.y + nombre.height <= elegir.y, "{n}: el nombre está al lado de «Elegir»: {nombre:?} {elegir:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Ronda 24: un logo diez veces más ancho que alto (o al revés) se rechaza: su
+/// placa pediría cientos de megas (4096×1 serían 1,7 GB) y tumbaría la app.
+#[test]
+fn capturas_un_logo_demasiado_alargado_se_rechaza() {
+    let dir = carpeta("logo-alargado");
+    let png = |w: u32, h: u32| {
+        let r = dir.join(format!("{w}x{h}.png"));
+        versebeam::captura::guardar_png(&r, &vec![200; (w * h * 4) as usize], w, h).expect("png");
+        r
+    };
+    assert!(versebeam::captura::leer_logo(&png(400, 40)).is_some(), "10 a 1 sí entra");
+    assert!(versebeam::captura::leer_logo(&png(4096, 8)).is_none(), "4096×8");
+    assert!(versebeam::captura::leer_logo(&png(8, 400)).is_none(), "8×400");
+    let svg = dir.join("fino.svg");
+    std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" width="10000" height="1"><rect width="10000" height="1" fill="#e0e0e0"/></svg>"##)
+        .expect("svg");
+    assert!(versebeam::captura::leer_logo(&svg).is_none(), "svg 10000×1");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Con una sola pantalla y el formulario de la portada abierto, Esc cierra el
 /// formulario: el panel no dice «Esc vuelve».
 #[test]

@@ -456,9 +456,13 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
 /// de alto (o menos, si es muy ancho).
 pub fn leer_logo(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let svg = ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-    if !svg {
-        return leer_png(ruta);
-    }
+    let (rgba, w, h) = if svg { leer_svg(ruta)? } else { leer_png(ruta)? };
+    // Más de 10 a 1: la placa del logo pediría cientos de megas (y en la
+    // esquina o la portada sería una raya).
+    (u64::from(w) <= 10 * u64::from(h) && u64::from(h) <= 10 * u64::from(w)).then_some((rgba, w, h))
+}
+
+fn leer_svg(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let datos = std::fs::read(ruta).ok()?;
     let arbol = resvg::usvg::Tree::from_data(&datos, &resvg::usvg::Options::default()).ok()?;
     let t = arbol.size();
