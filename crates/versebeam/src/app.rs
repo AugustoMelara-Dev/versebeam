@@ -136,6 +136,9 @@ pub struct App {
     /// salen con lo próximo que mande el operador, no al guardar Ajustes.
     pub logo_vivo: Option<Logo>,
     pub esquina_vivo: bool,
+    /// Los de lo que estaba antes: el fundido se lo lleva como era.
+    pub logo_antes: Option<Logo>,
+    pub esquina_antes: bool,
     vivo_clave: Option<Cuadro>,
     /// Lo escrito en el formulario cuando se cerró solo (las pantallas se
     /// duplicaron): al abrirlo otra vez sigue ahí.
@@ -259,6 +262,8 @@ impl App {
             ultimo: None,
             logo_vivo: None,
             esquina_vivo: false,
+            logo_antes: None,
+            esquina_antes: false,
             vivo_clave: None,
             borrador_pendiente: false,
             panel: None,
@@ -354,8 +359,8 @@ impl App {
         // El logo de lo que está al aire cambia solo con lo que el operador manda.
         let al_aire = self.estado.visible().cloned();
         if !self.estado.presentando() || al_aire != self.vivo_clave {
-            self.logo_vivo = self.logo.clone();
-            self.esquina_vivo = self.estado.logo_en_esquina;
+            self.logo_antes = std::mem::replace(&mut self.logo_vivo, self.logo.clone());
+            self.esquina_antes = std::mem::replace(&mut self.esquina_vivo, self.estado.logo_en_esquina);
             self.vivo_clave = al_aire;
         }
         let (w, h) = self.estado.resolucion();

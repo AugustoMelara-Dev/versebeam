@@ -123,6 +123,8 @@ pub fn proyeccion(app: &App) -> Element<'_, Msj> {
         portadas: &app.portadas,
         ventana: true,
         esquina: app.esquina_vivo,
+        logo_anterior: app.logo_antes.as_ref(),
+        esquina_anterior: app.esquina_antes,
         atenuado: false,
     };
     mouse_area(canvas::Canvas::new(lienzo).width(Fill).height(Fill)).interaction(mouse::Interaction::Hidden).into()
@@ -144,6 +146,9 @@ pub struct Lienzo<'a> {
     pub ventana: bool,
     /// El logo chico en la esquina de cada versículo.
     pub esquina: bool,
+    /// El logo y la esquina del cuadro anterior (el que se va en el fundido).
+    pub logo_anterior: Option<&'a Logo>,
+    pub esquina_anterior: bool,
     /// En negro, el monitor muestra tenue lo que vuelve con «Mostrar».
     pub atenuado: bool,
 }
@@ -172,25 +177,33 @@ impl canvas::Program<Msj> for Lienzo<'_> {
         }
         if self.atenuado {
             f.fill_rectangle(Point::ORIGIN, b.size(), Color::BLACK);
-            capa(&mut f, self.cuadro, self, 0.25, 1.0, true);
-            return [Some(f.into_geometry()), esquina(r, b, self.cuadro, self, 0.25)].into_iter().flatten().collect();
+            capa(&mut f, self.cuadro, self, 0.25, 1.0, true, self.logo);
+            return [Some(f.into_geometry()), esquina(r, b, self.cuadro, self, 0.25, self.logo, self.esquina)]
+                .into_iter()
+                .flatten()
+                .collect();
         }
         let logo = match self.anterior {
             Some((c, a)) => {
                 let o = opacidades(a);
-                capa(&mut f, c, self, 1.0, o.texto_anterior, true);
+                // El cuadro que se va lleva el logo que tenía.
+                capa(&mut f, c, self, 1.0, o.texto_anterior, true, self.logo_anterior);
                 let otro_fondo = !mismo_fondo(c, self.cuadro, self.fondo);
                 let alfa = if otro_fondo { o.fondo_nuevo } else { 1.0 };
-                capa(&mut f, self.cuadro, self, alfa, o.texto_nuevo, otro_fondo);
-                // El logo no parpadea entre dos versículos: se queda.
+                capa(&mut f, self.cuadro, self, alfa, o.texto_nuevo, otro_fondo, self.logo);
+                let nuevo = |a| esquina(r, b, self.cuadro, self, a, self.logo, self.esquina);
+                // El logo no parpadea entre dos versículos con el mismo logo: se queda.
+                let mismo = self.esquina == self.esquina_anterior
+                    && self.logo.map(|l| &l.ruta) == self.logo_anterior.map(|l| &l.ruta);
                 match (c, self.cuadro) {
-                    (Cuadro::Diapositiva(_), Cuadro::Diapositiva(_)) => esquina(r, b, self.cuadro, self, 1.0),
-                    _ => esquina(r, b, c, self, o.texto_anterior).or_else(|| esquina(r, b, self.cuadro, self, alfa)),
+                    (Cuadro::Diapositiva(_), Cuadro::Diapositiva(_)) if mismo => nuevo(1.0),
+                    _ => esquina(r, b, c, self, o.texto_anterior, self.logo_anterior, self.esquina_anterior)
+                        .or_else(|| nuevo(alfa)),
                 }
             }
             None => {
-                capa(&mut f, self.cuadro, self, 1.0, 1.0, true);
-                esquina(r, b, self.cuadro, self, 1.0)
+                capa(&mut f, self.cuadro, self, 1.0, 1.0, true, self.logo);
+                esquina(r, b, self.cuadro, self, 1.0, self.logo, self.esquina)
             }
         };
         [Some(f.into_geometry()), logo].into_iter().flatten().collect()
@@ -226,7 +239,15 @@ fn con(c: Color, a: f32) -> Color {
     Color { a: c.a * a, ..c }
 }
 
-fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f32, fondo_tambien: bool) {
+fn capa(
+    f: &mut canvas::Frame,
+    c: &Cuadro,
+    l: &Lienzo,
+    alfa: f32,
+    alfa_texto: f32,
+    fondo_tambien: bool,
+    logo: Option<&Logo>,
+) {
     let (fondo, tinta) = colores(l.fondo);
     let tam = f.size();
     let (w, h) = (tam.width, tam.height);
@@ -280,7 +301,7 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
             for x in &p.nombre {
                 f.fill_text(texto(x, p.tam_nombre, p.alto_nombre, SERIF_SEMI, s, con(tinta, a)));
             }
-            if let Some(logo) = l.logo {
+            if let Some(logo) = logo {
                 let alto = h * versebeam_core::maqueta::LOGO_PORTADA;
                 let ancho_logo = (alto * logo.ancho as f32 / logo.alto.max(1) as f32).min(ancho * 0.6);
                 let alto = ancho_logo * logo.alto as f32 / logo.ancho.max(1) as f32;
@@ -295,8 +316,16 @@ fn capa(f: &mut canvas::Frame, c: &Cuadro, l: &Lienzo, alfa: f32, alfa_texto: f3
 /// El logo chico arriba a la derecha, donde el texto nunca llega. Va en su
 /// propia capa: en un mismo cuadro las imágenes se pintan después de los
 /// trazos y la lámina taparía la placa.
-fn esquina(r: &Renderer, b: Rectangle, c: &Cuadro, l: &Lienzo, alfa: f32) -> Option<canvas::Geometry> {
-    let (Cuadro::Diapositiva(_), true, Some(logo)) = (c, l.esquina, l.logo) else { return None };
+fn esquina(
+    r: &Renderer,
+    b: Rectangle,
+    c: &Cuadro,
+    l: &Lienzo,
+    alfa: f32,
+    logo: Option<&Logo>,
+    esquina: bool,
+) -> Option<canvas::Geometry> {
+    let (Cuadro::Diapositiva(_), true, Some(logo)) = (c, esquina, logo) else { return None };
     let mut f = canvas::Frame::new(r, b.size());
     let (w, h) = (b.width, b.height);
     let alto = h * 0.065;
@@ -688,6 +717,8 @@ fn monitor(app: &App) -> Element<'_, Msj> {
                 portadas: &app.portadas,
                 ventana: false,
                 esquina: app.esquina_vivo,
+                logo_anterior: app.logo_antes.as_ref(),
+                esquina_anterior: app.esquina_antes,
                 atenuado,
             }),
             interior,
@@ -771,6 +802,8 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         portadas: &[],
         ventana: false,
         esquina: e.logo_en_esquina,
+        logo_anterior: app.logo.as_ref(),
+        esquina_anterior: e.logo_en_esquina,
         atenuado: false,
     });
     let titulo = text(pa.titulo()).size(24).font(SERIF_SEMI).line_height(1.2);

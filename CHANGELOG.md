@@ -61,6 +61,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Si Windows extiende las pantallas mientras la app pregunta por las duplicadas, la pregunta se cierra y F5 presenta en el proyector (antes «Proyectar igual» proyectaba en la laptop). Si la portada no se puede guardar, el aviso se lee dentro del formulario. `cargo xtask` también nombra una tarea que no existe.
 - Una configuración importada, o la portada guardada en la carpeta, pasa por las mismas reglas que el formulario: lo que no se puede dibujar no entra y lo largo se acorta con aviso. Si Windows duplica las pantallas en medio del culto, la proyección tapa el panel en negro (Esc muestra). En negro, el panel muestra tenue lo que «Mostrar» va a proyectar, del tamaño del proyector conectado.
 - Con algo al aire, guardar Ajustes no cambia lo que ve la iglesia: el logo y el logo en la esquina nuevos salen con lo próximo que se mande. Importar una configuración espera a que termine la presentación. Si la portada no se puede guardar (el disco o un logo que no es imagen), el formulario sigue abierto con lo escrito. Si las pantallas se duplican con el formulario abierto, lo escrito no se pierde. Una configuración guardada con el Bloc de notas (con BOM) se importa.
+- Con una sola pantalla y el panel a la vista, si Windows duplica al conectar el proyector, la proyección tapa el panel en negro. El fundido se lleva lo que estaba al aire con el logo que tenía.
 
 ## [0.1.0]
 

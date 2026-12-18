@@ -580,6 +580,43 @@ fn capturas_guardar_ajustes_no_cambia_lo_que_esta_al_aire() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Ronda 18: después de guardar otro logo con la portada al aire, el fundido
+/// a negro se lleva la portada con el logo que tenía, no con el nuevo.
+#[test]
+fn capturas_el_fundido_se_lleva_la_portada_con_su_logo() {
+    let _t = turno();
+    let dir = carpeta("logos");
+    let (rojo, azul) = (dir.join("rojo.svg"), dir.join("azul.svg"));
+    std::fs::write(&rojo, LOGO.replace("#e0e0e0", "#e02020")).expect("logo");
+    std::fs::write(&azul, LOGO.replace("#e0e0e0", "#2040e0")).expect("logo");
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::ElegirFondo(Fondo::Oscuro));
+    e.app.estado.iglesia = Some(Iglesia { nombre: "Iglesia Central".into(), ciudad: "Lima".into() });
+    e.app.logo = versebeam::app::Logo::leer(rojo);
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::Portada);
+    e.esperar(1000);
+    let azules = |px: &[u8]| px.chunks(4).filter(|p| p[2] > 150 && p[0] < 100).count();
+    let rojos = |px: &[u8]| px.chunks(4).filter(|p| p[0] > 150 && p[2] < 100).count();
+    let px = e.proyeccion().0;
+    assert!(rojos(&px) > 0 && azules(&px) == 0, "la portada no lleva el logo rojo");
+    let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    let _ = e.app.update(Msj::LogoElegido(Some(azul)));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
+    e.esperar(1000);
+    assert_eq!(azules(&e.proyeccion().0), 0, "guardar cambió el logo al aire");
+    e.enviar(Mensaje::Negro);
+    e.esperar(20);
+    assert_eq!(azules(&e.proyeccion().0), 0, "el fundido muestra el logo nuevo en la portada que se va");
+    // Con lo próximo que se manda, sí sale el logo nuevo.
+    e.enviar(Mensaje::Negro);
+    e.esperar(1000);
+    assert!(azules(&e.proyeccion().0) > 0, "el logo nuevo no salió");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Ronda 17: si la portada no se puede guardar (un logo que no es imagen o
 /// el disco), el formulario sigue abierto con lo escrito, el aviso se lee
 /// adentro y la portada de antes sigue siendo la guardada.

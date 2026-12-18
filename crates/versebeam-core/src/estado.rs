@@ -614,11 +614,14 @@ impl Estado {
                     self.confirmar = None;
                 }
                 // Windows duplicó las pantallas en medio del culto: la iglesia
-                // vería el panel. La proyección lo tapa (en negro, como todo
-                // cambio de pantalla), como con «Proyectar igual»; una pregunta
-                // o el formulario quedarían escondidos detrás: se cierran.
+                // vería el panel (también con una sola pantalla y el panel a la
+                // vista). La proyección lo tapa (en negro, como todo cambio de
+                // pantalla), como con «Proyectar igual»; una pregunta o el
+                // formulario quedarían escondidos detrás: se cierran.
                 let duplicadas = self.pantallas.duplicadas;
-                if let Some(s) = self.sesion.as_mut().filter(|s| duplicadas && !s.superpuesta) {
+                if let Some(s) =
+                    self.sesion.as_mut().filter(|s| duplicadas && !(s.superpuesta && s.superpuesta_visible))
+                {
                     s.superpuesta = true;
                     s.superpuesta_visible = true;
                     self.confirmar = None;

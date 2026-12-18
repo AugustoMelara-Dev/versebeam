@@ -210,6 +210,29 @@ fn pantallas_que_se_duplican_en_medio_del_culto_tapan_el_panel() {
     }
 }
 
+/// Ronda 18: con una sola pantalla y el panel a la vista (Esc, la pregunta
+/// de F5 o el formulario de F6), si Windows duplica al conectar el proyector
+/// la iglesia vería el panel: la proyección lo tapa en negro y se cierran la
+/// pregunta y el formulario.
+#[test]
+fn pantallas_una_sola_que_se_duplica_con_el_panel_a_la_vista_lo_tapa() {
+    let duplicadas = Pantallas { lista: vec![p(1, 0), p(2, 0)], duplicadas: true, panel: Some(1) };
+    for abierto in [Mensaje::Escape, Mensaje::Presentar, Mensaje::Portada] {
+        let mut e = con(vec![p(1, 0)], false, 1);
+        e.actualizar(Mensaje::Presentar);
+        mandar(&mut e, "jn316");
+        e.actualizar(abierto.clone());
+        assert!(!e.superpuesta_visible(), "{abierto:?}");
+        e.actualizar(Mensaje::Pantallas(duplicadas.clone()));
+        assert!(e.superpuesta_visible(), "{abierto:?}: la iglesia ve el panel");
+        assert!(e.negro(), "{abierto:?}");
+        assert_eq!(e.confirmar, None, "{abierto:?}");
+        assert!(!e.editar_iglesia, "{abierto:?}");
+        e.actualizar(Mensaje::Escape);
+        assert!(es_texto(&e) && e.superpuesta_visible(), "{abierto:?}");
+    }
+}
+
 /// Ronda 16: en negro el panel muestra tenue lo que «Mostrar» proyectaría,
 /// armado para el proyector de ahora: el del proyector anterior se salía de
 /// su cuadro y pisaba los botones.
