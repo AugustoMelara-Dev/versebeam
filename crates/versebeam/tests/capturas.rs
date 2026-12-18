@@ -580,6 +580,31 @@ fn capturas_guardar_ajustes_no_cambia_lo_que_esta_al_aire() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Ronda 20: Esc en Ajustes cierra el formulario, pero lo escrito no se
+/// pierde sin avisar: queda en Ajustes y se dice. Sin cambios, cierra y nada más.
+#[test]
+fn capturas_esc_en_ajustes_no_pierde_lo_escrito() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    let _ = e.app.update(Msj::Estado(Mensaje::Escape));
+    assert!(!e.app.estado.editar_iglesia);
+    assert_eq!(e.app.estado.aviso, None, "sin cambios no hay nada que avisar");
+    let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
+    let _ = e.app.update(Msj::Estado(Mensaje::Escape));
+    assert!(!e.app.estado.editar_iglesia);
+    let aviso = e.app.estado.aviso.clone().unwrap_or_default();
+    assert!(aviso.contains("Ajustes"), "se cerró sin decir dónde quedó lo escrito: {aviso:?}");
+    let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    assert_eq!(e.app.borrador.nombre, "Iglesia Central", "Esc perdió lo escrito");
+    // Cancelar sí descarta, a propósito.
+    let _ = e.app.update(Msj::Estado(Mensaje::Cancelar));
+    let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    assert_eq!(e.app.borrador.nombre, "");
+}
+
 /// Ronda 18: después de guardar otro logo con la portada al aire, el fundido
 /// a negro se lleva la portada con el logo que tenía, no con el nuevo.
 #[test]

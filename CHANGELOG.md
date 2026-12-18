@@ -63,6 +63,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Con algo al aire, guardar Ajustes no cambia lo que ve la iglesia: el logo y el logo en la esquina nuevos salen con lo próximo que se mande. Importar una configuración espera a que termine la presentación. Si la portada no se puede guardar (el disco o un logo que no es imagen), el formulario sigue abierto con lo escrito. Si las pantallas se duplican con el formulario abierto, lo escrito no se pierde. Una configuración guardada con el Bloc de notas (con BOM) se importa.
 - Con una sola pantalla y el panel a la vista, si Windows duplica al conectar el proyector, la proyección tapa el panel en negro. El fundido se lleva lo que estaba al aire con el logo que tenía.
 - Enter en un campo de Ajustes solo guarda: ya no manda también lo escrito en el buscador. El logo nuevo no sale con «Mostrar» ni con Esc: sale con lo próximo que se mande.
+- Importar una configuración sin portada deja la portada guardada y su logo como estaban. Esc en Ajustes cierra sin perder lo escrito: queda para la próxima vez y se avisa (Cancelar lo descarta).
 
 ## [0.1.0]
 

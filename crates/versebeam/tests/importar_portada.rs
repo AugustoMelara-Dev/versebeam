@@ -78,6 +78,27 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
     std::fs::write(&bom, format!("\u{feff}{texto}")).expect("escribir");
     assert!(sistema::importar(&bom).is_ok(), "{:?}", sistema::importar(&bom).err());
 
+    // Ronda 20: una configuración sin portada (la que exporta una computadora
+    // donde se eligió «Ahora no») no toca la portada guardada ni su logo.
+    let svg = base.join("verde.svg");
+    std::fs::write(
+        &svg,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#20e020"/></svg>"##,
+    )
+    .expect("logo");
+    let con_logo = Iglesia { nombre: "Iglesia con logo".into(), ciudad: String::new() };
+    let guardado = sistema::guardar_iglesia(&con_logo, Some(&svg)).expect("guardar").expect("logo guardado");
+    let sin_portada = base.join("sin-portada.config");
+    sistema::exportar(&sin_portada, &Estado::new(Arc::new(Biblia::rv1909())), None).expect("exportar");
+    let mut en = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    en.app.estado.iglesia = Some(con_logo.clone());
+    en.app.logo = versebeam::app::Logo::leer(guardado.clone());
+    let _ = en.app.update(Msj::Importado(Some(sin_portada)));
+    assert!(en.app.logo.is_some(), "importar sin portada sacó el logo");
+    assert_eq!(en.app.logo_borrador.as_ref(), Some(&guardado), "Ajustes dice «Sin logo» y guardar lo borraría");
+    assert_eq!(en.app.estado.iglesia.as_ref(), Some(&con_logo));
+    assert_eq!(sistema::leer_iglesia().map(|(i, l)| (i.nombre, l.is_some())), Some((con_logo.nombre.clone(), true)));
+
     // Escrita a mano en la carpeta tampoco entra.
     let portada = base.join("config").join("portada.txt");
     std::fs::write(&portada, "nombre\tIglesia \u{202E}Central\nciudad\tLima\n").expect("escribir");

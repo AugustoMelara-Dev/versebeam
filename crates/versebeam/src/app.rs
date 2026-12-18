@@ -554,7 +554,10 @@ impl App {
                         if let Some((i, _)) = revisada {
                             self.estado.iglesia = Some(i);
                         }
-                        self.logo = logo.and_then(Logo::leer);
+                        // Sin portada en el paquete, la guardada y su logo quedan como estaban.
+                        if paquete.iglesia.is_some() {
+                            self.logo = logo.and_then(Logo::leer);
+                        }
                         self.abrir_formulario();
                         let clave = if acortada { "config.importada_acortada" } else { "config.importada" };
                         self.estado.aviso = Some(t(clave).to_owned());
@@ -573,6 +576,8 @@ impl App {
         let editando = self.estado.editar_iglesia;
         let iglesia_antes = self.estado.iglesia.clone();
         let por_pantallas = matches!(m, Mensaje::Pantallas(_));
+        // Esc cierra Ajustes sin guardar: lo escrito queda para la próxima vez.
+        let por_esc = editando && matches!(m, Mensaje::Escape) && self.borrador_cambiado();
         let mut tareas = Vec::new();
         for efecto in self.estado.actualizar(m) {
             tareas.push(match efecto {
@@ -610,6 +615,9 @@ impl App {
         if editando && !self.estado.editar_iglesia && por_pantallas {
             self.borrador_pendiente = true;
             self.estado.aviso = Some(t("aviso.formulario_cerrado").to_owned());
+        } else if por_esc && !self.estado.editar_iglesia {
+            self.borrador_pendiente = true;
+            self.estado.aviso = Some(t("aviso.formulario_esc").to_owned());
         }
         self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
         self.preparar();
@@ -650,6 +658,14 @@ impl App {
     }
 
     /// El formulario arranca con lo guardado.
+    /// Si en Ajustes hay algo escrito que no está guardado.
+    fn borrador_cambiado(&self) -> bool {
+        self.borrador != self.estado.iglesia.clone().unwrap_or_default()
+            || self.logo_borrador != self.logo.as_ref().map(|l| l.ruta.clone())
+            || self.borrador_esquina != self.estado.logo_en_esquina
+            || self.borrador_novedades != self.estado.buscar_novedades
+    }
+
     pub fn abrir_formulario(&mut self) {
         self.borrador = self.estado.iglesia.clone().unwrap_or_default();
         self.logo_borrador = self.logo.as_ref().map(|l| l.ruta.clone());
