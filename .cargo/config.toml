@@ -1,4 +1,7 @@
 # El runtime de C va dentro del .exe: abre en una PC sin el «Visual C++
-# Redistributable». scripts/imports.ps1 lo comprueba (check.ps1 y la CI).
+# Redistributable». `cargo xtask check` lo comprueba (también en el CI).
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+[alias]
+xtask = "run --quiet --release --package xtask --"

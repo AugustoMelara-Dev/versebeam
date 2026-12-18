@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versebeam: programa gratis para proyectar versículos en la iglesia</title>
+<meta name="description" content="Versebeam proyecta versículos de la Biblia Reina-Valera 1909 en la iglesia: escribís la cita, apretás Enter y sale en pantalla completa. Gratis, de código abierto y sin internet, para Windows 10 y 11.">
+<link rel="canonical" href="https://augustomelara-dev.github.io/versebeam/">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icono-180.png">
+
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_419">
+<meta property="og:site_name" content="Versebeam">
+<meta property="og:title" content="Versebeam: la Palabra en el proyector, al instante">
+<meta property="og:description" content="Escribís la cita, apretás Enter y la iglesia la ve en grande. Gratis, sin internet y de código abierto, para Windows.">
+<meta property="og:url" content="https://augustomelara-dev.github.io/versebeam/">
+<meta property="og:image" content="https://augustomelara-dev.github.io/versebeam/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Versebeam: el ícono del proyector de cuadritos y Juan 3:16 proyectado">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preload" href="fuentes/SourceSans3-Semibold.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+  @font-face { font-family: "Source Sans 3"; src: url("fuentes/SourceSans3-Regular.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "Source Sans 3"; font-weight: 600; src: url("fuentes/SourceSans3-Semibold.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "Source Serif 4 Subhead"; src: url("fuentes/SourceSerif4Subhead-Regular.ttf") format("truetype"); font-display: swap; }
+
+  :root {
+    color-scheme: dark;
+    --negro: #0b0b0d; --caja: #121215; --caja2: #18181b; --linea: #27272a; --gris: #52525b;
+    --tenue: #a1a1aa; --tinta: #e4e4e7; --blanco: #fafafa; --celeste: #1ec8f0;
+    --sans: "Source Sans 3", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --serif: "Source Serif 4 Subhead", Georgia, serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html { background: var(--negro); color: var(--tinta); font: 17px/1.6 var(--sans); scroll-padding-top: 80px; }
+  body { margin: 0; overflow-x: clip; }
+  img, svg { max-width: 100%; display: block; }
+  img { height: auto; }
+  a { color: inherit; text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--celeste); outline-offset: 3px; border-radius: 6px; }
+  .ancho { max-width: 1200px; margin: 0 auto; padding: 0 max(5vw, 16px); }
+  h1, h2, h3 { font-weight: 600; color: var(--blanco); }
+  p { margin: 0; }
+
+  /* Cabecera */
+  header { position: sticky; top: 0; z-index: 10; background: rgb(11 11 13 / .78); backdrop-filter: blur(12px); border-bottom: 1px solid var(--linea); }
+  header .ancho { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+  .marca img { height: 36px; width: auto; }
+  nav { display: flex; align-items: center; gap: 26px; }
+  nav a { color: var(--tenue); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--blanco); }
+
+  .boton { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 24px; border-radius: 10px;
+           background: var(--blanco); color: var(--negro); font-weight: 600; text-decoration: none; font-size: 17px;
+           transition: transform .15s, background .15s; }
+  .boton:hover { background: #fff; transform: translateY(-1px); }
+  .boton.chico { min-height: 38px; padding: 0 16px; font-size: 15px; border-radius: 8px; }
+  .boton.hueco { background: transparent; color: var(--tinta); border: 1px solid var(--linea); }
+  .boton.hueco:hover { border-color: var(--gris); background: var(--caja); }
+  .boton svg { width: 19px; height: 19px; flex: none; }
+
+  /* Portada */
+  .portada { position: relative; padding: 56px 0 40px; text-align: center; isolation: isolate; }
+  .portada::before { content: ""; position: absolute; inset: 0 0 -120px; z-index: -1;
+    background-image: radial-gradient(var(--linea) 1.2px, transparent 1.2px); background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 70% 65% at 50% 35%, #000 30%, transparent 75%); }
+  .haz { width: min(300px, 64vw); height: auto; margin: 0 auto 36px; overflow: visible; }
+  .haz .l { fill: #d4d4d8; }
+  .haz .g { fill: var(--gris); }
+  .haz .c { fill: var(--celeste); filter: drop-shadow(0 0 3px rgb(30 200 240 / .8)); }
+  .version { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--linea); background: var(--caja);
+             border-radius: 99px; padding: 5px 14px; font-size: 14px; color: var(--tenue); margin-bottom: 22px; text-decoration: none; }
+  .version b { color: var(--celeste); font-weight: 600; }
+  h1 { font-size: clamp(40px, 6.4vw, 76px); line-height: 1.02; letter-spacing: -.035em; margin: 0 auto 22px; max-width: 18ch; }
+  .bajada { color: var(--tenue); font-size: clamp(18px, 2vw, 21px); max-width: 50ch; margin: 0 auto 34px; }
+  .acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .letra-chica { color: var(--gris); font-size: 14px; margin-top: 18px; }
+
+  /* Demostración */
+  .demo { margin: 64px auto 0; max-width: 1080px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; text-align: left; }
+  .ventana { background: var(--caja); border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; }
+  .ventana .barra { display: flex; align-items: center; gap: 7px; padding: 12px 14px; border-bottom: 1px solid var(--linea); color: var(--gris); font-size: 13px; }
+  .ventana .barra i { width: 10px; height: 10px; border-radius: 50%; background: var(--linea); }
+  .ventana .barra span { margin-left: 8px; }
+  .busca { margin: 18px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--gris); background: var(--negro); border-radius: 9px; padding: 11px 14px; font-family: var(--mono); font-size: 16px; color: var(--blanco); min-height: 48px; }
+  .busca svg { width: 18px; height: 18px; color: var(--tenue); flex: none; }
+  .cursor { display: inline-block; width: 2px; height: 20px; background: var(--celeste); margin-left: 1px; animation: parpadeo 1s steps(1) infinite; vertical-align: -4px; }
+  .opcion { margin: 0 18px 18px; padding: 12px 14px; border-radius: 9px; background: var(--caja2); border: 1px solid var(--linea); }
+  .opcion strong { color: var(--blanco); display: block; font-size: 15px; }
+  .opcion small { color: var(--tenue); font-size: 14px; }
+  .tecla-enter { margin: 0 18px 18px; display: flex; align-items: center; gap: 10px; color: var(--tenue); font-size: 14px; }
+  .proyector { background: #05090d; border-radius: 14px; border: 1px solid var(--linea); aspect-ratio: 16 / 9; position: relative; overflow: hidden;
+               box-shadow: 0 0 0 1px rgb(30 200 240 / .08), 0 40px 120px -40px rgb(30 200 240 / .35); }
+  .proyector img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .35s; }
+  .proyector .etiqueta { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--tinta);
+                         background: rgb(11 11 13 / .7); border: 1px solid var(--linea); border-radius: 99px; padding: 3px 11px; }
+  .proyector .etiqueta i { width: 8px; height: 8px; border-radius: 50%; background: #e8483f; }
+  .pie { color: var(--gris); font-size: 14px; margin-top: 14px; text-align: center; }
+
+  /* Secciones */
+  section { padding: clamp(72px, 10vw, 128px) 0; }
+  .titulo { max-width: 720px; margin-bottom: 52px; }
+  .titulo.centro { margin-inline: auto; text-align: center; }
+  .rotulo { display: flex; align-items: center; gap: 10px; color: var(--celeste); font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+  .centro .rotulo { justify-content: center; }
+  .rotulo::before { content: ""; width: 8px; height: 8px; background: var(--celeste); box-shadow: 10px 0 0 var(--gris), 20px 0 0 var(--linea); margin-right: 20px; }
+  h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.05; letter-spacing: -.03em; margin: 0 0 16px; }
+  .titulo p { color: var(--tenue); font-size: 19px; }
+
+  .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+  .carta { background: var(--caja); border: 1px solid var(--linea); border-radius: 16px; padding: 28px; position: relative; overflow: hidden; }
+  .carta h3 { font-size: 21px; margin: 0 0 8px; letter-spacing: -.01em; }
+  .carta p { color: var(--tenue); }
+  .carta .icono { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: var(--caja2); border: 1px solid var(--linea); margin-bottom: 22px; color: var(--celeste); }
+  .carta .icono svg { width: 20px; height: 20px; }
+  .ancha { grid-column: span 4; } .media { grid-column: span 3; } .angosta { grid-column: span 2; }
+  .numero { font-size: clamp(44px, 5vw, 64px); font-weight: 600; letter-spacing: -.04em; color: var(--blanco); line-height: 1; margin: 6px 0 10px; }
+  .numero span { color: var(--celeste); }
+  .carta.grande { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; }
+  .secuencia { display: grid; gap: 8px; font-family: var(--mono); font-size: 14px; }
+  .secuencia div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 8px; background: var(--negro); border: 1px solid var(--linea); color: var(--tenue); }
+  .secuencia b { color: var(--blanco); font-weight: 400; }
+  .secuencia span { white-space: nowrap; }
+  .secuencia .si { color: var(--celeste); }
+
+  .vitrina { border-radius: 16px; border: 1px solid var(--linea); overflow: hidden; background: var(--caja); box-shadow: 0 50px 120px -50px #000; }
+  .dos { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; align-items: center; }
+  .teclas { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 2px; }
+  .teclas li { display: flex; gap: 16px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--linea); color: var(--tenue); }
+  kbd { font: 600 14px var(--mono); color: var(--blanco); background: var(--caja2); border: 1px solid var(--gris); border-bottom-width: 3px;
+        border-radius: 7px; padding: 3px 9px; min-width: 70px; text-align: center; flex: none; }
+
+  .fondos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .fondos figure { margin: 0; }
+  .fondos img { border-radius: 12px; border: 1px solid var(--linea); }
+  .fondos figcaption { color: var(--tenue); font-size: 15px; margin-top: 12px; }
+  .fondos figcaption strong { color: var(--blanco); font-weight: 600; }
+
+  .pasos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: paso; }
+  .paso { border-top: 1px solid var(--gris); padding-top: 22px; }
+  .paso::before { counter-increment: paso; content: counter(paso); font: 600 14px var(--mono); color: var(--negro); background: var(--celeste);
+                  width: 26px; height: 26px; display: grid; place-items: center; border-radius: 5px; margin-bottom: 18px; }
+  .paso h3 { font-size: 20px; margin: 0 0 8px; }
+  .paso p { color: var(--tenue); }
+  code { font-family: var(--mono); font-size: .9em; color: var(--blanco); background: var(--caja2); border: 1px solid var(--linea); border-radius: 5px; padding: 1px 6px; }
+
+  .preguntas { max-width: 820px; margin: 0 auto; }
+  details { border-bottom: 1px solid var(--linea); }
+  summary { cursor: pointer; list-style: none; padding: 22px 44px 22px 0; font-weight: 600; font-size: 18px; color: var(--blanco); position: relative; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; position: absolute; right: 8px; top: 30px; width: 10px; height: 10px; border-right: 2px solid var(--tenue); border-bottom: 2px solid var(--tenue); transform: rotate(45deg); transition: transform .2s; }
+  details[open] summary::after { transform: rotate(-135deg); top: 34px; }
+  details p { color: var(--tenue); padding: 0 0 24px; max-width: 68ch; }
+
+  .final { text-align: center; position: relative; isolation: isolate; }
+  .final::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 50% 60% at 50% 40%, rgb(30 200 240 / .10), transparent 70%); }
+  .final img { width: 96px; height: 96px; margin: 0 auto 28px; image-rendering: pixelated; }
+  .final h2 { margin-inline: auto; max-width: 18ch; }
+  .final p { color: var(--tenue); font-size: 19px; margin: 0 auto 32px; }
+
+  footer { border-top: 1px solid var(--linea); padding: 48px 0 64px; color: var(--tenue); font-size: 15px; }
+  footer .ancho { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 40px; }
+  footer img { height: 26px; width: auto; margin-bottom: 16px; }
+  footer p { max-width: 52ch; margin-bottom: 8px; }
+  footer h4 { color: var(--blanco); font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+  footer ul { list-style: none; margin: 0; padding: 0; }
+  footer li { margin-bottom: 9px; }
+  footer a { text-decoration: none; }
+  footer a:hover { color: var(--blanco); }
+
+  @keyframes parpadeo { 50% { opacity: 0; } }
+  @keyframes luz { 0%, 100% { opacity: .35; } 40% { opacity: 1; } }
+  @keyframes brillo { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  .anima .haz .g { animation: luz 2.4s ease-in-out infinite; animation-delay: var(--d); }
+  .anima .haz .c { animation: brillo 1.6s ease-in-out infinite; animation-delay: var(--d); }
+
+  @media (max-width: 900px) {
+    nav a.opcional { display: none; }
+    .demo, .dos, .carta.grande { grid-template-columns: minmax(0, 1fr); }
+    .bento { grid-template-columns: minmax(0, 1fr); }
+    .ancha, .media, .angosta { grid-column: auto; }
+    .fondos, .pasos { grid-template-columns: minmax(0, 1fr); }
+    footer .ancho { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .anima .haz .g, .anima .haz .c, .cursor { animation: none; }
+    .boton { transition: none; }
+  }
+</style>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Versebeam",
+  "description": "Programa gratis y de código abierto para proyectar versículos de la Biblia Reina-Valera 1909 en la iglesia.",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "inLanguage": ["es", "en"],
+  "isAccessibleForFree": true,
+  "license": "https://opensource.org/licenses/MIT",
+  "url": "https://augustomelara-dev.github.io/versebeam/",
+  "downloadUrl": "https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe",
+  "image": "https://augustomelara-dev.github.io/versebeam/img/og.jpg",
+  "screenshot": "https://augustomelara-dev.github.io/versebeam/img/panel.webp",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<header>
+  <div class="ancho">
+    <a class="marca" href="#" aria-label="Versebeam, inicio"><img src="img/lockup.svg" width="456" height="96" alt="Versebeam"></a>
+    <nav aria-label="Secciones">
+      <a class="opcional" href="#funciones">Funciones</a>
+      <a class="opcional" href="#panel">El panel</a>
+      <a class="opcional" href="#preguntas">Preguntas</a>
+      <a class="opcional" href="https://github.com/AugustoMelara-Dev/versebeam">GitHub</a>
+      <a class="boton chico" href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe">Descargar</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="portada">
+    <div class="ancho">
+      <svg class="haz" viewBox="-1 -1 91 79" aria-hidden="true"><rect class="g" x="78" y="0" width="5" height="5" style="--d:1170ms"/><rect class="g" x="84" y="0" width="5" height="5" style="--d:1260ms"/><rect class="g" x="60" y="6" width="5" height="5" style="--d:900ms"/><rect class="g" x="66" y="6" width="5" height="5" style="--d:990ms"/><rect class="g" x="72" y="6" width="5" height="5" style="--d:1080ms"/><rect class="g" x="48" y="12" width="5" height="5" style="--d:720ms"/><rect class="g" x="54" y="12" width="5" height="5" style="--d:810ms"/><rect class="l" x="0" y="18" width="5" height="5"/><rect class="l" x="6" y="18" width="5" height="5"/><rect class="l" x="12" y="18" width="5" height="5"/><rect class="g" x="36" y="18" width="5" height="5" style="--d:540ms"/><rect class="g" x="42" y="18" width="5" height="5" style="--d:630ms"/><rect class="l" x="0" y="24" width="5" height="5"/><rect class="l" x="6" y="24" width="5" height="5"/><rect class="l" x="12" y="24" width="5" height="5"/><rect class="g" x="24" y="24" width="5" height="5" style="--d:360ms"/><rect class="g" x="30" y="24" width="5" height="5" style="--d:450ms"/><rect class="l" x="0" y="30" width="5" height="5"/><rect class="l" x="6" y="30" width="5" height="5"/><rect class="l" x="12" y="30" width="5" height="5"/><rect class="g" x="18" y="30" width="5" height="5" style="--d:270ms"/><rect class="c" x="48" y="30" width="5" height="5" style="--d:720ms"/><rect class="c" x="60" y="30" width="5" height="5" style="--d:900ms"/><rect class="l" x="0" y="36" width="5" height="5"/><rect class="l" x="6" y="36" width="5" height="5"/><rect class="l" x="12" y="36" width="5" height="5"/><rect class="l" x="18" y="36" width="5" height="5"/><rect class="c" x="54" y="36" width="5" height="5" style="--d:810ms"/><rect class="l" x="0" y="42" width="5" height="5"/><rect class="l" x="6" y="42" width="5" height="5"/><rect class="l" x="12" y="42" width="5" height="5"/><rect class="g" x="18" y="42" width="5" height="5" style="--d:270ms"/><rect class="c" x="48" y="42" width="5" height="5" style="--d:720ms"/><rect class="c" x="60" y="42" width="5" height="5" style="--d:900ms"/><rect class="l" x="0" y="48" width="5" height="5"/><rect class="l" x="6" y="48" width="5" height="5"/><rect class="l" x="12" y="48" width="5" height="5"/><rect class="g" x="24" y="48" width="5" height="5" style="--d:360ms"/><rect class="g" x="30" y="48" width="5" height="5" style="--d:450ms"/><rect class="l" x="0" y="54" width="5" height="5"/><rect class="l" x="6" y="54" width="5" height="5"/><rect class="l" x="12" y="54" width="5" height="5"/><rect class="g" x="36" y="54" width="5" height="5" style="--d:540ms"/><rect class="g" x="42" y="54" width="5" height="5" style="--d:630ms"/><rect class="g" x="48" y="60" width="5" height="5" style="--d:720ms"/><rect class="g" x="54" y="60" width="5" height="5" style="--d:810ms"/><rect class="g" x="60" y="66" width="5" height="5" style="--d:900ms"/><rect class="g" x="66" y="66" width="5" height="5" style="--d:990ms"/><rect class="g" x="72" y="66" width="5" height="5" style="--d:1080ms"/><rect class="g" x="78" y="72" width="5" height="5" style="--d:1170ms"/><rect class="g" x="84" y="72" width="5" height="5" style="--d:1260ms"/></svg>
+      <a class="version" href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest"><b>Nuevo</b> Versión 0.2.0: grabados de Doré y tu iglesia en la portada</a>
+      <h1>La Palabra en el proyector, al instante.</h1>
+      <p class="bajada">Escribís <code>jn316</code>, apretás Enter y la iglesia ve Juan 3:16 en grande. Sin mouse, sin diapositivas y sin que nada salga por error.</p>
+      <div class="acciones">
+        <a class="boton" href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+          Descargar para Windows
+        </a>
+        <a class="boton hueco" href="https://github.com/AugustoMelara-Dev/versebeam">Ver el código</a>
+      </div>
+      <p class="letra-chica">Gratis y de código abierto · Windows 10 y 11 · Funciona sin internet</p>
+
+      <div class="demo" aria-label="Cómo se ve: el operador escribe la cita y la iglesia la ve">
+        <div class="ventana">
+          <div class="barra"><i></i><i></i><i></i><span>Panel del operador</span></div>
+          <div class="busca">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span id="escrito">jn316</span><span class="cursor"></span>
+          </div>
+          <div class="opcion"><strong id="opcion-cita">Juan 3:16</strong><small id="opcion-texto">Porque de tal manera amó Dios al mundo…</small></div>
+          <div class="tecla-enter"><kbd>Enter</kbd> la manda al proyector</div>
+        </div>
+        <div class="proyector">
+          <img id="pantalla" src="img/proyeccion.webp" width="1600" height="900" fetchpriority="high" alt="Juan 3:16 proyectado en letra grande, con un grabado de la crucifixión de Gustave Doré">
+          <span class="etiqueta"><i></i>Lo que ve la iglesia</span>
+        </div>
+      </div>
+      <p class="pie">Capturas reales de Versebeam. Grabados de Gustave Doré, de dominio público.</p>
+    </div>
+  </div>
+
+  <section id="funciones">
+    <div class="ancho">
+      <div class="titulo">
+        <div class="rotulo">Funciones</div>
+        <h2>Hecho para el culto, no para una presentación de oficina.</h2>
+        <p>Versebeam hace una sola cosa y la hace bien: poner la Palabra en la pantalla, grande, clara y sin errores.</p>
+      </div>
+      <div class="bento">
+        <div class="carta grande ancha">
+          <div>
+            <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <h3>Nada sale por error</h3>
+            <p>El proyector solo cambia cuando lo pedís. Podés buscar, escribir y hacer clic mientras predican: la iglesia sigue viendo lo mismo hasta que apretás Enter.</p>
+          </div>
+          <div class="secuencia" aria-label="Qué cambia el proyector">
+            <div><b>Escribir «sal 23»</b><span>no cambia</span></div>
+            <div><b>Hacer clic en un versículo</b><span>no cambia</span></div>
+            <div><b>Conectar el cable</b><span>no cambia</span></div>
+            <div><b>Enter</b><span class="si">sale Salmos 23</span></div>
+          </div>
+        </div>
+        <div class="carta angosta">
+          <div class="numero">100.000</div>
+          <h3>secuencias al azar</h3>
+          <p>Una prueba automática lo comprueba en cada versión.</p>
+        </div>
+        <div class="carta angosta">
+          <div class="numero">7<span>:1</span></div>
+          <h3>de contraste o más</h3>
+          <p>Medido en los 31.102 versículos, con los tres fondos. Se lee desde el último banco.</p>
+        </div>
+        <div class="carta angosta">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.43"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="m2 2 20 20"/></svg></div>
+          <h3>Sin internet</h3>
+          <p>La Biblia viene adentro. Sin wifi, sin cuentas, sin suscripciones.</p>
+        </div>
+        <div class="carta angosta">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></div>
+          <h3>Una o dos pantallas</h3>
+          <p>El panel queda en la laptop y la proyección en el proyector. Si se suelta el cable, vuelve en negro.</p>
+        </div>
+        <div class="carta media">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 9h4"/><path d="M12 7v5"/><path d="M14 22v-4a2 2 0 0 0-4 0v4"/><path d="M18 22V5.62a1 1 0 0 0-.55-.89l-4.9-2.45a1 1 0 0 0-.9 0L6.55 4.73a1 1 0 0 0-.55.9V22"/><path d="m18 7 3.45 1.72a1 1 0 0 1 .55.9V21a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9.62a1 1 0 0 1 .55-.9L6 7"/></svg></div>
+          <h3>Con el nombre de tu iglesia</h3>
+          <p>F6 muestra una portada con el nombre, la ciudad y el logo (PNG o SVG). El logo puede ir chico en una esquina de cada versículo.</p>
+        </div>
+        <div class="carta media">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg></div>
+          <h3>Se actualiza con un clic</h3>
+          <p>Cuando sale una versión nueva, el panel lo dice en una línea. Nunca mientras presentás y nunca en el proyector.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel">
+    <div class="ancho dos">
+      <div class="vitrina"><img src="img/buscar.webp" width="1366" height="768" loading="lazy" alt="El panel del operador buscando «sal23»: a la izquierda Juan 3, a la derecha lo que está en vivo y Salmos 23 como lo próximo"></div>
+      <div>
+        <div class="rotulo">El panel</div>
+        <h2>Todo a la vista del operador.</h2>
+        <p style="color:var(--tenue);font-size:19px">A la izquierda, el capítulo entero. A la derecha, lo que ve la iglesia y lo que sigue. Funciona con el teclado y con el control remoto del proyector.</p>
+        <ul class="teclas">
+          <li><kbd>F5</kbd>Empieza o termina de presentar</li>
+          <li><kbd>Enter</kbd>Manda lo que sigue</li>
+          <li><kbd>↓ ↑</kbd>Versículo siguiente o anterior</li>
+          <li><kbd>Esc</kbd>Negro, y otra vez Esc vuelve</li>
+          <li><kbd>F6</kbd>La portada de la iglesia</li>
+          <li><kbd>Ctrl T</kbd>Cambia el fondo</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="ancho">
+      <div class="titulo">
+        <div class="rotulo">Fondos</div>
+        <h2>Un fondo para cada sala.</h2>
+        <p>Un grabado de Gustave Doré elegido para cada libro de la Biblia, un fondo oscuro o uno claro. Se cambia con Ctrl T, también en pleno culto.</p>
+      </div>
+      <div class="fondos">
+        <figure><img src="img/salmo-23.webp" width="1600" height="900" loading="lazy" alt="Salmos 23:1 sobre el grabado de un pastor con sus ovejas"><figcaption><strong>Grabado.</strong> 23 láminas de dominio público cubren los 66 libros.</figcaption></figure>
+        <figure><img src="img/oscuro.webp" width="1600" height="900" loading="lazy" alt="1 Corintios 13:4 en letra clara sobre fondo oscuro"><figcaption><strong>Oscuro.</strong> Para salas con poca luz.</figcaption></figure>
+        <figure><img src="img/claro.webp" width="1600" height="900" loading="lazy" alt="Romanos 8:28 en letra oscura sobre fondo claro"><figcaption><strong>Claro.</strong> Para proyectores con poco brillo y salas iluminadas.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="ancho">
+      <div class="titulo">
+        <div class="rotulo">Empezar</div>
+        <h2>Listo en un minuto.</h2>
+      </div>
+      <div class="pasos">
+        <div class="paso"><h3>Bajá el instalador</h3><p>Se instala en tu usuario, sin permisos de administrador, y deja un acceso directo en el menú Inicio.</p></div>
+        <div class="paso"><h3>Poné tu iglesia</h3><p>La primera vez pide el nombre, la ciudad y el logo. Se puede saltar con «Ahora no» y cambiar después.</p></div>
+        <div class="paso"><h3>Apretá F5</h3><p>Escribí la cita como te salga: <code>jn316</code>, <code>sal 23</code> o <code>1co 13:4-7</code>, y Enter.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="preguntas">
+    <div class="ancho">
+      <div class="titulo centro">
+        <div class="rotulo">Preguntas</div>
+        <h2>Preguntas frecuentes</h2>
+      </div>
+      <div class="preguntas">
+        <details><summary>¿Cuánto cuesta?</summary><p>Nada. Versebeam es gratis y de código abierto, con licencia MIT. No tiene publicidad, ni cuentas, ni versión de pago.</p></details>
+        <details><summary>¿Qué Biblia trae?</summary><p>La Reina-Valera 1909, que es de dominio público. Podés abrir otra versión en formato USFX o de texto, siempre que tengas derecho a usarla.</p></details>
+        <details><summary>¿Necesita internet?</summary><p>No. Solo se conecta al abrir, si no estás presentando, para ver si hay una versión nueva. Eso se puede apagar en Ajustes.</p></details>
+        <details><summary>¿Funciona con una sola pantalla?</summary><p>Sí. La proyección tapa el panel y Esc lo deja ver. Con un proyector conectado como pantalla extendida, la proyección va al proyector y el panel queda en la laptop.</p></details>
+        <details><summary>¿Sirve el control remoto del proyector?</summary><p>Sí. Las flechas, Av Pág y Re Pág pasan de versículo, y el botón de negro del control remoto deja la pantalla en negro y la vuelve a mostrar.</p></details>
+        <details><summary>¿Por qué Windows dice «Windows protegió su PC» al instalar?</summary><p>Windows muestra ese aviso con cualquier programa nuevo que todavía bajó poca gente. Hacé clic en «Más información» y después en «Ejecutar de todas formas». La firma digital del instalador está en trámite.</p></details>
+        <details><summary>¿Funciona en Mac o Linux?</summary><p>Por ahora, solo en Windows 10 y 11.</p></details>
+        <details><summary>¿Mis datos salen de la computadora?</summary><p>No. El nombre de la iglesia, el logo y las preferencias quedan en esa computadora. Versebeam no tiene telemetría.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="ancho">
+      <img src="img/icono.svg" width="96" height="96" alt="">
+      <h2>Listo para el próximo culto.</h2>
+      <p>Gratis y de código abierto. Se instala en un minuto.</p>
+      <div class="acciones">
+        <a class="boton" href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+          Descargar para Windows
+        </a>
+        <a class="boton hueco" href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest">Otras descargas</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="ancho">
+    <div>
+      <img src="img/lockup.svg" width="456" height="96" alt="Versebeam">
+      <p>Un proyecto independiente, sin relación oficial con ninguna iglesia ni denominación. Código con licencia MIT.</p>
+      <p>Grabados de Gustave Doré, de dominio público. Letras Source Sans 3 y Source Serif 4 (SIL Open Font License). Iconos de Lucide (ISC).</p>
+    </div>
+    <div>
+      <h4>Programa</h4>
+      <ul>
+        <li><a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe">Descargar</a></li>
+        <li><a href="https://github.com/AugustoMelara-Dev/versebeam/releases">Versiones</a></li>
+        <li><a href="https://github.com/AugustoMelara-Dev/versebeam/blob/main/CHANGELOG.md">Novedades</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Proyecto</h4>
+      <ul>
+        <li><a href="https://github.com/AugustoMelara-Dev/versebeam">Código en GitHub</a></li>
+        <li><a href="https://github.com/AugustoMelara-Dev/versebeam/issues">Reportar un problema</a></li>
+        <li><a href="https://github.com/AugustoMelara-Dev/versebeam/blob/main/README.en.md" hreflang="en">English</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "¿Cuánto cuesta?", "acceptedAnswer": { "@type": "Answer", "text": "Nada. Versebeam es gratis y de código abierto, con licencia MIT. No tiene publicidad, ni cuentas, ni versión de pago." } },
+    { "@type": "Question", "name": "¿Qué Biblia trae?", "acceptedAnswer": { "@type": "Answer", "text": "La Reina-Valera 1909, que es de dominio público. Podés abrir otra versión en formato USFX o de texto, siempre que tengas derecho a usarla." } },
+    { "@type": "Question", "name": "¿Necesita internet?", "acceptedAnswer": { "@type": "Answer", "text": "No. Solo se conecta al abrir, si no estás presentando, para ver si hay una versión nueva. Eso se puede apagar en Ajustes." } },
+    { "@type": "Question", "name": "¿Funciona con una sola pantalla?", "acceptedAnswer": { "@type": "Answer", "text": "Sí. La proyección tapa el panel y Esc lo deja ver. Con un proyector conectado como pantalla extendida, la proyección va al proyector y el panel queda en la laptop." } },
+    { "@type": "Question", "name": "¿Funciona en Mac o Linux?", "acceptedAnswer": { "@type": "Answer", "text": "Por ahora, solo en Windows 10 y 11." } }
+  ]
+}
+</script>
+<script>
+{
+  const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!quieto) {
+    document.documentElement.classList.add("anima");
+    const citas = [
+      { escrito: "jn316", cita: "Juan 3:16", texto: "Porque de tal manera amó Dios al mundo…", img: "img/proyeccion.webp", alt: "Juan 3:16 proyectado sobre el grabado de la crucifixión" },
+      { escrito: "sal 23", cita: "Salmos 23:1", texto: "Salmo de David. Jehová es mi pastor…", img: "img/salmo-23.webp", alt: "Salmos 23:1 proyectado sobre el grabado del pastor" },
+      { escrito: "1co 13:4", cita: "1 Corintios 13:4", texto: "La caridad es sufrida, es benigna…", img: "img/oscuro.webp", alt: "1 Corintios 13:4 proyectado sobre fondo oscuro" },
+      { escrito: "ro 8:28", cita: "Romanos 8:28", texto: "Y sabemos que á los que á Dios aman…", img: "img/claro.webp", alt: "Romanos 8:28 proyectado sobre fondo claro" },
+    ];
+    const escrito = document.getElementById("escrito");
+    const cita = document.getElementById("opcion-cita");
+    const texto = document.getElementById("opcion-texto");
+    const pantalla = document.getElementById("pantalla");
+    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    let i = 0;
+    const vuelta = async () => {
+      await espera(2600);
+      i = (i + 1) % citas.length;
+      const c = citas[i];
+      new Image().src = c.img;
+      escrito.textContent = "";
+      cita.textContent = "…";
+      texto.textContent = "";
+      for (const letra of c.escrito) {
+        escrito.textContent += letra;
+        await espera(110);
+      }
+      cita.textContent = c.cita;
+      texto.textContent = c.texto;
+      await espera(700);
+      pantalla.style.opacity = 0;
+      await espera(300);
+      pantalla.src = c.img;
+      pantalla.alt = c.alt;
+      pantalla.style.opacity = 1;
+      vuelta();
+    };
+    vuelta();
+  }
+}
+</script>
+</body>
+</html>

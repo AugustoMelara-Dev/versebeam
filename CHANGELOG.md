@@ -1,0 +1,78 @@
+# Cambios
+
+Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
+
+## [0.2.0] - 2026-12-18
+
+### Nuevo
+- Grabados de Gustave Doré detrás del versículo: 23 grabados que cubren los 66 libros de la Biblia.
+- Panel nuevo: el capítulo entero como una página, lo que está en vivo y lo que sigue.
+- Nombre, ciudad y logo de la iglesia en la portada; el logo también puede ir chico en la esquina.
+- Fondo a elegir: lámina, oscuro o claro.
+- Recuerda el último capítulo, el fondo y el tamaño de letra.
+- Exportar e importar la configuración en un archivo.
+- Instalador para Windows y aviso cuando hay una versión nueva (se puede apagar).
+- La interfaz en inglés cuando Windows no está en español.
+- Sitio web nuevo, con capturas, preguntas frecuentes y un botón que siempre baja la última versión; se publica solo en GitHub Pages.
+- Al subir un tag `vX.Y.Z`, la Release se publica sola y la app instalada ofrece la actualización.
+- Identidad nueva: un ícono de proyector hecho de cuadritos, nítido también a 16 px, y el logotipo en letras de cuadritos. La bienvenida muestra el ícono, el instalador el logotipo, y en Ajustes el campo donde se escribe y las casillas marcadas van en el celeste de la marca.
+
+### Cambiado
+- Letras Source Serif 4 y Source Sans 3.
+- Los grises del panel pasan a la familia zinc del ícono.
+- Un versículo largo repartido en varias pantallas dice «2 de 3».
+- «b» y «.» en el buscador se escriben como cualquier letra; el botón de negro del control remoto sigue funcionando con la proyección al frente.
+- `--captura` usa `--fondo` (lamina, oscuro, claro), rechaza opciones que no conoce y dice por qué una cita no se puede mostrar.
+- En una pantalla vertical o cuadrada (un televisor girado) el versículo ocupa el ancho y no se dibuja la lámina: no hay lugar para las dos.
+- `cargo xtask capturas --nuevas` también acepta las capturas que cambiaron, no solo las que faltan.
+- El nombre de la Biblia ya no se corta, aunque tenga 60 letras: si «2 de 3 · Reina-Valera 1909» no entra al lado de la cita, baja a los renglones que necesite. En una pantalla vertical la cita no crece más que el versículo.
+- `--captura --letra` da los siete tamaños de -3 a 3 y rechaza los que no existen.
+- La portada mide el nombre de la iglesia: entra entero en cualquier pantalla, también vertical, achicando la letra si hace falta y dejando lugar para el logo. Un nombre de más de 80 letras (por ejemplo, de una configuración importada) se acorta entre palabras y la app lo avisa.
+- La ciudad de la portada se ve entera en un proyector vertical; si en el proyector conectado no entra, al guardar la app dice cómo se va a ver.
+- Una Biblia USFX cortada a la mitad, o un archivo con «#nombre:» vacío, da un error que dice qué está mal, y la app sigue con la Biblia que tenía.
+- Con una sola pantalla, después de Esc otra vez Esc vuelve a tapar el panel con lo mismo, y ↓ ↑ pasan de versículo y lo muestran, como dice el panel.
+- La portada no borra en silencio las letras que las fuentes no tienen: dice cuál es y no guarda. Si el nombre se acortó y además la ciudad no entra, el aviso dice las dos cosas. Con una sola pantalla, F6 sin datos deja ver el formulario.
+- Un aviso largo hace crecer la barra de arriba y se lee entero; una palabra que no entra se parte, y en un panel angosto el buscador le cede lugar.
+- Al guardar la portada sin presentar, el aviso de la ciudad se calcula para la pantalla donde se va a proyectar (con una sola pantalla, esa misma).
+- Guardar otra portada con una al aire no cambia lo que se ve: el fundido y la vista previa usan el nombre de la portada que se dibuja.
+- En la portada, un tabulador o un salto de renglón pegados son un espacio, y las marcas apiladas sobre una letra se rechazan con un aviso, como en la Biblia.
+- Si la Biblia nueva no tiene el capítulo abierto, el panel lo dice y deja el botón para abrir otra (antes quedaba en «Cargando la Biblia…»).
+- «(1 versículo)» en singular.
+- Con las pantallas duplicadas y «Proyectar igual», Esc pone negro y la proyección nunca se corre para mostrarle el panel a la iglesia.
+- F5 con la portada al aire pide confirmar, como con un versículo.
+- Los nombres se cuentan por letras: un nombre con las tildes sueltas (texto descompuesto) no se acorta antes de tiempo. El nombre de una Biblia con marcas apiladas es un error.
+- La ciudad de la portada se mide con la misma letra con que se dibuja.
+- `--captura` y `--guion` rechazan una opción sin valor, repetida o desconocida, `--momento` sin `--antes` y una salida que no termina en .png; `--tam` acepta 1920X1080.
+- Bajar y subir la letra vuelve exactamente a lo que se veía; antes cada cambio corría el texto hacia atrás.
+- Una Biblia o una portada con caracteres de control (como las comillas de un archivo cp1252 mal leído) o lugares sin letra se rechaza con un aviso que nombra el carácter, en vez de mostrar huecos u otro alfabeto.
+- Con las pantallas duplicadas y la proyección encima, F6 sin portada no abre un formulario escondido: dice cómo hacerlo.
+- El formulario de la portada no corta lo que se escribe o se pega: al guardar se acorta entre palabras, con aviso.
+- «jn 3:16,18» explica cómo se manda un rango, y «jn 3:16-3:18» se entiende.
+- En una Biblia parcial, siguiente y anterior saltan los versículos y capítulos que faltan.
+- `--help` nombra `--help` y dónde quedan las capturas sin `--salida`; `--version` o `--help` con algo de más es un error. `tiempos.txt` dice «1 paso».
+- Los avisos muestran por su código (U+202E, U+0093…) los caracteres invisibles o de control que repiten: metidos tal cual no se veían o daban vuelta el texto.
+- La portada rechaza los caracteres de control nombrándolos; solo el tabulador y el salto de línea pasan a espacio.
+- En una Biblia parcial, un capítulo que falta se nombra («Juan 4 no está en esta Biblia»).
+- El botón de la Biblia muestra el comienzo de un nombre largo, sin tapar el título del capítulo.
+- En los guiones, `letra` y `capitulo` van con 1 o -1, `pantallas` lleva al menos un tamaño, y `biblia` nombra el archivo que no puede leer.
+- Con una sola pantalla, F5 con algo al aire corre la proyección para que la pregunta se vea; Esc la cancela y vuelve a tapar. Con las pantallas duplicadas y «Proyectar igual», donde una pregunta no se vería, F5 pone negro y otra vez F5 termina.
+- Con las pantallas duplicadas, el aviso de F6 sin portada queda en el panel y se lee al terminar la presentación.
+- En una Biblia parcial, el aviso nombra el versículo que falta, y un capítulo entero sin el versículo 1 sale desde el primero que hay.
+- Si la portada se guardó en un proyector y en otro más angosto la ciudad no entra, la app lo avisa al mostrarla.
+- Un nombre (de la portada o de la Biblia) sin ninguna letra que se vea es como un nombre vacío.
+- Con el panel cerca de su tamaño mínimo (960×600), el botón de la Biblia baja a su renglón y el título del capítulo entra entero. Las capturas dibujan el panel con ese mínimo, como la ventana.
+- Guiones: `esperar`, `clic`, `opcion` y `elegir-pantalla` fuera de rango son error; `captura` lleva un nombre sin carpetas; `duplicadas` vale en cualquier lugar de `pantallas`; `ver.txt` se escribe en el momento. `versebeam` y `cargo xtask` nombran lo que no entienden.
+- Si Windows extiende las pantallas mientras la app pregunta por las duplicadas, la pregunta se cierra y F5 presenta en el proyector (antes «Proyectar igual» proyectaba en la laptop). Si la portada no se puede guardar, el aviso se lee dentro del formulario. `cargo xtask` también nombra una tarea que no existe.
+- Una configuración importada, o la portada guardada en la carpeta, pasa por las mismas reglas que el formulario: lo que no se puede dibujar no entra y lo largo se acorta con aviso. Si Windows duplica las pantallas en medio del culto, la proyección tapa el panel en negro (Esc muestra). En negro, el panel muestra tenue lo que «Mostrar» va a proyectar, del tamaño del proyector conectado.
+- Con algo al aire, guardar Ajustes no cambia lo que ve la iglesia: el logo y el logo en la esquina nuevos salen con lo próximo que se mande. Importar una configuración espera a que termine la presentación. Si la portada no se puede guardar (el disco o un logo que no es imagen), el formulario sigue abierto con lo escrito. Si las pantallas se duplican con el formulario abierto, lo escrito no se pierde. Una configuración guardada con el Bloc de notas (con BOM) se importa.
+- Con una sola pantalla y el panel a la vista, si Windows duplica al conectar el proyector, la proyección tapa el panel en negro. El fundido se lleva lo que estaba al aire con el logo que tenía.
+- Enter en un campo de Ajustes solo guarda: ya no manda también lo escrito en el buscador. El logo nuevo no sale con «Mostrar» ni con Esc: sale con lo próximo que se mande.
+- Importar una configuración sin portada deja la portada guardada y su logo como estaban. Esc en Ajustes cierra sin perder lo escrito: queda para la próxima vez y se avisa (Cancelar lo descarta).
+- El logo nuevo sale cada vez que se manda algo (Enter, ↓ ↑, F6), aunque sea lo mismo que estaba, y nunca sin mandar (la letra o un proyector nuevo no lo sacan).
+- Importar con algo escrito sin guardar en Ajustes no se hace: el aviso pide guardarlo o tocar Cancelar.
+- Si Ajustes no entra en el panel, la parte de arriba se desplaza y Guardar y Cancelar quedan fijos abajo, con el aviso a la vista justo arriba; la barra no pisa los campos. El nombre del archivo del logo va en su propio renglón, arriba de los botones.
+- Un logo de más de 10 veces más ancho que alto (o al revés) se rechaza con un aviso: su placa pedía cientos de megas.
+
+## [0.1.0]
+
+- Primera versión: buscar una cita, mandarla al proyector, negro y portada.

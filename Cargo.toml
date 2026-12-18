@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/versebeam-core", "crates/versebeam"]
+members = ["crates/versebeam-core", "crates/versebeam", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 license = "MIT"
 
 [workspace.lints.rust]
@@ -13,4 +13,6 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 dbg_macro = "deny"
+# Cada `allow` o `expect` dice por qué.
+allow_attributes_without_reason = "deny"
 todo = "deny"

@@ -14,8 +14,9 @@ use std::sync::Arc;
 use std::time::Instant;
 use versebeam_core::{
     Biblia,
-    estado::{Cuadro, Estado, Iglesia, Mensaje, Pantalla, Pantallas, Tema},
-    maqueta::fuentes,
+    cita::Lectura,
+    estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas},
+    maqueta::{TAMANOS, fuentes},
 };
 
 /// Dibuja vistas en memoria.
@@ -30,7 +31,7 @@ impl Pintor {
             fs.load_font(f.into());
         }
         drop(fs);
-        let renderer = iced::futures::executor::block_on(Renderer::new(vista::INTER, Pixels(16.0), Some("tiny-skia")))
+        let renderer = iced::futures::executor::block_on(Renderer::new(vista::SANS, Pixels(16.0), Some("tiny-skia")))
             .ok_or("No pude crear el dibujante tiny-skia.")?;
         Ok(Self { renderer })
     }
@@ -96,7 +97,9 @@ impl Ensayo {
     }
 
     pub fn pantallas(&mut self, tams: &[(u32, u32)], duplicadas: bool) {
-        self.panel = tams.first().copied().unwrap_or((1366, 768));
+        let (w, h) = tams.first().copied().unwrap_or((1366, 768));
+        // Como la ventana: no se achica de su mínimo.
+        self.panel = (w.max(crate::app::MINIMO_PANEL.0), h.max(crate::app::MINIMO_PANEL.1));
         self.app.tam_panel = iced::Size::new(self.panel.0 as f32, self.panel.1 as f32);
         let mut x = 0;
         let lista = tams
@@ -115,27 +118,28 @@ impl Ensayo {
         self.app.estado.actualizar(Mensaje::Tic(self.t));
         self.app.estado.actualizar(m);
         self.app.listo = self.app.estado.vista_listo().map(versebeam_core::estado::Cuadro::Diapositiva);
-        self.app.preparar_lista();
+        self.app.preparar();
     }
 
     pub fn esperar(&mut self, ms: u64) {
         self.t += ms;
         self.app.estado.actualizar(Mensaje::Tic(self.t));
+        self.app.preparar();
     }
 
     pub fn proyeccion(&mut self) -> (Vec<u8>, u32, u32) {
         let (w, h) = self.app.estado.resolucion();
-        (self.pintor.pintar(vista::proyeccion(&self.app.estado, None), w, h), w, h)
+        (self.pintor.pintar(vista::proyeccion(&self.app), w, h), w, h)
     }
 
     pub fn panel(&mut self) -> (Vec<u8>, u32, u32) {
         self.panel_a(1.0)
     }
 
-    /// Dónde queda la lista del capítulo en el panel, después de bajar hasta lo
-    /// listo como hace la app: el rectángulo visible y el de cada fila, ya
-    /// movidas por el desplazamiento.
-    pub fn medir_lista(&mut self) -> (iced::Rectangle, Vec<iced::Rectangle>) {
+    /// Dónde queda la página del capítulo en el panel, después de bajar hasta lo
+    /// que sigue como hace la app: el rectángulo visible y el de cada versículo
+    /// (con su número), ya movidos por el desplazamiento.
+    pub fn medir_lista(&mut self) -> (iced::Rectangle, Vec<(u16, iced::Rectangle)>) {
         let tam = Size::new(self.panel.0 as f32, self.panel.1 as f32);
         let mut ui = UserInterface::build(vista::panel(&self.app), tam, Cache::default(), &mut self.pintor.renderer);
         let mut op = vista::arriba_de_la_lista(&self.app.estado)
@@ -149,7 +153,7 @@ impl Ensayo {
         let mut m = MedirLista::default();
         ui.operate(&self.pintor.renderer, &mut m);
         let corrida = m.corrimiento;
-        let filas = m.filas.into_iter().map(|f| iced::Rectangle { y: f.y - corrida, ..f }).collect();
+        let filas = m.filas.into_iter().map(|(n, f)| (n, iced::Rectangle { y: f.y - corrida, ..f })).collect();
         (m.visible, filas)
     }
 
@@ -163,27 +167,49 @@ impl Ensayo {
     }
 }
 
-/// `--captura "jn 3:16" --tema oscuro --tam 1920x1080 --salida x.png
+/// `--captura "jn 3:16" --fondo lamina --tam 1920x1080 --salida x.png
 /// [--vista panel] [--antes "jn 3:15" --momento 200] [--letra 1] [--negro]`
 pub fn captura(args: &[String]) -> Result<String, String> {
-    let valor = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+    const CON_VALOR: [&str; 8] =
+        ["--captura", "--fondo", "--tam", "--salida", "--vista", "--antes", "--momento", "--letra"];
+    let o = opciones(args, &CON_VALOR, &["--negro"])?;
+    let valor = |n: &str| o.get(n).cloned();
     let cita = valor("--captura").ok_or("Falta la cita después de --captura.")?;
+    if o.contains_key("--momento") && !o.contains_key("--antes") {
+        return Err("--momento va con --antes: es el tiempo desde la cita de --antes.".into());
+    }
     let salida = PathBuf::from(valor("--salida").unwrap_or_else(|| "captura.png".to_owned()));
+    if !salida.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")) {
+        return Err(format!("La captura se guarda en PNG: «{}» tiene que terminar en .png.", salida.display()));
+    }
     let tam = valor("--tam").map_or(Ok((1920, 1080)), |t| medida(&t))?;
-    let panel = valor("--vista").as_deref() == Some("panel");
+    let panel = match valor("--vista").as_deref() {
+        None | Some("proyeccion") => false,
+        Some("panel") => true,
+        Some(o) => return Err(format!("Vista desconocida «{o}»: usá proyeccion o panel.")),
+    };
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909()))?;
     if panel {
         e.pantallas(&[tam, (1920, 1080)], false);
     } else {
         e.pantallas(&[(1366, 768), tam], false);
     }
-    e.app.estado.tema = match valor("--tema").as_deref() {
-        None | Some("oscuro") => Tema::Oscuro,
-        Some("claro") => Tema::Claro,
-        Some(o) => return Err(format!("Tema desconocido «{o}»: usá oscuro o claro.")),
+    e.app.estado.fondo = match valor("--fondo").as_deref() {
+        None | Some("lamina") => Fondo::Lamina,
+        Some("oscuro") => Fondo::Oscuro,
+        Some("claro") => Fondo::Claro,
+        Some(o) => return Err(format!("Fondo desconocido «{o}»: usá lamina, oscuro o claro.")),
     };
-    let letra: i8 = valor("--letra").map_or(Ok(0), |l| l.parse().map_err(|_| format!("Letra inválida «{l}».")))?;
-    e.enviar(Mensaje::Letra(letra));
+    let letra: i8 = valor("--letra").map_or(Ok(0), |l| {
+        l.parse()
+            .ok()
+            .filter(|n| TAMANOS.contains(n))
+            .ok_or_else(|| format!("Letra inválida «{l}»: usá un número de -3 a 3."))
+    })?;
+    // Cada Letra es un paso, como una tecla.
+    for _ in 0..letra.unsigned_abs() {
+        e.enviar(Mensaje::Letra(letra.signum()));
+    }
     e.enviar(Mensaje::Presentar);
     let momento = match valor("--antes") {
         Some(antes) => {
@@ -206,14 +232,56 @@ pub fn captura(args: &[String]) -> Result<String, String> {
 fn mandar(e: &mut Ensayo, cita: &str) -> Result<(), String> {
     e.enviar(Mensaje::Escribir(cita.to_owned()));
     if e.app.estado.listo.is_none() {
-        return Err(format!("«{cita}» no es una cita que se pueda mandar."));
+        let motivo = match &e.app.estado.lectura {
+            Lectura::Problema(m) => m.clone(),
+            Lectura::Opciones(o) => format!(
+                "Hay más de una lectura: {}.",
+                o.iter().map(versebeam_core::cita::Pasaje::titulo).collect::<Vec<_>>().join(", ")
+            ),
+            _ => "no es una cita que se pueda mandar.".to_owned(),
+        };
+        return Err(format!("«{cita}»: {motivo}"));
     }
     e.enviar(Mensaje::Enter);
     Ok(())
 }
 
+/// Lee las opciones de la línea de comandos: cada una de `con_valor` lleva
+/// su valor después (que no empieza con «--»), ninguna se repite, y lo que no
+/// está en la lista es un error que lo nombra. Devuelve opción → valor; las
+/// `banderas` van con valor vacío.
+pub fn opciones(
+    args: &[String],
+    con_valor: &[&str],
+    banderas: &[&str],
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let mut o = std::collections::HashMap::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        let v = if con_valor.contains(&a) {
+            match args.get(i + 1) {
+                Some(v) if !v.starts_with("--") => {
+                    i += 2;
+                    v.clone()
+                }
+                _ => return Err(format!("Falta el valor de «{a}». Mirá `versebeam --help`.")),
+            }
+        } else if banderas.contains(&a) {
+            i += 1;
+            String::new()
+        } else {
+            return Err(format!("No entiendo «{a}». Mirá `versebeam --help`."));
+        };
+        if o.insert(a.to_owned(), v).is_some() {
+            return Err(format!("«{a}» está más de una vez."));
+        }
+    }
+    Ok(o)
+}
+
 fn medida(t: &str) -> Result<(u32, u32), String> {
-    let (w, h) = t.split_once(['x', '×']).ok_or_else(|| format!("Tamaño inválido «{t}»: usá 1920x1080."))?;
+    let (w, h) = t.split_once(['x', 'X', '×']).ok_or_else(|| format!("Tamaño inválido «{t}»: usá 1920x1080."))?;
     match (w.trim().parse(), h.trim().parse()) {
         (Ok(w), Ok(h)) if (320..=8192).contains(&w) && (240..=8192).contains(&h) => Ok((w, h)),
         _ => Err(format!("Tamaño inválido «{t}»: usá 1920x1080.")),
@@ -235,6 +303,16 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
         let (orden, resto) = linea.split_once(' ').map_or((linea, ""), |(a, b)| (a, b.trim()));
         let error = |m: &str| format!("Línea {}: {m}", n + 1);
         let numero = || resto.parse::<i64>().map_err(|_| error(&format!("«{resto}» no es un número.")));
+        // Un número fuera de lo que la orden acepta es un error, no se recorta.
+        let entre = |min: i64, max: i64| match numero()? {
+            n if (min..=max).contains(&n) => Ok(n),
+            _ => Err(error(&format!("«{orden} {resto}»: {orden} va de {min} a {max}."))),
+        };
+        // `letra` y `capitulo` dan un paso: 1 o -1, nada se recorta en silencio.
+        let paso = || match numero()? {
+            n @ (-1 | 1) => Ok(n as i8),
+            _ => Err(error(&format!("«{orden} {resto}»: {orden} va con 1 o -1."))),
+        };
         let m = match orden {
             "f5" => Some(Mensaje::Presentar),
             "f6" => Some(Mensaje::Portada),
@@ -246,7 +324,7 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             "cerrar" => Some(Mensaje::Cerrar),
             "extender" => Some(Mensaje::Extender),
             "cambiar-biblia" => Some(Mensaje::CambiarBiblia),
-            "elegir-pantalla" => Some(Mensaje::ElegirPantalla(numero()?.clamp(0, 99) as u32)),
+            "elegir-pantalla" => Some(Mensaje::ElegirPantalla(entre(0, 99)? as u32)),
             "ver" => {
                 let est = &e.app.estado;
                 let visto = match est.visible() {
@@ -257,8 +335,16 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
                     }
                     Some(Cuadro::Portada(i)) => format!("portada: {} / {}", i.nombre, i.ciudad),
                 };
-                let _ =
-                    writeln!(vistos, "línea {}: {resto} → presentando {}, proyector: {visto}", n + 1, est.presentando);
+                let _ = writeln!(
+                    vistos,
+                    "línea {}: {resto} → presentando {}, proyector: {visto}",
+                    n + 1,
+                    est.presentando()
+                );
+                // Se escribe en el momento: si una línea de más abajo falla,
+                // lo visto hasta ahí queda.
+                std::fs::create_dir_all(salida).map_err(|x| x.to_string())?;
+                std::fs::write(salida.join("ver.txt"), &vistos).map_err(|x| x.to_string())?;
                 None
             }
             "enter" => Some(Mensaje::Enter),
@@ -266,30 +352,44 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             "anterior" => Some(Mensaje::Anterior),
             "esc" => Some(Mensaje::Escape),
             "negro" => Some(Mensaje::Negro),
-            "tema" => Some(Mensaje::Tema),
+            "fondo" => Some(Mensaje::Fondo),
+            "capitulo" => Some(Mensaje::Capitulo(paso()?)),
             "confirmar" => Some(Mensaje::Confirmar),
             "cancelar" => Some(Mensaje::Cancelar),
-            "letra" => Some(Mensaje::Letra(numero()?.clamp(-1, 1) as i8)),
-            "opcion" => Some(Mensaje::ElegirOpcion(numero()?.max(1) as usize - 1)),
+            "letra" => Some(Mensaje::Letra(paso()?)),
+            "opcion" => Some(Mensaje::ElegirOpcion(entre(1, 99)? as usize - 1)),
             "clic" | "shift-clic" => {
-                Some(Mensaje::Clic { versiculo: numero()?.clamp(1, 999) as u16, extender: orden == "shift-clic" })
+                Some(Mensaje::Clic { versiculo: entre(1, 999)? as u16, extender: orden == "shift-clic" })
             }
             "escribir" => Some(Mensaje::Escribir(resto.to_owned())),
             "biblia" => {
-                let bytes = std::fs::read(ruta.with_file_name(resto)).map_err(|x| error(&x.to_string()))?;
+                let bytes = std::fs::read(ruta.with_file_name(resto))
+                    .map_err(|x| error(&format!("no puedo leer «{resto}»: {x}")))?;
                 Some(Mensaje::BibliaLeida(Biblia::leer(&bytes).map(Arc::new)))
             }
             "pantallas" => {
-                let duplicadas = resto.ends_with("duplicadas");
+                let duplicadas = resto.split_whitespace().any(|t| t == "duplicadas");
                 let tams = resto.split_whitespace().filter(|t| *t != "duplicadas").map(medida);
-                e.pantallas(&tams.collect::<Result<Vec<_>, _>>().map_err(|x| error(&x))?, duplicadas);
+                let tams = tams.collect::<Result<Vec<_>, _>>().map_err(|x| error(&x))?;
+                if tams.is_empty() {
+                    return Err(error(
+                        "«pantallas» lleva al menos un tamaño, por ejemplo: pantallas 1366x768 1920x1080",
+                    ));
+                }
+                e.pantallas(&tams, duplicadas);
                 None
             }
             "esperar" => {
-                e.esperar(numero()?.max(0) as u64);
+                e.esperar(entre(0, 600_000)? as u64);
                 None
             }
             "captura" => {
+                // Un nombre de archivo, dentro de la carpeta de salida.
+                if resto.is_empty() || resto.contains(['/', '\\', ':']) || resto.starts_with('.') {
+                    return Err(error(&format!(
+                        "«captura {resto}»: captura lleva un nombre de archivo, sin carpetas, por ejemplo: captura jn316"
+                    )));
+                }
                 let (px, w, h) = e.proyeccion();
                 guardar_png(&salida.join(format!("{resto}-proyeccion.png")), &px, w, h)?;
                 let (px, w, h) = e.panel();
@@ -300,9 +400,9 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
             otra => return Err(error(&format!("No conozco la orden «{otra}»."))),
         };
         let Some(m) = m else { continue };
-        if e.app.estado.presentando {
+        if e.app.estado.presentando() {
             let t = teclas.get_or_insert(0);
-            if e.app.estado.vivo.is_none() {
+            if e.app.estado.vivo().is_none() {
                 *t += if let Mensaje::Escribir(s) = &m { s.chars().count() } else { 1 };
             }
         }
@@ -332,8 +432,9 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
     }
     let _ = writeln!(
         informe,
-        "Enter/avanzar → diapositiva dibujada: {} pasos, p50 {:.1} ms, p95 {:.1} ms, máx {:.1} ms",
+        "Enter/avanzar → diapositiva dibujada: {} {}, p50 {:.1} ms, p95 {:.1} ms, máx {:.1} ms",
         tiempos.len(),
+        if tiempos.len() == 1 { "paso" } else { "pasos" },
         p(0.5),
         p(0.95),
         p(1.0)
@@ -351,6 +452,36 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
 }
 
 /// Lee un PNG como RGBA. Devuelve `None` si no es un PNG o pasa de 4096 px.
+/// Lee el logo de la iglesia, PNG o SVG, como RGBA. Un SVG se dibuja a 512 px
+/// de alto (o menos, si es muy ancho).
+pub fn leer_logo(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let svg = ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    let (rgba, w, h) = if svg { leer_svg(ruta)? } else { leer_png(ruta)? };
+    // Más de 10 a 1: la placa del logo pediría cientos de megas (y en la
+    // esquina o la portada sería una raya).
+    (u64::from(w) <= 10 * u64::from(h) && u64::from(h) <= 10 * u64::from(w)).then_some((rgba, w, h))
+}
+
+fn leer_svg(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let datos = std::fs::read(ruta).ok()?;
+    let arbol = resvg::usvg::Tree::from_data(&datos, &resvg::usvg::Options::default()).ok()?;
+    let t = arbol.size();
+    let escala = (512.0 / t.height()).min(2048.0 / t.width());
+    let (w, h) = ((t.width() * escala).ceil() as u32, (t.height() * escala).ceil() as u32);
+    let mut lienzo = resvg::tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
+    resvg::render(&arbol, resvg::tiny_skia::Transform::from_scale(escala, escala), &mut lienzo.as_mut());
+    // tiny-skia guarda el color multiplicado por la opacidad; iced lo quiere sin multiplicar.
+    let rgba = lienzo
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    Some((rgba, lienzo.width(), lienzo.height()))
+}
+
 pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let mut d = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).ok()?));
     d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -376,7 +507,7 @@ pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
 struct MedirLista {
     visible: iced::Rectangle,
     corrimiento: f32,
-    filas: Vec<iced::Rectangle>,
+    filas: Vec<(u16, iced::Rectangle)>,
 }
 
 impl iced::advanced::widget::Operation for MedirLista {
@@ -400,8 +531,8 @@ impl iced::advanced::widget::Operation for MedirLista {
 
     fn container(&mut self, id: Option<&iced::widget::Id>, limites: iced::Rectangle) {
         // El capítulo más largo (Salmos 119) tiene 176 versículos.
-        if id.is_some_and(|i| (1..=176).any(|n| *i == vista::fila_id(n))) {
-            self.filas.push(limites);
+        if let Some(n) = id.and_then(|i| (1..=176).find(|n| *i == vista::fila_id(*n))) {
+            self.filas.push((n, limites));
         }
     }
 }

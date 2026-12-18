@@ -5,22 +5,57 @@
 
 use crate::libros::{self, LIBROS};
 
-/// Lo que Noto Serif e Inter dibujan: latín, griego, cirílico y su puntuación.
+/// Lo que Source Serif 4 y Source Sans 3 dibujan: latín, griego, cirílico y su puntuación.
 /// Otra letra se dibujaría con una fuente del sistema, más ancha que la medida,
 /// y saldría de la pantalla.
 /// Sin los caracteres invisibles que cambian la dirección del texto.
 pub(crate) fn se_puede_dibujar(c: char) -> bool {
-    matches!(u32::from(c), 0x20..=0x52F | 0x1E00..=0x1FFF | 0x2010..=0x2027 | 0x2030..=0x205E | 0x20A0..=0x20CF | 0x2100..=0x214F)
+    static TIENEN: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let tienen = TIENEN.get_or_init(|| {
+        use cosmic_text::skrifa::{FontRef, MetadataProvider as _};
+        let fuentes: Vec<FontRef<'_>> = [
+            crate::maqueta::fuentes::SERIF_REGULAR,
+            crate::maqueta::fuentes::SERIF_SEMIBOLD,
+            crate::maqueta::fuentes::SANS_REGULAR,
+            crate::maqueta::fuentes::SANS_SEMIBOLD,
+        ]
+        .iter()
+        .filter_map(|d| FontRef::new(d).ok())
+        .collect();
+        (0..=FIN_DIBUJABLE).map(|n| fuentes.iter().any(|f| f.charmap().map(n).is_some())).collect()
+    });
+    let n = u32::from(c);
+    // Un carácter de control o un lugar sin letra asignada no está en ninguna
+    // de las cuatro fuentes: se dibujaba como un hueco o con otro alfabeto.
+    // (La serif no trae el griego con acentos; esas letras salen de la sans,
+    // que se mide igual.)
+    matches!(n, 0x20..=0x52F | 0x1E00..=0x1FFF | 0x2010..=0x2027 | 0x2030..=0x205E | 0x20A0..=0x20CF | 0x2100..=0x214F)
+        && tienen.get(n as usize).copied().unwrap_or(false)
 }
+
+/// El último lugar que puede pasar `se_puede_dibujar`.
+const FIN_DIBUJABLE: u32 = 0x214F;
 
 /// Marcas (tildes, diéresis) seguidas sobre una misma letra: más de tres se
 /// apilan hasta salir de la pantalla.
-fn marcas_apiladas(texto: &str) -> bool {
+pub(crate) fn marcas_apiladas(texto: &str) -> bool {
     let mut seguidas = 0;
     texto.chars().any(|c| {
-        seguidas = if matches!(u32::from(c), 0x300..=0x36F) { seguidas + 1 } else { 0 };
+        seguidas = if es_marca(c) { seguidas + 1 } else { 0 };
         seguidas > 3
     })
+}
+
+/// Una marca que va sobre la letra de antes (tilde o diéresis sueltas, como
+/// en un texto descompuesto): no es una letra más.
+pub(crate) fn es_marca(c: char) -> bool {
+    matches!(u32::from(c), 0x300..=0x36F | 0x483..=0x489)
+}
+
+/// Letras de un texto, sin contar las marcas sueltas: «José» son 4 letras
+/// escrito con «é» o con «e» y una tilde aparte.
+pub(crate) fn letras(texto: &str) -> usize {
+    texto.chars().filter(|&c| !es_marca(c)).count()
 }
 
 /// Letras como máximo del nombre de una versión.
@@ -47,9 +82,10 @@ impl Biblia {
         Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()] }
     }
 
-    /// La Biblia incluida.
+    /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si
+    /// algún día no se pudiera, la app abre sin versículos en vez de caerse.
     pub fn rv1909() -> Self {
-        Self::leer_texto(RV1909).expect("la RV1909 incluida es válida")
+        Self::leer_texto(RV1909).unwrap_or_else(|_| Self::vacia("Reina-Valera 1909"))
     }
 
     /// Texto del versículo, si existe en esta versión.
@@ -98,8 +134,9 @@ impl Biblia {
         }
         if let Some(c) = texto.chars().find(|&c| !se_puede_dibujar(c)) {
             return Err(format!(
-                "{} {cap}:{vers} tiene «{c}», una letra que las fuentes de Versebeam no tienen (solo latinas, griegas y cirílicas).",
-                LIBROS[libro].nombre
+                "{} {cap}:{vers} tiene «{}», una letra que las fuentes de Versebeam no tienen (solo latinas, griegas y cirílicas).",
+                LIBROS[libro].nombre,
+                crate::textos::visible(&c.to_string())
             ));
         }
         let lugar = &mut vs[usize::from(vers) - 1];
@@ -111,13 +148,22 @@ impl Biblia {
     }
 
     fn terminar(self) -> Result<Self, String> {
-        if self.nombre.chars().count() > MAX_NOMBRE {
+        // Sin ninguna letra que se vea (una tilde suelta, un guion
+        // invisible), es como vacío.
+        if !self.nombre.chars().any(char::is_alphanumeric) {
+            return Err("Falta el nombre de la versión: la línea «#nombre:» está vacía.".into());
+        }
+        if letras(&self.nombre) > MAX_NOMBRE {
             return Err(format!("El nombre de la versión tiene más de {MAX_NOMBRE} letras."));
         }
         if let Some(c) = self.nombre.chars().find(|&c| !se_puede_dibujar(c)) {
             return Err(format!(
-                "El nombre de la versión tiene «{c}», una letra que las fuentes de Versebeam no tienen."
+                "El nombre de la versión tiene «{}», una letra que las fuentes de Versebeam no tienen.",
+                crate::textos::visible(&c.to_string())
             ));
+        }
+        if marcas_apiladas(&self.nombre) {
+            return Err("El nombre de la versión tiene más de tres tildes o marcas sobre una misma letra.".into());
         }
         match self.total_versiculos() {
             0 => Err("El archivo no tiene versículos.".into()),
@@ -147,14 +193,17 @@ impl Biblia {
             let libro = match ultimo {
                 Some((previo, l)) if previo == nombre => l,
                 _ => {
-                    let l = libros::exacto(&libros::clave(nombre))
-                        .ok_or_else(|| error(&format!("no reconozco el libro «{nombre}».")))?;
+                    let l = libros::exacto(&libros::clave(nombre)).ok_or_else(|| {
+                        error(&format!("no reconozco el libro «{}».", crate::textos::visible(nombre)))
+                    })?;
                     ultimo = Some((nombre, l));
                     l
                 }
             };
             let (c, v) = numeros.split_once(':').ok_or_else(|| error("falta «:» entre capítulo y versículo."))?;
-            let num = |s: &str| s.trim().parse::<u16>().map_err(|_| error(&format!("«{s}» no es un número.")));
+            let num = |s: &str| {
+                s.trim().parse::<u16>().map_err(|_| error(&format!("«{}» no es un número.", crate::textos::visible(s))))
+            };
             let cuerpo = limpiar(cuerpo);
             if cuerpo.is_empty() {
                 return Err(error("el versículo está vacío."));
@@ -187,6 +236,7 @@ impl Biblia {
         let (mut libro, mut cap, mut vers) = (None::<usize>, 0u16, 0u16);
         let mut texto = String::new();
         let mut ignorando = 0usize;
+        let mut completo = false;
         let mut resto = xml;
         let cerrar =
             |b: &mut Self, libro: Option<usize>, cap, vers: &mut u16, texto: &mut String| -> Result<(), String> {
@@ -243,8 +293,12 @@ impl Biblia {
                     vers = id().and_then(|c| numero_inicial(&c)).unwrap_or(0);
                 }
                 ("ve", false) | ("book", true) => cerrar(&mut b, libro, cap, &mut vers, &mut texto)?,
+                ("usfx", true) => completo = true,
                 _ => {}
             }
+        }
+        if !completo {
+            return Err("El archivo USFX está incompleto: falta «</usfx>» al final.".into());
         }
         cerrar(&mut b, libro, cap, &mut vers, &mut texto)?;
         b.terminar()
@@ -361,5 +415,74 @@ mod pruebas {
         assert!(Biblia::leer_texto("").is_err());
         assert!(Biblia::leer(&[0xff, 0xfe, 0x00]).is_err());
         assert!(Biblia::leer_usfx("<usfx><book id=\"GEN\"><c id=\"1\"/><v id=\"1\"").is_err());
+    }
+
+    /// Un USFX cortado a la mitad no es una Biblia: la app tiene que decir qué
+    /// está mal y seguir con la que tenía.
+    #[test]
+    fn usfx_incompleto_es_un_error() {
+        let e = Biblia::leer_usfx("<usfx><book id=\"JHN\"><c id=\"3\"/><v id=\"16\"/>Sin cerrar").unwrap_err();
+        assert!(e.contains("incompleto"), "{e}");
+        let e = Biblia::leer_usfx("<usfx><book id=\"JHN\"><c id=\"3\"/><v id=\"16\"/>Uno.<ve/></book>").unwrap_err();
+        assert!(e.contains("incompleto"), "{e}");
+    }
+
+    /// Marcas apiladas en el nombre de la versión se rechazan como en el
+    /// texto: se apilan sobre la cita en el proyector.
+    #[test]
+    fn nombre_con_marcas_apiladas_es_un_error() {
+        let nombre = format!("B{}iblia", "\u{302}\u{308}".repeat(20));
+        let e = Biblia::leer_texto(&format!("#nombre: {nombre}\nJuan 3:16\tTexto.\n")).unwrap_err();
+        assert!(e.contains("marcas"), "{e}");
+        // Con una tilde suelta por letra (NFD), el nombre se cuenta por letras.
+        let sesenta = "e\u{301}".repeat(60);
+        assert!(Biblia::leer_texto(&format!("#nombre: {sesenta}\nJuan 3:16\tTexto.\n")).is_ok());
+    }
+
+    /// Ronda 14: un nombre sin ninguna letra que se vea (una tilde suelta, un
+    /// guion invisible) es como un nombre vacío.
+    #[test]
+    fn nombre_sin_letras_visibles_es_un_error() {
+        for nombre in ["\u{301}", "\u{ad}\u{ad}", "\u{34f}"] {
+            assert!(Biblia::leer_texto(&format!("#nombre: {nombre}\nJuan 3:16\tUno.\n")).is_err(), "{nombre:?}");
+        }
+    }
+
+    /// Ronda 13: el error que nombra un carácter invisible lo muestra por su
+    /// código; metido tal cual, U+202E daba vuelta el aviso.
+    #[test]
+    fn el_error_nombra_los_invisibles_por_su_codigo() {
+        for (archivo, codigo) in [
+            ("#nombre: Prueba\nJuan 3:16\tUno \u{202e}dos.\n", "U+202E"),
+            ("#nombre: Pru\u{202e}eba\nJuan 3:16\tUno.\n", "U+202E"),
+            ("#nombre: Prueba\nJuan 3:16\tUno \u{93}dos\u{94}.\n", "U+0093"),
+            ("#nombre: Prueba\nXy\u{202e}z 3:16\tUno.\n", "U+202E"),
+        ] {
+            let e = Biblia::leer_texto(archivo).unwrap_err();
+            assert!(!e.chars().any(|c| c.is_control() || c == '\u{202e}'), "{e:?}");
+            assert!(e.contains(codigo), "{e}");
+        }
+    }
+
+    /// Caracteres de control (C1, como las comillas de cp1252 leídas mal) y
+    /// lugares sin letra asignada no son letras: se dibujaban como huecos o
+    /// como otro alfabeto. Son un error que nombra el carácter.
+    #[test]
+    fn caracteres_de_control_o_sin_asignar_son_un_error() {
+        for malo in ['\u{93}', '\u{96}', '\u{90}', '\u{7f}', '\u{378}', '\u{3a2}', '\u{1f16}', '\u{20cf}'] {
+            let e = Biblia::leer_texto(&format!("#nombre: Prueba\nJuan 3:16\tUno {malo}dos.\n")).unwrap_err();
+            assert!(e.contains("Juan 3:16"), "U+{:04X}: {e}", u32::from(malo));
+            assert!(Biblia::leer_texto(&format!("#nombre: Biblia{malo}Rara\nJuan 3:16\tUno.\n")).is_err());
+        }
+        // Griego, cirílico, comillas y rayas de verdad, sí.
+        assert!(Biblia::leer_texto("#nombre: Ἀγάπη Любовь\nJuan 3:16\t«Uno» — “dos” – ‘tres’ €.\n").is_ok());
+    }
+
+    /// Sin nombre la versión no se ve en el proyector ni en el botón que abre
+    /// otra Biblia.
+    #[test]
+    fn nombre_vacio_es_un_error() {
+        let e = Biblia::leer_texto("#nombre:   \nJuan 3:16\tTexto.\n").unwrap_err();
+        assert!(e.contains("nombre"), "{e}");
     }
 }

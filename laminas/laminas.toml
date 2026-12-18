@@ -1,0 +1,318 @@
+# Láminas de la proyección: un grabado por libro o por sección, y por capítulo
+# donde hay un grabado de ese pasaje. `cargo xtask laminas` baja cada archivo,
+# lo recorta con `encuadre` (fracciones del original: izquierda, arriba,
+# derecha, abajo), lo pasa a gris cálido, lo funde hacia la izquierda y lo
+# oscurece donde puede caer texto. La app solo dibuja la imagen que sale.
+#
+# `caras_desde`: fracción del ancho del recorte desde la que puede haber caras.
+# El texto nunca llega ahí (prueba `laminas`). `usos`: «Libro», «Libro 3»,
+# «Libro 1-2» o «portada». `miniatura`: ancho de la copia que se baja de
+# Wikimedia (1920 si no se dice; las páginas escaneadas de 1874 usan 3840).
+
+[[lamina]]
+id = "abraham-canaan"
+titulo = "Abram va a la tierra de Canaán"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:011.Abraham_Goes_to_the_Land_of_Canaan.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/e/e5/011.Abraham_Goes_to_the_Land_of_Canaan.jpg"
+licencia = "Dominio público"
+encuadre = [0.36, 0.2, 0.806, 0.95]
+caras_desde = 0.37
+aureola = false
+usos = ["Génesis"]
+
+[[lamina]]
+id = "luz"
+titulo = "La creación de la luz"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:001.The_Creation_of_Light.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/d/d2/001.The_Creation_of_Light.jpg"
+licencia = "Dominio público"
+encuadre = [0.02, 0.02, 0.98, 0.95]
+caras_desde = 0.5
+aureola = false
+usos = ["Génesis 1-2"]
+
+[[lamina]]
+id = "jacob-raquel"
+titulo = "Jacob apacienta las ovejas de Labán"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:022.Jacob_Tends_Laban's_Flocks_and_Meets_Rachel.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/1/15/022.Jacob_Tends_Laban%27s_Flocks_and_Meets_Rachel.jpg"
+licencia = "Dominio público"
+encuadre = [0.49, 0.25, 0.98, 0.736]
+caras_desde = 0.45
+aureola = false
+usos = ["Génesis 29", "Salmos"]
+
+[[lamina]]
+id = "tablas"
+titulo = "Moisés desciende del monte Sinaí"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:039.Moses_Comes_Down_from_Mount_Sinai.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/0/06/039.Moses_Comes_Down_from_Mount_Sinai.jpg"
+licencia = "Dominio público"
+encuadre = [0.18, 0.02, 0.79, 0.62]
+caras_desde = 0.6
+aureola = true
+usos = ["Éxodo", "Levítico", "Números", "Deuteronomio"]
+
+[[lamina]]
+id = "noemi"
+titulo = "Noemí y sus nueras"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:068.Naomi_and_Her_Daughters-in-Law.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/4/41/068.Naomi_and_Her_Daughters-in-Law.jpg"
+licencia = "Dominio público"
+encuadre = [0.11, 0.05, 0.766, 0.75]
+caras_desde = 0.33
+aureola = false
+usos = ["Rut"]
+
+[[lamina]]
+id = "david-jonatan"
+titulo = "David y Jonatán"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:073A.David_and_Jonathan.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/9/9d/073A.David_and_Jonathan.jpg"
+licencia = "Dominio público"
+encuadre = [0.02, 0.25, 0.725, 0.95]
+caras_desde = 0.55
+aureola = false
+usos = ["1 Samuel", "2 Samuel", "1 Crónicas"]
+
+[[lamina]]
+id = "samuel-saul"
+titulo = "Samuel bendice a Saúl"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:070A.Samuel_Blesses_Saul.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/5/5b/070A.Samuel_Blesses_Saul.jpg"
+licencia = "Dominio público"
+encuadre = [0.13, 0.12, 0.924, 0.97]
+caras_desde = 0.33
+aureola = false
+usos = ["1 Samuel 9-10", "Josué", "Jueces"]
+
+[[lamina]]
+id = "elias-angel"
+titulo = "Elías alimentado por un ángel"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:091.Elijah_Is_Nourished_by_an_Angel.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/c/c9/091.Elijah_Is_Nourished_by_an_Angel.jpg"
+licencia = "Dominio público"
+encuadre = [0.04, 0.18, 0.764, 0.95]
+caras_desde = 0.34
+aureola = false
+usos = ["1 Reyes", "2 Crónicas"]
+
+[[lamina]]
+id = "elias-carro"
+titulo = "Elías sube al cielo en un carro de fuego"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:095.Elijah_Ascends_to_Heaven_in_a_Chariot_of_Fire.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/9/9a/095.Elijah_Ascends_to_Heaven_in_a_Chariot_of_Fire.jpg"
+licencia = "Dominio público"
+encuadre = [0.01, 0.02, 0.762, 0.806]
+caras_desde = 0.36
+aureola = false
+usos = ["2 Reyes"]
+
+[[lamina]]
+id = "salomon"
+titulo = "El rey Salomón en su vejez"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:087.King_Solomon_in_Old_Age.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/3/39/087.King_Solomon_in_Old_Age.jpg"
+licencia = "Dominio público"
+encuadre = [0.01, 0.02, 0.89, 0.97]
+caras_desde = 0.5
+aureola = false
+usos = ["Job", "Proverbios", "Eclesiastés", "Cantares"]
+
+[[lamina]]
+id = "isaias"
+titulo = "El profeta Isaías"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:120.The_Prophet_Isaiah.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/4/43/120.The_Prophet_Isaiah.jpg"
+licencia = "Dominio público"
+encuadre = [0.05, 0.02, 0.946, 0.97]
+caras_desde = 0.55
+aureola = false
+usos = ["Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Esdras", "Nehemías", "Ester"]
+
+[[lamina]]
+id = "daniel"
+titulo = "Daniel en el foso de los leones"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:131.Daniel_in_the_Lions'_Den.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/a/a7/131.Daniel_in_the_Lions%27_Den.jpg"
+licencia = "Dominio público"
+encuadre = [0.14, 0.02, 0.786, 0.7]
+caras_desde = 0.5
+aureola = false
+usos = ["Daniel"]
+
+[[lamina]]
+id = "amos"
+titulo = "El profeta Amós"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:136.The_Prophet_Amos.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/c/cf/136.The_Prophet_Amos.jpg"
+licencia = "Dominio público"
+encuadre = [0.02, 0.02, 0.925, 0.97]
+caras_desde = 0.48
+aureola = false
+usos = ["Oseas", "Joel", "Amós", "Abdías", "Jonás", "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Hageo", "Zacarías", "Malaquías"]
+
+[[lamina]]
+id = "sobre-el-mar"
+titulo = "Jesús anda sobre el mar"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89476805).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/c/c1/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889476805%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.447, 0.165, 0.765, 0.705]
+caras_desde = 0.5
+aureola = false
+usos = ["Mateo 14", "Marcos 6", "Juan 6"]
+
+[[lamina]]
+id = "getsemani"
+titulo = "Jesús ora en Getsemaní"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89478813).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/2/27/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889478813%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.3, 0.215, 0.672, 0.55]
+caras_desde = 0.42
+aureola = false
+usos = ["Mateo 26", "Marcos 14"]
+
+[[lamina]]
+id = "tempestad"
+titulo = "Jesús calma la tempestad"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89479109).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/7/77/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889479109%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.17, 0.215, 0.734, 0.735]
+caras_desde = 0.38
+aureola = true
+usos = ["Mateo", "Marcos"]
+
+[[lamina]]
+id = "emaus"
+titulo = "Camino de Emaús"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89483147).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/6/64/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889483147%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.148, 0.27, 0.544, 0.655]
+caras_desde = 0.35
+aureola = true
+usos = ["Lucas", "Juan", "portada"]
+
+[[lamina]]
+id = "cruz"
+titulo = "Tinieblas en la crucifixión"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89483040).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/5/59/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889483040%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.31, 0.215, 0.605, 0.5]
+caras_desde = 0.36
+aureola = false
+usos = ["Juan 3", "Juan 19"]
+
+[[lamina]]
+id = "samaritana"
+titulo = "Jesús y la samaritana"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89483382).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/7/7c/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889483382%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.149, 0.215, 0.652, 0.704]
+caras_desde = 0.35
+aureola = true
+usos = ["Juan 4"]
+
+[[lamina]]
+id = "pablo-carta"
+titulo = "Pablo, preso, termina una carta"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:St_Paul_in_prison.jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/a/a1/St_Paul_in_prison.jpg"
+licencia = "Dominio público"
+encuadre = [0.17, 0.01, 0.688, 0.99]
+caras_desde = 0.38
+aureola = false
+usos = ["Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses", "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón"]
+
+[[lamina]]
+id = "apostoles"
+titulo = "Los apóstoles salen a predicar"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89484816).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/1/1c/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889484816%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.152, 0.215, 0.41, 0.46]
+caras_desde = 0.34
+aureola = false
+usos = ["Hechos", "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas"]
+
+[[lamina]]
+id = "patmos"
+titulo = "Juan en Patmos"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89485903).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/3/32/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889485903%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.142, 0.218, 0.694, 0.726]
+caras_desde = 0.45
+aureola = false
+usos = ["Apocalipsis"]
+
+[[lamina]]
+id = "nueva-jerusalen"
+titulo = "La nueva Jerusalén"
+autor = "Gustave Doré"
+publicado = 1866
+fuente = "https://commons.wikimedia.org/wiki/File:Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_(89486509).jpg"
+archivo = "https://upload.wikimedia.org/wikipedia/commons/8/80/Pismo_Swiete_Starego_i_Nowego_Testamentu._T._2_1874_%2889486509%29.jpg"
+miniatura = 3840
+licencia = "Dominio público"
+encuadre = [0.155, 0.21, 0.733, 0.708]
+caras_desde = 0.7
+aureola = false
+usos = ["Apocalipsis 21-22"]

@@ -1,0 +1,5 @@
+# Una sola versión de Rust para la máquina de quien programa y para el CI.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

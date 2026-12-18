@@ -12,25 +12,18 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: actions/checkout@v7
+      # La versión sale de rust-toolchain.toml, la misma que en local.
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
         with:
-          components: rustfmt, clippy
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: cargo test
-        run: cargo test --workspace --release --locked
+          tool: typos-cli,cargo-machete,cargo-deny
+      # Formato, clippy, erratas, dependencias, pruebas, guion, capturas,
+      # imports del .exe y tamaño: lo mismo que en local.
+      - run: cargo xtask check
         env:
-          ICED_TEST_BACKEND: tiny-skia
-      - run: cargo build --release --locked -p versebeam
-      - name: Imports del .exe (sin VCRUNTIME140.dll)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./scripts/imports.ps1 target/release/versebeam.exe
-      - name: Guion de culto sin pantalla
-        if: runner.os == 'Windows'
-        run: target/release/versebeam.exe --guion guiones/culto.txt --salida salida/guion
-      - uses: actions/upload-artifact@v4
+          CI: "true"
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
           name: versebeam-windows

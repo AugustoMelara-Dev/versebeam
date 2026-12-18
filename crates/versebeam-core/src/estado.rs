@@ -4,6 +4,7 @@
 //! proyecta sale de `vivo`, y `vivo` solo cambia con Enter, avanzar y
 //! retroceder. Negro, letra, tema y F5 cambian cómo se ve. Nada más lo toca.
 
+use crate::textos::{t, tf};
 use crate::{
     Biblia,
     cita::{self, Lectura, Pasaje},
@@ -12,11 +13,39 @@ use crate::{
 };
 use std::sync::Arc;
 
+/// Detrás del versículo: el grabado del libro, oscuro o claro.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Tema {
+pub enum Fondo {
     #[default]
+    Lamina,
     Oscuro,
     Claro,
+}
+
+impl Fondo {
+    pub const TODOS: [Fondo; 3] = [Fondo::Lamina, Fondo::Oscuro, Fondo::Claro];
+
+    /// Ctrl T: el siguiente.
+    pub fn siguiente(self) -> Self {
+        match self {
+            Fondo::Lamina => Fondo::Oscuro,
+            Fondo::Oscuro => Fondo::Claro,
+            Fondo::Claro => Fondo::Lamina,
+        }
+    }
+
+    pub fn lamina(self) -> bool {
+        self == Fondo::Lamina
+    }
+
+    /// Nombre en el archivo de preferencias.
+    pub fn clave(self) -> &'static str {
+        match self {
+            Fondo::Lamina => "lamina",
+            Fondo::Oscuro => "oscuro",
+            Fondo::Claro => "claro",
+        }
+    }
 }
 
 /// Una pantalla conectada, en unidades lógicas.
@@ -58,7 +87,9 @@ pub enum Mensaje {
     Negro,
     /// Letra más grande (+1) o más chica (-1).
     Letra(i8),
-    Tema,
+    /// Ctrl T: el fondo siguiente.
+    Fondo,
+    ElegirFondo(Fondo),
     /// F5 o el botón Presentar.
     Presentar,
     /// F6 o el botón Portada: el nombre de la iglesia en el proyector.
@@ -73,6 +104,8 @@ pub enum Mensaje {
         extender: bool,
     },
     ElegirOpcion(usize),
+    /// Flechas de la página: el capítulo anterior (-1) o el siguiente (+1).
+    Capitulo(i8),
     /// Botón «Cambiar Biblia».
     CambiarBiblia,
     /// Resultado de leer el archivo elegido.
@@ -87,6 +120,12 @@ pub enum Mensaje {
     Cerrar,
     /// El reloj llegó a este milisegundo.
     Tic(u64),
+    /// Al abrir: ver si hay una versión nueva.
+    BuscarNovedades,
+    /// Resultado de buscar: la versión nueva, o nada (sin internet o al día).
+    Novedad(Option<String>),
+    /// Clic en «Actualizar».
+    Actualizar,
 }
 
 /// Lo que la app tiene que hacer afuera del estado.
@@ -97,6 +136,10 @@ pub enum Efecto {
     GuardarIglesia(Iglesia),
     ExtenderPantallas,
     Salir,
+    /// Consultar si hay una versión nueva (la única conexión de la app).
+    BuscarNovedades,
+    /// Bajar esta versión, instalarla y reiniciar.
+    Actualizar(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,10 +190,78 @@ pub const DURACION_MS: u64 = 250;
 /// Qué está en vivo, si hay negro, la resolución y el tamaño de letra.
 /// Lo que define el cuadro: el texto entra también, porque el mismo pasaje en
 /// otra Biblia es otro cuadro.
-type ClaveCuadro = (Option<(Pasaje, u16, usize, String)>, Option<Iglesia>, bool, (u32, u32), i8);
+type ClaveCuadro = (Option<(Pasaje, u16, usize, String)>, Option<Iglesia>, bool, (u32, u32), i8, Fondo);
 const MAX_CONSULTA: usize = 120;
 /// Letras como máximo del nombre y de la ciudad de la portada: con más, tapaban la séptima columna.
 pub const MAX_IGLESIA: usize = 80;
+
+/// Las reglas de la portada, para el formulario y para lo que llega de un
+/// archivo (importado o escrito a mano). Una letra que las fuentes no tienen,
+/// un carácter de control o marcas apiladas no entran: el error dice cuál es.
+/// Lo que pasa de MAX_IGLESIA letras se acorta entre palabras (o por letras,
+/// si es una sola palabra); el `bool` dice si se acortó. Sin ninguna letra
+/// que se vea, la ciudad queda vacía y el nombre es un error.
+pub fn revisar_iglesia(i: &Iglesia) -> Result<(Iglesia, bool), String> {
+    // Solo el tabulador y el salto de línea pasan a espacio; otro carácter de
+    // control se nombra (por su código, con `tf`).
+    if let Some(c) = (i.nombre.chars().chain(i.ciudad.chars()))
+        .find(|&c| !matches!(c, '\t' | '\n' | '\r') && !crate::biblia::se_puede_dibujar(c))
+    {
+        return Err(tf("aviso.portada_letra", &[&c.to_string()]));
+    }
+    if crate::biblia::marcas_apiladas(&i.nombre) || crate::biblia::marcas_apiladas(&i.ciudad) {
+        return Err(t("aviso.portada_marcas").into());
+    }
+    let mut acortado = false;
+    let mut corto = |t: &str| {
+        // Un tabulador o un salto de renglón son un espacio, y los espacios
+        // seguidos, uno.
+        let t: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+        let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let t = t.as_str();
+        // Se cuentan letras, no las tildes sueltas de un texto descompuesto.
+        if crate::biblia::letras(t) <= MAX_IGLESIA {
+            return t.to_owned();
+        }
+        acortado = true;
+        // Donde empieza la letra que ya no entra.
+        let fin =
+            t.char_indices().filter(|&(_, c)| !crate::biblia::es_marca(c)).nth(MAX_IGLESIA).map_or(t.len(), |(k, _)| k);
+        let entra = &t[..fin];
+        let corte = if t[fin..].starts_with(' ') { entra } else { entra.rsplit_once(' ').map_or(entra, |(a, _)| a) };
+        corte.trim_end().to_owned()
+    };
+    let mut i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
+    // Sin ninguna letra que se vea (una tilde suelta, un guion invisible) es
+    // como vacío.
+    if !i.ciudad.chars().any(char::is_alphanumeric) {
+        i.ciudad.clear();
+    }
+    if !i.nombre.chars().any(char::is_alphanumeric) {
+        return Err(t("aviso.falta_nombre").into());
+    }
+    Ok((i, acortado))
+}
+
+/// Lo que existe solo mientras se presenta. Sin sesión no hay nada en vivo,
+/// ni negro, ni portada: el tipo no deja escribir otra cosa.
+///
+/// ```compile_fail
+/// // «En vivo sin estar presentando» no compila: `vivo` vive en la sesión.
+/// fn en_vivo_sin_presentar(e: &mut versebeam_core::estado::Estado) {
+///     e.vivo = None;
+/// }
+/// ```
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Sesion {
+    pub vivo: Option<Vivo>,
+    pub negro: bool,
+    /// La portada que está en el proyector (se copió al apretar F6).
+    pub portada: Option<Iglesia>,
+    /// Una sola pantalla: la proyección tapa el panel.
+    pub superpuesta: bool,
+    pub superpuesta_visible: bool,
+}
 
 pub struct Estado {
     pub biblia: Arc<Biblia>,
@@ -161,34 +272,65 @@ pub struct Estado {
     ancla: Option<u16>,
     /// Capítulo que se ve a la izquierda.
     pub capitulo: Option<(usize, u16)>,
-    pub vivo: Option<Vivo>,
-    pub negro: bool,
-    pub presentando: bool,
-    /// Una sola pantalla: la proyección tapa el panel.
-    pub superpuesta: bool,
-    pub superpuesta_visible: bool,
+    /// `Some` mientras se presenta.
+    sesion: Option<Sesion>,
     pub pantallas: Pantallas,
     pub elegida: Option<u32>,
-    pub tema: Tema,
+    pub fondo: Fondo,
     pub tamano: i8,
+    /// Ver al abrir si hay una versión nueva (se apaga en Ajustes).
+    pub buscar_novedades: bool,
+    pub logo_en_esquina: bool,
+    /// Una versión nueva lista para instalar.
+    novedad: Option<String>,
     pub ahora: u64,
     pub duracion: u64,
     pub aviso: Option<String>,
     pub confirmar: Option<Confirmacion>,
     /// Datos guardados de la portada.
     pub iglesia: Option<Iglesia>,
-    /// La portada que está en el proyector (se copió al apretar F6).
-    pub portada: Option<Iglesia>,
     /// El panel muestra el formulario de la portada.
     pub editar_iglesia: bool,
     cuadro: Cuadro,
+    /// En negro: lo que «Mostrar» proyectaría (el panel lo muestra tenue).
+    debajo: Option<Cuadro>,
     anterior: Option<(Cuadro, u64)>,
     /// Lo que determinó el cuadro actual; si no cambia, no se recalcula.
     clave_cuadro: Option<ClaveCuadro>,
+    /// Cuántas veces se mandó algo al aire (Enter, ↓ ↑, F6).
+    mandados: u64,
     medidor: Medidor,
+    /// La proyección se corrió para que se vea una pregunta: si se cancela,
+    /// vuelve a tapar.
+    destapada: bool,
+    /// Pantalla en la que ya se avisó que la ciudad de la portada se corta.
+    ciudad_avisada: Option<(u32, u32)>,
 }
 
 impl Estado {
+    /// Lo que se recuerda para la próxima vez.
+    pub fn preferencias(&self) -> crate::preferencias::Preferencias {
+        crate::preferencias::Preferencias {
+            capitulo: self.capitulo.unwrap_or((JUAN, 3)),
+            fondo: self.fondo,
+            tamano: self.tamano,
+            buscar_novedades: self.buscar_novedades,
+            logo_en_esquina: self.logo_en_esquina,
+        }
+    }
+
+    /// Vuelve a lo recordado. Un capítulo que no existe en esta Biblia se ignora.
+    pub fn aplicar(&mut self, p: &crate::preferencias::Preferencias) {
+        let (libro, cap) = p.capitulo;
+        if self.biblia.libros.get(libro).is_some_and(|caps| (1..=caps.len()).contains(&usize::from(cap))) {
+            self.capitulo = Some((libro, cap));
+        }
+        self.fondo = p.fondo;
+        self.tamano = p.tamano.clamp(*TAMANOS.start(), *TAMANOS.end());
+        self.buscar_novedades = p.buscar_novedades;
+        self.logo_en_esquina = p.logo_en_esquina;
+    }
+
     pub fn new(biblia: Arc<Biblia>) -> Self {
         Self::con_medidor(biblia, Medidor::default())
     }
@@ -200,27 +342,30 @@ impl Estado {
             lectura: Lectura::Vacia,
             listo: None,
             ancla: None,
-            capitulo: None,
-            vivo: None,
-            negro: false,
-            presentando: false,
-            superpuesta: false,
-            superpuesta_visible: false,
+            // Sin nada escrito, la página muestra Juan 3 (la app pone el último usado).
+            capitulo: Some((JUAN, 3)),
+            sesion: None,
             pantallas: Pantallas::default(),
             elegida: None,
-            tema: Tema::Oscuro,
+            fondo: Fondo::Lamina,
             tamano: 0,
+            buscar_novedades: true,
+            novedad: None,
+            logo_en_esquina: false,
             ahora: 0,
             duracion: DURACION_MS,
             aviso: None,
             confirmar: None,
             iglesia: None,
-            portada: None,
             editar_iglesia: false,
             cuadro: Cuadro::Negro,
             anterior: None,
             clave_cuadro: None,
+            mandados: 0,
+            debajo: None,
             medidor,
+            destapada: false,
+            ciudad_avisada: None,
         }
     }
 
@@ -233,14 +378,52 @@ impl Estado {
         &mut self.medidor
     }
 
+    pub fn presentando(&self) -> bool {
+        self.sesion.is_some()
+    }
+
+    pub fn sesion(&self) -> Option<&Sesion> {
+        self.sesion.as_ref()
+    }
+
+    /// La versión nueva que se ofrece en el panel. Nunca mientras se presenta
+    /// ni si el operador lo apagó.
+    pub fn aviso_novedad(&self) -> Option<&str> {
+        self.novedad.as_deref().filter(|_| self.buscar_novedades && !self.presentando())
+    }
+
+    pub fn vivo(&self) -> Option<&Vivo> {
+        self.sesion.as_ref()?.vivo.as_ref()
+    }
+
+    /// Cuántas veces el operador mandó algo al aire en esta sesión.
+    pub fn mandados(&self) -> u64 {
+        self.mandados
+    }
+
+    pub fn negro(&self) -> bool {
+        self.sesion.as_ref().is_some_and(|s| s.negro)
+    }
+
+    pub fn portada(&self) -> Option<&Iglesia> {
+        self.sesion.as_ref()?.portada.as_ref()
+    }
+
+    /// Una sola pantalla: la proyección tapa el panel.
+    pub fn superpuesta(&self) -> bool {
+        self.sesion.as_ref().is_some_and(|s| s.superpuesta)
+    }
+
+    pub fn superpuesta_visible(&self) -> bool {
+        self.sesion.as_ref().is_some_and(|s| s.superpuesta && s.superpuesta_visible)
+    }
+
     /// Pantalla donde tiene que estar la ventana de proyección, si tiene que estar.
     pub fn destino(&self) -> Option<&Pantalla> {
-        if !self.presentando {
-            return None;
-        }
+        let s = self.sesion.as_ref()?;
         let p = &self.pantallas;
-        if self.superpuesta {
-            return self.superpuesta_visible.then(|| self.pantalla_panel()).flatten();
+        if s.superpuesta {
+            return s.superpuesta_visible.then(|| self.pantalla_panel()).flatten();
         }
         if p.duplicadas {
             return None;
@@ -257,7 +440,7 @@ impl Estado {
     /// Se está presentando, pero el proyector se fue (cable, apagado): la iglesia
     /// no ve nada y el panel tiene que decirlo.
     pub fn proyector_desconectado(&self) -> bool {
-        self.presentando && !self.superpuesta && !self.hay_proyector()
+        self.presentando() && !self.superpuesta() && !self.hay_proyector()
     }
 
     /// Hay otra pantalla además de la del panel.
@@ -265,11 +448,25 @@ impl Estado {
         !self.pantallas.duplicadas && self.pantallas.lista.iter().any(|s| Some(s.id) != self.pantallas.panel)
     }
 
-    /// Tamaño de la proyección: la pantalla de destino o, si no hay, 1920×1080.
+    /// Cómo se ve la ciudad en la portada de este proyector. Como en
+    /// `vista`: un renglón de Source Sans de `tam_ciudad` en la columna del
+    /// texto; si no entra, se acorta con «…» (y al guardar se avisa).
+    fn ciudad_en_portada(&mut self, ciudad: &str) -> String {
+        let (w, h) = self.resolucion();
+        let (w, h) = (w as f32, h as f32);
+        let (izq, der, _, _) = self.medidor.estilo.caja(w, h, true);
+        let tam = crate::maqueta::tam_ciudad(w, h);
+        self.medidor.acortar(ciudad, tam, crate::maqueta::fuentes::PANEL, 400, der - izq)
+    }
+
+    /// Tamaño de la proyección: la pantalla de destino; sin presentar, la que
+    /// lo sería (la elegida, otra que no sea la del panel o, con una sola, la
+    /// del panel, que la proyección tapa); sin pantallas, 1920×1080.
     pub fn resolucion(&self) -> (u32, u32) {
         let p = self.destino().or_else(|| {
             let p = &self.pantallas;
-            p.lista.iter().find(|s| Some(s.id) != p.panel && !p.duplicadas)
+            let otras = || p.lista.iter().filter(|s| Some(s.id) != p.panel && !p.duplicadas);
+            otras().find(|s| Some(s.id) == self.elegida).or_else(|| otras().next()).or_else(|| self.pantalla_panel())
         });
         p.map_or((1920, 1080), |s| (s.ancho.max(1), s.alto.max(1)))
     }
@@ -284,6 +481,11 @@ impl Estado {
         (&self.cuadro, anterior)
     }
 
+    /// En negro: lo que «Mostrar» proyectaría, armado para el proyector de ahora.
+    pub fn debajo(&self) -> Option<&Cuadro> {
+        self.debajo.as_ref()
+    }
+
     /// Lo que efectivamente se proyecta (None: la ventana no está).
     pub fn visible(&self) -> Option<&Cuadro> {
         self.destino().map(|_| &self.cuadro)
@@ -294,7 +496,14 @@ impl Estado {
         let p = self.listo?;
         let texto = self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned();
         let (w, h) = self.resolucion();
-        self.medidor.maquetar(&texto, &p.cita(p.desde), &self.biblia.nombre, w, h, self.tamano).into_iter().next()
+        let lamina = self.fondo.lamina();
+        let mut d = self
+            .medidor
+            .maquetar(&texto, &p.cita(p.desde), &self.biblia.nombre, w, h, self.tamano, lamina)
+            .into_iter()
+            .next()?;
+        d.lugar = Some((p.libro, p.capitulo));
+        Some(d)
     }
 
     pub fn actualizar(&mut self, m: Mensaje) -> Vec<Efecto> {
@@ -304,14 +513,11 @@ impl Estado {
         let destino_antes = self.destino().cloned();
         let por_pantallas = matches!(m, Mensaje::Pantallas(_) | Mensaje::ElegirPantalla(_));
         match m {
+            // Escribir nunca cambia el proyector. El control remoto («b», «.»)
+            // llega como `Negro` desde la ventana de proyección.
             Mensaje::Escribir(s) => {
-                if self.consulta.is_empty() && matches!(s.as_str(), "." | "b" | "B") {
-                    // Clicker: con el buscador vacío, «.» y «b» ponen negro.
-                    self.alternar_negro();
-                } else {
-                    self.consulta = s.chars().take(MAX_CONSULTA).collect();
-                    self.releer();
-                }
+                self.consulta = s.chars().take(MAX_CONSULTA).collect();
+                self.releer();
             }
             // Enter nunca confirma un aviso: quien escribe la próxima cita y da
             // Enter no puede terminar la presentación por accidente.
@@ -319,47 +525,62 @@ impl Estado {
             Mensaje::Enter if self.editar_iglesia => {}
             Mensaje::Enter => self.mandar(),
             // Con la portada en el proyector, las flechas no la tapan: hace falta Enter.
-            Mensaje::Siguiente | Mensaje::Anterior if self.portada.is_some() && !self.negro => {}
-            Mensaje::Siguiente => self.mover(true),
-            Mensaje::Anterior => self.mover(false),
+            Mensaje::Siguiente | Mensaje::Anterior if self.portada().is_some() && !self.negro() => {}
+            Mensaje::Siguiente | Mensaje::Anterior => {
+                // Con una sola pantalla y el panel a la vista, la flecha
+                // pasa de versículo y lo muestra.
+                self.mostrar_superpuesta();
+                self.mover(matches!(m, Mensaje::Siguiente));
+            }
             Mensaje::Escape if self.editar_iglesia => self.editar_iglesia = false,
             Mensaje::Escape => {
+                // Con las pantallas duplicadas la iglesia ve lo mismo que el
+                // operador: la proyección nunca se corre, Esc pone negro.
+                let duplicadas = self.pantallas.duplicadas;
                 if !self.consulta.is_empty() {
                     self.consulta.clear();
                     self.releer();
-                } else if self.confirmar.take().is_some() {
-                } else if self.superpuesta && self.superpuesta_visible {
-                    self.superpuesta_visible = false;
-                } else if self.presentando {
+                } else if self.confirmar.is_some() {
+                    self.cancelar_pregunta();
+                } else if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && !duplicadas) {
+                    // Una sola pantalla: Esc deja ver el panel y otra vez Esc vuelve.
+                    s.superpuesta_visible = !s.superpuesta_visible;
+                } else {
                     self.alternar_negro();
                 }
             }
             Mensaje::Negro => self.alternar_negro(),
             Mensaje::Letra(d) => self.tamano = (self.tamano + d.signum()).clamp(*TAMANOS.start(), *TAMANOS.end()),
-            Mensaje::Tema => {
-                self.tema = match self.tema {
-                    Tema::Oscuro => Tema::Claro,
-                    Tema::Claro => Tema::Oscuro,
-                }
-            }
+            Mensaje::Fondo => self.fondo = self.fondo.siguiente(),
+            Mensaje::ElegirFondo(f) => self.fondo = f,
             Mensaje::Presentar => self.presentar(),
             Mensaje::Portada => self.mostrar_portada(),
-            Mensaje::EditarIglesia => self.editar_iglesia = true,
-            Mensaje::GuardarIglesia(i) => {
-                let corto = |t: &str| {
-                    let t: String = t.chars().filter(|&c| crate::biblia::se_puede_dibujar(c)).collect();
-                    t.trim().chars().take(MAX_IGLESIA).collect::<String>().trim_end().to_owned()
-                };
-                let i = Iglesia { nombre: corto(&i.nombre), ciudad: corto(&i.ciudad) };
-                if i.nombre.is_empty() {
-                    self.aviso = Some("Falta el nombre de la iglesia.".into());
-                } else {
-                    self.aviso = Some("Listo. F6 muestra la portada.".into());
+            Mensaje::EditarIglesia => {
+                // El formulario muestra el aviso: uno viejo no tiene qué hacer ahí.
+                self.editar_iglesia = true;
+                self.aviso = None;
+            }
+            // Una letra que las fuentes no tienen no se borra en silencio:
+            // se dice cuál es y el formulario sigue abierto (como la Biblia).
+            Mensaje::GuardarIglesia(i) => match revisar_iglesia(&i) {
+                Err(a) => self.aviso = Some(a),
+                Ok((i, acortado)) => {
+                    let se_ve = self.ciudad_en_portada(&i.ciudad);
+                    self.ciudad_avisada = (se_ve != i.ciudad).then(|| self.resolucion());
+                    self.aviso = Some(if se_ve != i.ciudad && acortado {
+                        tf("aviso.acortada_y_ciudad_no_entra", &[&se_ve])
+                    } else if se_ve != i.ciudad {
+                        tf("aviso.ciudad_no_entra", &[&se_ve])
+                    } else if acortado {
+                        t("aviso.portada_acortada").into()
+                    } else {
+                        t("aviso.portada_guardada").into()
+                    });
                     self.iglesia = Some(i.clone());
                     self.editar_iglesia = false;
                     efectos.push(Efecto::GuardarIglesia(i));
                 }
-            }
+            },
             Mensaje::Clic { versiculo, extender } => self.clic(versiculo, extender),
             Mensaje::ElegirOpcion(i) => {
                 if let Lectura::Opciones(o) = &self.lectura
@@ -369,26 +590,57 @@ impl Estado {
                     self.releer();
                 }
             }
+            Mensaje::Capitulo(d) => self.mover_pagina(d),
             Mensaje::CambiarBiblia => efectos.push(Efecto::ElegirArchivo),
-            Mensaje::BibliaLeida(Ok(b)) => {
-                self.aviso = Some(format!("Ahora se usa {} ({} versículos).", b.nombre, b.total_versiculos()));
-                self.biblia = b;
-                self.releer_sin_aviso();
-                if let Some((l, c)) = self.capitulo
-                    && self.biblia.capitulo(l, c).is_none()
-                {
-                    self.capitulo = None;
+            // Nunca mientras se presenta.
+            Mensaje::BuscarNovedades if self.buscar_novedades && !self.presentando() => {
+                efectos.push(Efecto::BuscarNovedades);
+            }
+            Mensaje::BuscarNovedades => {}
+            Mensaje::Novedad(v) => self.novedad = v,
+            Mensaje::Actualizar => {
+                if let Some(v) = self.aviso_novedad() {
+                    efectos.push(Efecto::Actualizar(v.to_owned()));
                 }
             }
+            Mensaje::BibliaLeida(Ok(b)) => {
+                let clave = if b.total_versiculos() == 1 { "aviso.biblia_nueva_uno" } else { "aviso.biblia_nueva" };
+                self.aviso = Some(tf(clave, &[&b.nombre, &b.total_versiculos()]));
+                self.biblia = b;
+                // Si no tiene el capítulo abierto, el panel lo dice
+                // (`capitulo_que_falta`) en vez de quedarse en «Cargando».
+                self.releer_sin_aviso();
+            }
             Mensaje::BibliaLeida(Err(e)) => {
-                self.aviso = Some(format!("No se pudo usar ese archivo. {e} Se sigue usando {}.", self.biblia.nombre));
+                self.aviso = Some(tf("aviso.biblia_mala", &[&e, &self.biblia.nombre]));
             }
             Mensaje::Pantallas(p) => {
                 self.pantallas = p;
+                // La pregunta de las duplicadas ya no es cierta si Windows
+                // las extendió: se cierra, y F5 presenta en el proyector.
+                if self.confirmar == Some(Confirmacion::Duplicadas) && !self.pantallas.duplicadas {
+                    self.confirmar = None;
+                }
+                // Windows duplicó las pantallas en medio del culto: la iglesia
+                // vería el panel (también con una sola pantalla y el panel a la
+                // vista). La proyección lo tapa (en negro, como todo cambio de
+                // pantalla), como con «Proyectar igual»; una pregunta o el
+                // formulario quedarían escondidos detrás: se cierran.
+                let duplicadas = self.pantallas.duplicadas;
+                if let Some(s) =
+                    self.sesion.as_mut().filter(|s| duplicadas && !(s.superpuesta && s.superpuesta_visible))
+                {
+                    s.superpuesta = true;
+                    s.superpuesta_visible = true;
+                    self.confirmar = None;
+                    self.destapada = false;
+                    self.editar_iglesia = false;
+                }
                 // Apareció un proyector: la proyección deja de tapar el panel.
-                if self.presentando && self.superpuesta && self.hay_proyector() {
-                    self.superpuesta = false;
-                    self.superpuesta_visible = false;
+                let hay = self.hay_proyector();
+                if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && hay) {
+                    s.superpuesta = false;
+                    s.superpuesta_visible = false;
                 }
             }
             Mensaje::ElegirPantalla(id) => self.elegida = Some(id),
@@ -397,21 +649,27 @@ impl Estado {
                 efectos.push(Efecto::ExtenderPantallas);
             }
             Mensaje::Confirmar => match self.confirmar.take() {
-                Some(Confirmacion::Terminar) => self.terminar(),
-                Some(Confirmacion::Cerrar) => efectos.push(Efecto::Salir),
-                Some(Confirmacion::Duplicadas) => {
-                    self.empezar();
-                    self.superpuesta = true;
-                    self.superpuesta_visible = true;
+                Some(Confirmacion::Terminar) => {
+                    self.destapada = false;
+                    self.terminar();
                 }
+                Some(Confirmacion::Cerrar) => efectos.push(Efecto::Salir),
+                // `empezar` mira las pantallas de ahora: con las duplicadas,
+                // la proyección va encima del panel.
+                Some(Confirmacion::Duplicadas) => self.empezar(),
                 None => {}
             },
             Mensaje::Cancelar => {
+                // El botón no cambia lo que se ve (ADR 0002): el panel queda a
+                // la vista y Esc vuelve a tapar.
                 self.confirmar = None;
+                self.destapada = false;
                 self.editar_iglesia = false;
             }
             Mensaje::Cerrar => {
                 if self.en_vivo_visible() {
+                    // Cerrar no cambia lo que se ve (ADR 0002): pregunta sin
+                    // correr la proyección.
                     self.confirmar = Some(Confirmacion::Cerrar);
                 } else {
                     efectos.push(Efecto::Salir);
@@ -429,10 +687,14 @@ impl Estado {
         // Si conectar, desconectar o elegir pantalla mueve, muestra o esconde la
         // proyección, vuelve en negro: nunca reaparece contenido sin que el
         // operador lo pida.
-        let otra_pantalla = self.presentando && por_pantallas && self.destino() != destino_antes.as_ref();
-        if otra_pantalla {
-            self.negro = true;
-        }
+        let otra_pantalla = por_pantallas && self.destino() != destino_antes.as_ref();
+        let otra_pantalla = match self.sesion.as_mut() {
+            Some(s) if otra_pantalla => {
+                s.negro = true;
+                true
+            }
+            _ => false,
+        };
         self.refrescar();
         if otra_pantalla {
             // La pantalla nueva arranca en negro desde el primer cuadro: el
@@ -442,13 +704,14 @@ impl Estado {
         efectos
     }
 
+    /// La iglesia está viendo algo: un versículo o la portada.
     fn en_vivo_visible(&self) -> bool {
-        self.presentando && self.vivo.is_some() && !self.negro
+        (self.vivo().is_some() || self.portada().is_some()) && !self.negro()
     }
 
     fn alternar_negro(&mut self) {
-        if self.presentando {
-            self.negro = !self.negro;
+        if let Some(s) = self.sesion.as_mut() {
+            s.negro = !s.negro;
         }
     }
 
@@ -474,26 +737,33 @@ impl Estado {
         }
     }
 
+    fn mostrar_superpuesta(&mut self) {
+        if let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta) {
+            s.superpuesta_visible = true;
+        }
+    }
+
     fn mandar(&mut self) {
         let Some(p) = self.listo else {
             self.aviso = match &self.lectura {
-                Lectura::Opciones(_) => Some("Hay más de una lectura. Elegí una de la lista.".into()),
+                Lectura::Opciones(_) => Some(t("aviso.opciones").into()),
                 Lectura::Problema(m) => Some(m.clone()),
                 Lectura::Vacia | Lectura::Pasaje(_) => None,
             };
             return;
         };
-        if !self.presentando {
-            self.aviso = Some("Presioná F5 para empezar.".into());
-            return;
-        }
         let Some(texto) = self.biblia.versiculo(p.libro, p.capitulo, p.desde) else { return };
         let (texto, biblia) = (texto.to_owned(), self.biblia.nombre.clone());
-        self.vivo = Some(Vivo { pasaje: p, versiculo: p.desde, parte: 0, texto, biblia, palabra: None });
-        self.negro = false;
-        self.portada = None;
-        if self.superpuesta {
-            self.superpuesta_visible = true;
+        let Some(s) = self.sesion.as_mut() else {
+            self.aviso = Some(t("aviso.presionar_f5").into());
+            return;
+        };
+        s.vivo = Some(Vivo { pasaje: p, versiculo: p.desde, parte: 0, texto, biblia, palabra: None });
+        s.negro = false;
+        self.mandados += 1;
+        s.portada = None;
+        if s.superpuesta {
+            s.superpuesta_visible = true;
         }
         self.capitulo = Some((p.libro, p.capitulo));
         self.consulta.clear();
@@ -504,17 +774,16 @@ impl Estado {
 
     fn partes(&mut self, v: &Vivo) -> usize {
         let (w, h) = self.resolucion();
-        self.medidor.maquetar(&v.texto, &v.pasaje.cita(v.versiculo), &v.biblia, w, h, self.tamano).len()
+        let lamina = self.fondo.lamina();
+        self.medidor.maquetar(&v.texto, &v.pasaje.cita(v.versiculo), &v.biblia, w, h, self.tamano, lamina).len()
     }
 
     fn mover(&mut self, adelante: bool) {
-        if !self.presentando {
-            return;
-        }
-        let Some(mut v) = self.vivo.clone() else { return };
-        if self.negro {
+        let Some(s) = self.sesion.as_mut() else { return };
+        let Some(mut v) = s.vivo.clone() else { return };
+        if s.negro {
             // Como en una presentación: la primera tecla solo vuelve del negro.
-            self.negro = false;
+            s.negro = false;
             return;
         }
         let partes = self.partes(&v);
@@ -525,14 +794,19 @@ impl Estado {
         } else {
             let b = &self.biblia;
             let (l, c) = (v.pasaje.libro, v.pasaje.capitulo);
+            // En una Biblia parcial faltan versículos y capítulos: se salta
+            // al próximo que hay, en este capítulo o en los que siguen.
+            let hay = |c: u16, n: u16| b.versiculo(l, c, n).is_some();
+            let largo = |c: u16| b.capitulo(l, c).map_or(0, |vs| vs.len() as u16);
+            let capitulos = b.capitulos(l);
             let destino = if adelante {
-                b.versiculo(l, c, v.versiculo + 1)
-                    .map(|_| (c, v.versiculo + 1))
-                    .or_else(|| b.versiculo(l, c + 1, 1).map(|_| (c + 1, 1)))
-            } else if v.versiculo > 1 && b.versiculo(l, c, v.versiculo - 1).is_some() {
-                Some((c, v.versiculo - 1))
+                (v.versiculo + 1..=largo(c)).find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
+                    (c + 1..=capitulos).find_map(|nc| (1..=largo(nc)).find(|&n| hay(nc, n)).map(|n| (nc, n)))
+                })
             } else {
-                c.checked_sub(1).and_then(|pc| b.capitulo(l, pc).map(|vs| (pc, vs.len() as u16)))
+                (1..v.versiculo).rev().find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
+                    (1..c).rev().find_map(|pc| (1..=largo(pc)).rev().find(|&n| hay(pc, n)).map(|n| (pc, n)))
+                })
             };
             let Some((nc, nv)) = destino else { return };
             let Some(texto) = b.versiculo(l, nc, nv) else { return };
@@ -548,45 +822,90 @@ impl Estado {
         }
         // La parte la eligió el operador: manda sobre la palabra guardada.
         v.palabra = None;
-        self.vivo = Some(v);
+        if let Some(s) = self.sesion.as_mut() {
+            s.vivo = Some(v);
+            self.mandados += 1;
+        }
     }
 
     /// F6: la portada sale solo presentando y solo con datos guardados.
     fn mostrar_portada(&mut self) {
-        if !self.presentando {
-            self.aviso = Some("La portada sale en el proyector: primero presioná F5.".into());
+        if self.sesion.is_none() {
+            self.aviso = Some(t("aviso.portada_sin_presentar").into());
             return;
         }
         let Some(i) = self.iglesia.clone() else {
+            // Con las pantallas duplicadas y la proyección encima, el
+            // formulario quedaría escondido y recibiría lo que se escriba a
+            // ciegas: no se abre, se dice qué hacer.
+            if self.superpuesta() && self.pantallas.duplicadas {
+                self.aviso = Some(t("aviso.portada_duplicadas").into());
+                return;
+            }
             self.editar_iglesia = true;
-            self.aviso = Some("Escribí el nombre de la iglesia y la ciudad. Después, F6 la muestra.".into());
+            // Con una sola pantalla el formulario estaría detrás de la
+            // proyección; con las pantallas duplicadas, correrla le mostraría
+            // el panel a la iglesia.
+            let duplicadas = self.pantallas.duplicadas;
+            if let Some(s) = self.sesion.as_mut().filter(|_| !duplicadas) {
+                s.superpuesta_visible = false;
+            }
+            self.aviso = Some(t("aviso.portada_sin_datos").into());
             return;
         };
-        self.portada = Some(i);
-        self.negro = false;
-        if self.superpuesta {
-            self.superpuesta_visible = true;
+        if let Some(s) = self.sesion.as_mut() {
+            s.portada = Some(i);
+            s.negro = false;
+            self.mandados += 1;
+            if s.superpuesta {
+                s.superpuesta_visible = true;
+            }
         }
         self.aviso = None;
     }
 
     fn empezar(&mut self) {
-        self.presentando = true;
         // Una presentación nueva no arrastra el fundido de la anterior.
         self.anterior = None;
-        self.portada = None;
-        self.vivo = None;
-        self.negro = false;
         self.confirmar = None;
-        self.superpuesta = !self.hay_proyector();
-        self.superpuesta_visible = self.superpuesta;
+        let superpuesta = !self.hay_proyector();
+        self.sesion = Some(Sesion { superpuesta, superpuesta_visible: superpuesta, ..Sesion::default() });
         self.aviso = None;
     }
 
+    /// F5 con algo al aire pregunta antes de terminar. Con una sola pantalla
+    /// la proyección se corre para que la pregunta se vea (Esc la cancela y
+    /// vuelve a tapar); con las pantallas duplicadas la pregunta nunca se
+    /// vería sin mostrarle el panel a la iglesia: primero negro, otra vez
+    /// termina.
+    fn preguntar(&mut self, c: Confirmacion) {
+        let duplicadas = self.pantallas.duplicadas;
+        let Some(s) = self.sesion.as_mut().filter(|s| s.superpuesta && s.superpuesta_visible) else {
+            self.confirmar = Some(c);
+            return;
+        };
+        if duplicadas {
+            s.negro = true;
+        } else {
+            s.superpuesta_visible = false;
+            self.destapada = true;
+            self.confirmar = Some(c);
+        }
+    }
+
+    fn cancelar_pregunta(&mut self) {
+        self.confirmar = None;
+        if std::mem::take(&mut self.destapada)
+            && let Some(s) = self.sesion.as_mut()
+        {
+            s.superpuesta_visible = true;
+        }
+    }
+
     fn presentar(&mut self) {
-        if self.presentando {
+        if self.sesion.is_some() {
             if self.en_vivo_visible() {
-                self.confirmar = Some(Confirmacion::Terminar);
+                self.preguntar(Confirmacion::Terminar);
             } else {
                 self.terminar();
             }
@@ -598,13 +917,9 @@ impl Estado {
     }
 
     fn terminar(&mut self) {
-        self.presentando = false;
-        self.portada = None;
-        self.vivo = None;
-        self.negro = false;
-        self.superpuesta = false;
-        self.superpuesta_visible = false;
+        self.sesion = None;
         self.confirmar = None;
+        self.destapada = false;
     }
 
     fn clic(&mut self, versiculo: u16, extender: bool) {
@@ -626,31 +941,55 @@ impl Estado {
 
     /// Recalcula el cuadro del proyector; si cambió, arranca la transición.
     fn refrescar(&mut self) {
+        let vivo = self.vivo().cloned();
+        let portada = self.portada().cloned();
+        let negro = self.negro();
         let clave = (
-            self.vivo.as_ref().map(|v| (v.pasaje, v.versiculo, v.parte, v.texto.clone() + &v.biblia)),
-            self.portada.clone(),
-            self.negro,
+            vivo.as_ref().map(|v| (v.pasaje, v.versiculo, v.parte, v.texto.clone() + &v.biblia)),
+            portada.clone(),
+            negro,
             self.resolucion(),
             self.tamano,
+            self.fondo,
         );
         if self.clave_cuadro.as_ref() == Some(&clave) {
             return;
         }
         self.clave_cuadro = Some(clave);
-        let nuevo = match (&self.vivo, self.negro) {
-            (_, false) if self.portada.is_some() => {
-                let mut i = self.portada.clone().unwrap_or_default();
-                // Como en `vista`: la ciudad va en una línea de Inter al 4 % del alto,
-                // hasta 5,2/7 del ancho. Si no entra, se acorta con «…».
-                let (w, h) = self.resolucion();
-                let (tam, ancho) = ((h as f32 * 0.04).round(), w as f32 * 5.2 / 7.0);
-                i.ciudad = self.medidor.acortar(&i.ciudad, tam, crate::maqueta::fuentes::PANEL, 400, ancho);
+        // En negro se arma igual lo que «Mostrar» proyectaría: el panel lo
+        // muestra tenue, del tamaño del proyector de ahora.
+        let arriba = self.armar(vivo, portada);
+        let (nuevo, debajo) = if negro { (Cuadro::Negro, Some(arriba)) } else { (arriba, None) };
+        self.debajo = debajo.filter(|c| *c != Cuadro::Negro);
+        if nuevo != self.cuadro {
+            let antes = std::mem::replace(&mut self.cuadro, nuevo);
+            let cambia_contenido = antes.contenido() != self.cuadro.contenido();
+            // Cambiar letra o fondo no se anima; cambiar de texto, sí.
+            self.anterior = cambia_contenido.then_some((antes, self.ahora));
+        }
+    }
+
+    /// El cuadro de lo que está en vivo (o de la portada), sin el negro.
+    fn armar(&mut self, vivo: Option<Vivo>, portada: Option<Iglesia>) -> Cuadro {
+        match vivo {
+            _ if portada.is_some() => {
+                let mut i = portada.unwrap_or_default();
+                let se_ve = self.ciudad_en_portada(&i.ciudad);
+                // Guardada en otro proyector, la ciudad puede no entrar en
+                // este: se avisa una vez por pantalla.
+                let aqui = self.resolucion();
+                if se_ve != i.ciudad && self.ciudad_avisada != Some(aqui) {
+                    self.aviso = Some(tf("aviso.ciudad_cortada", &[&se_ve]));
+                    self.ciudad_avisada = Some(aqui);
+                }
+                i.ciudad = se_ve;
                 Cuadro::Portada(i)
             }
-            (Some(v), false) => {
-                let v = v.clone();
+            Some(v) => {
                 let (w, h) = self.resolucion();
-                let mut d = self.medidor.maquetar(&v.texto, &v.pasaje.cita(v.versiculo), &v.biblia, w, h, self.tamano);
+                let lamina = self.fondo.lamina();
+                let mut d =
+                    self.medidor.maquetar(&v.texto, &v.pasaje.cita(v.versiculo), &v.biblia, w, h, self.tamano, lamina);
                 // Dónde empieza cada parte, contando palabras.
                 let mut inicios = Vec::with_capacity(d.len());
                 let mut n = 0;
@@ -662,19 +1001,42 @@ impl Estado {
                     Some(p) => inicios.iter().rposition(|&i| i <= p).unwrap_or(0),
                     None => v.parte.min(d.len().saturating_sub(1)),
                 };
-                if let Some(vivo) = self.vivo.as_mut() {
+                if let Some(vivo) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) {
                     vivo.parte = parte;
-                    vivo.palabra = inicios.get(parte).copied();
+                    // El lugar se guarda una vez, cuando el operador elige la
+                    // parte; cambiar la letra lo busca pero no lo corre (si no,
+                    // cada cambio lo llevaba al comienzo de la parte nueva).
+                    vivo.palabra = v.palabra.or_else(|| inicios.get(parte).copied());
                 }
-                if d.is_empty() { Cuadro::Negro } else { Cuadro::Diapositiva(d.swap_remove(parte)) }
+                if d.is_empty() {
+                    Cuadro::Negro
+                } else {
+                    let mut d = d.swap_remove(parte);
+                    d.lugar = Some((v.pasaje.libro, v.pasaje.capitulo));
+                    Cuadro::Diapositiva(d)
+                }
             }
-            _ => Cuadro::Negro,
+            None => Cuadro::Negro,
+        }
+    }
+
+    /// La página pasa al capítulo anterior o al siguiente, cruzando de libro.
+    fn mover_pagina(&mut self, d: i8) {
+        let Some((l, c)) = self.capitulo else { return };
+        let b = &self.biblia;
+        let destino = if d > 0 {
+            if c < b.capitulos(l) {
+                Some((l, c + 1))
+            } else {
+                (l + 1..LIBROS.len()).find(|&x| b.capitulos(x) > 0).map(|x| (x, 1))
+            }
+        } else if c > 1 {
+            Some((l, c - 1))
+        } else {
+            (0..l).rev().find(|&x| b.capitulos(x) > 0).map(|x| (x, b.capitulos(x)))
         };
-        if nuevo != self.cuadro {
-            let antes = std::mem::replace(&mut self.cuadro, nuevo);
-            let cambia_contenido = antes.contenido() != self.cuadro.contenido();
-            // Cambiar letra o tema no se anima; cambiar de texto, sí.
-            self.anterior = cambia_contenido.then_some((antes, self.ahora));
+        if let Some(p) = destino {
+            self.capitulo = Some(p);
         }
     }
 
@@ -682,12 +1044,35 @@ impl Estado {
     pub fn capitulo_visible(&self) -> Option<(String, &[Box<str>])> {
         let (l, c) = self.capitulo?;
         let vs = self.biblia.capitulo(l, c)?;
-        let titulo = if crate::libros::un_capitulo(l) {
-            LIBROS[l].nombre.to_owned()
-        } else {
-            format!("{} {c}", LIBROS[l].nombre)
-        };
-        Some((titulo, vs))
+        Some((self.titulo_capitulo(), vs))
+    }
+
+    /// El capítulo abierto, si la Biblia (ya cargada) no lo tiene: pasa al
+    /// abrir una Biblia parcial con otro libro a la vista.
+    pub fn capitulo_que_falta(&self) -> Option<String> {
+        let (l, c) = self.capitulo?;
+        (self.biblia.total_versiculos() > 0 && self.biblia.capitulo(l, c).is_none()).then(|| self.titulo_capitulo())
+    }
+
+    fn titulo_capitulo(&self) -> String {
+        let (l, c) = self.capitulo.unwrap_or_default();
+        if crate::libros::un_capitulo(l) { LIBROS[l].nombre.to_owned() } else { format!("{} {c}", LIBROS[l].nombre) }
+    }
+}
+
+/// Índice de Juan en el canon.
+pub const JUAN: usize = 42;
+
+/// La lámina detrás de un cuadro (con el fondo Lámina). Dentro de un capítulo
+/// es siempre la misma, así no parpadea al pasar de versículo.
+pub fn lamina_de(c: &Cuadro, fondo: Fondo) -> Option<&'static crate::laminas::Lamina> {
+    if !fondo.lamina() {
+        return None;
+    }
+    match c {
+        Cuadro::Diapositiva(d) => d.lugar.and_then(|(l, c)| crate::laminas::de(l, c)),
+        Cuadro::Portada(_) => crate::laminas::portada(),
+        Cuadro::Negro => None,
     }
 }
 
@@ -784,16 +1169,35 @@ mod pruebas {
     }
 
     #[test]
-    fn estado_clicker_punto_y_b_con_buscador_vacio() {
+    fn estado_el_clicker_pone_negro_y_vuelve() {
+        // El control remoto manda «b» o «.» a la ventana de proyección: la app
+        // lo traduce a `Negro` (prueba `teclado`).
         let mut e = nuevo();
         e.actualizar(Mensaje::Presentar);
         e.actualizar(Mensaje::Escribir("jn316".into()));
         e.actualizar(Mensaje::Enter);
-        e.actualizar(Mensaje::Escribir("b".into()));
+        e.actualizar(Mensaje::Negro);
         assert_eq!(texto(&e), None);
-        assert_eq!(e.consulta, "");
-        e.actualizar(Mensaje::Escribir(".".into()));
+        e.actualizar(Mensaje::Negro);
         assert!(texto(&e).is_some());
+    }
+
+    #[test]
+    fn estado_escribir_b_o_punto_en_el_buscador_solo_escribe() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn316".into()));
+        e.actualizar(Mensaje::Enter);
+        e.actualizar(Mensaje::Escape);
+        e.actualizar(Mensaje::Escape);
+        let antes = e.visible().cloned();
+        assert!(antes.is_some());
+        for s in ["b", "B", "."] {
+            e.actualizar(Mensaje::Escribir(s.into()));
+            assert_eq!(e.visible().cloned(), antes, "escribir «{s}» cambió el proyector");
+            assert_eq!(e.consulta, s);
+            e.actualizar(Mensaje::Escribir(String::new()));
+        }
     }
 
     #[test]
@@ -821,7 +1225,7 @@ mod pruebas {
         e.actualizar(Mensaje::Presentar);
         e.actualizar(Mensaje::Escribir("jn317".into()));
         e.actualizar(Mensaje::Enter);
-        assert!(e.presentando, "Enter no terminó la presentación");
+        assert!(e.presentando(), "Enter no terminó la presentación");
         assert!(texto(&e).unwrap().starts_with("Porque no envió Dios"));
         assert_eq!(e.confirmar, Some(Confirmacion::Terminar), "el aviso sigue esperando su botón");
     }
@@ -836,7 +1240,7 @@ mod pruebas {
         assert_eq!(e.confirmar, Some(Confirmacion::Terminar));
         assert!(texto(&e).is_some());
         e.actualizar(Mensaje::Escape);
-        assert!(e.presentando);
+        assert!(e.presentando());
         assert_eq!(e.actualizar(Mensaje::Cerrar), vec![]);
         assert_eq!(e.actualizar(Mensaje::Confirmar), vec![Efecto::Salir]);
     }
@@ -874,7 +1278,7 @@ mod pruebas {
         let mut d = Estado::new(B.clone());
         d.actualizar(Mensaje::Pantallas(Pantallas { duplicadas: true, ..una }));
         d.actualizar(Mensaje::Presentar);
-        assert!(!d.presentando);
+        assert!(!d.presentando());
         assert_eq!(d.confirmar, Some(Confirmacion::Duplicadas));
         assert_eq!(d.actualizar(Mensaje::Extender), vec![Efecto::ExtenderPantallas]);
     }
@@ -983,7 +1387,7 @@ mod pruebas {
         e.actualizar(Mensaje::Escribir("jn316".into()));
         e.actualizar(Mensaje::Enter);
         assert!(matches!(e.visible(), Some(Cuadro::Diapositiva(_))));
-        assert!(e.portada.is_none());
+        assert!(e.portada().is_none());
     }
 
     #[test]
@@ -1006,12 +1410,12 @@ mod pruebas {
         e.actualizar(Mensaje::Escribir("sal23".into()));
         assert!(matches!(e.lectura, Lectura::Opciones(_)));
         assert_eq!(e.capitulo, antes, "la lista sigue en lo anterior hasta que se elija");
-        // La segunda opción es Salmos 2:3: el capítulo completo va primero (D50).
+        // La segunda opción es Salmos 2:3: el capítulo completo va primero.
         e.actualizar(Mensaje::ElegirOpcion(1));
         assert_eq!(e.capitulo.map(|c| c.1), Some(2));
     }
 
-    /// Hallazgo de la ola 5: una portada de miles de letras tapaba la séptima columna.
+    /// Una portada de miles de letras tapaba la séptima columna.
     #[test]
     fn portada_textos_largos_se_acortan_al_guardar() {
         let mut e = nuevo();
@@ -1022,6 +1426,318 @@ mod pruebas {
         assert!(!i.nombre.ends_with(' '));
     }
 
+    /// Un nombre de más de 80 letras (un guion, una configuración importada)
+    /// se acorta entre palabras, nunca en medio de una, y la app lo dice.
+    #[test]
+    fn portada_larga_se_acorta_entre_palabras_y_avisa() {
+        let mut e = nuevo();
+        let largo = "Iglesia de Dios en Cristo Jesús la Roca de la Eternidad y el Monte de Sion de Gloria Eterna";
+        assert!(largo.chars().count() > MAX_IGLESIA);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: largo.into(), ciudad: "Lima".into() }));
+        let i = e.iglesia.clone().expect("guardada");
+        assert!(i.nombre.chars().count() <= MAX_IGLESIA);
+        assert!(largo.starts_with(&i.nombre));
+        assert_eq!(largo[i.nombre.len()..].chars().next(), Some(' '), "cortó en medio de una palabra: «{}»", i.nombre);
+        assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_acortada")));
+    }
+
+    /// La ciudad de todos los días entra entera en la portada, también en un
+    /// proyector vertical; una que no entra se acorta con «…», pero la app lo
+    /// dice al guardar.
+    #[test]
+    fn portada_lo_que_avisa_al_guardar_es_lo_que_se_ve() {
+        let ciudades = [
+            "San Pedro Sula, Cortés, Honduras",
+            "Villa Carlos Paz, Departamento Punilla, Provincia de Córdoba, Argentina",
+            "Santiago de los Caballeros, Santiago, República Dominicana",
+            "Ciudad de Guatemala, Guatemala",
+        ];
+        let pantalla = |id, ancho, alto| Pantalla { id, x: 0, y: 0, ancho, alto, escala: 1.0 };
+        let casos = [
+            (vec![pantalla(1, 1080, 1920)], None),
+            (vec![pantalla(1, 1024, 768)], None),
+            (vec![pantalla(1, 768, 1366)], None),
+            (vec![pantalla(1, 1366, 768), pantalla(2, 1920, 1080), pantalla(3, 768, 1366)], Some(3)),
+        ];
+        for (lista, elegida) in casos {
+            for ciudad in ciudades {
+                let mut e = nuevo();
+                e.actualizar(Mensaje::Pantallas(Pantallas { lista: lista.clone(), duplicadas: false, panel: Some(1) }));
+                if let Some(id) = elegida {
+                    e.actualizar(Mensaje::ElegirPantalla(id));
+                }
+                // Se guarda sin presentar, como la primera vez en una laptop sola.
+                e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+                    nombre: "Iglesia Central".into(),
+                    ciudad: ciudad.into(),
+                }));
+                let aviso = e.aviso.clone().unwrap_or_default();
+                e.actualizar(Mensaje::Presentar);
+                e.actualizar(Mensaje::Portada);
+                let Some(Cuadro::Portada(i)) = e.visible() else { panic!("sin portada") };
+                if i.ciudad != ciudad {
+                    assert!(
+                        aviso.contains(&i.ciudad),
+                        "{lista:?}: se ve «{}» y al guardar se avisó «{aviso}»",
+                        i.ciudad
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn portada_nombre_acortado_y_ciudad_que_no_entra_avisan_las_dos_cosas() {
+        let mut e = nuevo();
+        let nombre = "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes";
+        let ciudad = "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras";
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: ciudad.into() }));
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("80 letras"), "el nombre se acortó sin avisar: «{aviso}»");
+        assert!(aviso.contains('…'), "la ciudad no entra y no se avisa: «{aviso}»");
+    }
+
+    /// La portada no borra en silencio lo que no puede dibujar: lo dice, como
+    /// la Biblia, y no guarda.
+    #[test]
+    fn portada_con_letras_que_no_se_pueden_dibujar_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        for (nombre, ciudad, letra) in [
+            ("Iglesia ✝ Central", "Tegucigalpa", '✝'),
+            ("Iglesia Central", "Tegucigalpa 🙏", '🙏'),
+            ("教会", "Lima", '教'),
+        ] {
+            e.actualizar(Mensaje::EditarIglesia);
+            e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: ciudad.into() }));
+            let aviso = e.aviso.clone().unwrap_or_default();
+            assert!(aviso.contains(letra), "«{nombre}|{ciudad}»: «{aviso}»");
+            assert!(e.iglesia.is_none(), "se guardó «{nombre}|{ciudad}»");
+            assert!(e.editar_iglesia, "el formulario sigue abierto para corregir");
+        }
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia «Ñandú» — Über & Café".into(),
+            ciudad: "Asunción".into(),
+        }));
+        assert_eq!(e.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia «Ñandú» — Über & Café"));
+    }
+
+    #[test]
+    fn biblia_de_un_versiculo_dice_versiculo_en_singular() {
+        let mut e = nuevo();
+        let una = Biblia::leer_texto("#nombre: Una\nJuan 3:16\tTexto.\n").unwrap();
+        e.actualizar(Mensaje::BibliaLeida(Ok(Arc::new(una))));
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("(1 versículo)"), "{aviso}");
+    }
+
+    /// La ciudad se mide con la misma letra con que se dibuja (sin redondear):
+    /// la acortada entra en la columna en cualquier pantalla.
+    #[test]
+    fn portada_la_ciudad_acortada_entra_con_la_letra_que_se_dibuja() {
+        let ciudad = "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras, Centroamérica";
+        for (w, h) in
+            [(1366, 768), (1280, 800), (1024, 768), (1080, 1920), (1200, 1200), (800, 600), (2560, 1080), (1919, 1079)]
+        {
+            let mut e = nuevo();
+            let mut p = dos_pantallas();
+            p.lista[1].ancho = w;
+            p.lista[1].alto = h;
+            e.actualizar(Mensaje::Pantallas(p));
+            let se_ve = e.ciudad_en_portada(ciudad);
+            let (w, h) = (w as f32, h as f32);
+            let (izq, der, _, _) = e.medidor.estilo.caja(w, h, true);
+            let ancho = e.medidor.ancho(&se_ve, crate::maqueta::tam_ciudad(w, h), crate::maqueta::fuentes::PANEL, 400);
+            assert!(ancho <= der - izq, "{w}x{h}: «{se_ve}» mide {ancho} y la columna {}", der - izq);
+        }
+    }
+
+    /// Un nombre con las tildes sueltas (texto descompuesto, NFD) se cuenta
+    /// por letras: 71 letras entran enteras aunque sean 83 caracteres.
+    #[test]
+    fn portada_nombre_con_tildes_sueltas_se_cuenta_por_letras() {
+        let mut e = nuevo();
+        let nfd = "Iglesia de Jesu\u{301}s Mari\u{301}a Jose\u{301} Rámon Ángel I\u{301}n\u{303}igo O\u{301}scar U\u{301}rsula E\u{301}l Ine\u{301}s Rau\u{301}l";
+        assert!(nfd.chars().count() > MAX_IGLESIA);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nfd.into(), ciudad: "Lima".into() }));
+        assert_eq!(
+            e.iglesia.as_ref().map(|i| i.nombre.as_str()),
+            Some(nfd),
+            "se acortó un nombre de menos de 80 letras"
+        );
+        assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_guardada")));
+    }
+
+    /// La portada también es algo que la iglesia está viendo: F5 pregunta
+    /// antes de apagar la pantalla.
+    #[test]
+    fn portada_al_aire_f5_pide_confirmar() {
+        let mut e = con_iglesia();
+        guardar(&mut e);
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Portada);
+        assert!(matches!(e.visible(), Some(Cuadro::Portada(_))));
+        e.actualizar(Mensaje::Presentar);
+        assert_eq!(e.confirmar, Some(Confirmacion::Terminar));
+        assert!(e.presentando());
+    }
+
+    /// Un tabulador o un salto de renglón (pegados de una planilla) son un
+    /// espacio, no se borran pegando las palabras.
+    #[test]
+    fn portada_tabulador_es_un_espacio() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia\tCentral".into(),
+            ciudad: "San\t\tSalvador\r\nEl Salvador".into(),
+        }));
+        let i = e.iglesia.clone().expect("guardada");
+        assert_eq!((i.nombre.as_str(), i.ciudad.as_str()), ("Iglesia Central", "San Salvador El Salvador"));
+    }
+
+    /// Marcas apiladas sobre una letra suben hasta pisar otro renglón: la
+    /// portada las rechaza como la Biblia.
+    #[test]
+    fn portada_con_marcas_apiladas_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::EditarIglesia);
+        let zalgo = format!("Ig{}lesia", "\u{301}".repeat(8));
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: zalgo, ciudad: "Lima".into() }));
+        assert!(e.iglesia.is_none(), "se guardó con marcas apiladas");
+        assert!(e.aviso.is_some() && e.editar_iglesia);
+        // Con una sola tilde o diéresis por letra, sí.
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia Pingüino Ñandú".into(),
+            ciudad: "Lima".into(),
+        }));
+        assert!(e.iglesia.is_some());
+    }
+
+    /// Un lugar sin letra asignada (U+0378) en la portada se rechaza con aviso,
+    /// como las letras que las fuentes no tienen; antes se borraba al dibujar.
+    #[test]
+    fn portada_con_letra_sin_asignar_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::EditarIglesia);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia".into(), ciudad: "Ciudad \u{378}".into() }));
+        assert!(e.iglesia.is_none(), "se guardó con un carácter sin asignar");
+        assert!(e.aviso.as_deref().is_some_and(|a| a.contains('\u{378}')), "{:?}", e.aviso);
+    }
+
+    /// Ronda 13: las comillas de un texto cp1252 mal leído (U+0093, U+0094)
+    /// son caracteres de control: la portada no las cambia por espacios en
+    /// silencio, las rechaza nombrándolas. El tabulador sigue siendo un espacio.
+    #[test]
+    fn portada_con_caracteres_de_control_avisa_y_no_guarda() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::EditarIglesia);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia \u{93}Central\u{94}".into(),
+            ciudad: "Tegucigalpa".into(),
+        }));
+        assert!(e.iglesia.is_none(), "se guardó {:?}", e.iglesia);
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains("U+0093") && !aviso.contains('\u{93}'), "{aviso:?}");
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia\tCentral".into(),
+            ciudad: "Tegucigalpa".into(),
+        }));
+        assert_eq!(e.iglesia.as_ref().map(|i| i.nombre.as_str()), Some("Iglesia Central"));
+    }
+
+    /// Ronda 14: un capítulo entero de una Biblia parcial sin el versículo 1
+    /// sale desde el primero que hay (antes Enter no hacía nada).
+    #[test]
+    fn biblia_parcial_el_capitulo_entero_sale() {
+        let b = Biblia::leer_texto("#nombre: Parcial\nJuan 3:16\tUno.\nJuan 3:17\tDos.\n").expect("parcial");
+        let mut e = Estado::new(Arc::new(b));
+        e.actualizar(Mensaje::Pantallas(dos_pantallas()));
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn 3".into()));
+        e.actualizar(Mensaje::Enter);
+        assert_eq!(e.vivo().map(|v| v.versiculo), Some(16));
+    }
+
+    /// Ronda 14: un nombre sin ninguna letra que se vea (una tilde suelta, un
+    /// guion invisible) es como un nombre vacío.
+    #[test]
+    fn portada_sin_letras_visibles_es_un_nombre_vacio() {
+        for nombre in ["\u{301}", "\u{ad}\u{ad}", "\u{34f}", " \u{301} "] {
+            let mut e = nuevo();
+            e.actualizar(Mensaje::EditarIglesia);
+            e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: nombre.into(), ciudad: "Lima".into() }));
+            assert!(e.iglesia.is_none(), "{nombre:?} se guardó");
+            assert!(e.aviso.is_some());
+        }
+    }
+
+    /// Ronda 14: la ciudad se guardó entera en un proyector ancho; si después
+    /// se proyecta en uno más angosto y se corta, la app lo avisa.
+    #[test]
+    fn portada_la_ciudad_que_se_corta_en_otro_proyector_se_avisa() {
+        let ciudad = "Tegucigalpa, Francisco Morazán, Honduras, Centroamérica";
+        let mut e = nuevo();
+        let pantallas = |ancho, alto| {
+            Mensaje::Pantallas(Pantallas {
+                lista: vec![
+                    Pantalla { id: 1, x: 0, y: 0, ancho: 1366, alto: 768, escala: 1.0 },
+                    Pantalla { id: 2, x: 1366, y: 0, ancho, alto, escala: 1.0 },
+                ],
+                duplicadas: false,
+                panel: Some(1),
+            })
+        };
+        e.actualizar(pantallas(2560, 1080));
+        e.actualizar(Mensaje::EditarIglesia);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia Central".into(), ciudad: ciudad.into() }));
+        assert!(e.aviso.as_deref().is_some_and(|a| !a.contains('…')), "{:?}", e.aviso);
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Portada);
+        e.actualizar(pantallas(1024, 768));
+        e.actualizar(Mensaje::Negro);
+        let Some(Cuadro::Portada(i)) = e.visible().cloned() else { panic!("{:?}", e.visible()) };
+        assert_ne!(i.ciudad, ciudad, "en 1024x768 tendría que cortarse");
+        assert!(e.aviso.as_deref().is_some_and(|a| a.contains(&i.ciudad)), "se cortó sin avisar: {:?}", e.aviso);
+    }
+
+    /// Con una sola pantalla, F6 sin datos abre el formulario: tiene que verse.
+    #[test]
+    fn portada_sin_datos_con_una_sola_pantalla_deja_ver_el_formulario() {
+        let mut e = nuevo();
+        let mut una = dos_pantallas();
+        una.lista.truncate(1);
+        e.actualizar(Mensaje::Pantallas(una));
+        e.actualizar(Mensaje::Presentar);
+        assert!(e.superpuesta_visible());
+        e.actualizar(Mensaje::Portada);
+        assert!(e.editar_iglesia);
+        assert!(!e.superpuesta_visible(), "el formulario quedó detrás de la proyección");
+    }
+
+    #[test]
+    fn portada_la_ciudad_no_se_corta_sin_avisar() {
+        let mut e = nuevo();
+        let mut vertical = dos_pantallas();
+        vertical.lista[1] = Pantalla { id: 2, x: 1366, y: 0, ancho: 768, alto: 1366, escala: 1.0 };
+        e.actualizar(Mensaje::Pantallas(vertical));
+        for ciudad in ["San Pedro Sula, Cortés, Honduras", "Ciudad de Guatemala, Guatemala"] {
+            e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+                nombre: "Iglesia Bautista Central".into(),
+                ciudad: ciudad.into(),
+            }));
+            assert_eq!(e.aviso.as_deref(), Some(t("aviso.portada_guardada")), "{ciudad}");
+            e.actualizar(Mensaje::Presentar);
+            e.actualizar(Mensaje::Portada);
+            let Some(Cuadro::Portada(i)) = e.visible() else { panic!("sin portada") };
+            assert_eq!(i.ciudad, ciudad);
+            e.actualizar(Mensaje::Presentar);
+            e.actualizar(Mensaje::Confirmar);
+        }
+        let larga = "Barrio Guamilito, Avenida Circunvalación, San Pedro Sula, Cortés, Honduras";
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia { nombre: "Iglesia".into(), ciudad: larga.into() }));
+        let aviso = e.aviso.clone().unwrap_or_default();
+        assert!(aviso.contains('…'), "una ciudad que no entra se guarda sin avisar: «{aviso}»");
+    }
+
     fn diapositiva(e: &Estado) -> crate::maqueta::Diapositiva {
         match e.visible() {
             Some(Cuadro::Diapositiva(d)) => d.clone(),
@@ -1029,7 +1745,7 @@ mod pruebas {
         }
     }
 
-    /// Ronda 3 de la ola 5: lo que está en vivo conserva el nombre de la Biblia
+    /// Lo que está en vivo conserva el nombre de la Biblia
     /// de la que salió, aunque después se cambie de Biblia y se toque la letra.
     #[test]
     fn cambiar_biblia_no_cambia_el_nombre_de_lo_que_esta_en_vivo() {
@@ -1045,7 +1761,7 @@ mod pruebas {
                 e.actualizar(t);
             }
             let d = diapositiva(&e);
-            assert_eq!(d.biblia.texto, "Reina-Valera 1909");
+            assert_eq!(d.biblia[0].texto, "Reina-Valera 1909");
             assert!(d.texto().starts_with("Porque de tal manera"));
         }
     }
@@ -1078,8 +1794,75 @@ mod pruebas {
         assert!(despues.contains(&comienzo.join(" ")), "antes: «{antes}»\ndespués: «{despues}»");
     }
 
+    /// Ronda 12: en una Biblia parcial con huecos, siguiente y anterior saltan
+    /// al versículo que hay (antes se quedaban quietos sin decir nada).
+    #[test]
+    fn biblia_parcial_siguiente_y_anterior_saltan_los_huecos() {
+        let b = Biblia::leer_texto(
+            "#nombre: Parcial\nJuan 3:16\tUno.\nJuan 3:17\tDos.\nJuan 3:19\tTres.\nJuan 5:2\tCuatro.\nJuan 5:3\tCinco.\n",
+        )
+        .expect("parcial");
+        let mut e = Estado::new(Arc::new(b));
+        e.actualizar(Mensaje::Pantallas(dos_pantallas()));
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn 3:17".into()));
+        e.actualizar(Mensaje::Enter);
+        let lugar = |e: &Estado| e.vivo().map(|v| (v.pasaje.capitulo, v.versiculo));
+        assert_eq!(lugar(&e), Some((3, 17)));
+        e.actualizar(Mensaje::Siguiente);
+        assert_eq!(lugar(&e), Some((3, 19)));
+        e.actualizar(Mensaje::Siguiente);
+        assert_eq!(lugar(&e), Some((5, 2)), "el capítulo 4 no está y el 5 empieza en el 2");
+        e.actualizar(Mensaje::Anterior);
+        assert_eq!(lugar(&e), Some((3, 19)));
+        e.actualizar(Mensaje::Anterior);
+        assert_eq!(lugar(&e), Some((3, 17)));
+    }
+
+    /// Ronda 12: bajar y subir la letra varias veces vuelve exactamente a lo
+    /// que se veía; el lugar no se corre hacia atrás con cada cambio.
+    #[test]
+    fn letra_sube_y_baja_y_vuelve_al_mismo_texto() {
+        let armar = |siguientes: usize| {
+            let mut e = nuevo();
+            e.actualizar(Mensaje::Pantallas(Pantallas {
+                lista: vec![
+                    Pantalla { id: 1, x: 0, y: 0, ancho: 1366, alto: 768, escala: 1.0 },
+                    Pantalla { id: 2, x: 1366, y: 0, ancho: 1024, alto: 768, escala: 1.0 },
+                ],
+                duplicadas: false,
+                panel: Some(1),
+            }));
+            e.actualizar(Mensaje::Presentar);
+            for _ in 0..8 {
+                e.actualizar(Mensaje::Letra(1));
+            }
+            e.actualizar(Mensaje::Escribir("est 8 9".into()));
+            e.actualizar(Mensaje::Enter);
+            for _ in 0..siguientes {
+                e.actualizar(Mensaje::Siguiente);
+            }
+            e
+        };
+        // La última parte de Ester 8:9, tenga las que tenga.
+        let ultima = (0..10).take_while(|&n| armar(n).vivo().is_some_and(|v| v.versiculo == 9)).last().unwrap_or(0);
+        assert!(ultima >= 2, "Ester 8:9 tiene que ocupar tres pantallas o más");
+        let mut e = armar(ultima);
+        let antes = diapositiva(&e).texto();
+        for pasos in [1, 2, 3] {
+            for _ in 0..pasos {
+                e.actualizar(Mensaje::Letra(-1));
+            }
+            for _ in 0..pasos {
+                e.actualizar(Mensaje::Letra(1));
+            }
+            assert_eq!(diapositiva(&e).texto(), antes, "después de bajar y subir {pasos} pasos");
+        }
+    }
+
     /// Ronda 3: la ciudad de la portada se acorta para que entre en una línea
-    /// sin llegar a la séptima columna, y solo con letras que la fuente tiene.
+    /// sin llegar a la séptima columna, y solo con letras que la fuente tiene
+    /// (desde la ronda 8 las otras se rechazan al guardar, con un aviso).
     #[test]
     fn portada_ciudad_larga_entra_en_la_pantalla() {
         let mut e = con_iglesia();
@@ -1091,9 +1874,16 @@ mod pruebas {
             duplicadas: false,
             panel: Some(1),
         }));
+        // Las letras que la fuente no tiene no llegan al proyector: se rechazan
+        // con un aviso que las nombra (ronda 8), y se guarda sin ellas.
         e.actualizar(Mensaje::GuardarIglesia(Iglesia {
             nombre: "Iglesia Central 聖經".into(),
             ciudad: "Ciudad Autónoma de Buenos Aires, República Argentina, Sudamérica 😀".into(),
+        }));
+        assert!(e.aviso.as_deref().is_some_and(|a| a.contains('聖')), "{:?}", e.aviso);
+        e.actualizar(Mensaje::GuardarIglesia(Iglesia {
+            nombre: "Iglesia Central".into(),
+            ciudad: "Ciudad Autónoma de Buenos Aires, República Argentina, Sudamérica".into(),
         }));
         e.actualizar(Mensaje::Presentar);
         e.actualizar(Mensaje::Portada);
@@ -1104,5 +1894,95 @@ mod pruebas {
             crate::maqueta::Medidor::default().ancho(&i.ciudad, 600.0 * 0.04, crate::maqueta::fuentes::PANEL, 400);
         assert!(ancho <= 800.0 * 5.2 / 7.0, "la ciudad mide {ancho} px: «{}»", i.ciudad);
         assert!(i.ciudad.ends_with('…'));
+    }
+
+    #[test]
+    fn la_pagina_arranca_en_juan_3() {
+        let e = nuevo();
+        assert_eq!(e.capitulo, Some((42, 3)));
+        assert_eq!(e.capitulo_visible().map(|(t, _)| t), Some("Juan 3".to_owned()));
+    }
+
+    #[test]
+    fn las_flechas_cambian_de_capitulo_y_de_libro() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::Capitulo(1));
+        assert_eq!(e.capitulo, Some((42, 4)));
+        e.capitulo = Some((42, 21));
+        e.actualizar(Mensaje::Capitulo(1));
+        assert_eq!(e.capitulo, Some((43, 1)), "después de Juan 21 viene Hechos 1");
+        e.actualizar(Mensaje::Capitulo(-1));
+        assert_eq!(e.capitulo, Some((42, 21)));
+        e.capitulo = Some((0, 1));
+        e.actualizar(Mensaje::Capitulo(-1));
+        assert_eq!(e.capitulo, Some((0, 1)), "antes de Génesis 1 no hay nada");
+        e.capitulo = Some((65, 22));
+        e.actualizar(Mensaje::Capitulo(1));
+        assert_eq!(e.capitulo, Some((65, 22)));
+    }
+
+    #[test]
+    fn la_lamina_sigue_igual_dentro_del_capitulo() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::Presentar);
+        e.actualizar(Mensaje::Escribir("jn316".into()));
+        e.actualizar(Mensaje::Enter);
+        let antes = e.visible().and_then(|c| lamina_de(c, e.fondo)).map(|l| l.id);
+        e.actualizar(Mensaje::Siguiente);
+        let despues = e.visible().and_then(|c| lamina_de(c, e.fondo)).map(|l| l.id);
+        assert_eq!(antes, Some("cruz"));
+        assert_eq!(antes, despues);
+        e.actualizar(Mensaje::Escribir("mt1427".into()));
+        e.actualizar(Mensaje::Enter);
+        assert_eq!(e.visible().and_then(|c| lamina_de(c, e.fondo)).map(|l| l.id), Some("sobre-el-mar"));
+        assert_eq!(e.visible().and_then(|c| lamina_de(c, Fondo::Oscuro)), None);
+    }
+
+    #[test]
+    fn recuerda_el_capitulo_el_fondo_y_la_letra() {
+        let mut e = nuevo();
+        e.actualizar(Mensaje::Escribir("sal 23 1".into()));
+        e.actualizar(Mensaje::Fondo);
+        e.actualizar(Mensaje::Letra(1));
+        let p = e.preferencias();
+        assert_eq!((p.capitulo, p.fondo, p.tamano), ((18, 23), Fondo::Oscuro, 1));
+        let mut otro = nuevo();
+        otro.aplicar(&p);
+        assert_eq!((otro.capitulo, otro.fondo, otro.tamano), (Some((18, 23)), Fondo::Oscuro, 1));
+    }
+
+    #[test]
+    fn un_capitulo_que_no_existe_no_se_aplica() {
+        let mut e = nuevo();
+        e.aplicar(&crate::preferencias::Preferencias { capitulo: (42, 99), ..Default::default() });
+        assert_eq!(e.capitulo, Some((JUAN, 3)));
+        e.aplicar(&crate::preferencias::Preferencias { capitulo: (70, 1), ..Default::default() });
+        assert_eq!(e.capitulo, Some((JUAN, 3)));
+    }
+
+    #[test]
+    fn novedades_solo_sin_presentar_y_si_el_operador_quiere() {
+        let mut e = nuevo();
+        assert_eq!(e.actualizar(Mensaje::BuscarNovedades), vec![Efecto::BuscarNovedades]);
+        e.actualizar(Mensaje::Novedad(Some("0.3.0".into())));
+        assert_eq!(e.aviso_novedad(), Some("0.3.0"));
+        // Presentando no se ve, no se busca y no se instala.
+        e.actualizar(Mensaje::Presentar);
+        assert_eq!(e.aviso_novedad(), None);
+        assert!(e.actualizar(Mensaje::BuscarNovedades).is_empty());
+        assert!(e.actualizar(Mensaje::Actualizar).is_empty());
+        e.actualizar(Mensaje::Presentar);
+        assert_eq!(e.aviso_novedad(), Some("0.3.0"));
+        assert_eq!(e.actualizar(Mensaje::Actualizar), vec![Efecto::Actualizar("0.3.0".into())]);
+        // Apagado en Ajustes: nada.
+        e.buscar_novedades = false;
+        assert_eq!(e.aviso_novedad(), None);
+        assert!(e.actualizar(Mensaje::BuscarNovedades).is_empty());
+        assert!(e.actualizar(Mensaje::Actualizar).is_empty());
+        // Sin internet (o sin versión nueva) no aparece nada.
+        let mut e = nuevo();
+        e.actualizar(Mensaje::Novedad(None));
+        assert_eq!(e.aviso_novedad(), None);
+        assert!(e.actualizar(Mensaje::Actualizar).is_empty());
     }
 }

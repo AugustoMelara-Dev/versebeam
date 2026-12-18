@@ -1,5 +1,5 @@
-//! Utilidades compartidas por las pruebas de las metas.
-#![allow(dead_code)]
+//! Utilidades compartidas por las pruebas grandes.
+#![allow(dead_code, reason = "cada prueba usa una parte distinta de estas utilidades")]
 
 use versebeam_core::estado::{Pantalla, Pantallas};
 

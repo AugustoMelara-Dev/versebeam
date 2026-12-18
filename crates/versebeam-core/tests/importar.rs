@@ -1,4 +1,4 @@
-//! Ola 4: importar otra Biblia. Los dos formatos entran; un archivo dañado no
+//! Importar otra Biblia. Los dos formatos entran; un archivo dañado no
 //! toca la Biblia que funciona ni lo que está en el proyector.
 
 use std::sync::Arc;
@@ -75,7 +75,7 @@ fn importar_otra_biblia_no_cambia_lo_que_ya_se_ve() {
     assert_eq!(e.visible().cloned(), antes);
 }
 
-/// Ronda 2 de la ola 5: un versículo de decenas de miles de palabras congelaba
+/// Un versículo de decenas de miles de palabras congelaba
 /// la app. Ningún versículo real pasa de unas 600 letras: el archivo se rechaza
 /// con un error claro y sigue la Biblia que funciona.
 #[test]
@@ -86,7 +86,7 @@ fn importar_versiculo_enorme_se_rechaza() {
     assert!(Biblia::leer(format!("Juan 3:16\t{}\n", "palabra ".repeat(200)).as_bytes()).is_ok());
 }
 
-/// Ronda 2 de la ola 5: letras que las fuentes de la app no tienen (chino,
+/// Letras que las fuentes de la app no tienen (chino,
 /// emoji) se dibujaban con otra fuente, más ancha que la medida, y salían de la
 /// pantalla. El archivo se rechaza con un error claro; griego y cirílico entran.
 #[test]

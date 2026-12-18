@@ -1,4 +1,4 @@
-//! Genera `assets/versebeam.ico` (16, 24, 32, 48 y 256 px) con los siete arcos.
+//! Genera `assets/versebeam.ico` (16, 24, 32, 48 y 256 px) con el proyector de cuadritos.
 //! Uso: cargo run -p versebeam --example icono
 
 const MEDIDAS: [u32; 5] = [16, 24, 32, 48, 256];

@@ -1,0 +1,70 @@
+# Al subir un tag vX.Y.Z: compila, prueba, arma el instalador con Velopack,
+# calcula los SHA-256 y publica la Release con las notas del CHANGELOG.
+# Apenas se publica, la app instalada la ofrece en el panel y el enlace
+# «releases/latest/download/Versebeam-win-Setup.exe» del sitio baja esta versión.
+# Si una prueba falla, no se publica nada.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      VPK_VERSION: "1.2.161"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - name: La versión del tag es la del Cargo.toml
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($version -ne $cargo) { throw "El tag dice $version y Cargo.toml dice $cargo" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: typos-cli,cargo-machete,cargo-deny
+      - run: cargo xtask check
+        env:
+          CI: "true"
+      # Firma con SignPath Foundation: apagada hasta que aprueben la solicitud
+      # (ver docs/firma.md). Cuando esté, poner `if: true` y los secretos.
+      - name: Firmar el .exe
+        if: false
+        run: echo "SignPath"
+      - name: Instalador y paquete portable
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version $env:VPK_VERSION
+          New-Item -ItemType Directory -Force paquete | Out-Null
+          Copy-Item target/release/versebeam.exe, LICENSE, LICENCIAS-DE-TERCEROS.md paquete/
+          vpk pack --packId Versebeam --packTitle Versebeam --packAuthors "Versebeam" `
+            --packVersion $env:VERSION --packDir paquete --mainExe versebeam.exe `
+            --icon crates/versebeam/assets/versebeam.ico `
+            --splashImage crates/versebeam/assets/instalador.png --splashProgressColor "#1EC8F0" `
+            --outputDir publicar
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          Get-ChildItem publicar -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding utf8 publicar/SHA256SUMS.txt
+          Get-Content publicar/SHA256SUMS.txt
+      - name: Notas desde el CHANGELOG
+        shell: pwsh
+        run: |
+          $dentro = $false
+          $notas = foreach ($l in Get-Content CHANGELOG.md) {
+            if ($l -match '^## ') { if ($dentro) { break }; $dentro = $l -match "\[$([regex]::Escape($env:VERSION))\]"; continue }
+            if ($dentro) { $l }
+          }
+          if (-not $notas) { throw "CHANGELOG.md no tiene la sección [$env:VERSION]" }
+          $notas | Set-Content -Encoding utf8 notas.md
+      - name: Publicar la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} --latest --verify-tag --title "Versebeam ${{ env.VERSION }}" --notes-file notas.md (Get-ChildItem publicar -File).FullName
+        shell: pwsh

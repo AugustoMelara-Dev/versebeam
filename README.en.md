@@ -1,0 +1,101 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/lockup.svg">
+    <img src="docs/lockup-claro.svg" width="380" alt="Versebeam">
+  </picture>
+</h1>
+
+<p align="center">
+  <strong>Bible verses on the church projector, without a mouse and without surprises.</strong><br>
+  Type <code>jn316</code>, press Enter, and John 3:16 fills the screen.
+</p>
+
+<p align="center">
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AugustoMelara-Dev/versebeam?color=1ec8f0"></a>
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/AugustoMelara-Dev/versebeam/total"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe"><strong>Download for Windows</strong></a>
+  ·
+  <a href="https://augustomelara-dev.github.io/versebeam/">Website</a>
+  ·
+  <a href="README.md">Español</a>
+</p>
+
+<p align="center">
+  <img src="docs/proyeccion.png" alt="John 3:16 on the projector in large type, next to Gustave Doré's engraving of the crucifixion">
+</p>
+
+The interface follows the Windows language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909 (public domain), are in Spanish.
+
+## Why Versebeam
+
+- **Fast.** Type the reference however it comes out (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) and Enter sends it. No menus, no slides to prepare.
+- **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything. A test with 100,000 random sequences checks it on every change.
+- **Readable from the back row.** Large type with a contrast of 7:1 or more on all 31,102 verses, over a Gustave Doré engraving, a dark background or a light one.
+- **Made for the service.** Works offline, with the projector's presenter remote, on one or two screens. If the cable comes loose, it comes back on black.
+- **Free and open.** No accounts, no ads, no telemetry. MIT licensed.
+
+## Screenshots
+
+| The operator panel | Searching while presenting |
+|---|---|
+| ![The panel: John 3 on the left, what the church sees on the right](docs/panel.png) | ![Searching "sal23": the panel offers Psalm 23 as what comes next, without touching the projector](docs/capturas/buscar.png) |
+| **Engraving background** | **Dark background** |
+| ![Psalm 23:1 over the engraving of the shepherd](docs/capturas/salmo-23.jpg) | ![1 Corinthians 13:4 on a dark background](docs/capturas/fondo-oscuro.png) |
+| **Light background** | **Any projector** |
+| ![Romans 8:28 on a light background](docs/capturas/fondo-claro.png) | The type adapts to standard, wide, square and portrait projectors, and the text always fits whole. |
+
+## Download and install
+
+Windows 10 or 11.
+
+1. Download **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. The link always points to the latest version.
+2. Run it. It installs for your user, without administrator rights, and adds a Start menu shortcut.
+3. The first time, the app asks for the church name, city and logo (PNG or SVG). "Not now" skips it.
+
+Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases/latest) also has `Versebeam-win-Portable.zip`: unzip and run. SHA-256 sums are in `SHA256SUMS.txt`. To uninstall: Settings → Apps → Versebeam → Uninstall.
+
+> [!NOTE]
+> **"Windows protected your PC".** Until the installer is signed, Windows shows this for any new program few people have downloaded yet. Click **More info**, then **Run anyway**. Only download it from this repository or its website. Signing is in progress with [SignPath Foundation](docs/firma.md).
+
+## Keys
+
+| Key | What it does |
+|---|---|
+| <kbd>F5</kbd> | Start or stop presenting |
+| Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7` |
+| <kbd>Enter</kbd> | Send what comes next to the projector |
+| <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse |
+| <kbd>Esc</kbd> | Clears the search box; when it is empty, black screen, and Esc again brings it back |
+| <kbd>B</kbd> or <kbd>.</kbd> (the remote's black-screen button) | Black screen and back, with the projection in front |
+| <kbd>F6</kbd> | Title screen: church name, city and logo |
+| <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Smaller or larger text |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Background: engraving, dark or light |
+
+The projector only changes with the non-search keys in this table: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+
+## Updates and privacy
+
+When the app opens, and only if it is not presenting, it asks this repository's [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) whether there is a newer version. If there is, the panel says so in one line and one click installs it. It never shows on the projector, and it can be turned off in Settings. That check is the only network request: no telemetry, no data sent anywhere.
+
+## Build and contribute
+
+```
+git clone https://github.com/AugustoMelara-Dev/versebeam
+cd versebeam
+cargo build --release --locked -p versebeam
+cargo xtask check
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) (in Spanish) and the design decisions in [`docs/adr`](docs/adr). Security issues: [SECURITY.md](SECURITY.md).
+
+## Credits
+
+Engravings by Gustave Doré (public domain, sources in [`laminas/CREDITOS.md`](laminas/CREDITOS.md)); Source Serif 4 and Source Sans 3 by Adobe (SIL OFL 1.1); Reina-Valera 1909 (public domain); [Lucide](https://lucide.dev) icons (ISC). Details in [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). Versebeam itself is [MIT](LICENSE) licensed.
+
+Versebeam is an independent project, not affiliated with any church or denomination.

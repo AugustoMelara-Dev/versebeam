@@ -2,6 +2,7 @@
 //! que existe en la Biblia activa. Nunca adivina: si hay más de una lectura
 //! válida, las devuelve todas.
 
+use crate::textos::{t, tf};
 use crate::{
     Biblia,
     libros::{self, LIBROS},
@@ -72,7 +73,7 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
     let pegado = letras.chars().last().is_some_and(char::is_alphabetic);
     let palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
     if palabras.is_empty() {
-        return Lectura::Problema("Escribí primero el libro, por ejemplo: Juan 3:16".into());
+        return Lectura::Problema(t("cita.primero_libro").into());
     }
     let prefijo = ordinal.map(|o| o.to_string()).unwrap_or_default();
     let clave = format!("{prefijo}{}", palabras.concat());
@@ -83,21 +84,21 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
         candidatos = resolver(&sin_relleno, ordinal.is_some());
     }
     if candidatos.is_empty() {
-        return Lectura::Problema(format!("No encuentro el libro «{}».", letras.trim()));
+        return Lectura::Problema(tf("cita.sin_libro", &[&letras.trim()]));
     }
     let presentes: Vec<usize> = candidatos.iter().copied().filter(|&l| biblia.capitulos(l) > 0).collect();
     if presentes.is_empty() {
-        return Lectura::Problema(format!("Esta Biblia no tiene {}.", LIBROS[candidatos[0]].nombre));
+        return Lectura::Problema(tf("cita.libro_falta", &[&LIBROS[candidatos[0]].nombre]));
     }
     let numeros = match grupos(numeros) {
         Ok(g) => g,
-        Err(()) => return Lectura::Problema(format!("No entiendo «{}».", consulta.trim())),
+        Err(()) => return Lectura::Problema(tf("cita.no_entiendo", &[&consulta.trim()])),
     };
     if numeros.digitos.is_empty() {
         return if let [l] = presentes[..] {
-            Lectura::Problema(format!("Falta el capítulo, por ejemplo: {} 1", LIBROS[l].nombre))
+            Lectura::Problema(tf("cita.falta_capitulo", &[&LIBROS[l].nombre]))
         } else {
-            Lectura::Problema(format!("¿Cuál libro? {}", nombres(&presentes)))
+            Lectura::Problema(tf("cita.cual_libro", &[&nombres(&presentes)]))
         };
     }
 
@@ -123,10 +124,10 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
         }
     }
     match validas.len() {
-        0 => Lectura::Problema(primer_error.unwrap_or_else(|| "No encuentro esa cita.".into())),
+        0 => Lectura::Problema(primer_error.unwrap_or_else(|| t("cita.no_encuentro").into())),
         1 => Lectura::Pasaje(validas[0]),
         _ => {
-            // El capítulo completo primero (D50); el resto, en el orden en que se leyó.
+            // El capítulo completo primero («sal 23» es el salmo entero); el resto, en el orden en que se leyó.
             validas.sort_by_key(|p| !p.entero);
             validas.truncate(MAX_OPCIONES);
             Lectura::Opciones(validas)
@@ -231,11 +232,14 @@ struct Numeros<'a> {
     digitos: Vec<&'a str>,
     /// Índice del grupo que va después de un guion o «al».
     rango: Option<usize>,
+    /// Hay una coma o una «y» entre números («3:16,18»): versículos sueltos.
+    sueltos: bool,
 }
 
 fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
     let mut digitos = Vec::new();
     let mut rango = None;
+    let mut sueltos = false;
     let mut i = 0;
     while i < s.len() {
         let c = s[i..].chars().next().ok_or(())?;
@@ -247,7 +251,8 @@ fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
             let fin = s[i..].find(|c: char| !c.is_alphabetic()).map_or(s.len(), |f| f + i);
             match &s[i..fin] {
                 "al" | "a" | "hasta" => rango = Some(digitos.len()),
-                "v" | "vs" | "ver" | "vers" | "versiculo" | "versiculos" | "y" => {}
+                "y" => sueltos = !digitos.is_empty(),
+                "v" | "vs" | "ver" | "vers" | "versiculo" | "versiculos" => {}
                 _ => return Err(()),
             }
             i = fin;
@@ -255,13 +260,16 @@ fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
             if matches!(c, '-' | '–' | '—') {
                 rango = Some(digitos.len());
             }
+            if c == ',' && !digitos.is_empty() {
+                sueltos = true;
+            }
             i += c.len_utf8();
         }
     }
     if rango.is_some_and(|r| r == 0 || r >= digitos.len()) {
         rango = None;
     }
-    Ok(Numeros { digitos, rango })
+    Ok(Numeros { digitos, rango, sueltos })
 }
 
 type Crudo = (u32, u32, u32, bool);
@@ -301,10 +309,14 @@ fn lecturas(n: &Numeros, pegado: bool, unico: bool, capitulos: u16) -> Result<Ve
         (2, None) => vec![(num(d[0]), num(d[1]), num(d[1]), false)],
         (2, Some(1)) if unico => vec![(1, num(d[0]), num(d[1]), false)],
         (2, Some(1)) if d[0].len() >= 2 => cortes(d[0]).map(|(c, v)| (c, v, num(d[1]), false)).collect(),
-        (2, Some(1)) => return Err("Escribí capítulo y versículos, por ejemplo: Juan 3:16-18".into()),
+        (2, Some(1)) => return Err(t("cita.falta_versiculos").into()),
         (3, Some(2)) => vec![(num(d[0]), num(d[1]), num(d[2]), false)],
         (3, None) if unico && num(d[0]) == 1 => vec![(1, num(d[1]), num(d[2]), false)],
-        _ => return Err("Escribí libro, capítulo y versículo, por ejemplo: Juan 3:16".into()),
+        // «3:16-3:18»: el capítulo repetido después del guion.
+        (4, Some(2)) if d[0] == d[2] => vec![(num(d[0]), num(d[1]), num(d[3]), false)],
+        (4, Some(2)) => return Err(t("cita.rango_un_capitulo").into()),
+        _ if n.sueltos => return Err(t("cita.sueltos").into()),
+        _ => return Err(t("cita.falta_todo").into()),
     })
 }
 
@@ -313,32 +325,37 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     let caps = b.capitulos(libro);
     let unico = crate::libros::un_capitulo(libro);
     if cap == 0 {
-        return Err("No hay capítulo 0.".into());
+        return Err(t("cita.capitulo_cero").into());
     }
     let Some(vs) = u16::try_from(cap).ok().and_then(|c| b.capitulo(libro, c)) else {
-        return Err(if caps == 1 {
-            format!("{nombre} tiene un solo capítulo.")
+        return Err(if cap <= u32::from(caps) {
+            // Una Biblia parcial: el capítulo está en el medio y falta.
+            tf("cita.capitulo_no_esta", &[&nombre, &cap])
+        } else if caps == 1 {
+            tf("cita.un_capitulo", &[&nombre])
         } else {
-            format!("{nombre} tiene {caps} capítulos.")
+            tf("cita.capitulos", &[&nombre, &caps])
         });
     };
     let cap = cap as u16;
     let total = vs.len() as u32;
     if entero {
-        return Ok(Pasaje { libro, capitulo: cap, desde: 1, hasta: total as u16, entero: true, unico });
+        // En una Biblia parcial el capítulo empieza en el primer versículo que hay.
+        let desde = (1..=total as u16).find(|&v| b.versiculo(libro, cap, v).is_some()).unwrap_or(1);
+        return Ok(Pasaje { libro, capitulo: cap, desde, hasta: total as u16, entero: true, unico });
     }
     let donde = if unico { nombre.to_owned() } else { format!("{nombre} {cap}") };
     if desde == 0 || hasta == 0 {
-        return Err("No hay versículo 0.".into());
+        return Err(t("cita.versiculo_cero").into());
     }
     if hasta < desde {
-        return Err("El rango está al revés: el primer versículo va antes.".into());
+        return Err(t("cita.al_reves").into());
     }
     if hasta > total {
-        return Err(format!("{donde} tiene {total} versículos."));
+        return Err(tf("cita.versiculos", &[&donde, &total]));
     }
-    if (desde..=hasta).any(|v| b.versiculo(libro, cap, v as u16).is_none()) {
-        return Err(format!("{donde}:{desde} no está en esta Biblia."));
+    if let Some(falta) = (desde..=hasta).find(|&v| b.versiculo(libro, cap, v as u16).is_none()) {
+        return Err(tf("cita.no_esta", &[&donde, &falta]));
     }
     Ok(Pasaje { libro, capitulo: cap, desde: desde as u16, hasta: hasta as u16, entero: false, unico })
 }
@@ -372,7 +389,7 @@ mod pruebas {
     }
 
     #[test]
-    fn citas_del_encargo() {
+    fn citas_de_ejemplo() {
         assert_eq!(pasaje("jn316"), "Juan 3:16");
         assert_eq!(pasaje("jn 3 16"), "Juan 3:16");
         assert_eq!(pasaje("Juan 3:16-18"), "Juan 3:16-18");
@@ -401,11 +418,57 @@ mod pruebas {
 
     #[test]
     fn nunca_adivina() {
-        // El capítulo completo va primero (D50).
+        // El capítulo completo va primero.
         assert_eq!(opciones("sal23"), ["Salmos 23", "Salmos 2:3"]);
         assert_eq!(opciones("gn11"), ["Génesis 11", "Génesis 1:1"]);
         assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);
         assert_eq!(opciones("jud15"), ["Judas 15", "Judas 5"]);
+    }
+
+    /// Ronda 13: en una Biblia parcial, un capítulo que falta en el medio no
+    /// se explica con «Juan tiene 5 capítulos»: se dice que ese no está.
+    #[test]
+    fn biblia_parcial_el_capitulo_que_falta_se_nombra() {
+        let b = Biblia::leer_texto("#nombre: Parcial\nJuan 3:16\tUno.\nJuan 5:2\tDos.\n").expect("parcial");
+        for (q, dice) in [("jn 4", "Juan 4 no está en esta Biblia."), ("jn 1:1", "Juan 1 no está en esta Biblia.")] {
+            match leer(q, &b) {
+                Lectura::Problema(p) => assert_eq!(p, dice, "«{q}»"),
+                otra => panic!("«{q}» → {otra:?}"),
+            }
+        }
+        match leer("jn 9", &b) {
+            Lectura::Problema(p) => assert_eq!(p, "Juan tiene 5 capítulos."),
+            otra => panic!("{otra:?}"),
+        }
+    }
+
+    /// Ronda 14: en una Biblia parcial, el aviso nombra el versículo que
+    /// falta (no el primero del rango), y el capítulo entero empieza en el
+    /// primer versículo que hay.
+    #[test]
+    fn biblia_parcial_nombra_el_versiculo_que_falta_y_el_capitulo_empieza_donde_hay() {
+        let b = Biblia::leer_texto("#nombre: Parcial\nJuan 3:16\tUno.\nJuan 3:18\tTres.\n").expect("parcial");
+        match leer("jn 3:16-18", &b) {
+            Lectura::Problema(p) => assert_eq!(p, "Juan 3:17 no está en esta Biblia."),
+            otra => panic!("{otra:?}"),
+        }
+        match leer("jn 3", &b) {
+            Lectura::Pasaje(p) => assert_eq!((p.desde, p.entero), (16, true)),
+            otra => panic!("{otra:?}"),
+        }
+    }
+
+    /// Varios versículos sueltos no se mandan juntos: el mensaje dice cómo
+    /// se manda un rango (antes pedía libro, capítulo y versículo, que ya
+    /// estaban). El capítulo repetido en un rango se entiende.
+    #[test]
+    fn rangos_con_coma_o_con_el_capitulo_repetido() {
+        assert_eq!(problema("jn 3:16,18"), "Se manda un versículo o un rango seguido, por ejemplo: Juan 3:16-18");
+        assert_eq!(problema("jn 3:16 y 18"), "Se manda un versículo o un rango seguido, por ejemplo: Juan 3:16-18");
+        assert_eq!(pasaje("jn 3:16-3:18"), "Juan 3:16-18");
+        assert_eq!(problema("jn 3:16-4:2"), "Un rango va dentro de un capítulo, por ejemplo: Juan 3:16-18");
+        // La coma entre capítulo y versículo, como se escribe a veces, sigue valiendo.
+        assert_eq!(pasaje("jn 3,16"), "Juan 3:16");
     }
 
     #[test]
@@ -428,5 +491,63 @@ mod pruebas {
         assert_eq!(distancia("jaun", "juan"), 1);
         assert_eq!(distancia("genisis", "genesis"), 1);
         assert_eq!(distancia("", "abc"), 3);
+        // Borrar, agregar y cambiar cuestan uno cada uno.
+        assert_eq!(distancia("abc", "ab"), 1);
+        assert_eq!(distancia("ab", "abc"), 1);
+        assert_eq!(distancia("kitten", "sitting"), 3);
+        // Una transposición cuenta uno también lejos del comienzo.
+        assert_eq!(distancia("abcdef", "abcdfe"), 1);
+        assert_eq!(distancia("apocalipsis", "apocalipssi"), 1);
+        assert_eq!(distancia("deuteronomoi", "deuteronomio"), 1);
+    }
+
+    fn libros_de(clave: &str, con_ordinal: bool) -> Vec<&'static str> {
+        resolver(clave, con_ordinal).into_iter().map(|l| LIBROS[l].nombre).collect()
+    }
+
+    #[test]
+    fn libros_por_comienzo_y_por_parecido() {
+        // El comienzo del nombre sin el número sirve para los libros numerados...
+        assert_eq!(libros_de("corin", false), ["1 Corintios", "2 Corintios"]);
+        // ...pero a los demás no se les saca la primera letra.
+        assert!(libros_de("oman", false).is_empty());
+        assert!(libros_de("uanx", false).is_empty());
+        // Con una letra de más o de menos, también sin el número.
+        assert_eq!(libros_de("reys", false), ["1 Reyes", "2 Reyes"]);
+        // Dos letras que no empiezan ningún nombre no se adivinan.
+        assert!(libros_de("ob", false).is_empty());
+        // Tres letras sí se corrigen.
+        assert_eq!(libros_de("jun", false), ["Juan"]);
+        // Hasta cuatro letras se perdona un error; desde cinco, dos.
+        assert!(libros_de("jxxn", false).is_empty());
+        assert_eq!(libros_de("gexesix", false), ["Génesis"]);
+    }
+
+    #[test]
+    fn sin_palabras_de_relleno() {
+        assert_eq!(pasaje("el apocalipsis 1:1"), "Apocalipsis 1:1");
+        assert_eq!(pasaje("los hechos 2:1"), "Hechos 2:1");
+    }
+
+    #[test]
+    fn libro_que_la_biblia_no_tiene() {
+        let vacia = Biblia::vacia("Prueba");
+        assert_eq!(leer("gn 1:1", &vacia), Lectura::Problema("Esta Biblia no tiene Génesis.".into()));
+    }
+
+    #[test]
+    fn libro_ambiguo_sin_numeros_nombra_los_candidatos() {
+        assert_eq!(problema("corintios"), "¿Cuál libro? 1 Corintios, 2 Corintios");
+    }
+
+    #[test]
+    fn opciones_sin_repetir() {
+        for q in ["jud11", "abd11", "flm11", "3jn11", "sal11", "sal111", "gn11", "jn11", "jud 1 1", "abd 1:1"] {
+            if let Lectura::Opciones(o) = leer(q, &B) {
+                for (i, p) in o.iter().enumerate() {
+                    assert!(!o[i + 1..].contains(p), "«{q}» repite {}", p.titulo());
+                }
+            }
+        }
     }
 }

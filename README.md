@@ -1,78 +1,143 @@
-# Versebeam
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/lockup.svg">
+    <img src="docs/lockup-claro.svg" width="380" alt="Versebeam">
+  </picture>
+</h1>
 
-Versículos en el proyector de la iglesia, sin mouse y sin sorpresas. Escribís `jn316`, apretás Enter y Juan 3:16 sale a pantalla completa en el proyector. El panel queda en la laptop, como la vista del presentador.
+<p align="center">
+  <strong>Versículos en el proyector de la iglesia, sin mouse y sin sorpresas.</strong><br>
+  Escribís <code>jn316</code>, apretás Enter y Juan 3:16 sale a pantalla completa.
+</p>
 
-![Versebeam: a la izquierda el panel del operador, a la derecha lo que ve la iglesia](docs/versebeam.gif)
+<p align="center">
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/AugustoMelara-Dev/versebeam?label=versi%C3%B3n&color=1ec8f0"></a>
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-3b82f6"></a>
+  <img alt="Windows 10 y 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases"><img alt="Descargas" src="https://img.shields.io/github/downloads/AugustoMelara-Dev/versebeam/total?label=descargas"></a>
+</p>
 
-*El GIF es la app de verdad, dibujada sin pantalla: a la izquierda el panel, a la derecha el proyector. Se rehace con `cargo run --release -p versebeam --example gif`.*
+<p align="center">
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe"><strong>Descargar para Windows</strong></a>
+  ·
+  <a href="https://augustomelara-dev.github.io/versebeam/">Sitio web</a>
+  ·
+  <a href="README.en.md">English</a>
+</p>
 
-Proyecto independiente, sin relación oficial con la Iglesia Adventista del Séptimo Día.
+<p align="center">
+  <img src="docs/proyeccion.png" alt="Juan 3:16 en el proyector, en letra grande, con un grabado de la crucifixión de Gustave Doré a la derecha">
+</p>
+
+## Por qué Versebeam
+
+- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. No hay menús ni diapositivas que preparar.
+- **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada. Una prueba con 100.000 secuencias al azar lo comprueba en cada cambio del código.
+- **Se lee desde el último banco.** Letra grande, con un contraste de 7 a 1 o más en los 31.102 versículos, sobre un grabado de Gustave Doré, un fondo oscuro o uno claro.
+- **Hecho para el culto.** Funciona sin internet, con el control remoto del proyector y con una o dos pantallas. Si se desconecta el cable, vuelve en negro.
+- **Gratis y abierto.** Sin cuentas, sin publicidad y sin telemetría. Licencia MIT.
+
+## Capturas
+
+| El panel del operador | Buscar mientras se presenta |
+|---|---|
+| ![El panel: a la izquierda Juan 3, a la derecha lo que ve la iglesia](docs/panel.png) | ![Buscando «sal23»: el panel ofrece Salmos 23 como lo próximo, sin cambiar el proyector](docs/capturas/buscar.png) |
+| **Fondo con grabado** | **Fondo oscuro** |
+| ![Salmos 23:1 sobre el grabado del pastor](docs/capturas/salmo-23.jpg) | ![1 Corintios 13:4 sobre fondo oscuro](docs/capturas/fondo-oscuro.png) |
+| **Fondo claro** | **Cualquier proyector** |
+| ![Romanos 8:28 sobre fondo claro](docs/capturas/fondo-claro.png) | La letra se acomoda sola a proyectores comunes, anchos, cuadrados y verticales, y el texto siempre entra entero. |
+
+## Descargar e instalar
+
+Hace falta Windows 10 u 11.
+
+1. Bajá **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. El enlace siempre lleva a la última versión.
+2. Abrilo. Se instala en tu usuario, sin pedir permisos de administrador, y deja un acceso directo en el menú Inicio.
+3. La primera vez, la app pide el nombre de la iglesia, la ciudad y el logo (PNG o SVG). Se puede saltar con «Ahora no».
+
+¿No querés instalar nada? En [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases/latest) está `Versebeam-win-Portable.zip`: se descomprime y se abre. Cada archivo tiene su SHA-256 en `SHA256SUMS.txt`.
+
+Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
+
+> [!NOTE]
+> **Si Windows dice «Windows protegió su PC».** Mientras el instalador no esté firmado, Windows muestra ese aviso con cualquier programa nuevo que todavía bajó poca gente. Hacé clic en **Más información** y después en **Ejecutar de todas formas**. Bajalo solo de este repositorio o de su sitio. La firma está en trámite con [SignPath Foundation](docs/firma.md).
 
 ## Cómo se usa
 
 | Tecla | Qué hace |
 |---|---|
-| F5 | Empieza o termina de presentar |
+| <kbd>F5</kbd> | Empieza o termina de presentar |
 | Escribir | Busca: `jn316`, `juan 3 16`, `Juan 3:16`, `sal 23`, `1co 13:4-7`, `judas 5` |
-| Enter | Manda al proyector lo que está en **Listo** |
-| ↓ ↑ (o Av Pág, Re Pág, el control remoto) | Versículo siguiente o anterior |
-| Esc | Negro; otra vez Esc, vuelve |
-| F6 | Portada: el nombre de la iglesia y la ciudad |
-| Ctrl − / Ctrl + | Letra más chica o más grande |
-| Ctrl T | Fondo claro u oscuro |
+| <kbd>Enter</kbd> | Manda al proyector lo que sigue |
+| <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo siguiente o anterior |
+| <kbd>Esc</kbd> | Borra el buscador; con el buscador vacío, negro, y otra vez Esc vuelve |
+| <kbd>B</kbd> o <kbd>.</kbd> (el botón de negro del control remoto) | Negro y vuelve, con la proyección al frente |
+| <kbd>F6</kbd> | Portada: el nombre de la iglesia, la ciudad y el logo |
+| <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Letra más chica o más grande |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Fondo: lámina, oscuro o claro |
 
-Al proyector solo llega lo que el operador manda con Enter, F6, ↓ ↑ o Esc. Escribir, buscar, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
+El proyector solo cambia con las teclas de esta tabla que no son de búsqueda: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
 
-**Portada.** La primera vez que se aprieta F6, el panel pide el nombre de la iglesia, la ciudad y, si se quiere, un logo propio en PNG. Se guarda en esa computadora (`%APPDATA%\Versebeam`). Para cambiarlo, clic derecho en «Portada». La app no trae ningún logo.
+## Funciones
 
-**Pantallas.** Con un proyector conectado como pantalla extendida, la proyección va a ese monitor. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa antes y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
+**Tu iglesia.** El nombre, la ciudad y el logo salen en la portada (F6) y, si querés, el logo va chico en una esquina de cada versículo. Todo queda en esa computadora (`%APPDATA%\Versebeam`). Con Exportar e Importar lo pasás a otra en un solo archivo. La app no trae ningún logo.
 
-## Descargar o compilar
+**Pantallas.** Con el proyector como pantalla extendida, la proyección va a ese monitor y el panel queda en la laptop. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
 
-Hace falta Windows 10 u 11. El `.exe` es portable: no se instala, se abre. Trae todo lo que necesita: no pide el «Visual C++ Redistributable».
+**Idioma.** La interfaz sigue el idioma de Windows: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
 
-### El aviso azul de Windows
+**Otra Biblia.** Viene con la Reina-Valera 1909, de dominio público. El nombre de la versión, arriba de la página, abre otro archivo:
 
-El `.exe` no está firmado: firmarlo cuesta un certificado que se paga cada año. Por eso, la primera vez que lo abrís, Windows puede mostrar una ventana azul que dice **«Windows protegió su PC»**. No es un error ni un virus encontrado: es lo que Windows muestra con cualquier programa sin firma que todavía casi nadie descargó.
+- **Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 
-Para abrirlo:
+  ```
+  #nombre: Mi versión
+  Génesis 1:1	En el principio crió Dios los cielos y la tierra.
+  Juan 3:16	Porque de tal manera amó Dios al mundo…
+  ```
 
-1. En la ventana azul, hacé clic en **Más información**.
-2. Abajo aparece **Ejecutar de todas formas**: hacé clic ahí.
+- **USFX** (XML), el formato que publican muchos proyectos de Biblias libres.
 
-Windows recuerda la respuesta y no lo vuelve a preguntar para ese archivo. Si el botón no aparece, hacé clic derecho en `versebeam.exe` → **Propiedades** → marcá **Desbloquear** → **Aceptar**, y abrilo de nuevo.
+Si el archivo tiene un error, la app dice qué está mal y sigue con la Biblia que tenía. Usá solo versiones que tengas derecho a usar.
 
-Bajalo solo de este repositorio. Si querés, compilalo vos mismo con los pasos de abajo: sale el mismo programa.
+## Actualizaciones
 
-### Compilar
+Al abrir, y solo si no se está presentando, Versebeam pregunta a las [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) de este repositorio si hay una versión nueva. Si la hay, el panel lo dice en una línea y un clic la instala. Nunca aparece en el proyector, y sin internet no pasa nada. Se apaga en Ajustes → «Avisar cuando haya una versión nueva».
 
-Para compilarlo: Rust 1.88 o más nuevo y las Build Tools de Visual Studio (con el SDK de Windows).
+## Privacidad
+
+Versebeam no manda datos a ningún lado y no tiene telemetría. La consulta de versiones nuevas es su única conexión a internet.
+
+## Compilar desde el código
+
+Hace falta [Rust](https://rustup.rs); la versión exacta la fija `rust-toolchain.toml`.
 
 ```
-git clone <este repositorio>
+git clone https://github.com/AugustoMelara-Dev/versebeam
 cd versebeam
 cargo build --release --locked -p versebeam
-target\release\versebeam.exe
 ```
 
-Para verificar todo (formato, clippy, pruebas, guion de culto, capturas y tamaño): `pwsh -NoProfile -File scripts/check.ps1`.
-
-## Otra Biblia
-
-Viene con la Reina-Valera 1909, que es de dominio público. «Cambiar Biblia» abre un archivo en uno de estos dos formatos:
-
-**Formato de texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
+El programa queda en `target/release/versebeam.exe`. Para probar sin abrir ventanas:
 
 ```
-#nombre: Mi versión
-Génesis 1:1	En el principio crió Dios los cielos y la tierra.
-Juan 3:16	Porque de tal manera amó Dios al mundo…
+target/release/versebeam --captura "jn 3:16" --fondo lamina --tam 1920x1080 --salida juan.png
 ```
 
-**Formato USFX** (XML), el que publican muchos proyectos de Biblias libres: `<book id="JHN">`, `<c id="3"/>`, `<v id="16"/>`texto`<ve/>`.
+## Contribuir
 
-Si el archivo tiene un error, la app dice qué está mal (en el formato de texto, en qué línea) y sigue usando la Biblia que tenía. Cada versículo puede tener hasta 2.000 letras, y solo letras latinas, griegas o cirílicas, porque son las que tienen las fuentes de la app. Usá solo versiones que tengas derecho a usar.
+Las ideas y los errores van en [Issues](https://github.com/AugustoMelara-Dev/versebeam/issues). Para mandar código, leé [CONTRIBUTING.md](CONTRIBUTING.md): `cargo xtask check` tiene que terminar en verde, y todo arreglo viene con la prueba que fallaba antes. Las decisiones de diseño, con su porqué, están en [`docs/adr`](docs/adr).
 
-## Licencias
+Para avisar de un problema de seguridad, mirá [SECURITY.md](SECURITY.md).
 
-El código va con licencia MIT (`LICENSE`). Las fuentes Inter y Noto Serif van con la SIL Open Font License, y el texto de la Reina-Valera 1909 es de dominio público. El detalle está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md).
+## Créditos y licencia
+
+- Grabados: Gustave Doré, *La Sainte Bible* (1866) y la Biblia de 1874, de dominio público. Cada lámina, con su fuente, en [`laminas/CREDITOS.md`](laminas/CREDITOS.md).
+- Fuentes: Source Serif 4 y Source Sans 3, de Adobe (SIL Open Font License 1.1).
+- Texto bíblico: Reina-Valera 1909, de dominio público.
+- Iconos: [Lucide](https://lucide.dev) (ISC).
+
+El detalle de cada licencia está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). El código de Versebeam tiene licencia [MIT](LICENSE).
+
+Versebeam es un proyecto independiente, sin relación oficial con ninguna iglesia ni denominación.

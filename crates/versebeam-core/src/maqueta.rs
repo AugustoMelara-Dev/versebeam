@@ -6,32 +6,30 @@
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight, Wrap, fontdb};
 use std::collections::HashMap;
 
-/// Fuentes incluidas (Inter y Noto Serif, licencia OFL).
+/// Fuentes incluidas (Source Serif 4 y Source Sans 3, licencia OFL).
 pub mod fuentes {
-    pub const INTER_REGULAR: &[u8] = include_bytes!("../fuentes/Inter-Regular.ttf");
-    pub const INTER_MEDIUM: &[u8] = include_bytes!("../fuentes/Inter-Medium.ttf");
-    pub const INTER_SEMIBOLD: &[u8] = include_bytes!("../fuentes/Inter-SemiBold.ttf");
-    pub const NOTO_MEDIUM: &[u8] = include_bytes!("../fuentes/NotoSerif-Medium.ttf");
-    pub const NOTO_SEMIBOLD: &[u8] = include_bytes!("../fuentes/NotoSerif-SemiBold.ttf");
-    /// Familia del versículo.
-    pub const PROYECCION: &str = "Noto Serif";
-    /// Familia del panel.
-    pub const PANEL: &str = "Inter";
-    pub const TODAS: [&[u8]; 5] = [INTER_REGULAR, INTER_MEDIUM, INTER_SEMIBOLD, NOTO_MEDIUM, NOTO_SEMIBOLD];
+    pub const SERIF_REGULAR: &[u8] = include_bytes!("../fuentes/SourceSerif4Subhead-Regular.ttf");
+    pub const SERIF_SEMIBOLD: &[u8] = include_bytes!("../fuentes/SourceSerif4Subhead-Semibold.ttf");
+    pub const SANS_REGULAR: &[u8] = include_bytes!("../fuentes/SourceSans3-Regular.ttf");
+    pub const SANS_SEMIBOLD: &[u8] = include_bytes!("../fuentes/SourceSans3-Semibold.ttf");
+    /// Familia del versículo y de la página del panel.
+    pub const PROYECCION: &str = "Source Serif 4 Subhead";
+    /// Familia de la cita y del resto del panel.
+    pub const PANEL: &str = "Source Sans 3";
+    pub const TODAS: [&[u8]; 4] = [SERIF_REGULAR, SERIF_SEMIBOLD, SANS_REGULAR, SANS_SEMIBOLD];
 }
 
 /// Tamaños de letra que el operador puede elegir: de -3 a +3.
 pub const TAMANOS: std::ops::RangeInclusive<i8> = -3..=3;
 
-/// Proporciones de la diapositiva, relativas a la pantalla (Creation Grid:
-/// siete columnas, el texto en las seis primeras).
+/// Proporciones de la diapositiva, relativas a la pantalla.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Estilo {
-    /// Peso del versículo (500, Noto Serif Medium).
+    /// Peso del versículo (400, Source Serif 4 Subhead).
     pub peso: u16,
     /// Alto de la letra en el tamaño 0, como fracción del alto de pantalla…
     pub letra: f32,
-    /// …o del ancho de las seis columnas, lo que dé menos.
+    /// …o del ancho de la pantalla, lo que dé menos.
     pub letra_ancho: f32,
     /// Cuánto crece la letra en cada paso de tamaño.
     pub paso: f32,
@@ -41,8 +39,14 @@ pub struct Estilo {
     pub margen_x: f32,
     /// Margen de arriba y de abajo, como fracción del alto.
     pub margen_y: f32,
-    /// Tamaño de la cita, como fracción del alto de pantalla.
+    /// Ancho del texto como fracción del ancho: con lámina y sin ella.
+    pub columna_lamina: f32,
+    pub columna_sola: f32,
+    /// Tamaño de la cita, como fracción del alto de pantalla…
     pub cita: f32,
+    /// …o del ancho, lo que dé menos: en una pantalla vertical la cita no
+    /// crece más que el versículo y el nombre de la Biblia entra entero.
+    pub cita_ancho: f32,
     /// Espacio entre el versículo y la cita, como fracción del alto.
     pub separacion: f32,
 }
@@ -50,25 +54,76 @@ pub struct Estilo {
 impl Default for Estilo {
     fn default() -> Self {
         Self {
-            peso: 500,
-            letra: 0.083,
-            letra_ancho: 0.0535,
+            peso: 400,
+            letra: 0.078,
+            letra_ancho: 0.0435,
             paso: 1.12,
-            interlineado: 1.36,
-            margen_x: 0.058,
-            margen_y: 0.08,
-            cita: 0.04,
-            separacion: 0.055,
+            interlineado: 1.3,
+            margen_x: 0.062,
+            margen_y: 0.07,
+            columna_lamina: 0.6,
+            columna_sola: 0.78,
+            cita: 0.037,
+            cita_ancho: 0.03,
+            separacion: 0.05,
         }
     }
 }
 
+/// El nombre de la iglesia en la portada, medido: renglones dentro de la
+/// columna del texto, apoyados sobre la ciudad.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Portada {
+    /// La pantalla para la que se midió.
+    pub ancho: u32,
+    pub alto: u32,
+    pub nombre: Vec<Linea>,
+    pub tam_nombre: f32,
+    pub alto_nombre: f32,
+    /// Dónde va el pie del logo, si hay: arriba del nombre.
+    pub pie_logo: f32,
+}
+
+/// La base de la portada (el renglón de la ciudad), como fracción del alto.
+pub const BASE_PORTADA: f32 = 0.9;
+/// La letra de la ciudad en la portada: 3,7 % del alto, o 3 % del ancho en
+/// una pantalla angosta (en 5:4 o más ancha da lo mismo).
+pub fn tam_ciudad(w: f32, h: f32) -> f32 {
+    (h * 0.037).min(w * 0.03)
+}
+
+/// Alto máximo del logo en la portada, como fracción del alto.
+pub const LOGO_PORTADA: f32 = 0.15;
+
+/// La lámina más ancha, en múltiplos del alto de la pantalla.
+pub const LAMINA_MAX: f32 = 1.0;
+/// Hasta qué fracción de su ancho una lámina no tiene caras (`laminas.toml`).
+pub const SIN_CARAS: f32 = 0.5;
+
+/// ¿Hay lugar para la lámina a la derecha? Solo en pantallas de 5:4 (1280×1024)
+/// o más anchas; en una vertical o cuadrada el texto quedaría en una tira.
+pub fn lamina_cabe(w: f32, h: f32) -> bool {
+    w * 4.0 >= h * 5.0 - 1.0
+}
+
 impl Estilo {
     /// Caja del texto en una pantalla de `w`×`h`: izquierda, derecha, arriba, abajo.
-    /// La derecha queda antes de la séptima columna, con aire.
-    pub fn caja(&self, w: f32, h: f32) -> (f32, f32, f32, f32) {
+    /// Con lámina, la derecha no pasa de la mitad sin caras de la lámina más
+    /// ancha: en 4:3 ninguna letra cae sobre una cara.
+    pub fn caja(&self, w: f32, h: f32, lamina: bool) -> (f32, f32, f32, f32) {
         let mx = w * self.margen_x;
-        (mx, w - w / 7.0 - 0.75 * mx, h * self.margen_y, h * (1.0 - self.margen_y))
+        let ancho = if lamina && lamina_cabe(w, h) {
+            let sin_caras = w - LAMINA_MAX * h * (1.0 - SIN_CARAS);
+            (w * self.columna_lamina).min(sin_caras - mx - 0.02 * w)
+        } else {
+            w * self.columna_sola
+        };
+        (mx, mx + ancho, h * self.margen_y, h * (1.0 - self.margen_y))
+    }
+
+    /// Tamaño de la letra del versículo en el tamaño 0.
+    pub fn letra_normal(&self, w: f32, h: f32) -> f32 {
+        (h * self.letra).min(w * self.letra_ancho)
     }
 }
 
@@ -91,15 +146,19 @@ pub struct Diapositiva {
     pub alto_linea: f32,
     pub peso: u16,
     pub lineas: Vec<Linea>,
-    /// La cita (Inter SemiBold) y, al lado, el nombre de la Biblia (Inter Regular).
+    /// La cita (Source Sans 3 Semibold) y el nombre de la Biblia (Source Sans 3 Regular).
     pub cita: Linea,
     pub cita_tam: f32,
     pub cita_alto_linea: f32,
-    pub biblia: Linea,
+    /// El nombre de la versión (con «2 de 3» si va en varias pantallas): un
+    /// renglón al lado de la cita, o uno o más debajo si ahí no entra.
+    pub biblia: Vec<Linea>,
     pub biblia_tam: f32,
     /// Parte de un versículo que no entra en una sola pantalla (desde 0).
     pub parte: usize,
     pub partes: usize,
+    /// Libro y capítulo: eligen la lámina. Lo pone el estado.
+    pub lugar: Option<(usize, u16)>,
 }
 
 impl Diapositiva {
@@ -111,11 +170,11 @@ impl Diapositiva {
 
 const REF: f32 = 100.0;
 /// La suma de palabras puede diferir unas centésimas de la línea entera;
-/// se reserva este margen y la meta 3 lo verifica con la línea entera.
+/// se reserva este margen y la prueba `todo_cabe` lo verifica con la línea entera.
 const SEGURIDAD: f32 = 0.985;
 
-/// Texto, cita, Biblia, ancho, alto y tamaño de letra.
-type Clave = (String, String, String, u32, u32, i8);
+/// Texto, cita, Biblia, ancho, alto, tamaño de letra y si hay lámina.
+type Clave = (String, String, String, u32, u32, i8, bool);
 
 /// Mide texto con las fuentes de la proyección.
 pub struct Medidor {
@@ -204,7 +263,7 @@ impl Medidor {
         let id =
             self.fuentes.db().faces().find(|f| f.families.iter().any(|(n, _)| n == fuentes::PROYECCION)).map(|f| f.id);
         let Some(id) = id else { return false };
-        let Some(font) = self.fuentes.get_font(id, Weight(500)) else { return false };
+        let Some(font) = self.fuentes.get_font(id, Weight(400)) else { return false };
         let charmap = font.as_swash().charmap();
         texto.chars().all(|c| c.is_whitespace() || charmap.map(c) != 0)
     }
@@ -219,6 +278,10 @@ impl Medidor {
     }
 
     /// Diapositivas de un versículo en una pantalla de `ancho`×`alto`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "son los datos de la clave del caché, uno por uno; agruparlos solo movería la lista"
+    )]
     pub fn maquetar(
         &mut self,
         texto: &str,
@@ -227,12 +290,13 @@ impl Medidor {
         ancho: u32,
         alto: u32,
         tamano: i8,
+        lamina: bool,
     ) -> Vec<Diapositiva> {
-        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano);
+        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lamina);
         if let Some(d) = self.cache.get(&clave) {
             return d.clone();
         }
-        let d = self.calcular(texto, cita, biblia, ancho, alto, tamano);
+        let d = self.calcular(texto, cita, biblia, ancho, alto, tamano, lamina);
         if self.cache.len() > 4096 {
             self.cache.clear();
         }
@@ -240,6 +304,7 @@ impl Medidor {
         d
     }
 
+    #[expect(clippy::too_many_arguments, reason = "los mismos datos que `maquetar`")]
     fn calcular(
         &mut self,
         texto: &str,
@@ -248,13 +313,14 @@ impl Medidor {
         ancho: u32,
         alto: u32,
         tamano: i8,
+        lamina: bool,
     ) -> Vec<Diapositiva> {
         let e = self.estilo;
         let (w, h) = (ancho.max(64) as f32, alto.max(48) as f32);
-        let (izq, der, arriba_caja, abajo_caja) = e.caja(w, h);
+        let (izq, der, arriba_caja, abajo_caja) = e.caja(w, h, lamina);
         let util_x = der - izq;
         let paso = e.paso.powi(i32::from(tamano.clamp(*TAMANOS.start(), *TAMANOS.end())));
-        let tam_normal = ((h * e.letra).min(w * 6.0 / 7.0 * e.letra_ancho) * paso).round();
+        let tam_normal = (e.letra_normal(w, h) * paso).round();
         // La letra se achica por una palabra larga, pero no a menos del 60 %:
         // una palabra que ni así entra (un texto sin espacios) se corta en pedazos.
         let tam_minimo = (tam_normal * 0.6).round().max(8.0);
@@ -263,9 +329,9 @@ impl Medidor {
         let palabras: Vec<&str> = palabras.iter().map(String::as_str).collect();
         let base: Vec<f32> = palabras.iter().map(|p| self.palabra(p, e.peso)).collect();
         let espacio_ref = self.palabra("a a", e.peso) - 2.0 * self.palabra("a", e.peso);
-        let cita_tam = (h * e.cita).round();
+        let cita_tam = (h * e.cita).min(w * e.cita_ancho).round();
         let cita_alto = (cita_tam * 1.25).round();
-        let biblia_tam = (cita_tam * 0.72).round();
+        let biblia_tam = cita_tam;
         let mut tam = tam_normal;
         // Una palabra más ancha que la línea achica la letra de este versículo.
         let mas_ancha = base.iter().copied().fold(0.0, f32::max);
@@ -274,27 +340,71 @@ impl Medidor {
         }
         let alto_linea = (tam * e.interlineado).round();
         let separacion = (h * e.separacion).round();
-        let util_y = abajo_caja - arriba_caja - separacion - cita_alto;
-        let max_lineas = ((util_y / alto_linea).floor() as usize).max(1);
         let anchos: Vec<f32> = base.iter().map(|b| b * tam / REF).collect();
         let espacio = espacio_ref * tam / REF;
         let limite = util_x * SEGURIDAD;
-        let caben = |i: usize, j: usize| lineas(&anchos[i..j], espacio, limite).len() <= max_lineas;
-
-        let cortes = repartir(&palabras, &anchos, &caben);
-        let partes = cortes.len() - 1;
+        // Reparte el versículo dejando lugar abajo para `pie` (la cita, en uno
+        // o dos renglones).
+        let reparte = |pie: f32| {
+            let util_y = abajo_caja - arriba_caja - separacion - pie;
+            let max_lineas = ((util_y / alto_linea).floor() as usize).max(1);
+            repartir(&palabras, &anchos, &|i: usize, j: usize| {
+                lineas(&anchos[i..j], espacio, limite).len() <= max_lineas
+            })
+        };
+        let mut cortes = reparte(cita_alto);
+        let mut partes = cortes.len() - 1;
         let cita_ancho = self.ancho(cita, cita_tam, fuentes::PANEL, 600);
-        // El nombre de la versión va después de la cita; si no entra antes de la
-        // séptima columna, se acorta con «…».
-        let lugar = der - (izq + cita_ancho + cita_tam * 0.6);
-        let biblia = self.acortar(biblia, biblia_tam, fuentes::PANEL, 400, lugar);
-        let biblia = biblia.as_str();
-        let biblia_ancho = self.ancho(biblia, biblia_tam, fuentes::PANEL, 400);
+        // El nombre de la versión va después de la cita. Si el versículo va en
+        // varias pantallas, antes dice cuál es («2 de 3»). Si eso no entra al
+        // lado de la cita, baja a uno o más renglones propios (por palabras, y
+        // una palabra que sola no entra, por letras), y el versículo se reparte
+        // de nuevo con esos renglones reservados. Nunca se acorta con «…».
+        let rotulo = |k: usize, partes: usize| {
+            if partes > 1 { format!("{} de {partes} · {biblia}", k + 1) } else { biblia.to_owned() }
+        };
+        let al_lado = der - (izq + cita_ancho + cita_tam * 0.6);
+        let debajo = der - izq;
+        // Renglones del rótulo debajo de la cita: 0 si va al lado.
+        let mut renglones = 0;
+        loop {
+            let rotulos: Vec<String> = (0..partes).map(|k| rotulo(k, partes)).collect();
+            let hace_falta = if rotulos.iter().all(|r| self.ancho(r, biblia_tam, fuentes::PANEL, 400) <= al_lado) {
+                0
+            } else {
+                rotulos.iter().map(|r| self.partir(r, biblia_tam, fuentes::PANEL, 400, debajo).len()).max().unwrap_or(1)
+            };
+            if hace_falta <= renglones {
+                break;
+            }
+            renglones = hace_falta;
+            cortes = reparte((1 + renglones) as f32 * cita_alto);
+            partes = cortes.len() - 1;
+        }
+        let pie = (1 + renglones) as f32 * cita_alto;
+        let biblias: Vec<Vec<Linea>> = (0..partes)
+            .map(|k| {
+                let r = rotulo(k, partes);
+                if renglones == 0 {
+                    let ancho = self.ancho(&r, biblia_tam, fuentes::PANEL, 400);
+                    vec![Linea { texto: r, x: (izq + cita_ancho + cita_tam * 0.6).round(), y: 0.0, ancho }]
+                } else {
+                    self.partir(&r, biblia_tam, fuentes::PANEL, 400, debajo)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(n, texto)| {
+                            let ancho = self.ancho(&texto, biblia_tam, fuentes::PANEL, 400);
+                            Linea { texto, x: izq.round(), y: (n + 1) as f32 * cita_alto, ancho }
+                        })
+                        .collect()
+                }
+            })
+            .collect();
         (0..partes)
             .map(|k| {
                 let (i, j) = (cortes[k], cortes[k + 1]);
                 let filas = equilibrar(&anchos[i..j], espacio, limite);
-                let bloque = filas.len() as f32 * alto_linea + separacion + cita_alto;
+                let bloque = filas.len() as f32 * alto_linea + separacion + pie;
                 let arriba = (arriba_caja + (abajo_caja - arriba_caja - bloque) / 2.0).max(arriba_caja).round();
                 let lineas = filas
                     .iter()
@@ -308,12 +418,8 @@ impl Medidor {
                     .collect();
                 let cita_y = arriba + filas.len() as f32 * alto_linea + separacion;
                 let cita = Linea { texto: cita.to_owned(), x: izq.round(), y: cita_y, ancho: cita_ancho };
-                let biblia = Linea {
-                    texto: biblia.to_owned(),
-                    x: (izq + cita_ancho + cita_tam * 0.6).round(),
-                    y: cita_y,
-                    ancho: biblia_ancho,
-                };
+                // Los renglones del rótulo, relativos a la cita.
+                let biblia = biblias[k].iter().map(|l| Linea { y: cita_y + l.y, ..l.clone() }).collect();
                 Diapositiva {
                     ancho,
                     alto,
@@ -328,6 +434,7 @@ impl Medidor {
                     biblia_tam,
                     parte: k,
                     partes,
+                    lugar: None,
                 }
             })
             .collect()
@@ -335,6 +442,69 @@ impl Medidor {
 }
 
 impl Medidor {
+    /// Mide el nombre de la iglesia para la portada de una pantalla de
+    /// `ancho`×`alto`, con lugar arriba para el logo si `logo`.
+    pub fn portada(&mut self, nombre: &str, ancho: u32, alto: u32, lamina: bool, logo: bool) -> Portada {
+        let (w, h) = (ancho.max(64) as f32, alto.max(48) as f32);
+        let (izq, der, arriba, _) = self.estilo.caja(w, h, lamina);
+        // El nombre se apoya sobre la ciudad (un renglón de Source Sans de
+        // `tam_ciudad`, sobre la base) y no sube más que el margen de
+        // arriba, más el logo y su aire si hay logo.
+        let pie = h * BASE_PORTADA - tam_ciudad(w, h) * 1.25 - h * 0.022;
+        let tope = arriba + if logo { h * (LOGO_PORTADA + 0.04) } else { 0.0 };
+        // 8,8 % del alto, o 7,05 % del ancho en una pantalla angosta (en 5:4 o
+        // más ancha da lo mismo).
+        let mut tam = (h * 0.088).min(w * 0.0705);
+        let renglones = loop {
+            let r = self.partir(nombre, tam, fuentes::PROYECCION, 600, der - izq);
+            if pie - r.len() as f32 * tam * 1.1 >= tope || tam <= 8.0 {
+                break r;
+            }
+            tam = (tam - 1.0).max(8.0);
+        };
+        let alto_nombre = tam * 1.1;
+        let n = renglones.len() as f32;
+        let nombre = renglones
+            .into_iter()
+            .enumerate()
+            .map(|(k, texto)| {
+                let ancho = self.ancho(&texto, tam, fuentes::PROYECCION, 600);
+                Linea { texto, x: izq, y: pie - (n - k as f32) * alto_nombre, ancho }
+            })
+            .collect();
+        Portada { ancho, alto, nombre, tam_nombre: tam, alto_nombre, pie_logo: pie - n * alto_nombre - h * 0.04 }
+    }
+
+    /// Parte `texto` en renglones de `ancho` como máximo: por palabras, y una
+    /// palabra que sola no entra, por letras.
+    fn partir(&mut self, texto: &str, tam: f32, familia: &str, peso: u16, ancho: f32) -> Vec<String> {
+        let mut renglones = Vec::new();
+        let mut actual = String::new();
+        for palabra in texto.split(' ') {
+            let prueba = if actual.is_empty() { palabra.to_owned() } else { format!("{actual} {palabra}") };
+            if self.ancho(&prueba, tam, familia, peso) <= ancho {
+                actual = prueba;
+                continue;
+            }
+            if !actual.is_empty() {
+                renglones.push(std::mem::take(&mut actual));
+            }
+            for c in palabra.chars() {
+                let mut con = actual.clone();
+                con.push(c);
+                if !actual.is_empty() && self.ancho(&con, tam, familia, peso) > ancho {
+                    renglones.push(std::mem::replace(&mut actual, c.to_string()));
+                } else {
+                    actual = con;
+                }
+            }
+        }
+        if !actual.is_empty() {
+            renglones.push(actual);
+        }
+        renglones
+    }
+
     /// Parte en pedazos las palabras más anchas que `entra` (en la medida de referencia).
     fn cortar_largas(&mut self, palabras: Vec<String>, entra: f32, peso: u16) -> Vec<String> {
         let mut out = Vec::with_capacity(palabras.len());
@@ -501,7 +671,7 @@ mod pruebas {
     fn juan_3_16_en_una_pantalla_a_la_izquierda() {
         let mut m = Medidor::default();
         let t = "Porque de tal manera amó Dios al mundo, que ha dado á su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.";
-        let d = m.maquetar(t, "Juan 3:16", "RV", 1920, 1080, 0);
+        let d = m.maquetar(t, "Juan 3:16", "RV", 1920, 1080, 0, true);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].texto(), t);
         let l = &d[0].lineas;
@@ -509,11 +679,11 @@ mod pruebas {
         // Equilibrado: ninguna línea queda muy corta.
         let max = l.iter().map(|x| x.ancho).fold(0.0, f32::max);
         assert!(l.iter().all(|x| x.ancho > max * 0.55), "{l:#?}");
-        // Alineado a la izquierda de la caja y antes de la séptima columna.
-        let (izq, der, _, _) = m.estilo.caja(1920.0, 1080.0);
+        // Alineado a la izquierda de la caja y antes de la lámina.
+        let (izq, der, _, _) = m.estilo.caja(1920.0, 1080.0, true);
         for x in l {
             assert!((x.x - izq.round()).abs() <= 0.5, "{x:?}");
-            assert!(x.x + x.ancho <= der && der < 1920.0 * 6.0 / 7.0);
+            assert!(x.x + x.ancho <= der && der <= 1920.0 * 0.67);
         }
     }
 
@@ -521,20 +691,131 @@ mod pruebas {
     fn versiculo_largo_se_reparte_con_cortes_en_puntuacion() {
         let mut m = Medidor::default();
         let t = "Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo; y escribióse conforme á todo lo que mandó Mardochêo, á los Judíos, y á los sátrapas, y á los capitanes, y á los príncipes de las provincias que había desde la India hasta la Etiopía, ciento veintisiete provincias; á cada provincia según su escribir, y á cada pueblo conforme á su lengua, á los Judíos también conforme á su escritura y lengua.";
-        let d = m.maquetar(t, "Ester 8:9", "RV", 1024, 768, 3);
+        let d = m.maquetar(t, "Ester 8:9", "RV", 1024, 768, 3, true);
         assert!(d.len() >= 2);
         assert_eq!(d.iter().map(Diapositiva::texto).collect::<Vec<_>>().join(" "), t);
         assert!(d.iter().all(|x| x.partes == d.len()));
+        // La iglesia ve que es una continuación.
+        for (k, x) in d.iter().enumerate() {
+            assert_eq!(x.cita.texto, "Ester 8:9");
+            assert_eq!(x.biblia.len(), 1);
+            assert_eq!(x.biblia[0].texto, format!("{} de {} · RV", k + 1, d.len()));
+            assert!(x.biblia[0].x >= x.cita.x + x.cita.ancho);
+        }
+        let corto = m.maquetar("Jesús lloró.", "Juan 11:35", "RV", 1024, 768, 0, true);
+        assert_eq!((corto[0].cita.texto.as_str(), corto[0].biblia[0].texto.as_str()), ("Juan 11:35", "RV"));
     }
 
     #[test]
     fn la_suma_de_palabras_coincide_con_la_linea_entera() {
         let mut m = Medidor::default();
         let t = "Porque de tal manera amó Dios al mundo, que ha dado á su Hijo";
-        let suma: f32 = t.split(' ').map(|p| m.palabra(p, 500)).sum::<f32>()
-            + 12.0 * (m.palabra("a a", 500) - 2.0 * m.palabra("a", 500));
-        let real = m.ancho_linea(t, REF, 500);
+        let suma: f32 = t.split(' ').map(|p| m.palabra(p, 400)).sum::<f32>()
+            + 12.0 * (m.palabra("a a", 400) - 2.0 * m.palabra("a", 400));
+        let real = m.ancho_linea(t, REF, 400);
         assert!((suma - real).abs() / real < 0.01, "suma {suma} real {real}");
+    }
+
+    /// La lámina va a la derecha: en una pantalla más angosta que 5:4 (un
+    /// televisor girado, un monitor cuadrado) no hay lugar para ella y el
+    /// versículo se arma como sin lámina.
+    #[test]
+    fn en_pantalla_vertical_o_cuadrada_no_hay_lamina() {
+        let mut m = Medidor::default();
+        let t =
+            "Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo.";
+        for (w, h) in [(768, 1366), (1080, 1920), (1200, 1200), (1024, 1366)] {
+            assert_eq!(
+                m.maquetar(t, "Ester 8:9", "Reina-Valera 1909", w, h, 0, true),
+                m.maquetar(t, "Ester 8:9", "Reina-Valera 1909", w, h, 0, false),
+                "{w}x{h}"
+            );
+            assert_eq!(m.estilo.caja(w as f32, h as f32, true), m.estilo.caja(w as f32, h as f32, false), "{w}x{h}");
+        }
+        // En 5:4 y más ancho, la lámina sigue.
+        assert!(lamina_cabe(1280.0, 1024.0) && lamina_cabe(1024.0, 768.0) && lamina_cabe(1920.0, 1080.0));
+        assert!(!lamina_cabe(1200.0, 1200.0) && !lamina_cabe(768.0, 1366.0));
+    }
+
+    /// Un nombre de Biblia del largo máximo que se acepta (60 letras), con
+    /// espacios o sin ellos, se lee entero: nunca con «…».
+    #[test]
+    fn nombre_de_biblia_de_60_letras_se_lee_entero() {
+        let mut m = Medidor::default();
+        let nombres = [
+            "Nueva Versión Internacional de Estudio con Notas, del año 26",
+            "Versionmuylargasinespaciosparaverquepasaconlaspalabrasentera",
+        ];
+        assert!(nombres.iter().all(|n| n.chars().count() == 60));
+        let ester = "Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo; y escribióse conforme á todo lo que mandó Mardochêo, á los Judíos, y á los sátrapas, y á los capitanes, y á los príncipes de las provincias que había desde la India hasta la Etiopía, ciento veintisiete provincias; á cada provincia según su escribir, y á cada pueblo conforme á su lengua, á los Judíos también conforme á su escritura y lengua.";
+        for nombre in nombres {
+            for (texto, cita) in [("Jesús lloró.", "Juan 11:35"), (ester, "Ester 8:9")] {
+                for (w, h) in [(1920, 1080), (1366, 768), (1024, 768), (1280, 1024), (1080, 1920), (1200, 1200)] {
+                    for t in TAMANOS {
+                        for lamina in [true, false] {
+                            let (izq, der, _, inf) = m.estilo.caja(w as f32, h as f32, lamina);
+                            for d in m.maquetar(texto, cita, nombre, w, h, t, lamina) {
+                                let junto: String = d.biblia.iter().map(|b| b.texto.replace(' ', "")).collect();
+                                let rotulo = if d.partes > 1 {
+                                    format!("{} de {} · {nombre}", d.parte + 1, d.partes)
+                                } else {
+                                    nombre.to_owned()
+                                };
+                                assert_eq!(junto, rotulo.replace(' ', ""), "{w}x{h} t{t} {lamina}");
+                                for b in &d.biblia {
+                                    let real = m.ancho(&b.texto, d.biblia_tam, fuentes::PANEL, 400);
+                                    assert!(
+                                        b.x >= izq - 0.5 && b.x + real <= der + 0.5,
+                                        "{w}x{h} t{t} {lamina}: {b:?}"
+                                    );
+                                    assert!(
+                                        b.y + d.cita_alto_linea <= inf + 0.5,
+                                        "{w}x{h} t{t} {lamina}: {b:?} bajo {inf}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// El nombre de la iglesia (hasta 80 letras, con o sin espacios) entra
+    /// entero en la portada de cualquier pantalla, con logo o sin él: dentro
+    /// de la columna, debajo del margen de arriba y del lugar del logo.
+    #[test]
+    fn portada_el_nombre_entra_entero_en_cualquier_pantalla() {
+        let mut m = Medidor::default();
+        let nombres = [
+            "Iglesia Central",
+            "Iglesia de Dios en Cristo Jesús, Roca de la Eternidad y el Monte de Sion, Gloria",
+            "Iglesiaevangelicadelossantosdeloultimosdiasenlaciudaddelvallealtodelsurdelpaisxy",
+        ];
+        for n in &nombres[1..] {
+            assert_eq!(n.chars().count(), 80, "{n}");
+        }
+        for nombre in nombres {
+            for (w, h) in [(1920, 1080), (1366, 768), (1024, 768), (1280, 1024), (1080, 1920), (1200, 1200), (800, 600)]
+            {
+                for lamina in [true, false] {
+                    for logo in [true, false] {
+                        let p = m.portada(nombre, w, h, lamina, logo);
+                        let (wf, hf) = (w as f32, h as f32);
+                        let (izq, der, arriba, _) = m.estilo.caja(wf, hf, lamina);
+                        let junto: String = p.nombre.iter().map(|l| l.texto.replace(' ', "")).collect();
+                        assert_eq!(junto, nombre.replace(' ', ""), "{w}x{h} {lamina} {logo}");
+                        for l in &p.nombre {
+                            let real = m.ancho(&l.texto, p.tam_nombre, fuentes::PROYECCION, 600);
+                            assert!(l.x >= izq - 0.5 && l.x + real <= der + 0.5, "{w}x{h} {lamina} {logo}: {l:?}");
+                        }
+                        let tope = if logo { arriba + hf * LOGO_PORTADA } else { arriba };
+                        assert!(p.nombre[0].y >= tope - 0.5, "{w}x{h} {lamina} {logo}: arriba en {}", p.nombre[0].y);
+                        assert!(p.pie_logo >= arriba + hf * LOGO_PORTADA - 0.5 || !logo, "{w}x{h}: logo afuera");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -544,7 +825,7 @@ mod pruebas {
         let t2 = "Diciendo en alta voz: Temed á Dios, y dadle honra; porque la hora de su juicio es venida; y adorad á aquel que ha hecho el cielo y la tierra y el mar y las fuentes de las aguas.";
         for texto in [t, t2] {
             for (w, h) in [(1920, 1080), (1366, 768), (1024, 768)] {
-                for d in m.maquetar(texto, "Cita", "RV", w, h, 0) {
+                for d in m.maquetar(texto, "Cita", "RV", w, h, 0, true) {
                     assert_eq!(d.texto().split(' ').count(), d.texto().split_whitespace().count());
                     for l in &d.lineas[..d.lineas.len() - 1] {
                         let ultima = l.texto.rsplit(' ').next().unwrap_or("");
@@ -561,7 +842,7 @@ mod pruebas {
         let mut m = Medidor::default();
         let t = vec!["palabra"; 5000].join(" ");
         let reloj = std::time::Instant::now();
-        let d = m.maquetar(&t, "Juan 3:16", "RV", 1920, 1080, 5);
+        let d = m.maquetar(&t, "Juan 3:16", "RV", 1920, 1080, 5, true);
         let ms = reloj.elapsed().as_millis();
         assert_eq!(d.iter().map(Diapositiva::texto).collect::<Vec<_>>().join(" "), t);
         assert!(ms < 3000, "tardó {ms} ms en repartir 5000 palabras");
@@ -571,21 +852,21 @@ mod pruebas {
     #[test]
     fn letras_sueltas_seguidas_no_achican_la_letra() {
         let mut m = Medidor::default();
-        let normal = m.maquetar("Porque de tal manera amó Dios al mundo.", "C", "RV", 1920, 1080, 0)[0].tam;
+        let normal = m.maquetar("Porque de tal manera amó Dios al mundo.", "C", "RV", 1920, 1080, 0, true)[0].tam;
         let letras = "a b c d e f g h i j k l m n o p q r s t u v w x y z ".repeat(3);
-        let d = m.maquetar(letras.trim(), "C", "RV", 1920, 1080, 0);
+        let d = m.maquetar(letras.trim(), "C", "RV", 1920, 1080, 0, true);
         assert_eq!(d[0].tam, normal);
     }
 
-    /// Ronda 2 de la ola 5: un texto sin espacios (chino, japonés, o una
+    /// Un texto sin espacios (chino, japonés, o una
     /// palabra larguísima) se corta en líneas y no sale de la pantalla.
     #[test]
     fn texto_sin_espacios_se_corta_y_cabe() {
         let mut m = Medidor::default();
-        let normal = m.maquetar("Porque de tal manera amó Dios al mundo.", "C", "RV", 1920, 1080, 0)[0].tam;
+        let normal = m.maquetar("Porque de tal manera amó Dios al mundo.", "C", "RV", 1920, 1080, 0, true)[0].tam;
         for t in ["y".repeat(1500), "abcdefghij".repeat(30)] {
-            let d = m.maquetar(&t, "Juan 3:16", "RV", 1920, 1080, 0);
-            let (izq, der, _, _) = Estilo::default().caja(1920.0, 1080.0);
+            let d = m.maquetar(&t, "Juan 3:16", "RV", 1920, 1080, 0, true);
+            let (izq, der, _, _) = Estilo::default().caja(1920.0, 1080.0, true);
             for x in &d {
                 assert!(x.tam >= normal * 0.6, "letra {} de {normal}", x.tam);
                 for l in &x.lineas {
@@ -604,9 +885,11 @@ mod pruebas {
         let nombre = "Reina-Valera Antigua 1909 (edición revisada con notas al pie)";
         for (w, h) in [(1920, 1080), (1024, 768), (800, 600)] {
             for t in [-3, 0, 8] {
-                let d = &m.maquetar("Y lloró Jesús.", "2 Tesalonicenses 3:18", nombre, w, h, t)[0];
-                let (_, der, _, _) = Estilo::default().caja(w as f32, h as f32);
-                assert!(d.biblia.x + d.biblia.ancho <= der + 0.5, "{w}x{h} {t}: {:?}", d.biblia);
+                let d = &m.maquetar("Y lloró Jesús.", "2 Tesalonicenses 3:18", nombre, w, h, t, true)[0];
+                let (_, der, _, _) = Estilo::default().caja(w as f32, h as f32, true);
+                for b in &d.biblia {
+                    assert!(b.x + b.ancho <= der + 0.5, "{w}x{h} {t}: {b:?}");
+                }
             }
         }
     }
