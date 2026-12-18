@@ -31,16 +31,16 @@ pub mod p {
     const fn c(v: u32) -> Color {
         Color::from_rgb8((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
-    pub const FONDO: Color = c(0x17191B);
-    pub const PAGINA: Color = c(0x1E2123);
-    pub const LINEA: Color = c(0x303437);
-    pub const TINTA: Color = c(0xECEAE6);
-    pub const TENUE: Color = c(0xA3A8AB);
+    pub const FONDO: Color = c(0x18181B);
+    pub const PAGINA: Color = c(0x1F1F23);
+    pub const LINEA: Color = c(0x2F2F35);
+    pub const TINTA: Color = c(0xE4E4E7);
+    pub const TENUE: Color = c(0xA1A1AA);
     pub const VIVO: Color = c(0xE8483F);
-    pub const ELEGIDO: Color = c(0x34373B);
-    pub const ENCIMA: Color = c(0x272B2E);
-    pub const CAMPO: Color = c(0x0F1112);
-    pub const CAMPO_BORDE: Color = c(0x4D565C);
+    pub const ELEGIDO: Color = c(0x34343A);
+    pub const ENCIMA: Color = c(0x27272A);
+    pub const CAMPO: Color = c(0x0B0B0D);
+    pub const CAMPO_BORDE: Color = c(0x52525B);
     pub const SOBRE_CLARO: Color = c(0x15181A);
     pub const ROJO: Color = c(0xB8322A);
     pub const AVISO: Color = c(0xE5A93D);

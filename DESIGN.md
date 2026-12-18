@@ -26,15 +26,19 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
 
 | Token | Valor | Uso |
 |---|---|---|
-| Fondo | `#17191b` | barra y monitor |
-| Página | `#1e2123` | el capítulo |
-| Línea | `#303437` | separadores de 1 px |
-| Tinta | `#eceae6` | texto |
-| Tenue | `#a3a8ab` | atajos, nombre de la Biblia |
-| Elegido | `#34373b` | lo que sigue, en la página (gris neutro, sin azul) |
+| Fondo | `#18181b` | barra y monitor |
+| Página | `#1f1f23` | el capítulo |
+| Línea | `#2f2f35` | separadores de 1 px |
+| Tinta | `#e4e4e7` | texto |
+| Tenue | `#a1a1aa` | atajos, nombre de la Biblia |
+| Elegido | `#34343a` | lo que sigue, en la página (gris neutro, sin azul) |
+| Encima | `#27272a` | botón bajo el puntero |
+| Campo | `#0b0b0d`, borde `#52525b` | la caja de búsqueda |
 | En vivo | `#e8483f` | punto de «En vivo» y número del versículo al aire |
 | Rojo | `#b8322a` | «Terminar» |
 | Aviso | `#e5a93d` | problemas: sin proyector, pantallas duplicadas, cita que no existe |
+
+Los grises son los zinc del ícono: el panel y el ícono son de la misma familia.
 
 - Source Sans 3 para todo el panel salvo el capítulo y los títulos, que usan la
   serifa de la proyección: el operador lee el versículo como lo va a ver la iglesia.
@@ -45,3 +49,15 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
   seguir, esa zona no está.
 - Cada versículo aparece una vez por zona. Los estados se dicen con una palabra en
   la cabeza del monitor, no con cajas.
+
+## Ícono y marca
+
+- Un proyector hecho de cuadritos: el cuerpo `#d4d4d8` a la izquierda, los haces
+  `#52525b` abriéndose a la derecha y tres cuadritos de luz `#1ec8f0` en el medio,
+  sobre un cuadrado `#0b0b0d` de borde `#27272a` y radio 28 en 128.
+- Cuadritos de 5 en una grilla de 6, desde (19, 25). Hasta 24 px cada cuadrito es
+  un píxel entero, para que se lea nítido en la barra de tareas.
+- El logotipo es el ícono seguido de «versebeam» en letras de cuadritos
+  (`docs/lockup.svg`; `docs/lockup-claro.svg` para fondos claros).
+- El celeste es solo de la marca y del sitio: en el panel, lo que está en vivo
+  sigue en rojo, como en cualquier consola de transmisión.

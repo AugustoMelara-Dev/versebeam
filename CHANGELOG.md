@@ -15,9 +15,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - La interfaz en inglés cuando Windows no está en español.
 - Sitio web nuevo, con capturas, preguntas frecuentes y un botón que siempre baja la última versión; se publica solo en GitHub Pages.
 - Al subir un tag `vX.Y.Z`, la Release se publica sola y la app instalada ofrece la actualización.
+- Identidad nueva: un ícono de proyector hecho de cuadritos, nítido también a 16 px, y el logotipo en letras de cuadritos.
 
 ### Cambiado
 - Letras Source Serif 4 y Source Sans 3.
+- Los grises del panel pasan a la familia zinc del ícono.
 - Un versículo largo repartido en varias pantallas dice «2 de 3».
 - «b» y «.» en el buscador se escriben como cualquier letra; el botón de negro del control remoto sigue funcionando con la proyección al frente.
 - `--captura` usa `--fondo` (lamina, oscuro, claro), rechaza opciones que no conoce y dice por qué una cita no se puede mostrar.

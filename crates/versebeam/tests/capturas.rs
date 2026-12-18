@@ -508,7 +508,7 @@ fn capturas_aviso_largo_queda_dentro_de_la_barra() {
     };
     // La línea que cierra la barra: la primera fila casi toda de color LINEA.
     let linea = (0..h)
-        .find(|&y| (0..w).filter(|&x| cerca(color(x, y), (0x30, 0x34, 0x37), 3)).count() as u32 > w * 9 / 10)
+        .find(|&y| (0..w).filter(|&x| cerca(color(x, y), (0x2F, 0x2F, 0x35), 3)).count() as u32 > w * 9 / 10)
         .expect("la barra termina en una línea");
     let abajo: Vec<(u32, u32)> = (linea + 1..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
@@ -1031,7 +1031,7 @@ fn capturas_aviso_en_panel_angosto_no_es_una_columna() {
             (0..w)
                 .filter(|&x| {
                     let i = ((y * w + x) * 4) as usize;
-                    px[i].abs_diff(0x30) <= 3 && px[i + 1].abs_diff(0x34) <= 3 && px[i + 2].abs_diff(0x37) <= 3
+                    px[i].abs_diff(0x2F) <= 3 && px[i + 1].abs_diff(0x2F) <= 3 && px[i + 2].abs_diff(0x35) <= 3
                 })
                 .count() as u32
                 > w * 9 / 10
