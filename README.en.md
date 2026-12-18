@@ -1,8 +1,9 @@
-<p align="center">
-  <img src="docs/logo.png" width="96" height="96" alt="">
-</p>
-
-<h1 align="center">Versebeam</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/lockup.svg">
+    <img src="docs/lockup-claro.svg" width="380" alt="Versebeam">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>Bible verses on the church projector, without a mouse and without surprises.</strong><br>
@@ -10,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AugustoMelara-Dev/versebeam?color=e8483f"></a>
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AugustoMelara-Dev/versebeam?color=1ec8f0"></a>
   <a href="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
