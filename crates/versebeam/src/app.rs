@@ -132,6 +132,14 @@ pub struct App {
     pub listo: Option<Cuadro>,
     /// Lo último que vio la iglesia (para mostrarlo tenue en negro).
     pub ultimo: Option<Cuadro>,
+    /// El logo y el logo en la esquina de lo que está al aire: los nuevos
+    /// salen con lo próximo que mande el operador, no al guardar Ajustes.
+    pub logo_vivo: Option<Logo>,
+    pub esquina_vivo: bool,
+    vivo_clave: Option<Cuadro>,
+    /// Lo escrito en el formulario cuando se cerró solo (las pantallas se
+    /// duplicaron): al abrirlo otra vez sigue ahí.
+    borrador_pendiente: bool,
     panel: Option<window::Id>,
     proyeccion: Option<(window::Id, Pantalla)>,
     inicio: Instant,
@@ -249,6 +257,10 @@ impl App {
             preferencias: None,
             listo: None,
             ultimo: None,
+            logo_vivo: None,
+            esquina_vivo: false,
+            vivo_clave: None,
+            borrador_pendiente: false,
             panel: None,
             proyeccion: None,
             inicio: Instant::now(),
@@ -339,6 +351,13 @@ impl App {
         } else if let Some(c @ (Cuadro::Diapositiva(_) | Cuadro::Portada(_))) = self.estado.visible() {
             self.ultimo = Some(c.clone());
         }
+        // El logo de lo que está al aire cambia solo con lo que el operador manda.
+        let al_aire = self.estado.visible().cloned();
+        if !self.estado.presentando() || al_aire != self.vivo_clave {
+            self.logo_vivo = self.logo.clone();
+            self.esquina_vivo = self.estado.logo_en_esquina;
+            self.vivo_clave = al_aire;
+        }
         let (w, h) = self.estado.resolucion();
         let lamina = self.estado.fondo.lamina();
         let (cuadro, anterior) = self.estado.proyeccion();
@@ -355,7 +374,7 @@ impl App {
                 continue;
             }
             // Se mide de nuevo solo si cambió algo de lo que depende.
-            let clave = (n, w, h, lamina, self.logo.is_some());
+            let clave = (n, w, h, lamina, self.logo_vivo.is_some());
             let medida = match antes.iter().position(|(c, _)| *c == clave) {
                 Some(k) => antes.swap_remove(k),
                 None => {
@@ -498,6 +517,12 @@ impl App {
                 });
                 return Task::none();
             }
+            // Importar cambia el fondo, la letra y el logo: con algo al aire
+            // lo vería la iglesia.
+            Msj::Importar | Msj::Importado(Some(_)) if self.estado.presentando() => {
+                self.estado.aviso = Some(t("config.presentando").to_owned());
+                return Task::none();
+            }
             Msj::Importar => return sistema::elegir_que_importar(),
             Msj::Importado(Some(ruta)) => {
                 match sistema::importar(&ruta) {
@@ -520,16 +545,15 @@ impl App {
                 return Task::none();
             }
             Msj::Exportado(None) | Msj::Importado(None) => return Task::none(),
-            Msj::GuardarPortada => {
-                self.estado.logo_en_esquina = self.borrador_esquina;
-                self.estado.buscar_novedades = self.borrador_novedades;
-                Some(Mensaje::GuardarIglesia(self.borrador.clone()))
-            }
+            // La esquina y las novedades se aplican solo si se guarda.
+            Msj::GuardarPortada => Some(Mensaje::GuardarIglesia(self.borrador.clone())),
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };
         let Some(m) = mensaje else { return Task::none() };
         let lista_antes = (self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
         let editando = self.estado.editar_iglesia;
+        let iglesia_antes = self.estado.iglesia.clone();
+        let por_pantallas = matches!(m, Mensaje::Pantallas(_));
         let mut tareas = Vec::new();
         for efecto in self.estado.actualizar(m) {
             tareas.push(match efecto {
@@ -545,13 +569,28 @@ impl App {
                     sistema::actualizar()
                 }
                 Efecto::GuardarIglesia(i) => {
-                    match sistema::guardar_iglesia(&i, self.logo_borrador.as_deref()) {
-                        Ok(logo) => self.logo = logo.and_then(Logo::leer),
-                        Err(e) => self.estado.aviso = Some(tf("error.portada", &[&e])),
+                    match self.guardar_portada(&i) {
+                        Ok(logo) => {
+                            self.logo = logo;
+                            self.estado.logo_en_esquina = self.borrador_esquina;
+                            self.estado.buscar_novedades = self.borrador_novedades;
+                        }
+                        Err(e) => {
+                            // No se guardó: lo de antes sigue siendo lo
+                            // guardado, y el formulario sigue abierto con lo
+                            // escrito y el aviso adentro.
+                            self.estado.iglesia = iglesia_antes.clone();
+                            self.estado.editar_iglesia = true;
+                            self.estado.aviso = Some(tf("error.portada", &[&e]));
+                        }
                     }
                     Task::none()
                 }
             });
+        }
+        if editando && !self.estado.editar_iglesia && por_pantallas {
+            self.borrador_pendiente = true;
+            self.estado.aviso = Some(t("aviso.formulario_cerrado").to_owned());
         }
         self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
         self.preparar();
@@ -563,7 +602,7 @@ impl App {
         }
         tareas.push(self.sincronizar());
         if self.estado.editar_iglesia {
-            if !editando {
+            if !editando && !std::mem::take(&mut self.borrador_pendiente) {
                 self.abrir_formulario();
                 tareas.push(operation::focus(NOMBRE));
             }
@@ -576,6 +615,19 @@ impl App {
             tareas.push(operation::focus(BUSCAR));
         }
         Task::batch(tareas)
+    }
+
+    /// Guarda la portada y el logo elegido. Las capturas, las pruebas y los
+    /// guiones (sin preferencias) no tocan la carpeta del usuario: solo
+    /// revisan el logo.
+    fn guardar_portada(&self, i: &Iglesia) -> Result<Option<Logo>, String> {
+        if self.preferencias.is_none() {
+            return match &self.logo_borrador {
+                Some(r) => Logo::leer(r.clone()).map(Some).ok_or_else(|| t("error.logo").to_owned()),
+                None => Ok(None),
+            };
+        }
+        Ok(sistema::guardar_iglesia(i, self.logo_borrador.as_deref())?.and_then(Logo::leer))
     }
 
     /// El formulario arranca con lo guardado.

@@ -44,10 +44,43 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
     assert!(iglesia.is_none_or(|i| !i.nombre.contains('\u{202E}')));
     assert_eq!(sistema::leer_iglesia().map(|(i, _)| i.nombre), Some(nombre.clone()), "se guardó en el disco");
 
+    // Ronda 17: con un logo que no es imagen no se guarda nada: ni el nombre.
+    let malo = base.join("malo.png");
+    std::fs::write(&malo, "no soy una imagen").expect("logo");
+    let otra = Iglesia { nombre: "Otra Iglesia".into(), ciudad: String::new() };
+    assert!(sistema::guardar_iglesia(&otra, Some(&malo)).is_err());
+    assert_eq!(sistema::leer_iglesia().map(|(i, _)| i.nombre), Some(nombre.clone()), "guardó el nombre sin el logo");
+
+    // Ronda 17: importar mientras se presenta cambiaría lo que ve la iglesia
+    // (fondo, letra, logo): no se importa y se dice por qué.
+    let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+    e.iglesia = Some(Iglesia { nombre: "Iglesia Importada".into(), ciudad: String::new() });
+    e.actualizar(versebeam_core::estado::Mensaje::ElegirFondo(versebeam_core::estado::Fondo::Claro));
+    for _ in 0..3 {
+        e.actualizar(versebeam_core::estado::Mensaje::Letra(1));
+    }
+    let claro = base.join("claro.config");
+    sistema::exportar(&claro, &e, None).expect("exportar");
+    let mut en = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    en.enviar(versebeam_core::estado::Mensaje::Presentar);
+    en.enviar(versebeam_core::estado::Mensaje::Escribir("jn316".into()));
+    en.enviar(versebeam_core::estado::Mensaje::Enter);
+    let (fondo, letra, cuadro) = (en.app.estado.fondo, en.app.estado.tamano, en.app.estado.visible().cloned());
+    let _ = en.app.update(Msj::Importado(Some(claro.clone())));
+    assert_eq!((en.app.estado.fondo, en.app.estado.tamano), (fondo, letra), "cambió el fondo o la letra al aire");
+    assert_eq!(en.app.estado.visible().cloned(), cuadro);
+    assert!(en.app.estado.aviso.as_deref().is_some_and(|a| a.contains("terminá")), "{:?}", en.app.estado.aviso);
+    assert_eq!(sistema::leer_iglesia().map(|(i, _)| i.nombre), Some(nombre.clone()), "importó igual");
+
+    // Ronda 17: guardada con el Bloc de notas (con BOM) también se importa.
+    let texto = std::fs::read_to_string(&claro).expect("leer");
+    let bom = base.join("bom.config");
+    std::fs::write(&bom, format!("\u{feff}{texto}")).expect("escribir");
+    assert!(sistema::importar(&bom).is_ok(), "{:?}", sistema::importar(&bom).err());
+
     // Escrita a mano en la carpeta tampoco entra.
     let portada = base.join("config").join("portada.txt");
-    let texto = std::fs::read_to_string(&portada).expect("portada");
-    std::fs::write(&portada, texto.replace(&nombre, "Iglesia \u{202E}Central")).expect("escribir");
+    std::fs::write(&portada, "nombre\tIglesia \u{202E}Central\nciudad\tLima\n").expect("escribir");
     assert!(sistema::leer_iglesia().is_none_or(|(i, _)| !i.nombre.contains('\u{202E}')));
     let _ = std::fs::remove_dir_all(&base);
 }

@@ -271,10 +271,17 @@ pub fn iglesia_de_texto(texto: &str) -> Option<Iglesia> {
 pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Option<PathBuf>, String> {
     let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let viejos = ["logo.png", "logo.svg"].map(|n| dir.join(n));
+    // El logo se revisa antes de escribir nada: si no sirve, no se guarda ni
+    // el nombre.
+    if let Some(r) = logo
+        && !viejos.iter().any(|v| v == r)
+    {
+        crate::captura::leer_logo(r).ok_or(t("error.logo"))?;
+    }
     let limpio = |t: &str| t.replace(['\t', '\n', '\r'], " ");
     let texto = format!("nombre\t{}\nciudad\t{}\n", limpio(&i.nombre), limpio(&i.ciudad));
     std::fs::write(dir.join("portada.txt"), texto).map_err(|e| e.to_string())?;
-    let viejos = ["logo.png", "logo.svg"].map(|n| dir.join(n));
     match logo {
         None => {
             for v in &viejos {
@@ -284,7 +291,6 @@ pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Op
         }
         Some(r) if viejos.iter().any(|v| v == r) => Ok(Some(r.to_path_buf())),
         Some(r) => {
-            crate::captura::leer_logo(r).ok_or(t("error.logo"))?;
             let ext = if r.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
             let destino = dir.join(format!("logo.{ext}"));
             std::fs::copy(r, &destino).map_err(|e| e.to_string())?;
@@ -418,7 +424,8 @@ pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Lo
 /// lo leído y dónde quedó el logo.
 pub fn importar(ruta: &std::path::Path) -> Result<(Paquete, Option<PathBuf>), String> {
     let texto = std::fs::read_to_string(ruta).map_err(|_| t("error.leer").to_owned())?;
-    let paquete = Paquete::de_texto(&texto)?;
+    // El Bloc de notas puede guardar con BOM.
+    let paquete = Paquete::de_texto(texto.trim_start_matches('\u{feff}'))?;
     // La portada pasa por las mismas reglas que el formulario: lo que no se
     // puede dibujar no se importa, y lo largo se guarda acortado.
     let iglesia = paquete.iglesia.as_ref().map(revisar_iglesia).transpose()?.map(|(i, _)| i);

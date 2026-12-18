@@ -543,6 +543,91 @@ fn capturas_el_formulario_no_corta_el_nombre_en_silencio() {
     assert!(e.app.estado.aviso.as_deref().is_some_and(|a| a.contains("80 letras")), "{:?}", e.app.estado.aviso);
 }
 
+const LOGO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" fill="#e0e0e0"/></svg>"##;
+
+fn carpeta(nombre: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("versebeam-{nombre}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("carpeta");
+    d
+}
+
+/// Ronda 17: guardar Ajustes con algo al aire no cambia lo que ve la
+/// iglesia (README: el proyector solo cambia con las teclas). El logo y el
+/// logo en la esquina nuevos salen con lo próximo que se mande.
+#[test]
+fn capturas_guardar_ajustes_no_cambia_lo_que_esta_al_aire() {
+    let _t = turno();
+    let dir = carpeta("logo");
+    let svg = dir.join("logo.svg");
+    std::fs::write(&svg, LOGO).expect("logo");
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    let antes = e.proyeccion().0;
+    e.enviar(Mensaje::EditarIglesia);
+    let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
+    let _ = e.app.update(Msj::LogoElegido(Some(svg)));
+    let _ = e.app.update(Msj::BorradorEsquina(true));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
+    e.esperar(1000);
+    assert!(e.proyeccion().0 == antes, "el versículo al aire cambió al guardar los ajustes");
+    // Con lo próximo que se manda sale el logo en la esquina.
+    mandar(&mut e, "jn317");
+    assert!(e.app.logo_vivo.is_some() && e.app.esquina_vivo);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Ronda 17: si la portada no se puede guardar (un logo que no es imagen o
+/// el disco), el formulario sigue abierto con lo escrito, el aviso se lee
+/// adentro y la portada de antes sigue siendo la guardada.
+#[test]
+fn capturas_la_portada_que_no_se_guarda_deja_el_formulario_abierto() {
+    let _t = turno();
+    let dir = carpeta("logo-malo");
+    let malo = dir.join("logo.png");
+    std::fs::write(&malo, "no soy una imagen").expect("logo");
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    let antes = e.app.estado.iglesia.clone();
+    e.enviar(Mensaje::EditarIglesia);
+    let _ = e.app.update(Msj::BorradorNombre("Iglesia Nueva".into()));
+    let _ = e.app.update(Msj::LogoElegido(Some(malo)));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
+    assert_eq!(e.app.borrador.nombre, "Iglesia Nueva");
+    assert_eq!(e.app.estado.iglesia, antes, "quedó como guardada sin guardarse");
+    let aviso = e.app.estado.aviso.clone().expect("sin aviso");
+    let mut sim = Simulator::with_size(ajustes(), Size::new(1366.0, 768.0), vista::panel(&e.app));
+    let b = sim.find(aviso.as_str()).expect("el aviso no está").bounds();
+    assert!(b.y > 80.0, "el aviso quedó en la barra: {b:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Ronda 17: si Windows duplica las pantallas con el formulario abierto, el
+/// formulario se cierra (quedaría escondido) pero lo escrito no se pierde, y
+/// el aviso lo dice.
+#[test]
+fn capturas_duplicar_con_el_formulario_abierto_no_pierde_lo_escrito() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    let _ = e.app.update(Msj::Estado(Mensaje::Portada));
+    assert!(e.app.estado.editar_iglesia);
+    let _ = e.app.update(Msj::BorradorNombre("Iglesia escrita a mano".into()));
+    let _ = e.app.update(Msj::BorradorCiudad("Cusco".into()));
+    let mut dup = e.app.estado.pantallas.clone();
+    dup.duplicadas = true;
+    let _ = e.app.update(Msj::Estado(Mensaje::Pantallas(dup)));
+    assert!(!e.app.estado.editar_iglesia);
+    let aviso = e.app.estado.aviso.clone().unwrap_or_default();
+    assert!(aviso.contains("no se perdió"), "{aviso}");
+    let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    assert_eq!((e.app.borrador.nombre.as_str(), e.app.borrador.ciudad.as_str()), ("Iglesia escrita a mano", "Cusco"));
+}
+
 /// Ronda 16: en negro, la miniatura tenue del panel está armada para el
 /// proyector de ahora, no para el anterior (se salía de su cuadro).
 #[test]
