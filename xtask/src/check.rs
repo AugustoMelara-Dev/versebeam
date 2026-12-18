@@ -113,7 +113,7 @@ pub fn check(raiz: &Path) -> Result<(), String> {
         herramienta(raiz, "cargo-deny", Some("deny"), &["--locked", "check"])
     })?;
     paso("Pruebas y capturas de referencia (release)", || {
-        correr(raiz, "cargo", &["test", "--workspace", "--release", "--locked"])
+        correr(raiz, "cargo", &["test", "--workspace", "--release", "--locked", "--no-fail-fast"])
     })?;
     paso("Ejecutable (release)", || correr(raiz, "cargo", &["build", "--release", "--locked", "-p", "versebeam"]))?;
     paso("Guion de culto", || guion(raiz))?;
