@@ -1129,3 +1129,21 @@ fn capturas_con_nuevas_se_acepta_lo_que_cambio() {
     assert_eq!(comparar_con(&nueva, &referencia, "prueba", false), Ok(()));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// La marca también está en la app: la bienvenida muestra el ícono de
+/// cuadritos y, en Ajustes, lo marcado va en el celeste de la marca.
+#[test]
+fn capturas_la_marca_celeste_en_bienvenida_y_ajustes() {
+    let _t = turno();
+    let celestes = |px: &[u8]| px.chunks(4).filter(|p| p[0] < 100 && p[1] > 150 && p[2] > 180).count();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.app.bienvenida = true;
+    e.enviar(Mensaje::EditarIglesia);
+    let n = celestes(&e.panel().0);
+    assert!(n > 6, "la bienvenida no muestra el ícono ({n} píxeles celestes)");
+    e.app.bienvenida = false;
+    assert!(e.app.borrador_novedades, "«avisar versiones nuevas» viene marcado");
+    let n = celestes(&e.panel().0);
+    assert!(n > 150, "la casilla marcada no va en celeste ({n} píxeles celestes)");
+}

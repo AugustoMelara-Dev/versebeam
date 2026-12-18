@@ -15,7 +15,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - La interfaz en inglés cuando Windows no está en español.
 - Sitio web nuevo, con capturas, preguntas frecuentes y un botón que siempre baja la última versión; se publica solo en GitHub Pages.
 - Al subir un tag `vX.Y.Z`, la Release se publica sola y la app instalada ofrece la actualización.
-- Identidad nueva: un ícono de proyector hecho de cuadritos, nítido también a 16 px, y el logotipo en letras de cuadritos.
+- Identidad nueva: un ícono de proyector hecho de cuadritos, nítido también a 16 px, y el logotipo en letras de cuadritos. La bienvenida muestra el ícono, el instalador el logotipo, y en Ajustes el campo donde se escribe y las casillas marcadas van en el celeste de la marca.
 
 ### Cambiado
 - Letras Source Serif 4 y Source Sans 3.

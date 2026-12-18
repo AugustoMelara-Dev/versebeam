@@ -33,7 +33,8 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
 | Tenue | `#a1a1aa` | atajos, nombre de la Biblia |
 | Elegido | `#34343a` | lo que sigue, en la página (gris neutro, sin azul) |
 | Encima | `#27272a` | botón bajo el puntero |
-| Campo | `#0b0b0d`, borde `#52525b` | la caja de búsqueda |
+| Campo | `#0b0b0d`, borde `#52525b` | la caja de búsqueda y los campos |
+| Celeste | `#1ec8f0` | el campo donde se escribe, el texto elegido y las casillas marcadas |
 | En vivo | `#e8483f` | punto de «En vivo» y número del versículo al aire |
 | Rojo | `#b8322a` | «Terminar» |
 | Aviso | `#e5a93d` | problemas: sin proyector, pantallas duplicadas, cita que no existe |
@@ -59,5 +60,9 @@ Los grises son los zinc del ícono: el panel y el ícono son de la misma familia
   un píxel entero, para que se lea nítido en la barra de tareas.
 - El logotipo es el ícono seguido de «versebeam» en letras de cuadritos
   (`docs/lockup.svg`; `docs/lockup-claro.svg` para fondos claros).
-- El celeste es solo de la marca y del sitio: en el panel, lo que está en vivo
-  sigue en rojo, como en cualquier consola de transmisión.
+- El celeste es de la marca. En el panel marca solo el foco, lo elegido en un
+  campo y las casillas: lo que está en vivo sigue en rojo, como en cualquier
+  consola de transmisión.
+- La primera vez, «Tu iglesia» lleva el ícono al lado del título.
+- El instalador muestra el logotipo (`crates/versebeam/assets/instalador.png`,
+  sacado de `docs/lockup.svg`) con la barra de progreso en celeste.

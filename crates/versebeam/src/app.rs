@@ -255,7 +255,7 @@ pub fn correr() -> iced::Result {
 impl App {
     pub fn new(estado: Estado) -> Self {
         let demo = std::env::var_os("VERSEBEAM_DEMO").map(Into::into);
-        let icono = image::Handle::from_rgba(68, 68, icono::pixeles(68));
+        let icono = image::Handle::from_rgba(96, 96, icono::pixeles(96));
         let mut app = Self {
             estado,
             bienvenida: false,

@@ -6,8 +6,8 @@ use iced::advanced::text::{Alignment as Alinear, LineHeight, Shaping};
 use iced::alignment::{Horizontal, Vertical};
 use iced::font::Weight;
 use iced::widget::{
-    Space, button, canvas, center, checkbox, column, container, mouse_area, opaque, row, scrollable, space, stack, svg,
-    text, text_input, tooltip,
+    Space, button, canvas, center, checkbox, column, container, image, mouse_area, opaque, row, scrollable, space,
+    stack, svg, text, text_input, tooltip,
 };
 use iced::{
     Background, Border, Center, Color, Element, Fill, Font, Length, Padding, Pixels, Point, Rectangle, Renderer, Size,
@@ -41,6 +41,8 @@ pub mod p {
     pub const ENCIMA: Color = c(0x27272A);
     pub const CAMPO: Color = c(0x0B0B0D);
     pub const CAMPO_BORDE: Color = c(0x52525B);
+    /// El celeste de la marca (los cuadritos de luz del ícono): foco y lo marcado.
+    pub const CELESTE: Color = c(0x1EC8F0);
     pub const SOBRE_CLARO: Color = c(0x15181A);
     pub const ROJO: Color = c(0xB8322A);
     pub const AVISO: Color = c(0xE5A93D);
@@ -414,7 +416,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
             icon: p::TENUE,
             placeholder: Color { a: 0.75, ..p::TENUE },
             value: p::TINTA,
-            selection: Color { a: 0.3, ..p::TINTA },
+            selection: Color { a: 0.35, ..p::CELESTE },
         });
     let lectura = match &e.lectura {
         Lectura::Pasaje(pa) => pa.titulo(),
@@ -893,14 +895,14 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
             |_, s| text_input::Style {
                 background: Background::Color(p::CAMPO),
                 border: Border {
-                    color: if matches!(s, text_input::Status::Focused { .. }) { p::TENUE } else { p::CAMPO_BORDE },
+                    color: if matches!(s, text_input::Status::Focused { .. }) { p::CELESTE } else { p::CAMPO_BORDE },
                     width: 1.0,
                     radius: 7.0.into(),
                 },
                 icon: p::TENUE,
                 placeholder: Color { a: 0.45, ..p::TENUE },
                 value: p::TINTA,
-                selection: Color { a: 0.3, ..p::TINTA },
+                selection: Color { a: 0.35, ..p::CELESTE },
             },
         )
     };
@@ -918,8 +920,17 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
             botones_logo.push(boton(Some("x"), Some(t("ajustes.quitar")), None, Tipo::Tenue, Some(Msj::QuitarLogo)));
     }
     let titulo = if app.bienvenida { t("ajustes.bienvenida") } else { t("ajustes") };
+    // La primera vez, el ícono de la app al lado del título.
+    let encabezado: Element<'_, Msj> = if app.bienvenida {
+        row![image(app.icono.clone()).width(48).height(48), text(titulo).size(26).font(SERIF_SEMI)]
+            .spacing(16)
+            .align_y(Vertical::Center)
+            .into()
+    } else {
+        text(titulo).size(26).font(SERIF_SEMI).into()
+    };
     let mut cuerpo = column![
-        text(titulo).size(26).font(SERIF_SEMI),
+        encabezado,
         column![
             etiqueta(t("ajustes.nombre")),
             campo(NOMBRE, t("ajustes.nombre_ejemplo"), &app.borrador.nombre, Msj::BorradorNombre)
@@ -948,10 +959,10 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
                     checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true }
                 );
                 checkbox::Style {
-                    background: Background::Color(if marcada { p::TINTA } else { p::CAMPO }),
-                    icon_color: p::FONDO,
+                    background: Background::Color(if marcada { p::CELESTE } else { p::CAMPO }),
+                    icon_color: p::CAMPO,
                     border: Border {
-                        color: if marcada { p::TINTA } else { p::CAMPO_BORDE },
+                        color: if marcada { p::CELESTE } else { p::CAMPO_BORDE },
                         width: 1.0,
                         radius: 4.0.into(),
                     },

@@ -43,7 +43,9 @@ jobs:
           Copy-Item target/release/versebeam.exe, LICENSE, LICENCIAS-DE-TERCEROS.md paquete/
           vpk pack --packId Versebeam --packTitle Versebeam --packAuthors "Versebeam" `
             --packVersion $env:VERSION --packDir paquete --mainExe versebeam.exe `
-            --icon crates/versebeam/assets/versebeam.ico --outputDir publicar
+            --icon crates/versebeam/assets/versebeam.ico `
+            --splashImage crates/versebeam/assets/instalador.png --splashProgressColor "#1EC8F0" `
+            --outputDir publicar
       - name: SHA-256
         shell: pwsh
         run: |
