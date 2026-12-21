@@ -145,12 +145,12 @@ fn textos(e: &Ensayo, buscados: &[&str]) -> Vec<bool> {
     buscados.iter().map(|t| sim.find(*t).is_ok()).collect()
 }
 
-#[test]
-fn capturas_proyeccion() {
+/// Los versículos de referencia con un fondo, en las tres resoluciones.
+fn proyeccion_con(fondo: Fondo) {
     let _t = turno();
     let mut r = Vec::new();
     for (w, h) in [(1920, 1080), (1366, 768), (1024, 768)] {
-        for fondo in Fondo::TODOS {
+        {
             for cita in ["jn316", "jn1135", "mt1427", "sal231", "lc2432", "ap147"] {
                 if cita != "jn316" && (w, h) != (1920, 1080) && !(fondo == Fondo::Lamina && cita == "mt1427") {
                     continue;
@@ -163,7 +163,29 @@ fn capturas_proyeccion() {
             }
         }
     }
-    // La portada (F6), en los tres fondos.
+    revisar_todo(r);
+}
+
+#[test]
+fn capturas_proyeccion_lamina() {
+    proyeccion_con(Fondo::Lamina);
+}
+
+#[test]
+fn capturas_proyeccion_oscuro() {
+    proyeccion_con(Fondo::Oscuro);
+}
+
+#[test]
+fn capturas_proyeccion_claro() {
+    proyeccion_con(Fondo::Claro);
+}
+
+/// La portada (F6), en los tres fondos.
+#[test]
+fn capturas_portada() {
+    let _t = turno();
+    let mut r = Vec::new();
     for (w, h) in [(1920, 1080), (1024, 768)] {
         for fondo in Fondo::TODOS {
             let mut e = ensayo(fondo, (w, h));
@@ -174,7 +196,15 @@ fn capturas_proyeccion() {
             r.push(sacar(vista::proyeccion(&e.app), w, h, &nombre));
         }
     }
-    // Un logo oscuro en SVG (una iglesia): va sobre una placa blanca, en la portada y en la esquina.
+    revisar_todo(r);
+}
+
+/// Un logo oscuro en SVG (una iglesia), en la portada y en la esquina.
+#[test]
+fn capturas_logo_oscuro() {
+    let _t = turno();
+    let mut r = Vec::new();
+    // Va sobre una placa blanca, en la portada y en la esquina.
     let dir = std::env::temp_dir().join(format!("versebeam-logo-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let ruta = dir.join("logo.svg");
@@ -207,7 +237,14 @@ fn capturas_proyeccion() {
     let (x, y) = ((w as f32 * (1.0 - 0.03) + h as f32 * 0.065 * 0.07) as usize, (h as f32 * (0.045 + 0.0325)) as usize);
     let i = (y * w as usize + x) * canales;
     assert!(px[i..i + 3].iter().all(|&c| c > 230), "sin placa blanca junto al logo de la esquina: {:?}", &px[i..i + 3]);
-    // Negro: negro puro.
+    revisar_todo(r);
+}
+
+/// Negro puro, y la transición entre las dos partes de un versículo largo.
+#[test]
+fn capturas_negro_y_transicion() {
+    let _t = turno();
+    let mut r = Vec::new();
     let mut e = ensayo(Fondo::Lamina, (1920, 1080));
     e.enviar(Mensaje::Presentar);
     mandar(&mut e, "jn316");

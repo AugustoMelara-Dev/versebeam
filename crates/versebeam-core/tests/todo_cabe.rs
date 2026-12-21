@@ -3,6 +3,7 @@
 //! los márgenes, y al unir sus diapositivas sale el texto original. Con
 //! lámina, ninguna letra llega a la parte de la lámina que puede tener caras.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use versebeam_core::{
     Biblia,
@@ -41,19 +42,31 @@ fn todo_cabe_en_todas_las_pantallas() {
                 let mut m = Medidor::default();
                 let e = m.estilo;
                 let fallar = |f: String| fallas.lock().unwrap().push(f);
+                // El mismo texto con la misma letra mide lo mismo: se mide una vez.
+                let mut medidas = HashMap::<(String, u32, u16), f32>::new();
                 for (cita, texto) in trozo {
+                    medidas.clear();
                     if !m.cubre(texto) {
                         fallar(format!("{cita}: la fuente no tiene todos los caracteres"));
                     }
-                    for ((w, h), lamina) in RESOLUCIONES.into_iter().flat_map(|r| [(r, true), (r, false)]) {
+                    let combinaciones = RESOLUCIONES
+                        .into_iter()
+                        .flat_map(|r| TAMANOS.flat_map(move |t| [(r, t, true), (r, t, false)]));
+                    // Sin lugar para la lámina, el reparto «con» y «sin» es el
+                    // mismo: se comprueba que sea idéntico y no se mide dos veces.
+                    let mut con_lamina: Vec<Diapositiva> = Vec::new();
+                    for ((w, h), tam, lamina) in combinaciones {
                         let (wf, hf) = (w as f32, h as f32);
-                        for tam in TAMANOS {
+                        {
                             casos.fetch_add(1, Ordering::Relaxed);
                             let d: Vec<Diapositiva> = m.maquetar(texto, cita, "Reina-Valera 1909", w, h, tam, lamina);
                             diapositivas.fetch_add(d.len(), Ordering::Relaxed);
                             max_partes.fetch_max(d.len(), Ordering::Relaxed);
                             if d.len() > 1 {
                                 multiples.fetch_add(1, Ordering::Relaxed);
+                            }
+                            if !lamina && !lamina_cabe(wf, hf) && d == con_lamina {
+                                continue;
                             }
                             let unido = d.iter().map(Diapositiva::texto).collect::<Vec<_>>().join(" ");
                             if unido != *texto {
@@ -77,16 +90,23 @@ fn todo_cabe_en_todas_las_pantallas() {
                                     }
                                 };
                                 for l in x.lineas.iter() {
-                                    let real = m.ancho_linea(&l.texto, x.tam, x.peso);
+                                    let real = *medidas
+.entry((l.texto.clone(), x.tam.to_bits(), x.peso))
+.or_insert_with(|| m.ancho_linea(&l.texto, x.tam, x.peso));
                                     fuera(&format!("la línea «{}»", l.texto), l.x, real);
                                 }
-                                let real_cita = m.ancho(&x.cita.texto, x.cita_tam, fuentes::PANEL, 600);
+                                let real_cita = *medidas
+.entry((x.cita.texto.clone(), x.cita_tam.to_bits(), 600))
+.or_insert_with(|| m.ancho(&x.cita.texto, x.cita_tam, fuentes::PANEL, 600));
                                 fuera("la cita", x.cita.x, real_cita);
                                 for b in &x.biblia {
                                     if b.texto.contains('…') {
                                         fallar(format!("{cita} {w}x{h} t{tam}: el nombre de la Biblia se cortó: {}", b.texto));
                                     }
-                                    let real_biblia = m.ancho(&b.texto, x.biblia_tam, fuentes::PANEL, 400);
+                                    // 1400: la fuente del panel, para no confundirla con la del versículo.
+let real_biblia = *medidas
+.entry((b.texto.clone(), x.biblia_tam.to_bits(), 1400))
+.or_insert_with(|| m.ancho(&b.texto, x.biblia_tam, fuentes::PANEL, 400));
                                     fuera("el nombre de la Biblia", b.x, real_biblia);
                                 }
                                 let arriba = x.lineas[0].y;
@@ -97,6 +117,9 @@ fn todo_cabe_en_todas_las_pantallas() {
                                         "{cita} {w}x{h} t{tam}: bloque {arriba:.0}..{abajo:.0} fuera de márgenes"
                                     ));
                                 }
+                            }
+                            if lamina {
+                                con_lamina = d;
                             }
                         }
                     }

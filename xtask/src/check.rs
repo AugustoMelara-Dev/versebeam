@@ -100,27 +100,98 @@ fn archivos(raiz: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn check(raiz: &Path) -> Result<(), String> {
+/// Un paso que solo mira la carpeta del proyecto.
+type Paso = fn(&Path) -> Result<(), String>;
+
+/// Lo que no compila nada corre al mismo tiempo; su salida se muestra al final.
+fn a_la_vez(raiz: &Path, pasos: &[(&str, Paso)]) -> Result<(), String> {
+    let t = Instant::now();
+    let fallas: Vec<String> = std::thread::scope(|s| {
+        let hilos: Vec<_> = pasos
+            .iter()
+            .map(|(nombre, f)| {
+                s.spawn(move || {
+                    let t = Instant::now();
+                    let r = f(raiz);
+                    println!(
+                        "== {nombre}: {} en {:.1} s",
+                        if r.is_ok() { "ok" } else { "MAL" },
+                        t.elapsed().as_secs_f32()
+                    );
+                    r.map_err(|e| format!("FALLÓ: {nombre}: {e}"))
+                })
+            })
+            .collect();
+        hilos.into_iter().filter_map(|h| h.join().unwrap_or_else(|_| Err("se cayó un paso".into())).err()).collect()
+    });
+    println!("   todo junto: {:.1} s", t.elapsed().as_secs_f32());
+    if fallas.is_empty() { Ok(()) } else { Err(fallas.join("\n")) }
+}
+
+/// Los pasos que solo leen.
+const LECTURAS: [(&str, Paso); 6] = [
+    ("Archivos del proyecto", archivos),
+    ("Formato", |r| correr(r, "cargo", &["fmt", "--all", "--", "--check"])),
+    ("Reglas del proyecto", crate::reglas::reglas),
+    ("Erratas (typos)", |r| herramienta(r, "typos", None, &[])),
+    ("Dependencias sin usar (cargo machete)", |r| herramienta(r, "cargo-machete", None, &[])),
+    ("Licencias y avisos de seguridad (cargo deny)", |r| {
+        herramienta(r, "cargo-deny", Some("deny"), &["--locked", "check"])
+    }),
+];
+
+/// `rapido`: para mientras se trabaja. Corre todas las pruebas, pero no arma
+/// el ejecutable ni lo prueba, y termina diciendo que falta el check entero.
+pub fn check(raiz: &Path, rapido: bool) -> Result<(), String> {
+    let reloj = Instant::now();
     let exe = exe(raiz);
-    paso("Archivos del proyecto", || archivos(raiz))?;
-    paso("Formato", || correr(raiz, "cargo", &["fmt", "--all", "--", "--check"]))?;
+    // Las lecturas van mientras lo demás compila y prueba: no se pelean por
+    // `target`, y la que baja los avisos de seguridad es lenta.
+    std::thread::scope(|s| {
+        let lecturas = s.spawn(|| a_la_vez(raiz, &LECTURAS));
+        let resto = compilar_y_probar(raiz, &exe, rapido);
+        let lecturas = lecturas.join().unwrap_or_else(|_| Err("se cayeron las lecturas".into()));
+        match (lecturas, resto) {
+            (Err(a), Err(b)) => Err(format!("{a}\n{b}")),
+            (a, b) => a.and(b),
+        }
+    })?;
+    let s = reloj.elapsed().as_secs_f32();
+    if rapido {
+        println!("RÁPIDO EN VERDE en {s:.0} s. Antes del commit: cargo xtask check");
+    } else {
+        println!("TODO EN VERDE en {s:.0} s");
+    }
+    Ok(())
+}
+
+fn compilar_y_probar(raiz: &Path, exe: &Path, rapido: bool) -> Result<(), String> {
     paso("Clippy", || {
         correr(raiz, "cargo", &["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"])
     })?;
-    paso("Erratas (typos)", || herramienta(raiz, "typos", None, &[]))?;
-    paso("Dependencias sin usar (cargo machete)", || herramienta(raiz, "cargo-machete", None, &[]))?;
-    paso("Licencias y avisos de seguridad (cargo deny)", || {
-        herramienta(raiz, "cargo-deny", Some("deny"), &["--locked", "check"])
+    let mut pruebas = None;
+    paso("Compilar las pruebas (release)", || {
+        pruebas = Some(crate::corredor::preparar(raiz)?);
+        Ok(())
     })?;
-    paso("Pruebas y capturas de referencia (release)", || {
-        correr(raiz, "cargo", &["test", "--workspace", "--release", "--locked", "--no-fail-fast"])
+    // El ejecutable se arma antes de probar: la línea de comandos se prueba
+    // con el mismo que se publica.
+    if !rapido {
+        paso("Ejecutable (release)", || correr(raiz, "cargo", &["build", "--release", "--locked", "-p", "versebeam"]))?;
+    }
+    let Some(pruebas) = pruebas else { return Err("no hay pruebas compiladas".into()) };
+    paso("Pruebas y capturas de referencia (release)", || crate::corredor::correr(raiz, &pruebas, None))?;
+    paso("Lo que no tiene que compilar (doctest)", || {
+        correr(raiz, "cargo", &["test", "--workspace", "--release", "--locked", "--doc"])
     })?;
-    paso("Ejecutable (release)", || correr(raiz, "cargo", &["build", "--release", "--locked", "-p", "versebeam"]))?;
+    if rapido {
+        return Ok(());
+    }
     paso("Guion de culto", || guion(raiz))?;
-    paso("Modo captura", || modo_captura(raiz, &exe))?;
+    paso("Modo captura", || modo_captura(raiz, exe))?;
     if cfg!(windows) {
         paso("Imports del ejecutable (sin VCRUNTIME140.dll)", || {
-            let b = std::fs::read(&exe).map_err(|e| e.to_string())?;
+            let b = std::fs::read(exe).map_err(|e| e.to_string())?;
             let dlls = crate::imports::dlls(&b)?;
             let malas = crate::imports::del_runtime(&dlls);
             if !malas.is_empty() {
@@ -131,11 +202,10 @@ pub fn check(raiz: &Path) -> Result<(), String> {
         })?;
     }
     paso(&format!("Tamaño del ejecutable (menos de {MAX_MB} MB)"), || {
-        let mb = std::fs::metadata(&exe).map_err(|e| e.to_string())?.len() as f64 / 1024.0 / 1024.0;
+        let mb = std::fs::metadata(exe).map_err(|e| e.to_string())?.len() as f64 / 1024.0 / 1024.0;
         println!("   {mb:.1} MB");
         if mb < MAX_MB { Ok(()) } else { Err(format!("{mb:.1} MB")) }
     })?;
-    println!("TODO EN VERDE");
     Ok(())
 }
 

@@ -87,15 +87,10 @@ pub enum Msj {
     PanelAbierto(u64),
     /// Un cuadro más de la transición.
     Cuadro,
-    /// Paso de la demostración (`VERSEBEAM_DEMO=carpeta`).
-    Demo(usize),
-    Foto(String, window::Screenshot),
     /// La Biblia terminó de cargarse (en paralelo con el panel).
     BibliaLista(Arc<Biblia>),
     /// `VERSEBEAM_ARRANQUE`: el panel ya se dibujó; se anota el tiempo y se sale.
     ArranqueMedido,
-    /// Demostración: la proyección ya dibujó el cuadro que pidió el Enter.
-    EnterMedido(Instant),
     Tamano(window::Id, Size),
     BorradorNombre(String),
     BorradorCiudad(String),
@@ -128,7 +123,7 @@ pub struct App {
     pub borrador_esquina: bool,
     pub borrador_novedades: bool,
     /// Lo último que se guardó de las preferencias; `None` si esta instancia no
-    /// guarda nada (capturas, pruebas, demostración).
+    /// guarda nada (capturas y pruebas).
     pub preferencias: Option<Preferencias>,
     /// Cómo se vería «Listo» en el proyector.
     pub listo: Option<Cuadro>,
@@ -151,7 +146,6 @@ pub struct App {
     proyeccion: Option<(window::Id, Pantalla)>,
     inicio: Instant,
     shift: bool,
-    demo: Option<PathBuf>,
     /// El ícono, para la barra de búsqueda.
     pub icono: image::Handle,
     /// El logo guardado de la iglesia.
@@ -170,73 +164,7 @@ pub struct App {
     /// portada al aire, el de la que se desvanece, el de la vista previa y el
     /// guardado. Cada portada se dibuja con el suyo.
     pub portadas: Vec<(ClavePortada, versebeam_core::maqueta::Portada)>,
-    /// Demostración: milisegundos de cada Enter hasta el cuadro en la ventana.
-    enter_ms: Vec<[f64; 3]>,
-    /// La medición en curso: cuándo fue el Enter y cuánto tardó la foto.
-    medicion: Option<Instant>,
-    foto_ms: Option<f64>,
 }
-
-/// La demostración: corre la app de verdad y saca fotos de sus propias ventanas.
-/// No toca el teclado del sistema ni fotografía el escritorio.
-const DEMO: &[(&str, u64)] = &[
-    ("", 1500),
-    ("foto 1-panel", 100),
-    ("f5", 900),
-    ("foto 2-f5", 100),
-    ("escribir jn316", 300),
-    ("enter", 150),
-    ("foto 3-transicion", 900),
-    ("foto 4-jn316", 100),
-    ("esc", 700),
-    ("foto 5-esc", 100),
-    ("siguiente", 700),
-    ("foto 6-siguiente", 300),
-    ("f6", 700),
-    ("foto 7-portada", 300),
-    // Veinte veces: Enter y esperar a que la ventana de proyección muestre el cuadro.
-    ("escribir jn 3 1", 120),
-    ("medir", 400),
-    ("escribir jn 3 2", 120),
-    ("medir", 400),
-    ("escribir jn 3 3", 120),
-    ("medir", 400),
-    ("escribir jn 3 4", 120),
-    ("medir", 400),
-    ("escribir jn 3 5", 120),
-    ("medir", 400),
-    ("escribir jn 3 6", 120),
-    ("medir", 400),
-    ("escribir jn 3 7", 120),
-    ("medir", 400),
-    ("escribir jn 3 8", 120),
-    ("medir", 400),
-    ("escribir jn 3 9", 120),
-    ("medir", 400),
-    ("escribir jn 3 10", 120),
-    ("medir", 400),
-    ("escribir jn 3 11", 120),
-    ("medir", 400),
-    ("escribir jn 3 12", 120),
-    ("medir", 400),
-    ("escribir jn 3 13", 120),
-    ("medir", 400),
-    ("escribir jn 3 14", 120),
-    ("medir", 400),
-    ("escribir jn 3 15", 120),
-    ("medir", 400),
-    ("escribir jn 3 16", 120),
-    ("medir", 400),
-    ("escribir jn 3 17", 120),
-    ("medir", 400),
-    ("escribir jn 3 18", 120),
-    ("medir", 400),
-    ("escribir jn 3 19", 120),
-    ("medir", 400),
-    ("escribir jn 3 20", 120),
-    ("medir", 400),
-    ("salir", 0),
-];
 
 pub fn correr() -> iced::Result {
     sistema::marcar("correr");
@@ -254,7 +182,6 @@ pub fn correr() -> iced::Result {
 
 impl App {
     pub fn new(estado: Estado) -> Self {
-        let demo = std::env::var_os("VERSEBEAM_DEMO").map(Into::into);
         let icono = image::Handle::from_rgba(96, 96, icono::pixeles(96));
         let mut app = Self {
             estado,
@@ -275,7 +202,6 @@ impl App {
             proyeccion: None,
             inicio: Instant::now(),
             shift: false,
-            demo,
             icono,
             logo: None,
             borrador: Iglesia::default(),
@@ -284,9 +210,6 @@ impl App {
             tam_panel: Size::new(1366.0, 768.0),
             laminas: Laminas::default(),
             portadas: Vec::new(),
-            enter_ms: Vec::new(),
-            medicion: None,
-            foto_ms: None,
         };
         app.listo = app.estado.vista_listo().map(Cuadro::Diapositiva);
         app.preparar();
@@ -309,7 +232,7 @@ impl App {
             app.estado.iglesia = Some(iglesia);
             app.logo = logo.and_then(Logo::leer);
         }
-        if app.demo.is_none() && app.medir_arranque.is_none() {
+        if app.medir_arranque.is_none() {
             let primera_vez = sistema::primera_vez();
             let p = sistema::leer_preferencias();
             app.estado.aplicar(&p);
@@ -443,34 +366,12 @@ impl App {
                     let Some(id) = self.panel else { return Task::none() };
                     return window::screenshot(id).map(|_| Msj::ArranqueMedido);
                 }
-                if let Some(dir) = &self.demo {
-                    if self.estado.iglesia.is_none() {
-                        // Solo para la demostración: no se guarda.
-                        self.estado.iglesia =
-                            Some(Iglesia { nombre: "Iglesia de la Esperanza".into(), ciudad: "San Pedro Sula".into() });
-                    }
-                    let _ = std::fs::create_dir_all(dir);
-                    let _ = std::fs::write(dir.join("arranque.txt"), format!("{}\n", sistema::desde_el_inicio()));
-                    return self.demo(0);
-                }
                 None
-            }
-            Msj::Demo(paso) => return self.demo(paso),
-            Msj::Foto(nombre, f) => {
-                if let Some(dir) = &self.demo {
-                    let ruta = dir.join(format!("{nombre}.png"));
-                    let _ = crate::captura::guardar_png(&ruta, &f.rgba, f.size.width, f.size.height);
-                }
-                return Task::none();
             }
             Msj::Tamano(id, t) => {
                 if Some(id) == self.panel {
                     self.tam_panel = t;
                 }
-                return Task::none();
-            }
-            Msj::EnterMedido(t0) => {
-                self.foto_ms = Some(t0.elapsed().as_secs_f64() * 1000.0);
                 return Task::none();
             }
             Msj::ArranqueMedido => {
@@ -680,73 +581,6 @@ impl App {
         self.borrador_novedades = self.estado.buscar_novedades;
     }
 
-    /// Cierra la medición anterior con lo que dibujó la ventana desde el Enter.
-    fn cerrar_medicion(&mut self) {
-        let Some(t0) = self.medicion.take() else { return };
-        let dibujos = vista::DIBUJOS.lock().map(|d| d.clone()).unwrap_or_default();
-        let ms = |t: Instant| t.duration_since(t0).as_secs_f64() * 1000.0;
-        let despues: Vec<_> = dibujos.iter().filter(|(t, _, _)| *t > t0).collect();
-        if let Some(dir) = &self.demo {
-            let ult: Vec<String> = despues.iter().map(|(t, e, a)| format!("{:.0}:{e}:{a:.3}", ms(*t))).collect();
-            let _ = std::fs::write(dir.join("dibujos.txt"), ult.join(" "));
-        }
-        let primero = despues.first().map_or(f64::NAN, |(t, _, _)| ms(*t));
-        let entero = despues.iter().find(|(_, e, _)| *e).map_or(f64::NAN, |(t, _, _)| ms(*t));
-        self.enter_ms.push([primero, entero, self.foto_ms.take().unwrap_or(f64::NAN)]);
-    }
-
-    fn demo(&mut self, paso: usize) -> Task<Msj> {
-        if !DEMO.get(paso).is_some_and(|(a, _)| a.starts_with("escribir") || *a == "medir") {
-            self.cerrar_medicion();
-        }
-        let Some(&(accion, espera)) = DEMO.get(paso) else { return Task::none() };
-        let (orden, resto) = accion.split_once(' ').unwrap_or((accion, ""));
-        let mensaje = match orden {
-            "f5" => Some(Mensaje::Presentar),
-            "enter" => Some(Mensaje::Enter),
-            "esc" => Some(Mensaje::Escape),
-            "siguiente" => Some(Mensaje::Siguiente),
-            "f6" => Some(Mensaje::Portada),
-            "medir" => {
-                self.cerrar_medicion();
-                if let Ok(mut d) = vista::DIBUJOS.lock() {
-                    d.clear();
-                }
-                let t0 = Instant::now();
-                self.medicion = Some(t0);
-                let mut tareas = vec![self.update(Msj::Estado(Mensaje::Enter))];
-                if let Some((id, _)) = &self.proyeccion {
-                    tareas.push(window::screenshot(*id).map(move |_| Msj::EnterMedido(t0)));
-                }
-                tareas.push(Task::future(esperar(espera, paso + 1)));
-                return Task::batch(tareas);
-            }
-            "escribir" => Some(Mensaje::Escribir(resto.to_owned())),
-            "salir" => {
-                if let Some(dir) = &self.demo {
-                    let _ = std::fs::write(dir.join("enter.txt"), resumen_enter(&self.enter_ms));
-                }
-                return iced::exit();
-            }
-            _ => None,
-        };
-        let mut tareas = Vec::new();
-        if orden == "foto" {
-            let ventanas = [(self.panel, "panel"), (self.proyeccion.as_ref().map(|p| p.0), "proyeccion")];
-            for (id, cual) in ventanas {
-                if let Some(id) = id {
-                    let nombre = format!("{resto}-{cual}");
-                    tareas.push(window::screenshot(id).map(move |f| Msj::Foto(nombre.clone(), f)));
-                }
-            }
-        }
-        if let Some(m) = mensaje {
-            tareas.push(self.update(Msj::Estado(m)));
-        }
-        tareas.push(Task::future(esperar(espera, paso + 1)));
-        Task::batch(tareas)
-    }
-
     /// Qué hace cada tecla. Las letras van al buscador; acá solo las que mandan.
     pub fn tecla(&self, k: &Key, mods: Modifiers, ventana: window::Id) -> Option<Mensaje> {
         match k.as_ref() {
@@ -820,39 +654,6 @@ impl App {
         }
         Subscription::batch(s)
     }
-}
-
-async fn esperar(ms: u64, siguiente: usize) -> Msj {
-    let (tx, rx) = iced::futures::channel::oneshot::channel();
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(ms));
-        let _ = tx.send(());
-    });
-    let _ = rx.await;
-    Msj::Demo(siguiente)
-}
-
-/// «enter: N veces, p50 … p95 … máximo … ms (Enter hasta el cuadro en la ventana)».
-pub fn resumen_enter(ms: &[[f64; 3]]) -> String {
-    let nombres = [
-        "Enter hasta el primer cuadro nuevo dibujado en la ventana de proyección",
-        "Enter hasta el versículo entero dibujado (termina la transición de 250 ms)",
-        "Enter hasta la foto de la ventana (cota de arriba)",
-    ];
-    let mut out = String::new();
-    for (i, nombre) in nombres.iter().enumerate() {
-        let mut v: Vec<f64> = ms.iter().map(|m| m[i]).filter(|x| x.is_finite()).collect();
-        v.sort_by(f64::total_cmp);
-        let p = |q: f64| v.get(((v.len() as f64 - 1.0) * q).round() as usize).copied().unwrap_or(f64::NAN);
-        out += &format!(
-            "{nombre}: {} veces, p50 {:.1} ms, p95 {:.1} ms, máximo {:.1} ms\n",
-            v.len(),
-            p(0.5),
-            p(0.95),
-            p(1.0)
-        );
-    }
-    out
 }
 
 fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {

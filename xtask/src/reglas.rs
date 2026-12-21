@@ -1,0 +1,259 @@
+//! `cargo xtask reglas`: las reglas del proyecto que una máquina puede
+//! vigilar. Se mira el árbol de sintaxis, no el texto: un comentario o una
+//! cadena que nombra algo prohibido no molesta.
+
+use std::path::{Path, PathBuf};
+use syn::visit::Visit;
+
+/// Un camino de Rust que solo se puede usar en ciertos archivos.
+struct Limite {
+    camino: &'static [&'static str],
+    /// Dónde vale: el comienzo de la ruta del archivo.
+    en: &'static str,
+    /// Dónde sí se puede.
+    salvo: &'static [&'static str],
+    motivo: &'static str,
+}
+
+const SISTEMA: &str = "crates/versebeam/src/sistema.rs";
+const MAIN: &str = "crates/versebeam/src/main.rs";
+const NUCLEO: &str = "crates/versebeam-core/src/";
+const APP: &str = "crates/versebeam/src/";
+
+const DEL_SISTEMA: &str = "lo que toca el sistema operativo va en sistema.rs";
+const PURO: &str = "el núcleo es lógica pura: lo mismo de entrada da lo mismo de salida";
+const SIN_RED: &str = "la única conexión de la app es la de versiones nuevas (docs/adr/0006)";
+
+const LIMITES: &[Limite] = &[
+    Limite { camino: &["windows"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
+    Limite { camino: &["display_info"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
+    Limite { camino: &["rfd"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
+    Limite { camino: &["sys_locale"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
+    Limite { camino: &["std", "process", "Command"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
+    Limite { camino: &["velopack"], en: APP, salvo: &[SISTEMA, MAIN], motivo: SIN_RED },
+    Limite { camino: &["std", "net"], en: "crates/", salvo: &[], motivo: SIN_RED },
+    Limite { camino: &["std", "fs"], en: NUCLEO, salvo: &[], motivo: PURO },
+    Limite { camino: &["std", "env"], en: NUCLEO, salvo: &[], motivo: PURO },
+    Limite { camino: &["std", "thread"], en: NUCLEO, salvo: &[], motivo: PURO },
+    Limite { camino: &["std", "process"], en: NUCLEO, salvo: &[], motivo: PURO },
+    Limite { camino: &["std", "time"], en: NUCLEO, salvo: &[], motivo: PURO },
+];
+
+struct Mirada<'a> {
+    archivo: &'a str,
+    fallas: Vec<String>,
+}
+
+impl Mirada<'_> {
+    fn camino(&mut self, partes: &[String], linea: usize) {
+        for l in LIMITES {
+            if self.archivo.starts_with(l.en)
+                && !l.salvo.contains(&self.archivo)
+                && partes.len() >= l.camino.len()
+                && partes.iter().zip(l.camino).all(|(a, b)| a == b)
+            {
+                self.fallas.push(format!("{}:{linea}: usa `{}`; {}", self.archivo, l.camino.join("::"), l.motivo));
+            }
+        }
+    }
+
+    /// `use a::{b, c::d}` abierto en sus caminos.
+    fn uso(&mut self, arbol: &syn::UseTree, antes: &mut Vec<String>) {
+        use syn::UseTree::*;
+        match arbol {
+            Path(p) => {
+                antes.push(p.ident.to_string());
+                self.uso(&p.tree, antes);
+                antes.pop();
+            }
+            Group(g) => g.items.iter().for_each(|a| self.uso(a, antes)),
+            Name(syn::UseName { ident }) | Rename(syn::UseRename { ident, .. }) => {
+                antes.push(ident.to_string());
+                self.camino(antes, ident.span().start().line);
+                antes.pop();
+            }
+            Glob(g) => self.camino(antes, g.star_token.spans[0].start().line),
+        }
+    }
+}
+
+/// `#[cfg(test)]`: lo de las pruebas no llega al programa.
+fn es_de_prueba(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| a.path().is_ident("cfg") && a.parse_args::<syn::Path>().is_ok_and(|p| p.is_ident("test")))
+}
+
+impl<'ast> Visit<'ast> for Mirada<'_> {
+    fn visit_item_mod(&mut self, m: &'ast syn::ItemMod) {
+        if !es_de_prueba(&m.attrs) {
+            syn::visit::visit_item_mod(self, m);
+        }
+    }
+
+    fn visit_item_use(&mut self, u: &'ast syn::ItemUse) {
+        self.uso(&u.tree, &mut Vec::new());
+    }
+
+    fn visit_path(&mut self, p: &'ast syn::Path) {
+        let partes: Vec<String> = p.segments.iter().map(|s| s.ident.to_string()).collect();
+        let linea = p.segments.first().map_or(0, |s| s.ident.span().start().line);
+        self.camino(&partes, linea);
+        syn::visit::visit_path(self, p);
+    }
+
+    fn visit_expr_unsafe(&mut self, u: &'ast syn::ExprUnsafe) {
+        if self.archivo.starts_with("crates/") && self.archivo.contains("/src/") && self.archivo != SISTEMA {
+            self.fallas.push(format!(
+                "{}:{}: `unsafe` fuera de sistema.rs",
+                self.archivo,
+                u.unsafe_token.span.start().line
+            ));
+        }
+        syn::visit::visit_expr_unsafe(self, u);
+    }
+}
+
+fn mirar(archivo: &str, codigo: &str) -> Vec<String> {
+    match syn::parse_file(codigo) {
+        Err(e) => vec![format!("{archivo}: no se pudo leer: {e}")],
+        Ok(f) => {
+            let mut m = Mirada { archivo, fallas: Vec::new() };
+            m.visit_file(&f);
+            m.fallas.dedup();
+            m.fallas
+        }
+    }
+}
+
+/// Toda acción nueva entra en `nada_sale_por_error`: cada mensaje
+/// del estado tiene que aparecer en el generador al azar de esa prueba.
+fn mensajes_sin_probar(estado: &str, prueba: &str) -> Result<Vec<String>, String> {
+    let estado = syn::parse_file(estado).map_err(|e| e.to_string())?;
+    let prueba = syn::parse_file(prueba).map_err(|e| e.to_string())?;
+    let variantes: Vec<String> = estado
+        .items
+        .iter()
+        .find_map(|i| match i {
+            syn::Item::Enum(e) if e.ident == "Mensaje" => {
+                Some(e.variants.iter().map(|v| v.ident.to_string()).collect())
+            }
+            _ => None,
+        })
+        .ok_or("no está el enum Mensaje")?;
+    struct Nombrados(Vec<String>);
+    impl<'ast> Visit<'ast> for Nombrados {
+        fn visit_path(&mut self, p: &'ast syn::Path) {
+            let s: Vec<_> = p.segments.iter().map(|s| s.ident.to_string()).collect();
+            if let [.., e, v] = s.as_slice()
+                && e == "Mensaje"
+            {
+                self.0.push(v.clone());
+            }
+            syn::visit::visit_path(self, p);
+        }
+        // `r.de(&[Mensaje::A, …])` son expresiones comunes; una macro
+        // (`vec![…]`) no se abre, así que ahí no contaría.
+    }
+    let mut n = Nombrados(Vec::new());
+    for i in &prueba.items {
+        if let syn::Item::Fn(f) = i
+            && f.sig.ident == "mensaje"
+        {
+            n.visit_item_fn(f);
+        }
+    }
+    if n.0.is_empty() {
+        return Err("no está la función `mensaje` en nada_sale_por_error.rs".into());
+    }
+    Ok(variantes.into_iter().filter(|v| !n.0.contains(v)).collect())
+}
+
+fn archivos_rs(dir: &Path, lista: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let r = e.path();
+        if r.is_dir() {
+            archivos_rs(&r, lista);
+        } else if r.extension().is_some_and(|x| x == "rs") {
+            lista.push(r);
+        }
+    }
+}
+
+pub fn reglas(raiz: &Path) -> Result<(), String> {
+    let leer = |r: &str| std::fs::read_to_string(raiz.join(r)).map_err(|e| format!("{r}: {e}"));
+    let mut lista = Vec::new();
+    for d in ["crates/versebeam/src", "crates/versebeam-core/src"] {
+        archivos_rs(&raiz.join(d), &mut lista);
+    }
+    if lista.len() < 15 {
+        return Err(format!("solo encontré {} archivos: ¿se movieron las carpetas?", lista.len()));
+    }
+    let mut fallas = Vec::new();
+    for r in &lista {
+        let nombre = r.strip_prefix(raiz).unwrap_or(r).to_string_lossy().replace('\\', "/");
+        fallas.extend(mirar(&nombre, &leer(&nombre)?));
+    }
+    let sin = mensajes_sin_probar(
+        &leer("crates/versebeam-core/src/estado.rs")?,
+        &leer("crates/versebeam-core/tests/nada_sale_por_error.rs")?,
+    )?;
+    fallas.extend(sin.iter().map(|v| format!("`Mensaje::{v}` no está en la prueba nada_sale_por_error")));
+    // Cada imagen del repo dice de dónde viene.
+    let fuentes = leer("laminas/laminas.toml")?;
+    for e in std::fs::read_dir(raiz.join("laminas/img")).map_err(|e| e.to_string())?.flatten() {
+        let r = e.path();
+        let id = r.file_stem().unwrap_or_default().to_string_lossy();
+        if !fuentes.contains(&format!("id = \"{id}\"")) {
+            fallas.push(format!("laminas/img/{id}: no está en laminas.toml con su fuente"));
+        }
+    }
+    if fallas.is_empty() { Ok(()) } else { Err(format!("{} reglas rotas:\n{}", fallas.len(), fallas.join("\n"))) }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Cada regla, rota a propósito, cae; y donde se permite, no.
+    #[test]
+    fn cada_regla_cae_al_romperla() {
+        let app = "crates/versebeam/src/vista.rs";
+        let nucleo = "crates/versebeam-core/src/cita.rs";
+        for (archivo, codigo) in [
+            (app, "use windows::Win32::Foundation::HWND;"),
+            (app, "fn f() { display_info::DisplayInfo::all(); }"),
+            (app, "use rfd::{AsyncFileDialog, FileDialog};"),
+            (app, "fn f() { std::process::Command::new(\"x\"); }"),
+            (app, "use std::{fs, process::Command};"),
+            (app, "fn f() { velopack::VelopackApp::build(); }"),
+            (app, "use std::net::*;"),
+            (app, "fn f() { unsafe { g() } }"),
+            (nucleo, "use std::{fs::read, sync::Arc};"),
+            (nucleo, "fn f() -> std::time::Instant { todo!() }"),
+            (nucleo, "fn f() { std::thread::spawn(|| {}); }"),
+            (nucleo, "#[cfg(windows)] mod a { use std::time::Instant; }"),
+            (SISTEMA, "use std::net::TcpStream;"),
+        ] {
+            assert_eq!(mirar(archivo, codigo).len(), 1, "{archivo}: {codigo}: {:?}", mirar(archivo, codigo));
+        }
+        for (archivo, codigo) in [
+            (SISTEMA, "use windows::Win32::Foundation::HWND; fn f() { unsafe { g() } }"),
+            (MAIN, "fn f() { velopack::VelopackApp::build(); }"),
+            (app, "// std::net::TcpStream\nconst A: &str = \"std::process::Command\";"),
+            (app, "use std::process::ExitCode;"),
+            (nucleo, "use std::sync::Arc;"),
+            (nucleo, "#[cfg(test)] mod pruebas { use std::time::Instant; }"),
+        ] {
+            assert!(mirar(archivo, codigo).is_empty(), "{archivo}: {codigo}: {:?}", mirar(archivo, codigo));
+        }
+    }
+
+    #[test]
+    fn un_mensaje_nuevo_sin_probar_se_nombra() {
+        let estado = "pub enum Mensaje { Enter, Clic { n: u16 }, Nuevo(u8) }";
+        let prueba = "fn mensaje() -> Mensaje { if a { Mensaje::Enter } else { Mensaje::Clic { n: 1 } } }\n\
+                      fn otra() { Mensaje::Nuevo(1); }";
+        assert_eq!(mensajes_sin_probar(estado, prueba), Ok(vec!["Nuevo".to_owned()]));
+        assert!(mensajes_sin_probar("enum X {}", prueba).is_err());
+        assert!(mensajes_sin_probar(estado, "fn x() {}").is_err());
+    }
+}

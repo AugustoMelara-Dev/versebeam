@@ -72,7 +72,6 @@ pub fn colores(f: Fondo) -> (Color, Color) {
     }
 }
 
-/// Los íconos (Lucide, licencia ISC): trazos, coloreados como el texto.
 /// Los íconos (Lucide, ISC). Un nombre que no está devuelve nada.
 fn icono_svg(nombre: &str) -> &'static [u8] {
     macro_rules! tabla {
@@ -155,10 +154,6 @@ pub struct Lienzo<'a> {
     pub atenuado: bool,
 }
 
-/// Cada vez que la ventana de proyección dibuja: cuándo, y si el texto nuevo ya
-/// está entero. La demostración lo usa para medir Enter hasta el cuadro.
-pub static DIBUJOS: std::sync::Mutex<Vec<(std::time::Instant, bool, f32)>> = std::sync::Mutex::new(Vec::new());
-
 impl canvas::Program<Msj> for Lienzo<'_> {
     type State = ();
 
@@ -170,13 +165,6 @@ impl canvas::Program<Msj> for Lienzo<'_> {
 
     fn draw(&self, _: &(), r: &Renderer, _: &Theme, b: Rectangle, _: mouse::Cursor) -> Vec<canvas::Geometry> {
         let mut f = canvas::Frame::new(r, b.size());
-        if self.ventana
-            && let Ok(mut d) = DIBUJOS.lock()
-            && d.len() < 10_000
-        {
-            let entero = self.anterior.is_none_or(|(_, a)| opacidades(a).texto_nuevo >= 0.999);
-            d.push((std::time::Instant::now(), entero, self.anterior.map_or(0.0, |(_, a)| a)));
-        }
         if self.atenuado {
             f.fill_rectangle(Point::ORIGIN, b.size(), Color::BLACK);
             capa(&mut f, self.cuadro, self, 0.25, 1.0, true, self.logo);

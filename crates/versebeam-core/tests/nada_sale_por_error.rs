@@ -10,7 +10,7 @@ use std::sync::Arc;
 use versebeam_core::{
     Biblia,
     cita::{self, Lectura},
-    estado::{Cuadro, Efecto, Estado, Iglesia, Mensaje},
+    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje},
     maqueta::Medidor,
 };
 
@@ -64,7 +64,7 @@ const CONSULTAS: [&str; 24] = [
 ];
 
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(26) {
+    match r.hasta(28) {
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -103,6 +103,8 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
             2 => Mensaje::Novedad(None),
             _ => Mensaje::Actualizar,
         },
+        24 => Mensaje::ElegirFondo(*r.de(&Fondo::TODOS)),
+        25 => Mensaje::Capitulo(if r.hasta(2) == 0 { 1 } else { -1 }),
         _ => Mensaje::Tic(r.n() % 100_000),
     }
 }
@@ -116,13 +118,31 @@ fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::Negro
         | Mensaje::Letra(_)
         | Mensaje::Fondo
+        | Mensaje::ElegirFondo(_)
         | Mensaje::Presentar
         | Mensaje::Portada
         | Mensaje::Confirmar => true,
         Mensaje::Escape => consulta_vacia,
         // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
         // remoto llega como `Negro`).
-        _ => false,
+        Mensaje::Escribir(_) => false,
+        // Sin `_`: un mensaje nuevo no compila hasta que se decide acá.
+        Mensaje::Clic { .. }
+        | Mensaje::ElegirOpcion(_)
+        | Mensaje::Capitulo(_)
+        | Mensaje::EditarIglesia
+        | Mensaje::GuardarIglesia(_)
+        | Mensaje::CambiarBiblia
+        | Mensaje::BibliaLeida(_)
+        | Mensaje::Pantallas(_)
+        | Mensaje::ElegirPantalla(_)
+        | Mensaje::Extender
+        | Mensaje::Cancelar
+        | Mensaje::Cerrar
+        | Mensaje::Tic(_)
+        | Mensaje::BuscarNovedades
+        | Mensaje::Novedad(_)
+        | Mensaje::Actualizar => false,
     }
 }
 

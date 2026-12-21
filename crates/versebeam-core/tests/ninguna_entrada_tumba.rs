@@ -79,18 +79,18 @@ fn archivo(r: &mut Azar, base: &[u8]) -> Vec<u8> {
     b
 }
 
-#[test]
-fn ninguna_entrada_tumba_la_app() {
-    let b = Arc::new(Biblia::rv1909());
-    let mut r = Azar(0x5EED);
+/// Un hilo: sus textos y sus archivos, con su propia semilla. Devuelve
+/// cuántos archivos se rechazaron y cuántas veces se cayó.
+fn tanda(b: &Arc<Biblia>, semilla: u64, textos: u64, archivos: u64) -> (u64, u64) {
+    let mut r = Azar(0x5EED ^ semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut e = Estado::new(b.clone());
     e.actualizar(Mensaje::Pantallas(comun::pantallas(&mut Azar(2))));
     e.actualizar(Mensaje::Presentar);
     let mut panics = 0u64;
-    for _ in 0..TEXTOS {
+    for _ in 0..textos {
         let t = texto(&mut r);
         let ok = catch_unwind(AssertUnwindSafe(|| {
-            let _ = cita::leer(&t, &b);
+            let _ = cita::leer(&t, b);
             e.actualizar(Mensaje::Escribir(t.clone()));
             e.actualizar(Mensaje::ElegirOpcion(0));
             let _ = e.vista_listo();
@@ -106,7 +106,7 @@ fn ninguna_entrada_tumba_la_app() {
     let base =
         b"#nombre: X\nJuan 3:16\tPorque de tal manera.\nJuan 3:17\tPorque no envio.\nGenesis 1:1\tEn el principio.\n";
     let mut rotos = 0u64;
-    for _ in 0..ARCHIVOS {
+    for _ in 0..archivos {
         let a = archivo(&mut r, base);
         match catch_unwind(|| Biblia::leer(&a)) {
             Ok(Ok(nueva)) => {
@@ -122,6 +122,26 @@ fn ninguna_entrada_tumba_la_app() {
             }
         }
     }
+    (rotos, panics)
+}
+
+/// En cuántas tandas se reparte: fijo, para que en toda máquina se prueben
+/// los mismos textos.
+const TANDAS: u64 = 20;
+
+#[test]
+fn ninguna_entrada_tumba_la_app() {
+    assert_eq!((TEXTOS % TANDAS, ARCHIVOS % TANDAS), (0, 0), "sobrarían casos sin probar");
+    let b = Arc::new(Biblia::rv1909());
+    let (rotos, panics) = std::thread::scope(|s| {
+        let hilos: Vec<_> = (0..TANDAS)
+            .map(|k| {
+                let b = &b;
+                s.spawn(move || tanda(b, k, TEXTOS / TANDAS, ARCHIVOS / TANDAS))
+            })
+            .collect();
+        hilos.into_iter().map(|h| h.join().expect("una tanda se cayó")).fold((0, 0), |a, x| (a.0 + x.0, a.1 + x.1))
+    });
     let informe = format!(
         "entrada: {TEXTOS} textos aleatorios y {ARCHIVOS} archivos dañados ({rotos} rechazados con mensaje), {panics} panics\n"
     );

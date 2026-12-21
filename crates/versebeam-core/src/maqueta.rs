@@ -179,7 +179,10 @@ type Clave = (String, String, String, u32, u32, i8, bool);
 /// Mide texto con las fuentes de la proyección.
 pub struct Medidor {
     fuentes: FontSystem,
-    palabras: HashMap<(u16, String), f32>,
+    /// Ancho de cada palabra del versículo en `REF`, por peso de letra.
+    palabras: HashMap<u16, HashMap<String, f32>>,
+    /// Ancho de la cita y de los rótulos: se repiten en cada diapositiva.
+    rotulos: HashMap<(u32, u16), HashMap<String, f32>>,
     cache: HashMap<Clave, Vec<Diapositiva>>,
     pub estilo: Estilo,
 }
@@ -199,6 +202,7 @@ impl Medidor {
         Self {
             fuentes: FontSystem::new_with_locale_and_db("es".into(), db),
             palabras: HashMap::new(),
+            rotulos: HashMap::new(),
             cache: HashMap::new(),
             estilo,
         }
@@ -269,11 +273,26 @@ impl Medidor {
     }
 
     fn palabra(&mut self, p: &str, peso: u16) -> f32 {
-        if let Some(&w) = self.palabras.get(&(peso, p.to_owned())) {
+        if let Some(&w) = self.palabras.get(&peso).and_then(|m| m.get(p)) {
             return w;
         }
         let w = self.ancho_linea(p, REF, peso);
-        self.palabras.insert((peso, p.to_owned()), w);
+        self.palabras.entry(peso).or_default().insert(p.to_owned(), w);
+        w
+    }
+
+    /// Como `ancho` con la fuente del panel, pero recuerda lo ya medido.
+    fn ancho_rotulo(&mut self, texto: &str, tam: f32, peso: u16) -> f32 {
+        let clave = (tam.to_bits(), peso);
+        if let Some(&w) = self.rotulos.get(&clave).and_then(|m| m.get(texto)) {
+            return w;
+        }
+        let w = self.ancho(texto, tam, fuentes::PANEL, peso);
+        let medidos = self.rotulos.entry(clave).or_default();
+        if medidos.len() > 1024 {
+            medidos.clear();
+        }
+        medidos.insert(texto.to_owned(), w);
         w
     }
 
@@ -354,7 +373,7 @@ impl Medidor {
         };
         let mut cortes = reparte(cita_alto);
         let mut partes = cortes.len() - 1;
-        let cita_ancho = self.ancho(cita, cita_tam, fuentes::PANEL, 600);
+        let cita_ancho = self.ancho_rotulo(cita, cita_tam, 600);
         // El nombre de la versión va después de la cita. Si el versículo va en
         // varias pantallas, antes dice cuál es («2 de 3»). Si eso no entra al
         // lado de la cita, baja a uno o más renglones propios (por palabras, y
@@ -369,7 +388,7 @@ impl Medidor {
         let mut renglones = 0;
         loop {
             let rotulos: Vec<String> = (0..partes).map(|k| rotulo(k, partes)).collect();
-            let hace_falta = if rotulos.iter().all(|r| self.ancho(r, biblia_tam, fuentes::PANEL, 400) <= al_lado) {
+            let hace_falta = if rotulos.iter().all(|r| self.ancho_rotulo(r, biblia_tam, 400) <= al_lado) {
                 0
             } else {
                 rotulos.iter().map(|r| self.partir(r, biblia_tam, fuentes::PANEL, 400, debajo).len()).max().unwrap_or(1)
@@ -386,7 +405,7 @@ impl Medidor {
             .map(|k| {
                 let r = rotulo(k, partes);
                 if renglones == 0 {
-                    let ancho = self.ancho(&r, biblia_tam, fuentes::PANEL, 400);
+                    let ancho = self.ancho_rotulo(&r, biblia_tam, 400);
                     vec![Linea { texto: r, x: (izq + cita_ancho + cita_tam * 0.6).round(), y: 0.0, ancho }]
                 } else {
                     self.partir(&r, biblia_tam, fuentes::PANEL, 400, debajo)
