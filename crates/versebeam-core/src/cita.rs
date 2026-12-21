@@ -71,7 +71,11 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
     let inicio_num = resto.find(|c: char| c.is_ascii_digit()).unwrap_or(resto.len());
     let (letras, numeros) = resto.split_at(inicio_num);
     let pegado = letras.chars().last().is_some_and(char::is_alphabetic);
-    let palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let mut palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    // «juan capítulo 3»: la palabra no es parte del nombre del libro.
+    if palabras.len() > 1 && palabras.last().is_some_and(|p| matches!(*p, "capitulo" | "cap")) {
+        palabras.pop();
+    }
     if palabras.is_empty() {
         return Lectura::Problema(t("cita.primero_libro").into());
     }

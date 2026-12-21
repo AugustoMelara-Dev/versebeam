@@ -1,0 +1,43 @@
+//! La regla central, escrita una sola vez: la usan la prueba al azar
+//! (`nada_sale_por_error.rs`) y la que recorre todos los estados
+//! (`src/estado/explorar.rs`).
+
+use versebeam_core::estado::Mensaje;
+
+/// ¿Puede este mensaje cambiar lo que se ve? (`docs/adr/0002-nada-sale-por-error.md`)
+pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
+    match m {
+        Mensaje::Enter
+        | Mensaje::Siguiente
+        | Mensaje::Anterior
+        | Mensaje::Negro
+        | Mensaje::Letra(_)
+        | Mensaje::Fondo
+        | Mensaje::ElegirFondo(_)
+        | Mensaje::Presentar
+        | Mensaje::Portada
+        | Mensaje::Confirmar => true,
+        Mensaje::Escape => consulta_vacia,
+        // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
+        // remoto llega como `Negro`).
+        Mensaje::Escribir(_) => false,
+        // Sin `_`: un mensaje nuevo no compila hasta que se decide acá.
+        Mensaje::Clic { .. }
+        | Mensaje::ElegirOpcion(_)
+        | Mensaje::Capitulo(_)
+        | Mensaje::EditarIglesia
+        | Mensaje::GuardarIglesia(_)
+        | Mensaje::CambiarBiblia
+        | Mensaje::FondoPropio(_)
+        | Mensaje::BibliaLeida(_)
+        | Mensaje::Pantallas(_)
+        | Mensaje::ElegirPantalla(_)
+        | Mensaje::Extender
+        | Mensaje::Cancelar
+        | Mensaje::Cerrar
+        | Mensaje::Tic(_)
+        | Mensaje::BuscarNovedades
+        | Mensaje::Novedad(_)
+        | Mensaje::Actualizar => false,
+    }
+}

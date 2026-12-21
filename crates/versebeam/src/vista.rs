@@ -1,13 +1,15 @@
 //! Cómo se ven el panel y la proyección. Las medidas y colores están en DESIGN.md.
 
-use crate::app::{App, BUSCAR, CIUDAD, LISTA, Logo, Msj, NOMBRE};
+use crate::app::{App, BUSCAR, BorradorFondo, CIUDAD, LISTA, Logo, Msj, NOMBRE};
+use crate::guia::Toque;
+use crate::imagen::Foto;
 use crate::laminas::Laminas;
 use iced::advanced::text::{Alignment as Alinear, LineHeight, Shaping};
 use iced::alignment::{Horizontal, Vertical};
 use iced::font::Weight;
 use iced::widget::{
-    Space, button, canvas, center, checkbox, column, container, image, mouse_area, opaque, row, scrollable, space,
-    stack, svg, text, text_input, tooltip,
+    Space, button, canvas, center, checkbox, column, container, mouse_area, opaque, row, scrollable, space, stack, svg,
+    text, text_input, tooltip,
 };
 use iced::{
     Background, Border, Center, Color, Element, Fill, Font, Length, Padding, Pixels, Point, Rectangle, Renderer, Size,
@@ -16,14 +18,15 @@ use iced::{
 use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     cita::Lectura,
-    estado::{Confirmacion, Cuadro, Estado, Fondo, Mensaje, lamina_de},
+    color::{self, Rgb},
+    estado::{Confirmacion, Cuadro, Estado, Fondo, Mensaje, Propio, lamina_de},
     maqueta::{Estilo, Linea, Portada},
 };
 
 pub const SANS: Font = Font::with_name("Source Sans 3");
-const SANS_SEMI: Font = Font { weight: Weight::Semibold, ..SANS };
+pub(crate) const SANS_SEMI: Font = Font { weight: Weight::Semibold, ..SANS };
 const SERIF: Font = Font::with_name("Source Serif 4 Subhead");
-const SERIF_SEMI: Font = Font { weight: Weight::Semibold, ..SERIF };
+pub(crate) const SERIF_SEMI: Font = Font { weight: Weight::Semibold, ..SERIF };
 
 /// Colores del panel.
 pub mod p {
@@ -64,11 +67,32 @@ pub fn tema_iced() -> Theme {
     Theme::custom("Versebeam", paleta)
 }
 
+pub(crate) fn rgb(c: Rgb) -> Color {
+    Color::from_rgb8(c[0], c[1], c[2])
+}
+
 /// Fondo y letra de la proyección.
 pub fn colores(f: Fondo) -> (Color, Color) {
     match f {
         Fondo::Lamina | Fondo::Oscuro => (p::NOCHE, p::LETRA_NOCHE),
         Fondo::Claro => (Color::WHITE, p::LETRA_DIA),
+        Fondo::Propio(Propio::Color(c)) => {
+            let (fondo, letra) = color::legible(c);
+            (rgb(fondo), rgb(letra))
+        }
+        // La foto ya viene oscurecida; esto se ve si todavía no se leyó.
+        Fondo::Propio(Propio::Foto(_)) => (p::NOCHE, p::LETRA_NOCHE),
+    }
+}
+
+/// Entre qué colores va lo que hay detrás del logo.
+fn extremos(f: Fondo) -> [Rgb; 2] {
+    match f {
+        Fondo::Lamina | Fondo::Oscuro => [color::NOCHE; 2],
+        Fondo::Claro => [[255; 3]; 2],
+        Fondo::Propio(Propio::Color(c)) => [color::legible(c).0; 2],
+        // De lo más oscuro a lo más claro que puede tener una foto.
+        Fondo::Propio(Propio::Foto(_)) => [[0; 3], [0x4C; 3]],
     }
 }
 
@@ -100,7 +124,7 @@ fn icono_svg(nombre: &str) -> &'static [u8] {
     )
 }
 
-fn icono<'a>(nombre: &str, tam: f32, color: Color) -> Element<'a, Msj> {
+pub(crate) fn icono<'a>(nombre: &str, tam: f32, color: Color) -> Element<'a, Msj> {
     let bytes = icono_svg(nombre);
     svg(svg::Handle::from_memory(bytes))
         .width(tam)
@@ -121,6 +145,7 @@ pub fn proyeccion(app: &App) -> Element<'_, Msj> {
         fondo: e.fondo,
         logo: app.logo_vivo.as_ref(),
         laminas: &app.laminas,
+        fotos: &app.fotos,
         portadas: &app.portadas,
         ventana: true,
         esquina: app.esquina_vivo,
@@ -140,6 +165,8 @@ pub struct Lienzo<'a> {
     pub fondo: Fondo,
     pub logo: Option<&'a Logo>,
     pub laminas: &'a Laminas,
+    /// Las fotos de fondo leídas.
+    pub fotos: &'a [Foto],
     /// Los nombres de iglesia medidos para la portada (el logo va encima):
     /// cada portada se dibuja con el de su nombre.
     pub portadas: &'a [(crate::app::ClavePortada, Portada)],
@@ -246,6 +273,10 @@ fn capa(
     }
     if fondo_tambien {
         f.fill_rectangle(Point::ORIGIN, tam, con(fondo, alfa));
+        let foto = l.fotos.iter().find(|f| l.fondo == Fondo::Propio(Propio::Foto(f.huella)));
+        if let Some(img) = foto.and_then(|f| f.imagen(!l.ventana)) {
+            f.draw_image(Rectangle::new(Point::ORIGIN, tam), canvas::Image::new(img.clone()).opacity(alfa));
+        }
         // En una pantalla más angosta que 5:4 no hay lugar para la lámina.
         let lamina =
             if versebeam_core::maqueta::lamina_cabe(w, h) { l.laminas.de(c, l.fondo, !l.ventana) } else { None };
@@ -329,15 +360,11 @@ fn esquina(
 /// El logo tal cual, sin recolorear ni recortar. Si no se vería sobre el
 /// fondo (oscuro sobre oscuro o claro sobre claro), lleva una placa detrás.
 fn dibujar_logo(f: &mut canvas::Frame, logo: &Logo, caja: Rectangle, fondo: Fondo, a: f32) {
-    if let Some(placa) = versebeam_core::iglesia::placa(logo.luminancia, fondo != Fondo::Claro) {
-        let m = caja.height * crate::app::MARGEN_PLACA;
-        let imagen = match placa {
-            versebeam_core::iglesia::Placa::Blanca => &logo.placas[0],
-            versebeam_core::iglesia::Placa::Oscura => &logo.placas[1],
-        };
+    if let Some(placa) = logo.placa(extremos(fondo)) {
+        let m = caja.height * crate::imagen::MARGEN_PLACA;
         let marco =
             Rectangle::new(Point::new(caja.x - m, caja.y - m), Size::new(caja.width + 2.0 * m, caja.height + 2.0 * m));
-        f.draw_image(marco, canvas::Image::new(imagen.clone()).opacity(a));
+        f.draw_image(marco, canvas::Image::new(placa.clone()).opacity(a));
     }
     f.draw_image(caja, canvas::Image::new(logo.imagen.clone()).opacity(a));
 }
@@ -361,6 +388,9 @@ fn texto(l: &Linea, tam: f32, alto: f32, font: Font, s: f32, color: Color) -> ca
 
 /// El panel del operador.
 pub fn panel(app: &App) -> Element<'_, Msj> {
+    if let Some(g) = &app.guia {
+        return crate::vista_guia::guia(app, g);
+    }
     let e = &app.estado;
     // Sin presentar y sin nada que seguir, la derecha no tiene qué mostrar: no está.
     let derecha =
@@ -371,7 +401,10 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
         row![pagina(app)].height(Fill)
     };
     let base = container(column![barra(app), linea(true), cuerpo]).style(fondo(p::FONDO));
-    let modal: Option<Element<Msj>> = if e.editar_iglesia { Some(ajustes(app)) } else { e.confirmar.map(confirmacion) };
+    let modal: Option<Element<Msj>> = match e.confirmar {
+        Some(c) => Some(confirmacion(c)),
+        None => e.editar_iglesia.then(|| ajustes(app)),
+    };
     match modal {
         None => base.into(),
         Some(m) => {
@@ -447,6 +480,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
         Fondo::Lamina => t("fondo.lamina"),
         Fondo::Oscuro => t("fondo.oscuro"),
         Fondo::Claro => t("fondo.claro"),
+        Fondo::Propio(_) => t("fondo.propio"),
     };
     let fondo_boton = button(
         container(
@@ -707,6 +741,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
                 fondo: e.fondo,
                 logo: app.logo_vivo.as_ref(),
                 laminas: &app.laminas,
+                fotos: &app.fotos,
                 portadas: &app.portadas,
                 ventana: false,
                 esquina: app.esquina_vivo,
@@ -792,6 +827,7 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         fondo: e.fondo,
         logo: app.logo.as_ref(),
         laminas: &app.laminas,
+        fotos: &app.fotos,
         portadas: &[],
         ventana: false,
         esquina: e.logo_en_esquina,
@@ -828,7 +864,7 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
 }
 
 /// Un monitor: la proyección dibujada chica, con la forma de la pantalla.
-fn pantalla<'a>(e: &Estado, lienzo: Option<Lienzo<'a>>, ancho: f32) -> Element<'a, Msj> {
+pub(crate) fn pantalla<'a>(e: &Estado, lienzo: Option<Lienzo<'a>>, ancho: f32) -> Element<'a, Msj> {
     let (w, h) = e.resolucion();
     let alto_marco = ancho * 9.0 / 16.0;
     // Una pantalla 4:3 se ve 4:3, dentro del mismo marco.
@@ -876,24 +912,114 @@ fn confirmacion<'a>(c: Confirmacion) -> Element<'a, Msj> {
     column![text(pregunta).size(18).line_height(1.45), row(botones).spacing(8)].spacing(22).into()
 }
 
+/// Un campo de Ajustes o de la guía.
+pub(crate) fn campo<'a>(
+    id: &'static str,
+    ayuda: &'static str,
+    valor: &str,
+    f: impl Fn(String) -> Msj + 'a,
+) -> text_input::TextInput<'a, Msj> {
+    text_input(ayuda, valor).id(id).on_input(f).size(17).padding([9, 12]).style(|_, s| text_input::Style {
+        background: Background::Color(p::CAMPO),
+        border: Border {
+            color: if matches!(s, text_input::Status::Focused { .. }) { p::CELESTE } else { p::CAMPO_BORDE },
+            width: 1.0,
+            radius: 7.0.into(),
+        },
+        icon: p::TENUE,
+        placeholder: Color { a: 0.45, ..p::TENUE },
+        value: p::TINTA,
+        selection: Color { a: 0.35, ..p::CELESTE },
+    })
+}
+
+/// Un color para elegir: un cuadrado con el borde celeste si es el elegido.
+fn muestra_color<'a>(c: Rgb, elegido: bool) -> Element<'a, Msj> {
+    button(Space::new())
+        .width(34)
+        .height(34)
+        .on_press(Msj::ElegirColor(c))
+        .style(move |_, s| button::Style {
+            background: Some(Background::Color(rgb(c))),
+            border: Border {
+                color: match (elegido, s) {
+                    (true, _) => p::CELESTE,
+                    (_, button::Status::Hovered) => p::TENUE,
+                    _ => p::CAMPO_BORDE,
+                },
+                width: if elegido { 2.0 } else { 1.0 },
+                radius: 7.0.into(),
+            },
+            ..button::Style::default()
+        })
+        .into()
+}
+
+/// Los colores, el campo para escribir otro y el botón de la imagen.
+pub(crate) fn elegir_propio(app: &App) -> Element<'_, Msj> {
+    let elegido = match &app.borrador_fondo {
+        Some(BorradorFondo::Color(c)) => Some(*c),
+        _ => None,
+    };
+    let colores = color::MUESTRAS.into_iter().map(|c| muestra_color(c, elegido == Some(c)));
+    let foto = matches!(app.borrador_fondo, Some(BorradorFondo::Foto(_)));
+    let mut botones = row![
+        boton(Some("image"), Some(t("fondo.imagen")), None, Tipo::Borde, Some(Msj::ElegirFoto)),
+        campo("color", "#1a2b3c", &app.borrador_color, Msj::EscribirColor).width(110)
+    ]
+    .spacing(8)
+    .align_y(Center);
+    if app.borrador_fondo.is_some() {
+        botones = botones.push(boton(Some("x"), Some(t("ajustes.quitar")), None, Tipo::Tenue, Some(Msj::QuitarFondo)));
+    }
+    let mut todo = column![row(colores).spacing(8), botones].spacing(10);
+    // Un color del medio se corrige para que la letra se lea: se dice.
+    let nota = match elegido {
+        Some(c) if color::legible(c).0 != c => Some(t("fondo.corregido")),
+        _ if foto => Some(t("fondo.foto_oscurecida")),
+        _ => None,
+    };
+    if let Some(n) = nota {
+        todo = todo.push(text(n).size(14).color(p::TENUE));
+    }
+    todo.into()
+}
+
+/// Cómo se ve un cuadro con el fondo que se está eligiendo.
+pub(crate) fn previa<'a>(app: &'a App, c: &'a Cuadro, f: Fondo, ancho: f32) -> Element<'a, Msj> {
+    let fotos = match &app.borrador_fondo {
+        Some(BorradorFondo::Foto(f)) => std::slice::from_ref(f),
+        _ => &app.fotos,
+    };
+    let portadas = app.portada_guia.as_ref().map_or(&[][..], |(_, p)| std::slice::from_ref(p));
+    let lienzo = Lienzo {
+        cuadro: c,
+        anterior: None,
+        fondo: f,
+        logo: app.logo_previo.as_ref(),
+        laminas: &app.laminas,
+        fotos,
+        portadas,
+        ventana: false,
+        esquina: app.borrador_esquina,
+        logo_anterior: None,
+        esquina_anterior: false,
+        atenuado: false,
+    };
+    pantalla(&app.estado, Some(lienzo), ancho)
+}
+
+fn fondo_propio(app: &App) -> Element<'_, Msj> {
+    let mut c = column![text(t("ajustes.fondo_propio")).size(15).color(p::TENUE)].spacing(8);
+    let muestra = app.borrador_fondo.as_ref().zip(app.muestra.as_ref());
+    if let Some((b, m)) = muestra {
+        c = c.push(previa(app, m, Fondo::Propio(b.propio()), 260.0));
+    }
+    c.push(elegir_propio(app)).into()
+}
+
 /// Ajustes: los datos de la iglesia y la Biblia.
 fn ajustes(app: &App) -> Element<'_, Msj> {
-    let campo = |id: &'static str, ayuda: &'static str, valor: &str, f: fn(String) -> Msj| {
-        text_input(ayuda, valor).id(id).on_input(f).on_submit(Msj::GuardarPortada).size(17).padding([9, 12]).style(
-            |_, s| text_input::Style {
-                background: Background::Color(p::CAMPO),
-                border: Border {
-                    color: if matches!(s, text_input::Status::Focused { .. }) { p::CELESTE } else { p::CAMPO_BORDE },
-                    width: 1.0,
-                    radius: 7.0.into(),
-                },
-                icon: p::TENUE,
-                placeholder: Color { a: 0.45, ..p::TENUE },
-                value: p::TINTA,
-                selection: Color { a: 0.35, ..p::CELESTE },
-            },
-        )
-    };
     let etiqueta = |t: &'static str| text(t).size(15).color(p::TENUE);
     // Un nombre de archivo larguísimo ocuparía renglones y empujaría los
     // botones: se muestra en uno, acortado por el medio (se ve la extensión).
@@ -907,26 +1033,18 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
         botones_logo =
             botones_logo.push(boton(Some("x"), Some(t("ajustes.quitar")), None, Tipo::Tenue, Some(Msj::QuitarLogo)));
     }
-    let titulo = if app.bienvenida { t("ajustes.bienvenida") } else { t("ajustes") };
-    // La primera vez, el ícono de la app al lado del título.
-    let encabezado: Element<'_, Msj> = if app.bienvenida {
-        row![image(app.icono.clone()).width(48).height(48), text(titulo).size(26).font(SERIF_SEMI)]
-            .spacing(16)
-            .align_y(Vertical::Center)
-            .into()
-    } else {
-        text(titulo).size(26).font(SERIF_SEMI).into()
-    };
     let mut cuerpo = column![
-        encabezado,
+        text(t("ajustes")).size(26).font(SERIF_SEMI),
         column![
             etiqueta(t("ajustes.nombre")),
             campo(NOMBRE, t("ajustes.nombre_ejemplo"), &app.borrador.nombre, Msj::BorradorNombre)
+                .on_submit(Msj::GuardarPortada)
         ]
         .spacing(6),
         column![
             etiqueta(t("ajustes.ciudad")),
             campo(CIUDAD, t("ajustes.ciudad_ejemplo"), &app.borrador.ciudad, Msj::BorradorCiudad)
+                .on_submit(Msj::GuardarPortada)
         ]
         .spacing(6),
         // El nombre en su renglón, sin partirse: 36 letras entran aunque
@@ -939,37 +1057,36 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
         .spacing(8),
     ]
     .spacing(18);
-    if !app.bienvenida {
-        let casilla = |valor: bool, t: &'static str, f: fn(bool) -> Msj| {
-            checkbox(valor).label(t).on_toggle(f).size(18).text_size(16).spacing(10).style(|_, s| {
-                let marcada = matches!(
-                    s,
-                    checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true }
-                );
-                checkbox::Style {
-                    background: Background::Color(if marcada { p::CELESTE } else { p::CAMPO }),
-                    icon_color: p::CAMPO,
-                    border: Border {
-                        color: if marcada { p::CELESTE } else { p::CAMPO_BORDE },
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    text_color: Some(p::TINTA),
-                }
-            })
-        };
-        cuerpo = cuerpo
-            .push(casilla(app.borrador_esquina, t("ajustes.logo_esquina"), Msj::BorradorEsquina))
-            .push(casilla(app.borrador_novedades, t("ajustes.novedades"), Msj::BorradorNovedades))
-            .push(
-                row![
-                    boton(Some("download"), Some(t("ajustes.exportar")), None, Tipo::Tenue, Some(Msj::Exportar)),
-                    boton(Some("upload"), Some(t("ajustes.importar")), None, Tipo::Tenue, Some(Msj::Importar)),
-                ]
-                .spacing(8),
+    let casilla = |valor: bool, t: &'static str, f: fn(bool) -> Msj| {
+        checkbox(valor).label(t).on_toggle(f).size(18).text_size(16).spacing(10).style(|_, s| {
+            let marcada = matches!(
+                s,
+                checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true }
             );
-    }
-    let cancelar = if app.bienvenida { t("ajustes.ahora_no") } else { t("cancelar") };
+            checkbox::Style {
+                background: Background::Color(if marcada { p::CELESTE } else { p::CAMPO }),
+                icon_color: p::CAMPO,
+                border: Border {
+                    color: if marcada { p::CELESTE } else { p::CAMPO_BORDE },
+                    width: 1.0,
+                    radius: 4.0.into(),
+                },
+                text_color: Some(p::TINTA),
+            }
+        })
+    };
+    cuerpo = cuerpo
+        .push(fondo_propio(app))
+        .push(casilla(app.borrador_esquina, t("ajustes.logo_esquina"), Msj::BorradorEsquina))
+        .push(casilla(app.borrador_novedades, t("ajustes.novedades"), Msj::BorradorNovedades))
+        .push(
+            row![
+                boton(Some("download"), Some(t("ajustes.exportar")), None, Tipo::Tenue, Some(Msj::Exportar)),
+                boton(Some("upload"), Some(t("ajustes.importar")), None, Tipo::Tenue, Some(Msj::Importar)),
+                boton(Some("eye"), Some(t("ajustes.guia")), None, Tipo::Tenue, Some(Toque::Abrir.into())),
+            ]
+            .spacing(8),
+        );
     // Lo que no dejó guardar (o por qué se abrió), arriba de los botones.
     if let Some(a) = &app.estado.aviso {
         cuerpo = cuerpo.push(
@@ -982,7 +1099,7 @@ fn ajustes(app: &App) -> Element<'_, Msj> {
     }
     let botones = row![
         boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
-        boton(None, Some(cancelar), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
+        boton(None, Some(t("cancelar")), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
     ]
     .spacing(8);
     // Si no entra en el panel (avisos largos en 960×600), lo de arriba se
@@ -1014,7 +1131,7 @@ fn acortar_al_medio(texto: &str, max: usize) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Tipo {
+pub(crate) enum Tipo {
     /// Sin borde: las acciones de la barra.
     Plano,
     /// Sin borde y en gris: acciones secundarias.
@@ -1035,7 +1152,7 @@ fn colores_boton(t: Tipo) -> (Option<Color>, Color) {
     }
 }
 
-fn estilo(t: Tipo, activo: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub(crate) fn estilo(t: Tipo, activo: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, s| {
         let (fondo, tinta) = colores_boton(t);
         let encima = activo && matches!(s, button::Status::Hovered | button::Status::Pressed);
@@ -1059,7 +1176,7 @@ fn estilo(t: Tipo, activo: bool) -> impl Fn(&Theme, button::Status) -> button::S
 }
 
 /// Botón de 38 px: ícono, texto y tecla, todo opcional. Sin mensaje, queda apagado.
-fn boton<'a>(
+pub(crate) fn boton<'a>(
     icono_nombre: Option<&str>,
     t: Option<&str>,
     tecla: Option<&str>,
@@ -1123,7 +1240,7 @@ fn linea<'a>(horizontal: bool) -> Element<'a, Msj> {
     container(Space::new()).width(w).height(h).style(fondo(p::LINEA)).into()
 }
 
-fn fondo(c: Color) -> impl Fn(&Theme) -> container::Style {
+pub(crate) fn fondo(c: Color) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
         background: Some(Background::Color(c)),
         text_color: Some(p::TINTA),

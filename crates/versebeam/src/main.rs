@@ -8,8 +8,8 @@ use versebeam::{app, captura, sistema};
 const AYUDA: &str = "Versebeam: proyecta versículos de la Biblia.
 
   versebeam                         abre el panel
-  versebeam --captura \"jn 3:16\" [--fondo lamina|oscuro|claro] [--tam 1920x1080] [--salida x.png]
-            [--vista proyeccion|panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
+  versebeam --captura \"jn 3:16\" [--fondo lamina|oscuro|claro|#1a2b3c|foto.jpg]
+            [--tam 1920x1080] [--salida x.png] [--vista proyeccion|panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
                                     dibuja sin ventana; sin --salida, en captura.png
   versebeam --guion culto.txt [--salida carpeta]
                                     corre un guion sin ventana; sin --salida, en salida/guion

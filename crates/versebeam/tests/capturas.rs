@@ -10,6 +10,7 @@ use iced_test::Simulator;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Once};
 use versebeam::app::Msj;
+use versebeam::guia::Toque;
 use versebeam::{captura::Ensayo, vista};
 use versebeam_core::{
     Biblia,
@@ -137,6 +138,7 @@ fn nombre_fondo(f: Fondo) -> &'static str {
         Fondo::Lamina => "lamina",
         Fondo::Oscuro => "oscuro",
         Fondo::Claro => "claro",
+        Fondo::Propio(_) => "propio",
     }
 }
 
@@ -298,9 +300,31 @@ fn capturas_panel() {
     // La primera vez: un paso corto para la iglesia, que se puede saltar.
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), (1920, 1080)], false);
-    e.app.bienvenida = true;
+    e.app.abrir_guia();
+    for (i, nombre) in ["bienvenida", "guia-fondo", "guia-pantallas", "guia-practica"].into_iter().enumerate() {
+        if i > 0 {
+            let _ = e.app.update(Msj::Guia(Toque::Siguiente));
+        }
+        if i == 3 {
+            for m in [Mensaje::Escribir("jn316".into()), Mensaje::Enter] {
+                let _ = e.app.update(Msj::Guia(Toque::Practica(m)));
+            }
+            for ms in [3_600_000, 7_200_000] {
+                let _ = e.app.update(Msj::Guia(Toque::Practica(Mensaje::Tic(ms))));
+            }
+        }
+        r.push(sacar_panel(&mut e, &format!("panel-1366x768-{nombre}")));
+    }
+    // En la ventana más chica, con un color propio elegido.
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(800, 600)], false);
+    e.app.abrir_guia();
+    let _ = e.app.update(Msj::Guia(Toque::Siguiente));
+    let _ = e.app.update(Msj::ElegirColor([0x12, 0x37, 0x2A]));
+    r.push(sacar_panel(&mut e, "panel-minimo-guia-fondo"));
+    let _ = e.app.update(Msj::Guia(Toque::Saltar));
     e.enviar(Mensaje::EditarIglesia);
-    r.push(sacar_panel(&mut e, "panel-1366x768-bienvenida"));
+    r.push(sacar_panel(&mut e, "panel-minimo-ajustes"));
     // Pantallas duplicadas: aviso con «Extender».
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), (1366, 768)], true);
@@ -969,26 +993,6 @@ fn capturas_el_nombre_del_logo_conserva_las_tildes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Ronda 24: un logo diez veces más ancho que alto (o al revés) se rechaza: su
-/// placa pediría cientos de megas (4096×1 serían 1,7 GB) y tumbaría la app.
-#[test]
-fn capturas_un_logo_demasiado_alargado_se_rechaza() {
-    let dir = carpeta("logo-alargado");
-    let png = |w: u32, h: u32| {
-        let r = dir.join(format!("{w}x{h}.png"));
-        versebeam::captura::guardar_png(&r, &vec![200; (w * h * 4) as usize], w, h).expect("png");
-        r
-    };
-    assert!(versebeam::captura::leer_logo(&png(400, 40)).is_some(), "10 a 1 sí entra");
-    assert!(versebeam::captura::leer_logo(&png(4096, 8)).is_none(), "4096×8");
-    assert!(versebeam::captura::leer_logo(&png(8, 400)).is_none(), "8×400");
-    let svg = dir.join("fino.svg");
-    std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" width="10000" height="1"><rect width="10000" height="1" fill="#e0e0e0"/></svg>"##)
-        .expect("svg");
-    assert!(versebeam::captura::leer_logo(&svg).is_none(), "svg 10000×1");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 fn aviso_largo(veces: usize) -> String {
     "No se pudo guardar la portada por un error del disco. ".repeat(veces)
 }
@@ -1167,19 +1171,37 @@ fn capturas_con_nuevas_se_acepta_lo_que_cambio() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// La marca también está en la app: la bienvenida muestra el ícono de
-/// cuadritos y, en Ajustes, lo marcado va en el celeste de la marca.
+/// Cerrar la ventana con Ajustes abierto pregunta, y la pregunta se ve: antes
+/// quedaba debajo del formulario y parecía que el botón no andaba.
 #[test]
-fn capturas_la_marca_celeste_en_bienvenida_y_ajustes() {
+fn capturas_la_pregunta_de_cerrar_se_ve_con_ajustes_abierto() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::EditarIglesia);
+    let formulario = e.panel().0;
+    e.enviar(Mensaje::Cerrar);
+    assert!(e.panel().0 != formulario, "la pregunta quedó escondida");
+    // Cancelarla devuelve el formulario como estaba.
+    e.enviar(Mensaje::Cancelar);
+    assert!(e.panel().0 == formulario, "cancelar la pregunta cerró el formulario");
+}
+
+/// La marca también está en la app: la guía de la primera vez muestra el
+/// ícono de cuadritos y, en Ajustes, lo marcado va en el celeste de la marca.
+#[test]
+fn capturas_la_marca_celeste_en_la_guia_y_en_ajustes() {
     let _t = turno();
     let celestes = |px: &[u8]| px.chunks(4).filter(|p| p[0] < 100 && p[1] > 150 && p[2] > 180).count();
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), (1920, 1080)], false);
-    e.app.bienvenida = true;
-    e.enviar(Mensaje::EditarIglesia);
+    e.app.abrir_guia();
     let n = celestes(&e.panel().0);
-    assert!(n > 6, "la bienvenida no muestra el ícono ({n} píxeles celestes)");
-    e.app.bienvenida = false;
+    assert!(n > 6, "la guía no muestra el ícono ({n} píxeles celestes)");
+    let _ = e.app.update(Msj::Guia(Toque::Saltar));
+    e.enviar(Mensaje::EditarIglesia);
     assert!(e.app.borrador_novedades, "«avisar versiones nuevas» viene marcado");
     let n = celestes(&e.panel().0);
     assert!(n > 150, "la casilla marcada no va en celeste ({n} píxeles celestes)");

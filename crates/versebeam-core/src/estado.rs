@@ -8,29 +8,59 @@ use crate::textos::{t, tf};
 use crate::{
     Biblia,
     cita::{self, Lectura, Pasaje},
+    color::Rgb,
     libros::LIBROS,
     maqueta::{Diapositiva, Medidor, TAMANOS},
 };
 use std::sync::Arc;
 
-/// Detrás del versículo: el grabado del libro, oscuro o claro.
+/// El fondo que eligió la iglesia: un color o una foto suya.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Propio {
+    Color(Rgb),
+    /// La huella de la foto: la imagen la tiene la app.
+    Foto(u64),
+}
+
+impl Propio {
+    /// Cómo se escribe en el archivo de preferencias.
+    pub fn a_texto(self) -> String {
+        match self {
+            Propio::Color([r, g, b]) => format!("color {r:02x}{g:02x}{b:02x}"),
+            Propio::Foto(h) => format!("foto {h:016x}"),
+        }
+    }
+
+    pub fn de_texto(t: &str) -> Option<Self> {
+        match t.trim().split_once(' ')? {
+            ("color", c) => crate::color::de_hex(c).map(Propio::Color),
+            ("foto", h) => u64::from_str_radix(h, 16).ok().map(Propio::Foto),
+            _ => None,
+        }
+    }
+}
+
+/// Detrás del versículo: el grabado del libro, oscuro, claro o el propio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Fondo {
     #[default]
     Lamina,
     Oscuro,
     Claro,
+    Propio(Propio),
 }
 
 impl Fondo {
+    /// Los que trae la app.
     pub const TODOS: [Fondo; 3] = [Fondo::Lamina, Fondo::Oscuro, Fondo::Claro];
 
-    /// Ctrl T: el siguiente.
-    pub fn siguiente(self) -> Self {
+    /// Ctrl T: el siguiente. El propio va al final, si hay.
+    pub fn siguiente(self, propio: Option<Propio>) -> Self {
         match self {
             Fondo::Lamina => Fondo::Oscuro,
             Fondo::Oscuro => Fondo::Claro,
-            Fondo::Claro => Fondo::Lamina,
+            Fondo::Claro => propio.map_or(Fondo::Lamina, Fondo::Propio),
+            Fondo::Propio(_) => Fondo::Lamina,
         }
     }
 
@@ -44,6 +74,7 @@ impl Fondo {
             Fondo::Lamina => "lamina",
             Fondo::Oscuro => "oscuro",
             Fondo::Claro => "claro",
+            Fondo::Propio(_) => "propio",
         }
     }
 }
@@ -90,6 +121,9 @@ pub enum Mensaje {
     /// Ctrl T: el fondo siguiente.
     Fondo,
     ElegirFondo(Fondo),
+    /// Ajustes guardó (o quitó) el fondo propio. Mientras se presenta no
+    /// cambia lo que se ve: sale con Ctrl T.
+    FondoPropio(Option<Propio>),
     /// F5 o el botón Presentar.
     Presentar,
     /// F6 o el botón Portada: el nombre de la iglesia en el proyector.
@@ -277,6 +311,8 @@ pub struct Estado {
     pub pantallas: Pantallas,
     pub elegida: Option<u32>,
     pub fondo: Fondo,
+    /// El fondo que eligió la iglesia, si eligió uno.
+    pub propio: Option<Propio>,
     pub tamano: i8,
     /// Ver al abrir si hay una versión nueva (se apaga en Ajustes).
     pub buscar_novedades: bool,
@@ -313,6 +349,7 @@ impl Estado {
         crate::preferencias::Preferencias {
             capitulo: self.capitulo.unwrap_or((JUAN, 3)),
             fondo: self.fondo,
+            propio: self.propio,
             tamano: self.tamano,
             buscar_novedades: self.buscar_novedades,
             logo_en_esquina: self.logo_en_esquina,
@@ -326,6 +363,7 @@ impl Estado {
             self.capitulo = Some((libro, cap));
         }
         self.fondo = p.fondo;
+        self.propio = p.propio;
         self.tamano = p.tamano.clamp(*TAMANOS.start(), *TAMANOS.end());
         self.buscar_novedades = p.buscar_novedades;
         self.logo_en_esquina = p.logo_en_esquina;
@@ -348,6 +386,7 @@ impl Estado {
             pantallas: Pantallas::default(),
             elegida: None,
             fondo: Fondo::Lamina,
+            propio: None,
             tamano: 0,
             buscar_novedades: true,
             novedad: None,
@@ -532,6 +571,12 @@ impl Estado {
                 self.mostrar_superpuesta();
                 self.mover(matches!(m, Mensaje::Siguiente));
             }
+            // La pregunta va encima del formulario: se contesta primero. La
+            // proyección no vuelve a tapar: el formulario sigue abierto.
+            Mensaje::Escape if self.editar_iglesia && self.confirmar.is_some() => {
+                self.confirmar = None;
+                self.destapada = false;
+            }
             Mensaje::Escape if self.editar_iglesia => self.editar_iglesia = false,
             Mensaje::Escape => {
                 // Con las pantallas duplicadas la iglesia ve lo mismo que el
@@ -551,13 +596,28 @@ impl Estado {
             }
             Mensaje::Negro => self.alternar_negro(),
             Mensaje::Letra(d) => self.tamano = (self.tamano + d.signum()).clamp(*TAMANOS.start(), *TAMANOS.end()),
-            Mensaje::Fondo => self.fondo = self.fondo.siguiente(),
-            Mensaje::ElegirFondo(f) => self.fondo = f,
+            Mensaje::Fondo => self.fondo = self.fondo.siguiente(self.propio),
+            Mensaje::ElegirFondo(f) => {
+                self.fondo = f;
+                if let Fondo::Propio(p) = f {
+                    self.propio = Some(p);
+                }
+            }
+            Mensaje::FondoPropio(p) => {
+                let cambio = self.propio != p;
+                self.propio = p;
+                match (p, self.fondo) {
+                    _ if self.presentando() => {}
+                    (Some(p), _) if cambio => self.fondo = Fondo::Propio(p),
+                    (None, Fondo::Propio(_)) => self.fondo = Fondo::Lamina,
+                    _ => {}
+                }
+            }
             Mensaje::Presentar => self.presentar(),
             Mensaje::Portada => self.mostrar_portada(),
             Mensaje::EditarIglesia => {
                 // El formulario muestra el aviso: uno viejo no tiene qué hacer ahí.
-                self.editar_iglesia = true;
+                self.abrir_formulario();
                 self.aviso = None;
             }
             // Una letra que las fuentes no tienen no se borra en silencio:
@@ -662,9 +722,10 @@ impl Estado {
             Mensaje::Cancelar => {
                 // El botón no cambia lo que se ve (ADR 0002): el panel queda a
                 // la vista y Esc vuelve a tapar.
-                self.confirmar = None;
                 self.destapada = false;
-                self.editar_iglesia = false;
+                if self.confirmar.take().is_none() {
+                    self.editar_iglesia = false;
+                }
             }
             Mensaje::Cerrar => {
                 if self.en_vivo_visible() {
@@ -828,6 +889,14 @@ impl Estado {
         }
     }
 
+    /// Abrir el formulario deja sin efecto la pregunta que hubiera: si no,
+    /// volvería a aparecer sola al cerrarlo.
+    fn abrir_formulario(&mut self) {
+        self.editar_iglesia = true;
+        self.confirmar = None;
+        self.destapada = false;
+    }
+
     /// F6: la portada sale solo presentando y solo con datos guardados.
     fn mostrar_portada(&mut self) {
         if self.sesion.is_none() {
@@ -842,7 +911,7 @@ impl Estado {
                 self.aviso = Some(t("aviso.portada_duplicadas").into());
                 return;
             }
-            self.editar_iglesia = true;
+            self.abrir_formulario();
             // Con una sola pantalla el formulario estaría detrás de la
             // proyección; con las pantallas duplicadas, correrla le mostraría
             // el panel a la iglesia.
@@ -1081,6 +1150,9 @@ fn suave(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+
+#[cfg(test)]
+mod explorar;
 
 #[cfg(test)]
 mod pruebas {

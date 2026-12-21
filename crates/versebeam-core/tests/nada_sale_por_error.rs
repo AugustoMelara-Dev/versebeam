@@ -4,13 +4,16 @@
 //! versión nueva nunca aparece ni se busca ni se instala mientras se presenta.
 
 mod comun;
+#[path = "comun/puede_cambiar.rs"]
+mod permiso;
 
 use comun::Azar;
+use permiso::puede_cambiar;
 use std::sync::Arc;
 use versebeam_core::{
     Biblia,
     cita::{self, Lectura},
-    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje},
+    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Propio},
     maqueta::Medidor,
 };
 
@@ -63,8 +66,10 @@ const CONSULTAS: [&str; 24] = [
     "job 39:30",
 ];
 
+const PROPIOS: [Option<Propio>; 3] = [None, Some(Propio::Color([200, 180, 90])), Some(Propio::Foto(7))];
+
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(28) {
+    match r.hasta(30) {
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -104,45 +109,10 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
             _ => Mensaje::Actualizar,
         },
         24 => Mensaje::ElegirFondo(*r.de(&Fondo::TODOS)),
+        26 => Mensaje::FondoPropio(*r.de(&PROPIOS)),
+        27 => Mensaje::ElegirFondo(Fondo::Propio(Propio::Foto(r.n() % 3))),
         25 => Mensaje::Capitulo(if r.hasta(2) == 0 { 1 } else { -1 }),
         _ => Mensaje::Tic(r.n() % 100_000),
-    }
-}
-
-/// ¿Puede este mensaje cambiar lo que se ve? (`docs/adr/0002-nada-sale-por-error.md`)
-fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
-    match m {
-        Mensaje::Enter
-        | Mensaje::Siguiente
-        | Mensaje::Anterior
-        | Mensaje::Negro
-        | Mensaje::Letra(_)
-        | Mensaje::Fondo
-        | Mensaje::ElegirFondo(_)
-        | Mensaje::Presentar
-        | Mensaje::Portada
-        | Mensaje::Confirmar => true,
-        Mensaje::Escape => consulta_vacia,
-        // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
-        // remoto llega como `Negro`).
-        Mensaje::Escribir(_) => false,
-        // Sin `_`: un mensaje nuevo no compila hasta que se decide acá.
-        Mensaje::Clic { .. }
-        | Mensaje::ElegirOpcion(_)
-        | Mensaje::Capitulo(_)
-        | Mensaje::EditarIglesia
-        | Mensaje::GuardarIglesia(_)
-        | Mensaje::CambiarBiblia
-        | Mensaje::BibliaLeida(_)
-        | Mensaje::Pantallas(_)
-        | Mensaje::ElegirPantalla(_)
-        | Mensaje::Extender
-        | Mensaje::Cancelar
-        | Mensaje::Cerrar
-        | Mensaje::Tic(_)
-        | Mensaje::BuscarNovedades
-        | Mensaje::Novedad(_)
-        | Mensaje::Actualizar => false,
     }
 }
 
@@ -189,6 +159,7 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                                 otro => format!("{otro:?}"),
                             });
                             let iglesia = e.iglesia.clone();
+                            let fondo = e.fondo;
                             let presentaba = e.presentando();
                             let efectos = e.actualizar(m.clone());
                             pasos += 1;
@@ -204,6 +175,9 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                                 }
                             } else if !puede_cambiar(&m, vacia) && despues != antes {
                                 fallas.push(falla("cambió el proyector sin que el operador lo mandara"));
+                            }
+                            if matches!(m, Mensaje::FondoPropio(_)) && presentaba && e.fondo != fondo {
+                                fallas.push(falla("guardar el fondo propio cambió lo que se ve"));
                             }
                             if m == Mensaje::Enter && listo.is_none() && despues != antes {
                                 fallas.push(falla("Enter sin nada listo cambió el proyector"));

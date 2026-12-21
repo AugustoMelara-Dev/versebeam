@@ -15,7 +15,8 @@ use std::time::Instant;
 use versebeam_core::{
     Biblia,
     cita::Lectura,
-    estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas},
+    color,
+    estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas, Propio},
     maqueta::{TAMANOS, fuentes},
 };
 
@@ -198,8 +199,23 @@ pub fn captura(args: &[String]) -> Result<String, String> {
         None | Some("lamina") => Fondo::Lamina,
         Some("oscuro") => Fondo::Oscuro,
         Some("claro") => Fondo::Claro,
-        Some(o) => return Err(format!("Fondo desconocido «{o}»: usá lamina, oscuro o claro.")),
+        Some(c) if c.starts_with('#') => {
+            let c = color::de_hex(c).ok_or_else(|| format!("Color inválido «{c}»: usá uno como #1a2b3c."))?;
+            Fondo::Propio(Propio::Color(c))
+        }
+        Some(r) if Path::new(r).is_file() => {
+            let foto = crate::imagen::Foto::leer(Path::new(r)).map_err(|x| format!("«{r}»: {x}."))?;
+            let p = Propio::Foto(foto.huella);
+            e.app.fotos.push(foto);
+            Fondo::Propio(p)
+        }
+        Some(o) => {
+            return Err(format!(
+                "Fondo desconocido «{o}»: usá lamina, oscuro, claro, un color (#1a2b3c) o una imagen que exista."
+            ));
+        }
     };
+    e.app.preparar();
     let letra: i8 = valor("--letra").map_or(Ok(0), |l| {
         l.parse()
             .ok()
@@ -449,58 +465,6 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
     std::fs::create_dir_all(salida).map_err(|x| x.to_string())?;
     std::fs::write(salida.join("tiempos.txt"), &informe).map_err(|x| x.to_string())?;
     Ok(informe)
-}
-
-/// Lee un PNG como RGBA. Devuelve `None` si no es un PNG o pasa de 4096 px.
-/// Lee el logo de la iglesia, PNG o SVG, como RGBA. Un SVG se dibuja a 512 px
-/// de alto (o menos, si es muy ancho).
-pub fn leer_logo(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
-    let svg = ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-    let (rgba, w, h) = if svg { leer_svg(ruta)? } else { leer_png(ruta)? };
-    // Más de 10 a 1: la placa del logo pediría cientos de megas (y en la
-    // esquina o la portada sería una raya).
-    (u64::from(w) <= 10 * u64::from(h) && u64::from(h) <= 10 * u64::from(w)).then_some((rgba, w, h))
-}
-
-fn leer_svg(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
-    let datos = std::fs::read(ruta).ok()?;
-    let arbol = resvg::usvg::Tree::from_data(&datos, &resvg::usvg::Options::default()).ok()?;
-    let t = arbol.size();
-    let escala = (512.0 / t.height()).min(2048.0 / t.width());
-    let (w, h) = ((t.width() * escala).ceil() as u32, (t.height() * escala).ceil() as u32);
-    let mut lienzo = resvg::tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
-    resvg::render(&arbol, resvg::tiny_skia::Transform::from_scale(escala, escala), &mut lienzo.as_mut());
-    // tiny-skia guarda el color multiplicado por la opacidad; iced lo quiere sin multiplicar.
-    let rgba = lienzo
-        .pixels()
-        .iter()
-        .flat_map(|p| {
-            let c = p.demultiply();
-            [c.red(), c.green(), c.blue(), c.alpha()]
-        })
-        .collect();
-    Some((rgba, lienzo.width(), lienzo.height()))
-}
-
-pub fn leer_png(ruta: &Path) -> Option<(Vec<u8>, u32, u32)> {
-    let mut d = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(ruta).ok()?));
-    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut r = d.read_info().ok()?;
-    let (w, h) = (r.info().width, r.info().height);
-    if w > 4096 || h > 4096 {
-        return None;
-    }
-    let mut buf = vec![0; r.output_buffer_size()?];
-    let info = r.next_frame(&mut buf).ok()?;
-    buf.truncate(info.buffer_size());
-    let rgba = match info.color_type {
-        png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => buf.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
-        png::ColorType::GrayscaleAlpha => buf.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
-        png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        png::ColorType::Indexed => return None,
-    };
-    Some((rgba, w, h))
 }
 
 #[derive(Default)]

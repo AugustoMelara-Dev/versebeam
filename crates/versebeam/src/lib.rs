@@ -5,6 +5,9 @@
 
 pub mod app;
 pub mod captura;
+pub mod guia;
+pub mod imagen;
 pub mod laminas;
 pub mod sistema;
 pub mod vista;
+mod vista_guia;

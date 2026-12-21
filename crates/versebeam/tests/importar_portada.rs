@@ -21,7 +21,7 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
         let mut e = Estado::new(Arc::new(Biblia::rv1909()));
         e.iglesia = Some(Iglesia { nombre: nombre.into(), ciudad: "Lima".into() });
         let r = base.join(archivo);
-        sistema::exportar(&r, &e, None).expect("exportar");
+        sistema::exportar(&r, &e, None, None).expect("exportar");
         r
     };
     let importar = |r| {
@@ -60,7 +60,7 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
         e.actualizar(versebeam_core::estado::Mensaje::Letra(1));
     }
     let claro = base.join("claro.config");
-    sistema::exportar(&claro, &e, None).expect("exportar");
+    sistema::exportar(&claro, &e, None, None).expect("exportar");
     let mut en = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     en.enviar(versebeam_core::estado::Mensaje::Presentar);
     en.enviar(versebeam_core::estado::Mensaje::Escribir("jn316".into()));
@@ -89,7 +89,7 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
     let con_logo = Iglesia { nombre: "Iglesia con logo".into(), ciudad: String::new() };
     let guardado = sistema::guardar_iglesia(&con_logo, Some(&svg)).expect("guardar").expect("logo guardado");
     let sin_portada = base.join("sin-portada.config");
-    sistema::exportar(&sin_portada, &Estado::new(Arc::new(Biblia::rv1909())), None).expect("exportar");
+    sistema::exportar(&sin_portada, &Estado::new(Arc::new(Biblia::rv1909())), None, None).expect("exportar");
     let mut en = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     en.app.estado.iglesia = Some(con_logo.clone());
     en.app.logo = versebeam::app::Logo::leer(guardado.clone());
@@ -104,7 +104,7 @@ fn importar_la_portada_pasa_por_las_reglas_del_formulario() {
     let otra = base.join("otra.config");
     let mut e = Estado::new(Arc::new(Biblia::rv1909()));
     e.iglesia = Some(Iglesia { nombre: "Iglesia Importada".into(), ciudad: String::new() });
-    sistema::exportar(&otra, &e, None).expect("exportar");
+    sistema::exportar(&otra, &e, None, None).expect("exportar");
     for cerrar_con_esc in [false, true] {
         let mut en = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
         en.app.estado.iglesia = Some(con_logo.clone());

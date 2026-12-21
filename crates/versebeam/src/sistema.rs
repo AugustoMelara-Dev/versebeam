@@ -1,6 +1,7 @@
 //! Todo lo que depende del sistema operativo: pantallas, ventanas, archivos.
 
 use crate::app::Msj;
+use crate::imagen::{Foto, Logo};
 use iced::futures::{SinkExt, Stream, channel::mpsc};
 use iced::{Point, Task, window};
 use std::path::PathBuf;
@@ -272,34 +273,26 @@ pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Op
     let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let viejos = ["logo.png", "logo.svg"].map(|n| dir.join(n));
-    // El logo se revisa antes de escribir nada: si no sirve, no se guarda ni
-    // el nombre.
-    if let Some(r) = logo
-        && !viejos.iter().any(|v| v == r)
-    {
-        crate::captura::leer_logo(r).ok_or(t("error.logo"))?;
-    }
+    // El logo se lee entero antes de escribir nada: si no sirve, no se guarda
+    // ni el nombre.
+    let nuevo = match logo.filter(|r| !viejos.iter().any(|v| v == r)) {
+        Some(r) => Some(crate::imagen::para_guardar(std::fs::read(r).map_err(|_| t("error.leer"))?)?),
+        None => None,
+    };
     let limpio = |t: &str| t.replace(['\t', '\n', '\r'], " ");
     let texto = format!("nombre\t{}\nciudad\t{}\n", limpio(&i.nombre), limpio(&i.ciudad));
     std::fs::write(dir.join("portada.txt"), texto).map_err(|e| e.to_string())?;
-    match logo {
-        None => {
-            for v in &viejos {
-                let _ = std::fs::remove_file(v);
-            }
-            Ok(None)
-        }
-        Some(r) if viejos.iter().any(|v| v == r) => Ok(Some(r.to_path_buf())),
-        Some(r) => {
-            let ext = if r.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
-            let destino = dir.join(format!("logo.{ext}"));
-            std::fs::copy(r, &destino).map_err(|e| e.to_string())?;
-            for v in viejos.iter().filter(|v| **v != destino) {
-                let _ = std::fs::remove_file(v);
-            }
-            Ok(Some(destino))
-        }
+    if logo.is_some() && nuevo.is_none() {
+        return Ok(logo.map(std::path::Path::to_path_buf));
     }
+    let destino = nuevo.as_ref().map(|(_, ext)| dir.join(format!("logo.{ext}")));
+    if let (Some((datos, _)), Some(destino)) = (&nuevo, &destino) {
+        std::fs::write(destino, datos).map_err(|e| e.to_string())?;
+    }
+    for v in viejos.iter().filter(|v| Some(*v) != destino.as_ref()) {
+        let _ = std::fs::remove_file(v);
+    }
+    Ok(destino)
 }
 
 // ─────────────────────────── Versiones nuevas ───────────────────────────
@@ -408,7 +401,7 @@ pub fn primera_vez() -> bool {
 }
 
 /// Guarda en un solo archivo la portada, el logo y las preferencias.
-pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Logo>) -> Result<(), String> {
+pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&Logo>, foto: Option<&Foto>) -> Result<(), String> {
     let logo = match logo {
         Some(l) => {
             let ext = if l.ruta.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
@@ -416,7 +409,8 @@ pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Lo
         }
         None => None,
     };
-    let paquete = Paquete { iglesia: e.iglesia.clone(), preferencias: e.preferencias(), logo };
+    let foto = foto.map(|f| std::fs::read(&f.ruta)).transpose().map_err(|e| e.to_string())?;
+    let paquete = Paquete { iglesia: e.iglesia.clone(), preferencias: e.preferencias(), logo, foto };
     std::fs::write(ruta, paquete.a_texto()).map_err(|e| e.to_string())
 }
 
@@ -444,6 +438,10 @@ pub fn importar(ruta: &std::path::Path) -> Result<(Paquete, Option<PathBuf>), St
             None => None,
         },
     };
+    if let Some(datos) = &paquete.foto {
+        // Se guarda tal cual: su huella es la que dicen las preferencias.
+        std::fs::write(dir.join(FOTO), datos).map_err(|e| e.to_string())?;
+    }
     guardar_preferencias(&paquete.preferencias);
     Ok((paquete, logo))
 }
@@ -471,14 +469,59 @@ pub fn elegir_que_importar() -> Task<Msj> {
     })
 }
 
-/// Diálogo para elegir el logo de la iglesia (PNG).
+/// Diálogo para elegir el logo de la iglesia.
 pub fn elegir_logo() -> Task<Msj> {
     Task::future(async {
         let archivo = rfd::AsyncFileDialog::new()
             .set_title(t("dialogo.logo"))
-            .add_filter(t("dialogo.logo_filtro"), &["png", "svg"])
+            .add_filter(t("dialogo.imagen_filtro"), &crate::imagen::EXTENSIONES)
             .pick_file()
             .await;
         Msj::LogoElegido(archivo.map(|a| a.path().to_path_buf()))
+    })
+}
+
+/// La foto del fondo propio, en la carpeta de configuración.
+const FOTO: &str = "fondo.jpg";
+
+/// Guarda la foto elegida (derecha y de un tamaño razonable) y la lee.
+pub fn guardar_foto(ruta: &std::path::Path) -> Result<Foto, String> {
+    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
+    let datos = std::fs::read(ruta).map_err(|_| t("error.leer"))?;
+    let jpg = crate::imagen::foto_para_guardar(&datos)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let destino = dir.join(FOTO);
+    std::fs::write(&destino, jpg).map_err(|e| e.to_string())?;
+    Ok(Foto::leer(&destino)?)
+}
+
+pub fn foto_guardada() -> Option<Foto> {
+    Foto::leer(&carpeta_config()?.join(FOTO)).ok()
+}
+
+/// Corre algo lento en otro hilo.
+async fn en_otro_hilo<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.await.ok()
+}
+
+/// Al abrir: la foto se lee aparte, el panel no la espera.
+pub fn leer_foto() -> Task<Msj> {
+    Task::perform(en_otro_hilo(foto_guardada), |f| Msj::FotoLeida(f.flatten()))
+}
+
+pub fn elegir_foto() -> Task<Msj> {
+    Task::future(async {
+        let archivo = rfd::AsyncFileDialog::new()
+            .set_title(t("dialogo.foto"))
+            .add_filter(t("dialogo.imagen_filtro"), &crate::imagen::EXTENSIONES)
+            .pick_file()
+            .await;
+        let Some(a) = archivo else { return Msj::FotoElegida(None) };
+        let ruta = a.path().to_path_buf();
+        Msj::FotoElegida(en_otro_hilo(move || Foto::leer(&ruta).map_err(str::to_owned)).await)
     })
 }

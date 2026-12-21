@@ -11,7 +11,7 @@ license.workspace = true
 display-info = "0.5"
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "advanced", "canvas", "image-without-codecs", "svg"] }
 iced_runtime = "0.14"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "ico", "tiff"] }
 png = "0.18"
 resvg = "0.45"
 rfd = "0.15"

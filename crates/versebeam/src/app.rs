@@ -1,5 +1,8 @@
 //! La app: un solo estado, la ventana del panel y la de proyección.
 
+use crate::guia::{Guia, Paso, Toque};
+use crate::imagen::Foto;
+pub use crate::imagen::Logo;
 use crate::{laminas::Laminas, sistema, vista};
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use iced::widget::image;
@@ -11,8 +14,8 @@ use std::time::Instant;
 use versebeam_core::estado::revisar_iglesia;
 use versebeam_core::textos::{t, tf};
 use versebeam_core::{
-    Biblia,
-    estado::{Cuadro, Efecto, Estado, Iglesia, Mensaje, Pantalla},
+    Biblia, color,
+    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Pantalla, Propio},
     icono,
     maqueta::fuentes,
     preferencias::Preferencias,
@@ -24,56 +27,32 @@ pub const NOMBRE: &str = "nombre";
 /// La parte de Ajustes que se desplaza.
 pub const AJUSTES: &str = "ajustes";
 pub const CIUDAD: &str = "ciudad";
+/// El buscador de la práctica.
+pub const PRACTICA: &str = "practica";
 
-/// El logo de la iglesia (opcional), ya leído.
-#[derive(Debug, Clone)]
-pub struct Logo {
-    pub imagen: image::Handle,
-    pub ancho: u32,
-    pub alto: u32,
-    pub ruta: PathBuf,
-    /// Luminancia media de lo que se ve del logo (para decidir la placa).
-    pub luminancia: f32,
-    /// La placa blanca y la oscura, ya con la forma del logo más su margen.
-    /// Son imágenes y no trazos: así quedan encima de la lámina.
-    pub placas: [image::Handle; 2],
-}
-
-/// Margen de la placa alrededor del logo, en fracción del alto del logo.
-pub const MARGEN_PLACA: f32 = 0.14;
-
-impl Logo {
-    pub fn leer(ruta: PathBuf) -> Option<Self> {
-        let (rgba, ancho, alto) = crate::captura::leer_logo(&ruta)?;
-        let luminancia = versebeam_core::iglesia::luminancia_media(&rgba).unwrap_or(1.0);
-        let placas = [[255, 255, 255], [0x05, 0x09, 0x0d]].map(|c| placa(ancho as f32 / alto.max(1) as f32, c));
-        Some(Self { imagen: image::Handle::from_rgba(ancho, alto, rgba), ancho, alto, ruta, luminancia, placas })
-    }
-}
-
-/// Un rectángulo redondeado del color dado, con bordes suaves.
-fn placa(aspecto: f32, color: [u8; 3]) -> image::Handle {
-    let alto_logo = 200.0;
-    let m = alto_logo * MARGEN_PLACA;
-    let (w, h) = ((alto_logo * aspecto + 2.0 * m).round().max(1.0) as u32, (alto_logo + 2.0 * m).round() as u32);
-    let radio = m * 0.6;
-    let mut px = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            // Distancia al rectángulo interior: fuera de las esquinas es 0.
-            let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
-            let dx = (radio - cx).max(cx - (w as f32 - radio)).max(0.0);
-            let dy = (radio - cy).max(cy - (h as f32 - radio)).max(0.0);
-            let d = (dx * dx + dy * dy).sqrt();
-            let a = (radio - d + 0.5).clamp(0.0, 1.0);
-            px.extend_from_slice(&[color[0], color[1], color[2], (a * 255.0).round() as u8]);
-        }
-    }
-    image::Handle::from_rgba(w, h, px)
+/// Como `t`, pero con dueño.
+fn t_(clave: &str) -> String {
+    t(clave).to_owned()
 }
 
 pub fn icono_ventana() -> Option<window::Icon> {
     window::icon::from_rgba(icono::pixeles(64), 64, 64).ok()
+}
+
+/// El fondo propio que se está eligiendo.
+#[derive(Debug, Clone)]
+pub enum BorradorFondo {
+    Color(color::Rgb),
+    Foto(Foto),
+}
+
+impl BorradorFondo {
+    pub fn propio(&self) -> Propio {
+        match self {
+            BorradorFondo::Color(c) => Propio::Color(*c),
+            BorradorFondo::Foto(f) => Propio::Foto(f.huella),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +85,17 @@ pub enum Msj {
     Importar,
     Importado(Option<PathBuf>),
     GuardarPortada,
+    ElegirFoto,
+    /// La foto elegida, ya leída; `None` si se canceló.
+    FotoElegida(Option<Result<Foto, String>>),
+    /// Un color de los que se ofrecen.
+    ElegirColor(color::Rgb),
+    /// Lo escrito en el campo del color.
+    EscribirColor(String),
+    QuitarFondo,
+    /// Al abrir: la foto guardada, si todavía está.
+    FotoLeida(Option<Foto>),
+    Guia(Toque),
     Nada,
 }
 
@@ -118,8 +108,20 @@ pub const MINIMO_PANEL: (u32, u32) = (960, 600);
 
 pub struct App {
     pub estado: Estado,
-    /// El formulario se abrió solo, la primera vez que se usa la app.
-    pub bienvenida: bool,
+    /// La guía de la primera vez, mientras está abierta.
+    pub guia: Option<Guia>,
+    /// La portada de la guía, ya medida.
+    pub portada_guia: Option<(Cuadro, (ClavePortada, versebeam_core::maqueta::Portada))>,
+    /// Las fotos de fondo leídas: la guardada y, si es otra, la que se ve.
+    pub fotos: Vec<Foto>,
+    pub borrador_fondo: Option<BorradorFondo>,
+    pub borrador_color: String,
+    /// Juan 3:16 como se vería con el fondo que se está eligiendo.
+    pub muestra: Option<Cuadro>,
+    /// El logo elegido en el formulario, ya leído (para mostrarlo).
+    pub logo_previo: Option<Logo>,
+    /// Lo último que se mandó a guardar quedó guardado.
+    guardado: bool,
     pub borrador_esquina: bool,
     pub borrador_novedades: bool,
     /// Lo último que se guardó de las preferencias; `None` si esta instancia no
@@ -185,7 +187,14 @@ impl App {
         let icono = image::Handle::from_rgba(96, 96, icono::pixeles(96));
         let mut app = Self {
             estado,
-            bienvenida: false,
+            guia: None,
+            portada_guia: None,
+            fotos: Vec::new(),
+            borrador_fondo: None,
+            borrador_color: String::new(),
+            muestra: None,
+            logo_previo: None,
+            guardado: false,
             borrador_esquina: false,
             borrador_novedades: true,
             preferencias: None,
@@ -228,20 +237,21 @@ impl App {
         });
         let mut app = Self::new(Estado::new(Arc::new(Biblia::vacia("Reina-Valera 1909"))));
         let mut novedades = Task::none();
+        let mut foto = Task::none();
         if let Some((iglesia, logo)) = sistema::leer_iglesia() {
             app.estado.iglesia = Some(iglesia);
             app.logo = logo.and_then(Logo::leer);
         }
+        let primera_vez = app.medir_arranque.is_none() && sistema::primera_vez();
         if app.medir_arranque.is_none() {
-            let primera_vez = sistema::primera_vez();
             let p = sistema::leer_preferencias();
             app.estado.aplicar(&p);
+            if let Some(Propio::Foto(_)) = p.propio {
+                foto = sistema::leer_foto();
+            }
             app.preferencias = Some(p);
             if primera_vez {
-                // Un paso corto que se puede saltar: nombre, ciudad y logo.
-                app.bienvenida = true;
-                app.estado.actualizar(Mensaje::EditarIglesia);
-                app.abrir_formulario();
+                app.abrir_guia();
             }
             // Recién actualizada: qué cambió, una sola vez.
             let ahora = env!("CARGO_PKG_VERSION");
@@ -264,7 +274,15 @@ impl App {
         });
         app.panel = Some(id);
         let tarea = abrir.then(|id| window::raw_id::<Msj>(id).map(Msj::PanelAbierto));
-        (app, Task::batch([leer, novedades, tarea.chain(operation::focus(BUSCAR))]))
+        (
+            app,
+            Task::batch([
+                leer,
+                novedades,
+                foto,
+                tarea.chain(operation::focus(if primera_vez { NOMBRE } else { BUSCAR })),
+            ]),
+        )
     }
 
     /// Milisegundos desde que arrancó la app (el reloj del estado).
@@ -275,6 +293,8 @@ impl App {
     /// Deja listo lo que la vista va a dibujar: las láminas decodificadas y
     /// el nombre de la iglesia medido para la portada.
     pub fn preparar(&mut self) {
+        self.preparar_fondos();
+        self.preparar_guia();
         self.laminas.preparar(&self.estado, self.listo.as_ref());
         if !self.estado.presentando() {
             self.ultimo = None;
@@ -327,6 +347,56 @@ impl App {
         }
     }
 
+    /// Corta las fotos a la forma de la pantalla y suelta las que no se usan.
+    fn preparar_fondos(&mut self) {
+        let (propio, fondo) = (self.estado.propio, self.estado.fondo);
+        let guia = self.guia.as_ref().map(|g| g.fondo);
+        self.fotos.retain(|f| {
+            let p = Propio::Foto(f.huella);
+            propio == Some(p) || fondo == Fondo::Propio(p) || guia == Some(Fondo::Propio(p))
+        });
+        let pantalla = self.estado.resolucion();
+        for f in &mut self.fotos {
+            f.preparar(pantalla);
+        }
+        if let Some(BorradorFondo::Foto(f)) = &mut self.borrador_fondo {
+            f.preparar(pantalla);
+        }
+    }
+
+    /// Lo que dibujan la guía y la muestra de Ajustes.
+    fn preparar_guia(&mut self) {
+        if self.guia.is_none() && !self.estado.editar_iglesia {
+            (self.muestra, self.portada_guia) = (None, None);
+            return;
+        }
+        let (w, h) = self.estado.resolucion();
+        let fondo = self.guia.as_ref().map_or(Fondo::Oscuro, |g| g.fondo);
+        let juan = versebeam_core::estado::JUAN;
+        if let Some(texto) = self.estado.biblia.versiculo(juan, 3, 16).map(str::to_owned) {
+            let nombre = self.estado.biblia.nombre.clone();
+            let d = self.estado.medidor().maquetar(&texto, "Juan 3:16", &nombre, w, h, 0, fondo.lamina());
+            self.muestra = d.into_iter().next().map(|mut d| {
+                d.lugar = Some((juan, 3));
+                Cuadro::Diapositiva(d)
+            });
+        }
+        let Some(g) = &mut self.guia else { return };
+        self.laminas.preparar(&g.practica.estado, self.muestra.as_ref());
+        // Mientras no hay nombre, el ejemplo: se ve dónde va a ir.
+        let o = |t: &str, ejemplo: &str| if t.trim().is_empty() { t_(ejemplo) } else { t.to_owned() };
+        let i = Iglesia {
+            nombre: o(&self.borrador.nombre, "ajustes.nombre_ejemplo"),
+            ciudad: o(&self.borrador.ciudad, "ajustes.ciudad_ejemplo"),
+        };
+        let i = revisar_iglesia(&i).map_or(i, |(i, _)| i);
+        let clave = (i.nombre.clone(), w, h, fondo.lamina(), self.logo_previo.is_some());
+        if self.portada_guia.as_ref().is_none_or(|(c, (k, _))| *k != clave || *c != Cuadro::Portada(i.clone())) {
+            let p = self.estado.medidor().portada(&clave.0, w, h, clave.3, clave.4);
+            self.portada_guia = Some((Cuadro::Portada(i), (clave, p)));
+        }
+    }
+
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
         let tarea = self.atender(m);
         self.guardar_preferencias();
@@ -348,11 +418,23 @@ impl App {
     }
 
     fn atender(&mut self, m: Msj) -> Task<Msj> {
-        self.estado.actualizar(Mensaje::Tic(self.ms()));
+        let ms = self.ms();
+        self.estado.actualizar(Mensaje::Tic(ms));
+        if let Some(g) = &mut self.guia {
+            g.practica.actualizar(Mensaje::Tic(ms));
+        }
         let mensaje = match m {
             Msj::Estado(m) => Some(m),
             Msj::Clic(n) => Some(Mensaje::Clic { versiculo: n, extender: self.shift }),
+            // Con la guía abierta, las teclas son de la guía.
+            Msj::Tecla(k, mods, id) if self.guia.is_some() => {
+                return match self.tecla(&k, mods, id) {
+                    Some(m) => self.tecla_en_la_guia(m),
+                    None => Task::none(),
+                };
+            }
             Msj::Tecla(k, mods, id) => self.tecla(&k, mods, id),
+            Msj::Guia(t) => return self.tocar_guia(t),
             Msj::Modificadores(mods) => {
                 self.shift = mods.shift();
                 None
@@ -385,6 +467,9 @@ impl App {
             }
             Msj::BibliaLista(b) => {
                 sistema::marcar("biblia lista");
+                if let Some(g) = &mut self.guia {
+                    g.practicar(b.clone());
+                }
                 self.estado.biblia = b;
                 if let Some(p) = &self.preferencias {
                     let p = p.clone();
@@ -397,21 +482,31 @@ impl App {
                 // Sin cortar: al guardar se acorta entre palabras, con aviso.
                 // El tope solo evita pegar un libro entero.
                 self.borrador.nombre = t.chars().take(1000).collect();
+                self.preparar();
                 return Task::none();
             }
             Msj::BorradorCiudad(t) => {
                 self.borrador.ciudad = t.chars().take(1000).collect();
+                self.preparar();
                 return Task::none();
             }
             Msj::ElegirLogo => return sistema::elegir_logo(),
             Msj::LogoElegido(r) => {
-                if r.is_some() {
-                    self.logo_borrador = r;
+                if let Some(r) = r {
+                    // Si no sirve se dice ahora, no al guardar.
+                    let leido =
+                        std::fs::read(&r).map_err(|_| t("error.leer")).and_then(|datos| Logo::de(&datos, r.clone()));
+                    self.estado.aviso = leido.as_ref().err().map(|e| tf("error.logo", &[e]));
+                    self.logo_previo = leido.ok();
+                    self.logo_borrador = Some(r);
+                    self.preparar();
                 }
                 return Task::none();
             }
             Msj::QuitarLogo => {
                 self.logo_borrador = None;
+                self.logo_previo = None;
+                self.preparar();
                 return Task::none();
             }
             Msj::BorradorEsquina(v) => {
@@ -422,6 +517,44 @@ impl App {
                 self.borrador_novedades = v;
                 return Task::none();
             }
+            Msj::ElegirFoto => return sistema::elegir_foto(),
+            Msj::FotoElegida(None) => return Task::none(),
+            Msj::FotoElegida(Some(Err(e))) => {
+                self.estado.aviso = Some(tf("error.foto", &[&e]));
+                return Task::none();
+            }
+            Msj::FotoElegida(Some(Ok(f))) => {
+                self.elegir_fondo(Some(BorradorFondo::Foto(f)));
+                return Task::none();
+            }
+            Msj::ElegirColor(c) => {
+                self.elegir_fondo(Some(BorradorFondo::Color(c)));
+                return Task::none();
+            }
+            Msj::EscribirColor(t) => {
+                // Un color a medio escribir no cambia nada todavía.
+                if let Some(c) = color::de_hex(&t) {
+                    self.elegir_fondo(Some(BorradorFondo::Color(c)));
+                }
+                self.borrador_color = t.chars().take(12).collect();
+                return Task::none();
+            }
+            Msj::QuitarFondo => {
+                self.elegir_fondo(None);
+                return Task::none();
+            }
+            Msj::FotoLeida(f) => {
+                match f {
+                    Some(f) if self.estado.propio == Some(Propio::Foto(f.huella)) => self.fotos.push(f),
+                    // Alguien borró o cambió el archivo: se dice y se sigue.
+                    _ => {
+                        self.estado.actualizar(Mensaje::FondoPropio(None));
+                        self.estado.aviso = Some(t("aviso.foto_perdida").to_owned());
+                    }
+                }
+                self.preparar();
+                return Task::none();
+            }
             Msj::Actualizado(r) => {
                 if let Err(e) = r {
                     self.estado.aviso = Some(tf("error.actualizar", &[&e]));
@@ -430,10 +563,11 @@ impl App {
             }
             Msj::Exportar => return sistema::elegir_donde_exportar(),
             Msj::Exportado(Some(ruta)) => {
-                self.estado.aviso = Some(match sistema::exportar(&ruta, &self.estado, self.logo.as_ref()) {
-                    Ok(()) => t("config.exportada").to_owned(),
-                    Err(e) => tf("error.exportar", &[&e]),
-                });
+                self.estado.aviso =
+                    Some(match sistema::exportar(&ruta, &self.estado, self.logo.as_ref(), self.foto_guardada()) {
+                        Ok(()) => t("config.exportada").to_owned(),
+                        Err(e) => tf("error.exportar", &[&e]),
+                    });
                 return Task::none();
             }
             // Importar cambia el fondo, la letra y el logo: con algo al aire
@@ -466,6 +600,10 @@ impl App {
                         if paquete.iglesia.is_some() {
                             self.logo = logo.and_then(Logo::leer);
                         }
+                        if let Some(f) = sistema::foto_guardada().filter(|_| paquete.foto.is_some()) {
+                            self.fotos.push(f);
+                        }
+                        self.preparar();
                         self.abrir_formulario();
                         let clave = if acortada { "config.importada_acortada" } else { "config.importada" };
                         self.estado.aviso = Some(t(clave).to_owned());
@@ -476,6 +614,23 @@ impl App {
             }
             Msj::Exportado(None) | Msj::Importado(None) => return Task::none(),
             // La esquina y las novedades se aplican solo si se guarda.
+            // Sin nombre ni nada guardado no hay portada: se guarda lo demás.
+            Msj::GuardarPortada
+                if self.estado.iglesia.is_none()
+                    && self.logo_borrador.is_none()
+                    && format!("{}{}", self.borrador.nombre, self.borrador.ciudad).trim().is_empty() =>
+            {
+                match self.guardar_fondo() {
+                    Ok(p) => {
+                        self.guardar_resto(p);
+                        Some(Mensaje::Cancelar)
+                    }
+                    Err(e) => {
+                        self.estado.aviso = Some(tf("error.foto", &[&e]));
+                        return Task::none();
+                    }
+                }
+            }
             Msj::GuardarPortada => Some(Mensaje::GuardarIglesia(self.borrador.clone())),
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };
@@ -501,18 +656,18 @@ impl App {
                     sistema::actualizar()
                 }
                 Efecto::GuardarIglesia(i) => {
-                    match self.guardar_portada(&i) {
-                        Ok(logo) => {
+                    let guardar = |app: &mut Self| Ok::<_, String>((app.guardar_fondo()?, app.guardar_portada(&i)?));
+                    match guardar(self) {
+                        Ok((propio, logo)) => {
                             self.logo = logo;
-                            self.estado.logo_en_esquina = self.borrador_esquina;
-                            self.estado.buscar_novedades = self.borrador_novedades;
+                            self.guardar_resto(propio);
                         }
                         Err(e) => {
                             // No se guardó: lo de antes sigue siendo lo
                             // guardado, y el formulario sigue abierto con lo
                             // escrito y el aviso adentro.
                             self.estado.iglesia = iglesia_antes.clone();
-                            self.estado.editar_iglesia = true;
+                            self.estado.editar_iglesia = self.guia.is_none();
                             self.estado.aviso = Some(tf("error.portada", &[&e]));
                         }
                     }
@@ -542,12 +697,9 @@ impl App {
                 tareas.push(operation::focus(NOMBRE));
             }
         } else {
-            if self.bienvenida {
-                // Guardado o saltado, la bienvenida no vuelve.
-                self.bienvenida = false;
-                sistema::guardar_preferencias(&self.estado.preferencias());
+            if self.guia.is_none() {
+                tareas.push(operation::focus(BUSCAR));
             }
-            tareas.push(operation::focus(BUSCAR));
         }
         Task::batch(tareas)
     }
@@ -558,7 +710,10 @@ impl App {
     fn guardar_portada(&self, i: &Iglesia) -> Result<Option<Logo>, String> {
         if self.preferencias.is_none() {
             return match &self.logo_borrador {
-                Some(r) => Logo::leer(r.clone()).map(Some).ok_or_else(|| t("error.logo").to_owned()),
+                Some(r) => {
+                    let datos = std::fs::read(r).map_err(|_| t("error.leer").to_owned())?;
+                    Logo::de(&datos, r.clone()).map(Some).map_err(str::to_owned)
+                }
                 None => Ok(None),
             };
         }
@@ -572,6 +727,7 @@ impl App {
             || self.logo_borrador != self.logo.as_ref().map(|l| l.ruta.clone())
             || self.borrador_esquina != self.estado.logo_en_esquina
             || self.borrador_novedades != self.estado.buscar_novedades
+            || self.borrador_fondo.as_ref().map(BorradorFondo::propio) != self.estado.propio
     }
 
     pub fn abrir_formulario(&mut self) {
@@ -579,6 +735,157 @@ impl App {
         self.logo_borrador = self.logo.as_ref().map(|l| l.ruta.clone());
         self.borrador_esquina = self.estado.logo_en_esquina;
         self.borrador_novedades = self.estado.buscar_novedades;
+        self.logo_previo = self.logo.clone();
+        self.borrador_color.clear();
+        self.borrador_fondo = match self.estado.propio {
+            Some(Propio::Color(c)) => Some(BorradorFondo::Color(c)),
+            Some(Propio::Foto(_)) => self.foto_guardada().cloned().map(BorradorFondo::Foto),
+            None => None,
+        };
+        self.preparar();
+    }
+
+    /// La foto del fondo propio, si es una foto y ya se leyó.
+    fn foto_guardada(&self) -> Option<&Foto> {
+        self.fotos.iter().find(|f| self.estado.propio == Some(Propio::Foto(f.huella)))
+    }
+
+    /// Lo que se eligió, todavía sin guardar. En la guía ya se ve.
+    fn elegir_fondo(&mut self, f: Option<BorradorFondo>) {
+        self.borrador_color.clear();
+        self.estado.aviso = None;
+        if let Some(g) = &mut self.guia {
+            g.fondo = f.as_ref().map_or(Fondo::Lamina, |f| Fondo::Propio(f.propio()));
+        }
+        self.borrador_fondo = f;
+        self.preparar();
+    }
+
+    /// Guarda la foto elegida (si es nueva) y dice qué fondo propio queda.
+    fn guardar_fondo(&mut self) -> Result<Option<Propio>, String> {
+        let Some(BorradorFondo::Foto(f)) = &self.borrador_fondo else {
+            return Ok(self.borrador_fondo.as_ref().map(BorradorFondo::propio));
+        };
+        let foto = if self.preferencias.is_none() || self.fotos.iter().any(|x| x.huella == f.huella) {
+            f.clone()
+        } else {
+            sistema::guardar_foto(&f.ruta)?
+        };
+        let p = Propio::Foto(foto.huella);
+        self.fotos.retain(|x| x.huella != foto.huella);
+        self.fotos.push(foto.clone());
+        self.borrador_fondo = Some(BorradorFondo::Foto(foto));
+        Ok(Some(p))
+    }
+
+    /// Lo de Ajustes que no es la portada, cuando todo lo demás se guardó.
+    fn guardar_resto(&mut self, propio: Option<Propio>) {
+        self.estado.logo_en_esquina = self.borrador_esquina;
+        self.estado.buscar_novedades = self.borrador_novedades;
+        let nuevo = propio.is_some() && propio != self.estado.propio && self.estado.presentando();
+        self.estado.actualizar(Mensaje::FondoPropio(propio));
+        if nuevo {
+            self.estado.aviso = Some(t("aviso.fondo_con_ctrl_t").to_owned());
+        }
+        self.guardado = true;
+    }
+
+    /// Abre la guía. Presentando no se puede: taparía el panel.
+    pub fn abrir_guia(&mut self) {
+        if self.estado.presentando() {
+            self.estado.aviso = Some(t("aviso.guia_presentando").to_owned());
+            return;
+        }
+        self.estado.editar_iglesia = false;
+        self.estado.aviso = None;
+        self.guia = Some(Guia::new(self.estado.biblia.clone(), self.estado.fondo));
+        self.abrir_formulario();
+    }
+
+    fn tecla_en_la_guia(&mut self, m: Mensaje) -> Task<Msj> {
+        let Some(g) = &self.guia else { return Task::none() };
+        match (g.paso, m) {
+            (Paso::Practica, Mensaje::Enter) if g.practica.termino() && g.practica.estado.consulta.is_empty() => {
+                self.tocar_guia(Toque::Siguiente)
+            }
+            (Paso::Practica, m) => self.tocar_guia(Toque::Practica(m)),
+            (_, Mensaje::Enter) => self.tocar_guia(Toque::Siguiente),
+            _ => Task::none(),
+        }
+    }
+
+    fn tocar_guia(&mut self, t: Toque) -> Task<Msj> {
+        if let Toque::Abrir = t {
+            self.abrir_guia();
+            return operation::focus(NOMBRE);
+        }
+        let Some(g) = &mut self.guia else { return Task::none() };
+        match t {
+            Toque::Abrir => {}
+            Toque::Practica(m) => g.practica.actualizar(m),
+            Toque::Fondo(f) => {
+                g.fondo = f;
+                self.estado.aviso = None;
+            }
+            Toque::Atras => {
+                if let Some(p) = g.paso.anterior() {
+                    g.paso = p;
+                    self.estado.aviso = None;
+                }
+            }
+            Toque::Saltar => return self.cerrar_guia(),
+            Toque::Siguiente => {
+                // Cada paso guarda lo suyo antes de pasar: si no se puede, se
+                // queda y dice por qué.
+                let paso = g.paso;
+                if matches!(paso, Paso::Iglesia | Paso::Fondo) {
+                    self.guardado = false;
+                    let fondo = g.fondo;
+                    let _ = self.atender(Msj::GuardarPortada);
+                    if !self.guardado {
+                        return Task::none();
+                    }
+                    self.estado.aviso = None;
+                    if paso == Paso::Fondo {
+                        let fondo = match (fondo, self.estado.propio) {
+                            // Al guardar la foto cambia su huella.
+                            (Fondo::Propio(_), Some(p)) => Fondo::Propio(p),
+                            (f, _) => f,
+                        };
+                        self.estado.actualizar(Mensaje::ElegirFondo(fondo));
+                        if let Some(g) = &mut self.guia {
+                            g.fondo = fondo;
+                        }
+                    }
+                }
+                let Some(p) = paso.siguiente() else { return self.cerrar_guia() };
+                let biblia = self.estado.biblia.clone();
+                if let Some(g) = &mut self.guia {
+                    g.paso = p;
+                    if p == Paso::Practica {
+                        g.practicar(biblia);
+                        g.practica.actualizar(Mensaje::Tic(self.inicio.elapsed().as_millis() as u64));
+                    }
+                }
+            }
+        }
+        self.preparar();
+        match self.guia.as_ref().map(|g| g.paso) {
+            Some(Paso::Iglesia) => operation::focus(NOMBRE),
+            Some(Paso::Practica) => operation::focus(PRACTICA),
+            _ => Task::none(),
+        }
+    }
+
+    fn cerrar_guia(&mut self) -> Task<Msj> {
+        self.guia = None;
+        self.estado.aviso = None;
+        if self.preferencias.is_some() {
+            crate::guia::cerrar(&self.estado);
+        }
+        self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
+        self.preparar();
+        operation::focus(BUSCAR)
     }
 
     /// Qué hace cada tecla. Las letras van al buscador; acá solo las que mandan.
@@ -649,7 +956,8 @@ impl App {
 
     fn subscription(&self) -> Subscription<Msj> {
         let mut s = vec![event::listen_with(evento), Subscription::run(sistema::vigilar_pantallas)];
-        if self.estado.proyeccion().1.is_some() {
+        let practica = self.guia.as_ref().is_some_and(|g| g.practica.estado.proyeccion().1.is_some());
+        if practica || self.estado.proyeccion().1.is_some() {
             s.push(window::frames().map(|_| Msj::Cuadro));
         }
         Subscription::batch(s)
