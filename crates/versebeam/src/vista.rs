@@ -1,4 +1,4 @@
-//! Cómo se ven el panel y la proyección. Las medidas y colores están en DESIGN.md.
+//! Cómo se ven el panel y la proyección. Los colores están en `p`; el porqué, en DESIGN.md.
 
 use crate::app::{App, BUSCAR, BorradorFondo, CIUDAD, LISTA, Logo, Msj, NOMBRE};
 use crate::guia::Toque;
@@ -34,20 +34,31 @@ pub mod p {
     const fn c(v: u32) -> Color {
         Color::from_rgb8((v >> 16) as u8, (v >> 8) as u8, v as u8)
     }
+    /// La barra y el monitor.
     pub const FONDO: Color = c(0x18181B);
+    /// El capítulo.
     pub const PAGINA: Color = c(0x1F1F23);
+    /// Separadores de 1 px.
     pub const LINEA: Color = c(0x2F2F35);
+    /// Texto.
     pub const TINTA: Color = c(0xE4E4E7);
+    /// Atajos, nombre de la Biblia, ayudas.
     pub const TENUE: Color = c(0xA1A1AA);
+    /// «En vivo» y el número del versículo al aire.
     pub const VIVO: Color = c(0xE8483F);
+    /// Lo que sigue, en la página: gris neutro, sin azul.
     pub const ELEGIDO: Color = c(0x34343A);
+    /// Un botón bajo el puntero.
     pub const ENCIMA: Color = c(0x27272A);
+    /// La caja de búsqueda y los campos.
     pub const CAMPO: Color = c(0x0B0B0D);
     pub const CAMPO_BORDE: Color = c(0x52525B);
     /// El celeste de la marca (los cuadritos de luz del ícono): foco y lo marcado.
     pub const CELESTE: Color = c(0x1EC8F0);
     pub const SOBRE_CLARO: Color = c(0x15181A);
+    /// «Terminar».
     pub const ROJO: Color = c(0xB8322A);
+    /// Problemas: sin proyector, pantallas duplicadas, una cita que no existe.
     pub const AVISO: Color = c(0xE5A93D);
     /// Fondo de la proyección.
     pub const NOCHE: Color = c(0x05090D);
@@ -88,11 +99,9 @@ pub fn colores(f: Fondo) -> (Color, Color) {
 /// Entre qué colores va lo que hay detrás del logo.
 fn extremos(f: Fondo) -> [Rgb; 2] {
     match f {
-        Fondo::Lamina | Fondo::Oscuro => [color::NOCHE; 2],
-        Fondo::Claro => [[255; 3]; 2],
-        Fondo::Propio(Propio::Color(c)) => [color::legible(c).0; 2],
+        Fondo::Lamina => [color::NOCHE; 2],
         // De lo más oscuro a lo más claro que puede tener una foto.
-        Fondo::Propio(Propio::Foto(_)) => [[0; 3], [0x4C; 3]],
+        f => crate::laminas::degradado(f).unwrap_or([[0; 3], [0x4C; 3]]),
     }
 }
 
@@ -285,6 +294,8 @@ fn capa(
             let ancho = aspecto * h;
             let caja = Rectangle::new(Point::new(w - ancho, 0.0), Size::new(ancho, h));
             f.draw_image(caja, canvas::Image::new(img.clone()).opacity(alfa));
+        } else if let Some(liso) = l.laminas.liso(l.fondo, !l.ventana) {
+            f.draw_image(Rectangle::new(Point::ORIGIN, tam), canvas::Image::new(liso.clone()).opacity(alfa));
         }
     }
     let a = alfa * alfa_texto;

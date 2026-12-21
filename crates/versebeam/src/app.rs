@@ -74,7 +74,8 @@ pub enum Msj {
     BorradorNombre(String),
     BorradorCiudad(String),
     ElegirLogo,
-    LogoElegido(Option<PathBuf>),
+    /// El logo elegido, ya leído (o por qué no sirve).
+    LogoElegido(PathBuf, Result<Box<Logo>, &'static str>),
     QuitarLogo,
     BorradorEsquina(bool),
     BorradorNovedades(bool),
@@ -97,6 +98,14 @@ pub enum Msj {
     FotoLeida(Option<Foto>),
     Guia(Toque),
     Nada,
+}
+
+impl Msj {
+    /// Lee el logo elegido. Puede tardar: la app lo hace en otro hilo.
+    pub fn logo_elegido(ruta: PathBuf) -> Self {
+        let logo = std::fs::read(&ruta).map_err(|_| t("error.leer")).and_then(|datos| Logo::de(&datos, ruta.clone()));
+        Self::LogoElegido(ruta, logo.map(Box::new))
+    }
 }
 
 /// Nombre, ancho, alto, con lámina y con logo.
@@ -356,6 +365,9 @@ impl App {
             propio == Some(p) || fondo == Fondo::Propio(p) || guia == Some(Fondo::Propio(p))
         });
         let pantalla = self.estado.resolucion();
+        let borrador = self.borrador_fondo.as_ref().map(|b| Fondo::Propio(b.propio()));
+        let practica = self.guia.as_ref().map(|g| g.practica.estado.fondo);
+        self.laminas.preparar_lisos([Some(fondo), guia, practica, borrador].into_iter().flatten(), pantalla);
         for f in &mut self.fotos {
             f.preparar(pantalla);
         }
@@ -412,7 +424,9 @@ impl App {
         }
         let ahora = self.estado.preferencias();
         if *antes != ahora {
-            sistema::guardar_preferencias(&ahora);
+            if sistema::guardar_preferencias(&ahora) && antes.propio != ahora.propio {
+                sistema::quitar_otras_fotos(ahora.propio);
+            }
             self.preferencias = Some(ahora);
         }
     }
@@ -475,8 +489,11 @@ impl App {
                     let p = p.clone();
                     self.estado.aplicar(&p);
                 }
-                let consulta = self.estado.consulta.clone();
-                Some(Mensaje::Escribir(consulta))
+                // Lo que ya se avisó (falta la foto) se tiene que poder leer.
+                let aviso = self.estado.aviso.take();
+                self.estado.actualizar(Mensaje::Escribir(self.estado.consulta.clone()));
+                self.estado.aviso = aviso.or(self.estado.aviso.take());
+                Some(Mensaje::Tic(ms))
             }
             Msj::BorradorNombre(t) => {
                 // Sin cortar: al guardar se acorta entre palabras, con aviso.
@@ -491,16 +508,12 @@ impl App {
                 return Task::none();
             }
             Msj::ElegirLogo => return sistema::elegir_logo(),
-            Msj::LogoElegido(r) => {
-                if let Some(r) = r {
-                    // Si no sirve se dice ahora, no al guardar.
-                    let leido =
-                        std::fs::read(&r).map_err(|_| t("error.leer")).and_then(|datos| Logo::de(&datos, r.clone()));
-                    self.estado.aviso = leido.as_ref().err().map(|e| tf("error.logo", &[e]));
-                    self.logo_previo = leido.ok();
-                    self.logo_borrador = Some(r);
-                    self.preparar();
-                }
+            Msj::LogoElegido(ruta, logo) => {
+                // Si no sirve se dice ahora, no al guardar.
+                self.estado.aviso = logo.as_ref().err().map(|e| tf("error.logo", &[e]));
+                self.logo_previo = logo.ok().map(|l| *l);
+                self.logo_borrador = Some(ruta);
+                self.preparar();
                 return Task::none();
             }
             Msj::QuitarLogo => {
@@ -532,8 +545,9 @@ impl App {
                 return Task::none();
             }
             Msj::EscribirColor(t) => {
-                // Un color a medio escribir no cambia nada todavía.
-                if let Some(c) = color::de_hex(&t) {
+                // Un color a medio escribir no cambia nada todavía. El corto
+                // («#abc») se toma al guardar: podría faltarle la mitad.
+                if let Some(c) = color::de_hex(&t).filter(|_| t.trim().trim_start_matches('#').len() == 6) {
                     self.elegir_fondo(Some(BorradorFondo::Color(c)));
                 }
                 self.borrador_color = t.chars().take(12).collect();
@@ -545,10 +559,26 @@ impl App {
             }
             Msj::FotoLeida(f) => {
                 match f {
-                    Some(f) if self.estado.propio == Some(Propio::Foto(f.huella)) => self.fotos.push(f),
+                    Some(f) if self.estado.propio == Some(Propio::Foto(f.huella)) => {
+                        // Ajustes se abrió antes de que se terminara de leer.
+                        let abierto = self.estado.editar_iglesia || self.borrador_pendiente || self.guia.is_some();
+                        if abierto && self.borrador_fondo.is_none() {
+                            self.borrador_fondo = Some(BorradorFondo::Foto(f.clone()));
+                        }
+                        self.fotos.push(f);
+                    }
+                    // Mientras se leía, el operador eligió otro fondo.
+                    _ if !matches!(self.estado.propio, Some(Propio::Foto(_))) || self.foto_guardada().is_some() => {}
                     // Alguien borró o cambió el archivo: se dice y se sigue.
                     _ => {
                         self.estado.actualizar(Mensaje::FondoPropio(None));
+                        if let Some(p) = &mut self.preferencias {
+                            p.propio = None;
+                            if let Fondo::Propio(_) = p.fondo {
+                                p.fondo = Fondo::Lamina;
+                            }
+                            sistema::guardar_preferencias(p);
+                        }
                         self.estado.aviso = Some(t("aviso.foto_perdida").to_owned());
                     }
                 }
@@ -587,7 +617,7 @@ impl App {
             Msj::Importar => return sistema::elegir_que_importar(),
             Msj::Importado(Some(ruta)) => {
                 match sistema::importar(&ruta) {
-                    Ok((paquete, logo)) => {
+                    Ok(sistema::Importado { paquete, logo, foto }) => {
                         self.estado.aplicar(&paquete.preferencias);
                         // `importar` ya rechazó lo que no entra y guardó la
                         // portada revisada; acá se sabe si se acortó.
@@ -600,9 +630,7 @@ impl App {
                         if paquete.iglesia.is_some() {
                             self.logo = logo.and_then(Logo::leer);
                         }
-                        if let Some(f) = sistema::foto_guardada().filter(|_| paquete.foto.is_some()) {
-                            self.fotos.push(f);
-                        }
+                        self.fotos.extend(foto);
                         self.preparar();
                         self.abrir_formulario();
                         let clave = if acortada { "config.importada_acortada" } else { "config.importada" };
@@ -666,6 +694,9 @@ impl App {
                             // No se guardó: lo de antes sigue siendo lo
                             // guardado, y el formulario sigue abierto con lo
                             // escrito y el aviso adentro.
+                            if self.preferencias.is_some() {
+                                sistema::quitar_otras_fotos(self.estado.propio);
+                            }
                             self.estado.iglesia = iglesia_antes.clone();
                             self.estado.editar_iglesia = self.guia.is_none();
                             self.estado.aviso = Some(tf("error.portada", &[&e]));
@@ -763,19 +794,29 @@ impl App {
 
     /// Guarda la foto elegida (si es nueva) y dice qué fondo propio queda.
     fn guardar_fondo(&mut self) -> Result<Option<Propio>, String> {
-        let Some(BorradorFondo::Foto(f)) = &self.borrador_fondo else {
-            return Ok(self.borrador_fondo.as_ref().map(BorradorFondo::propio));
-        };
-        let foto = if self.preferencias.is_none() || self.fotos.iter().any(|x| x.huella == f.huella) {
-            f.clone()
-        } else {
-            sistema::guardar_foto(&f.ruta)?
-        };
-        let p = Propio::Foto(foto.huella);
-        self.fotos.retain(|x| x.huella != foto.huella);
-        self.fotos.push(foto.clone());
-        self.borrador_fondo = Some(BorradorFondo::Foto(foto));
-        Ok(Some(p))
+        // En la guía, el fondo se guarda recién en su paso.
+        if self.guia.as_ref().is_some_and(|g| g.paso == Paso::Iglesia) {
+            return Ok(self.estado.propio);
+        }
+        if !self.borrador_color.trim().is_empty() {
+            let c = color::de_hex(&self.borrador_color).ok_or(t("error.color"))?;
+            self.elegir_fondo(Some(BorradorFondo::Color(c)));
+        }
+        match &self.borrador_fondo {
+            Some(BorradorFondo::Foto(f)) if self.fotos.iter().any(|x| x.huella == f.huella) => {}
+            Some(BorradorFondo::Foto(f)) => {
+                if self.preferencias.is_some() {
+                    sistema::guardar_foto(f)?;
+                }
+                self.fotos.push(f.clone());
+            }
+            // Todavía se está leyendo la guardada: nadie la quitó.
+            None if matches!(self.estado.propio, Some(Propio::Foto(_))) && self.foto_guardada().is_none() => {
+                return Ok(self.estado.propio);
+            }
+            _ => {}
+        }
+        Ok(self.borrador_fondo.as_ref().map(BorradorFondo::propio))
     }
 
     /// Lo de Ajustes que no es la portada, cuando todo lo demás se guardó.
@@ -816,6 +857,11 @@ impl App {
 
     fn tocar_guia(&mut self, t: Toque) -> Task<Msj> {
         if let Toque::Abrir = t {
+            // La guía muestra lo guardado: lo escrito en Ajustes se perdería.
+            if (self.estado.editar_iglesia || self.borrador_pendiente) && self.borrador_cambiado() {
+                self.estado.aviso = Some(t_("aviso.guia_borrador"));
+                return Task::none();
+            }
             self.abrir_guia();
             return operation::focus(NOMBRE);
         }
@@ -825,6 +871,7 @@ impl App {
             Toque::Practica(m) => g.practica.actualizar(m),
             Toque::Fondo(f) => {
                 g.fondo = f;
+                self.borrador_color.clear();
                 self.estado.aviso = None;
             }
             Toque::Atras => {
@@ -840,22 +887,13 @@ impl App {
                 let paso = g.paso;
                 if matches!(paso, Paso::Iglesia | Paso::Fondo) {
                     self.guardado = false;
-                    let fondo = g.fondo;
                     let _ = self.atender(Msj::GuardarPortada);
                     if !self.guardado {
                         return Task::none();
                     }
                     self.estado.aviso = None;
-                    if paso == Paso::Fondo {
-                        let fondo = match (fondo, self.estado.propio) {
-                            // Al guardar la foto cambia su huella.
-                            (Fondo::Propio(_), Some(p)) => Fondo::Propio(p),
-                            (f, _) => f,
-                        };
-                        self.estado.actualizar(Mensaje::ElegirFondo(fondo));
-                        if let Some(g) = &mut self.guia {
-                            g.fondo = fondo;
-                        }
+                    if let Some(g) = self.guia.as_ref().filter(|_| paso == Paso::Fondo) {
+                        self.estado.actualizar(Mensaje::ElegirFondo(g.fondo));
                     }
                 }
                 let Some(p) = paso.siguiente() else { return self.cerrar_guia() };

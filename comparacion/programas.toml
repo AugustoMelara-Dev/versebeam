@@ -115,7 +115,7 @@ quelea = { valor = "no", como = "codigo", fuente = "https://raw.githubuserconten
 
 [[filas]]
 grupo = "Proyectar un versículo"
-nombre = "Pasos, según su manual"
+nombre = "Pasos, según el manual de cada uno"
 mejor = ""
 versebeam = { mide = "pasos" }
 freeshow = { valor = "Ctrl+F, cita, Enter", como = "documentado", fuente = "https://freeshow.app/docs/scripture" }

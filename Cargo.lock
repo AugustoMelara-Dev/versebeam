@@ -4104,7 +4104,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "display-info",
  "gif 0.13.3",
@@ -4124,7 +4124,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cosmic-text",
  "image",

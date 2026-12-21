@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Bible verses on the church projector, without a mouse and without surprises.</strong><br>
-  Type <code>jn316</code>, press Enter, and John 3:16 fills the screen.
+  Type <code>ex208</code>, press Enter, and Exodus 20:8 fills the screen.
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/proyeccion.png" alt="John 3:16 on the projector in large type, next to Gustave Doré's engraving of the crucifixion">
+  <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
 The interface follows the Windows language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909 (public domain), are in Spanish.
@@ -35,8 +35,8 @@ The interface follows the Windows language: Spanish, or English for any other (`
 ## Why Versebeam
 
 - **Fast.** Type the reference however it comes out (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) and Enter sends it. No menus, no slides to prepare.
-- **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything. A test with 100,000 random sequences checks it on every change.
-- **Readable from the back row.** Large type with a contrast of 7:1 or more on all 31,102 verses, over a Gustave Doré engraving, a dark background or a light one.
+- **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything. On every change, 100,000 random sequences and a test that walks every state of a service check it.
+- **Readable from the back row.** Large type with a contrast of 7:1 or more on all 31,102 verses, over a Gustave Doré engraving, a dark background, a light one or your own.
 - **Made for the service.** Works offline, with the projector's presenter remote, on one or two screens. If the cable comes loose, it comes back on black.
 - **Free and open.** No accounts, no ads, no telemetry. MIT licensed.
 
@@ -44,11 +44,11 @@ The interface follows the Windows language: Spanish, or English for any other (`
 
 | The operator panel | Searching while presenting |
 |---|---|
-| ![The panel: John 3 on the left, what the church sees on the right](docs/panel.png) | ![Searching "sal23": the panel offers Psalm 23 as what comes next, without touching the projector](docs/capturas/buscar.png) |
+| ![The panel: Exodus 20 on the left, what the church sees on the right](docs/panel.png) | ![Searching "ap 14:12": the panel offers Revelation 14:12 as what comes next, without touching the projector](docs/capturas/buscar.png) |
 | **Engraving background** | **Dark background** |
-| ![Psalm 23:1 over the engraving of the shepherd](docs/capturas/salmo-23.jpg) | ![1 Corinthians 13:4 on a dark background](docs/capturas/fondo-oscuro.png) |
-| **Light background** | **Any projector** |
-| ![Romans 8:28 on a light background](docs/capturas/fondo-claro.png) | The type adapts to standard, wide, square and portrait projectors, and the text always fits whole. |
+| ![Revelation 21:4 over the engraving of the New Jerusalem](docs/capturas/grabado.jpg) | ![Revelation 14:12 on a dark background](docs/capturas/fondo-oscuro.png) |
+| **Light background** | **Your color or photo** |
+| ![Isaiah 66:23 on a light background](docs/capturas/fondo-claro.png) | ![John 14:3 on a blue gradient](docs/capturas/fondo-propio.png) |
 
 ## Download and install
 
@@ -56,7 +56,7 @@ Windows 10 or 11.
 
 1. Download **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. The link always points to the latest version.
 2. Run it. It installs for your user, without administrator rights, and adds a Start menu shortcut.
-3. The first time, the app asks for the church name, city and logo (PNG or SVG). "Not now" skips it.
+3. The first time, a four-step guide: your church, the background, the projector and a practice run the church does not see. You can skip it and open it again from Settings.
 
 Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases/latest) also has `Versebeam-win-Portable.zip`: unzip and run. SHA-256 sums are in `SHA256SUMS.txt`. To uninstall: Settings → Apps → Versebeam → Uninstall.
 
@@ -75,9 +75,17 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | <kbd>B</kbd> or <kbd>.</kbd> (the remote's black-screen button) | Black screen and back, with the projection in front |
 | <kbd>F6</kbd> | Title screen: church name, city and logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Smaller or larger text |
-| <kbd>Ctrl</kbd> <kbd>T</kbd> | Background: engraving, dark or light |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Background: engraving, dark, light or your own |
 
 The projector only changes with the non-search keys in this table: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+
+## Your logo and background
+
+Almost any logo works: PNG, JPG, SVG, WebP, GIF, BMP, ICO or TIFF. The app straightens it, trims the empty margin and, if it blends into the background, puts a plate behind it. For the background, pick a color or an image in Settings; the app darkens it when needed so the text stays readable.
+
+## Next to other programs
+
+[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) (in Spanish) puts Versebeam beside FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter and VideoPsalm, with a source for every fact. In short: Versebeam comes with a Spanish Bible and understands `jn316`; the others show songs and videos, and Versebeam does not.
 
 ## Updates and privacy
 
@@ -98,4 +106,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) (in Spanish) and the design decisions in 
 
 Engravings by Gustave Doré (public domain, sources in [`laminas/CREDITOS.md`](laminas/CREDITOS.md)); Source Serif 4 and Source Sans 3 by Adobe (SIL OFL 1.1); Reina-Valera 1909 (public domain); [Lucide](https://lucide.dev) icons (ISC). Details in [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). Versebeam itself is [MIT](LICENSE) licensed.
 
-Versebeam is an independent project, not affiliated with any church or denomination.
+The examples are meant for Adventist churches, its main users; it works in any church. Versebeam is an independent project, not affiliated with any church or denomination.

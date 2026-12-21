@@ -28,8 +28,11 @@ fn preferencias_portada_y_logo_vuelven_igual_y_se_exportan() {
     assert!(sistema::foto_guardada().is_none());
     let png = base.join("fondo.png");
     versebeam::captura::guardar_png(&png, &[200, 120, 40, 255].repeat(64 * 36), 64, 36).expect("png");
-    let foto = sistema::guardar_foto(&png).expect("guardar foto");
-    assert!(foto.ruta.starts_with(&dir));
+    let foto = versebeam::imagen::Foto::leer(&png).expect("leer foto");
+    sistema::guardar_foto(&foto).expect("guardar foto");
+    let guardada =
+        std::fs::read_dir(&dir).expect("carpeta").flatten().any(|f| f.path().extension().is_some_and(|e| e == "jpg"));
+    assert!(guardada);
     let propio = Propio::Foto(foto.huella);
     let p = Preferencias {
         capitulo: (18, 23),
@@ -59,7 +62,7 @@ fn preferencias_portada_y_logo_vuelven_igual_y_se_exportan() {
     // En otra computadora (otra carpeta), importar deja todo igual.
     unsafe { std::env::set_var("VERSEBEAM_CONFIG", &otra) };
     assert!(sistema::primera_vez());
-    let (paquete, ruta_logo) = sistema::importar(&archivo).expect("importar");
+    let sistema::Importado { paquete, logo: ruta_logo, .. } = sistema::importar(&archivo).expect("importar");
     assert_eq!(paquete.iglesia, Some(iglesia.clone()));
     assert_eq!(paquete.preferencias, p);
     assert_eq!(sistema::leer_preferencias(), p);
@@ -67,7 +70,6 @@ fn preferencias_portada_y_logo_vuelven_igual_y_se_exportan() {
     assert!(ruta_logo.starts_with(&otra));
     assert_eq!(std::fs::read_to_string(&ruta_logo).expect("leer"), LOGO, "el logo no se toca");
     let importada = sistema::foto_guardada().expect("la foto viaja en el archivo");
-    assert!(importada.ruta.starts_with(&otra));
     assert_eq!(importada.huella, foto.huella, "las preferencias dicen esta huella");
     assert_eq!(sistema::leer_iglesia().map(|(i, _)| i), Some(iglesia));
 

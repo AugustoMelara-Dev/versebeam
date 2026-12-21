@@ -629,7 +629,7 @@ fn capturas_guardar_ajustes_no_cambia_lo_que_esta_al_aire() {
     let antes = e.proyeccion().0;
     e.enviar(Mensaje::EditarIglesia);
     let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
-    let _ = e.app.update(Msj::LogoElegido(Some(svg)));
+    let _ = e.app.update(Msj::logo_elegido(svg));
     let _ = e.app.update(Msj::BorradorEsquina(true));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
@@ -654,7 +654,7 @@ fn capturas_el_logo_nuevo_sale_cada_vez_que_se_manda_y_solo_entonces() {
     let rojos = |px: &[u8]| px.chunks(4).filter(|p| p[0] > 150 && p[2] < 100).count();
     let guardar = |e: &mut Ensayo, logo: &std::path::Path| {
         let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
-        let _ = e.app.update(Msj::LogoElegido(Some(logo.to_path_buf())));
+        let _ = e.app.update(Msj::logo_elegido(logo.to_path_buf()));
         let _ = e.app.update(Msj::BorradorEsquina(true));
         let _ = e.app.update(Msj::GuardarPortada);
         assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
@@ -742,7 +742,7 @@ fn capturas_el_fundido_se_lleva_la_portada_con_su_logo() {
     let px = e.proyeccion().0;
     assert!(rojos(&px) > 0 && azules(&px) == 0, "la portada no lleva el logo rojo");
     let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
-    let _ = e.app.update(Msj::LogoElegido(Some(azul)));
+    let _ = e.app.update(Msj::logo_elegido(azul));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
     e.esperar(1000);
@@ -771,7 +771,7 @@ fn capturas_el_logo_nuevo_no_sale_con_mostrar_ni_con_esc() {
     let guardar = |e: &mut Ensayo| {
         let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
         let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
-        let _ = e.app.update(Msj::LogoElegido(Some(svg.clone())));
+        let _ = e.app.update(Msj::logo_elegido(svg.clone()));
         let _ = e.app.update(Msj::BorradorEsquina(true));
         let _ = e.app.update(Msj::GuardarPortada);
         assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
@@ -823,7 +823,7 @@ fn capturas_la_portada_que_no_se_guarda_deja_el_formulario_abierto() {
     let antes = e.app.estado.iglesia.clone();
     e.enviar(Mensaje::EditarIglesia);
     let _ = e.app.update(Msj::BorradorNombre("Iglesia Nueva".into()));
-    let _ = e.app.update(Msj::LogoElegido(Some(malo)));
+    let _ = e.app.update(Msj::logo_elegido(malo));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
     assert_eq!(e.app.borrador.nombre, "Iglesia Nueva");
@@ -907,7 +907,7 @@ fn capturas_ajustes_con_nombre_de_logo_largo_deja_ver_los_botones() {
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(960, 600), (1920, 1080)], false);
     e.enviar(Mensaje::EditarIglesia);
-    let _ = e.app.update(Msj::LogoElegido(Some(svg)));
+    let _ = e.app.update(Msj::logo_elegido(svg));
     let _ = e.app.update(Msj::BorradorNombre("Ca\u{301}\u{301}\u{301}\u{301}\u{301}ntral".into()));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
@@ -959,7 +959,7 @@ fn capturas_el_nombre_del_logo_va_en_un_renglon_sin_tapar_los_botones() {
         let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
         e.pantallas(&[(1366, 768), (1920, 1080)], false);
         e.enviar(Mensaje::EditarIglesia);
-        let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+        let _ = e.app.update(Msj::logo_elegido(ruta));
         let mut sim = Simulator::with_size(ajustes(), Size::new(tam.0, tam.1), vista::panel(&e.app));
         let elegir = sim.find("Elegir").expect("Elegir").bounds();
         let nombre = sim.find(n.as_str()).unwrap_or_else(|_| panic!("no se ve el nombre {n}")).bounds();
@@ -984,7 +984,7 @@ fn capturas_el_nombre_del_logo_conserva_las_tildes() {
         let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
         e.pantallas(&[(1366, 768), (1920, 1080)], false);
         e.enviar(Mensaje::EditarIglesia);
-        let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+        let _ = e.app.update(Msj::logo_elegido(ruta));
         pixeles.push(e.panel_a(2.0).0);
     }
     let distintos = pixeles[0].chunks(4).zip(pixeles[1].chunks(4)).filter(|(a, b)| a != b).count();

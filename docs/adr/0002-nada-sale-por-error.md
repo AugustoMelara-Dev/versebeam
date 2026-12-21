@@ -17,3 +17,5 @@ Lo peor que puede pasar en un culto es que en la pantalla aparezca algo que nadi
 ## Cómo se prueba
 
 `tests/nada_sale_por_error.rs`: 100.000 secuencias aleatorias de mensajes (citas, pantallas que van y vienen, Biblias dañadas, portada, avisos, versiones nuevas) y, después de cada uno, se compara lo que se ve con lo que se pidió. Tiene que dar 0 violaciones.
+
+`src/estado/explorar.rs`: con pocas acciones y una Biblia de cuatro versículos, prueba cada acción en **cada** estado al que se puede llegar, hasta que no aparece ninguno nuevo. La regla (`tests/comun/puede_cambiar.rs`) es la misma en las dos pruebas.

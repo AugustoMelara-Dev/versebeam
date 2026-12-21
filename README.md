@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Versículos en el proyector de la iglesia, sin mouse y sin sorpresas.</strong><br>
-  Escribís <code>jn316</code>, apretás Enter y Juan 3:16 sale a pantalla completa.
+  Escribís <code>ex208</code>, apretás Enter y Éxodo 20:8 sale a pantalla completa.
 </p>
 
 <p align="center">
@@ -27,14 +27,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/proyeccion.png" alt="Juan 3:16 en el proyector, en letra grande, con un grabado de la crucifixión de Gustave Doré a la derecha">
+  <img src="docs/proyeccion.png" alt="Éxodo 20:8 en el proyector, en letra grande, con el grabado de Moisés y las tablas de la ley de Gustave Doré a la derecha">
 </p>
 
 ## Por qué Versebeam
 
 - **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. No hay menús ni diapositivas que preparar.
-- **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada. Una prueba con 100.000 secuencias al azar lo comprueba en cada cambio del código.
-- **Se lee desde el último banco.** Letra grande, con un contraste de 7 a 1 o más en los 31.102 versículos, sobre un grabado de Gustave Doré, un fondo oscuro o uno claro.
+- **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
+- **Se lee desde el último banco.** Letra grande, con un contraste de 7 a 1 o más en los 31.102 versículos, sobre un grabado de Gustave Doré, un fondo oscuro, uno claro o el tuyo.
 - **Hecho para el culto.** Funciona sin internet, con el control remoto del proyector y con una o dos pantallas. Si se desconecta el cable, vuelve en negro.
 - **Gratis y abierto.** Sin cuentas, sin publicidad y sin telemetría. Licencia MIT.
 
@@ -42,11 +42,11 @@
 
 | El panel del operador | Buscar mientras se presenta |
 |---|---|
-| ![El panel: a la izquierda Juan 3, a la derecha lo que ve la iglesia](docs/panel.png) | ![Buscando «sal23»: el panel ofrece Salmos 23 como lo próximo, sin cambiar el proyector](docs/capturas/buscar.png) |
+| ![El panel: a la izquierda Éxodo 20, a la derecha lo que ve la iglesia](docs/panel.png) | ![Buscando «ap 14:12»: el panel ofrece Apocalipsis 14:12 como lo próximo, sin cambiar el proyector](docs/capturas/buscar.png) |
 | **Fondo con grabado** | **Fondo oscuro** |
-| ![Salmos 23:1 sobre el grabado del pastor](docs/capturas/salmo-23.jpg) | ![1 Corintios 13:4 sobre fondo oscuro](docs/capturas/fondo-oscuro.png) |
-| **Fondo claro** | **Cualquier proyector** |
-| ![Romanos 8:28 sobre fondo claro](docs/capturas/fondo-claro.png) | La letra se acomoda sola a proyectores comunes, anchos, cuadrados y verticales, y el texto siempre entra entero. |
+| ![Apocalipsis 21:4 sobre el grabado de la nueva Jerusalén](docs/capturas/grabado.jpg) | ![Apocalipsis 14:12 sobre fondo oscuro](docs/capturas/fondo-oscuro.png) |
+| **Fondo claro** | **Tu color o tu foto** |
+| ![Isaías 66:23 sobre fondo claro](docs/capturas/fondo-claro.png) | ![Juan 14:3 sobre un degradado azul](docs/capturas/fondo-propio.png) |
 
 ## Descargar e instalar
 
@@ -54,7 +54,7 @@ Hace falta Windows 10 u 11.
 
 1. Bajá **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. El enlace siempre lleva a la última versión.
 2. Abrilo. Se instala en tu usuario, sin pedir permisos de administrador, y deja un acceso directo en el menú Inicio.
-3. La primera vez, la app pide el nombre de la iglesia, la ciudad y el logo (PNG o SVG). Se puede saltar con «Ahora no».
+3. La primera vez, una guía de cuatro pasos: tu iglesia, el fondo, el proyector y una práctica que la iglesia no ve. Se puede saltar y volver a ver desde Ajustes.
 
 ¿No querés instalar nada? En [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases/latest) está `Versebeam-win-Portable.zip`: se descomprime y se abre. Cada archivo tiene su SHA-256 en `SHA256SUMS.txt`.
 
@@ -75,13 +75,17 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 | <kbd>B</kbd> o <kbd>.</kbd> (el botón de negro del control remoto) | Negro y vuelve, con la proyección al frente |
 | <kbd>F6</kbd> | Portada: el nombre de la iglesia, la ciudad y el logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Letra más chica o más grande |
-| <kbd>Ctrl</kbd> <kbd>T</kbd> | Fondo: lámina, oscuro o claro |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Fondo: lámina, oscuro, claro o el propio |
 
 El proyector solo cambia con las teclas de esta tabla que no son de búsqueda: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
 
 ## Funciones
 
 **Tu iglesia.** El nombre, la ciudad y el logo salen en la portada (F6) y, si querés, el logo va chico en una esquina de cada versículo. Todo queda en esa computadora (`%APPDATA%\Versebeam`). Con Exportar e Importar lo pasás a otra en un solo archivo. La app no trae ningún logo.
+
+Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo endereza, le quita el margen vacío y, si se confunde con el fondo, le pone una placa detrás. Un PDF o una foto HEIC hay que guardarlos antes como PNG o JPG.
+
+**Tu fondo.** En Ajustes se elige un color o una imagen de la iglesia. Si hace falta, la app los oscurece para que la letra se lea. Guardarlo en medio del culto no cambia lo que se ve: sale con Ctrl T.
 
 **Pantallas.** Con el proyector como pantalla extendida, la proyección va a ese monitor y el panel queda en la laptop. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
 
@@ -100,6 +104,10 @@ El proyector solo cambia con las teclas de esta tabla que no son de búsqueda: E
 - **USFX** (XML), el formato que publican muchos proyectos de Biblias libres.
 
 Si el archivo tiene un error, la app dice qué está mal y sigue con la Biblia que tenía. Usá solo versiones que tengas derecho a usar.
+
+## Al lado de otros programas
+
+[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) pone a Versebeam junto a FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter y VideoPsalm, con la fuente de cada dato. En corto: Versebeam ya trae la Biblia en español y entiende `jn316`; los otros proyectan canciones y videos, y Versebeam no.
 
 ## Actualizaciones
 
@@ -140,4 +148,4 @@ Para avisar de un problema de seguridad, mirá [SECURITY.md](SECURITY.md).
 
 El detalle de cada licencia está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). El código de Versebeam tiene licencia [MIT](LICENSE).
 
-Versebeam es un proyecto independiente, sin relación oficial con ninguna iglesia ni denominación.
+Los ejemplos están pensados para iglesias adventistas, que son las que más lo usan; sirve en cualquier iglesia. Versebeam es un proyecto independiente, sin relación oficial con ninguna iglesia ni denominación.

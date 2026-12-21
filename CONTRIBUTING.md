@@ -14,7 +14,7 @@ cargo xtask capturas                  # rehace las capturas en target/capturas p
 
 `cargo xtask check` tiene que terminar en verde antes de abrir un pull request. No abre ventanas: todo se dibuja sin pantalla. En el CI corre además `typos` (erratas), `cargo-machete` (dependencias que sobran) y `cargo-deny` (licencias y avisos de seguridad); si no los tenés instalados, `check` los salta y lo dice.
 
-Otros dos, para cuando hacen falta: `cargo xtask guion` corre un culto entero sin pantalla y guarda en `salida/guion` las capturas que pide; `cargo xtask laminas` vuelve a armar los grabados desde `laminas/laminas.toml` (baja los originales de Wikimedia Commons).
+Otros, para cuando hacen falta: `cargo xtask comparar` rehace `comparacion/RESULTADOS.md` (el check falla si no está al día; con `--medir` vuelve a tomar los tiempos y el tamaño, y con el comando de otro lector de citas le pasa los mismos casos); `cargo xtask guion` corre un culto entero sin pantalla y guarda en `salida/guion` las capturas que pide; `cargo xtask laminas` vuelve a armar los grabados desde `laminas/laminas.toml` (baja los originales de Wikimedia Commons).
 
 ## Probar sin ventanas
 
@@ -26,7 +26,7 @@ target/release/versebeam --captura "sal 23" --vista panel --salida salida/panel.
 target/release/versebeam --guion guiones/culto.txt --salida salida/guion
 ```
 
-Una cita que no existe hace que `--captura` termine con error y diga por qué. El ejecutable es de ventana, así que PowerShell no lo espera: agregá `| Out-Default` al final del comando para que espere y deje el código en `$LASTEXITCODE` (en Git Bash y en cmd no hace falta).
+`--fondo` acepta `lamina`, `oscuro`, `claro`, un color (`#12372a`) o una imagen. Una cita que no existe hace que `--captura` termine con error y diga por qué. El ejecutable es de ventana, así que PowerShell no lo espera: agregá `| Out-Default` al final del comando para que espere y deje el código en `$LASTEXITCODE` (en Git Bash y en cmd no hace falta).
 
 El panel se dibuja como la ventana de la app, que no se achica de 960×600: con `--vista panel --tam 800x600` (o un guion con esa pantalla para el panel) la captura sale de 960×600.
 

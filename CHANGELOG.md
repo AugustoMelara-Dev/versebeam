@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [0.3.0] - 2026-12-21
+
+### Nuevo
+- Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. Se endereza, se achica si es enorme y se le quita el margen vacío.
+- Todos los fondos lisos tienen un degradado, como los grabados: la luz entra por la derecha y la letra queda del lado oscuro. Las fotos se apagan igual detrás de la letra.
+- Fondo propio: un color o una imagen de tu iglesia, siempre con la letra legible.
+- Una guía de cuatro pasos la primera vez, con una práctica que la iglesia no ve. Se vuelve a abrir desde Ajustes.
+- Exportar e importar también llevan la imagen de fondo.
+- «juan capítulo 3 versículo 16» se entiende.
+- `--fondo` acepta un color (`#12372a`) o una imagen.
+- Una comparación con otros programas, con la fuente de cada dato: `comparacion/RESULTADOS.md`.
+
+### Cambiado
+- La placa detrás del logo sale solo si parte de él se confunde con el fondo.
+- Un logo muy alargado ya no se rechaza.
+- Si un logo no sirve, la app lo dice al elegirlo y explica por qué.
+
+### Arreglado
+- Un logo SVG con letras se veía sin ellas.
+- Guardar escribe todo o nada: un disco lleno o un corte de luz ya no dañan el logo ni el nombre.
+- Al cerrar o terminar con Ajustes abierto, la pregunta quedaba escondida debajo.
+
 ## [0.2.0] - 2026-12-18
 
 ### Nuevo

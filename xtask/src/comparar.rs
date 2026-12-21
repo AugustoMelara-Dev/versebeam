@@ -120,7 +120,8 @@ fn estricto(escrito: &str) -> Option<String> {
     (numero(c) && numero(d) && numero(h)).then(|| format!("{nombre} {c}:{v}"))
 }
 
-/// Teclas desde el buscador vacío hasta ver Juan 3:16 en el proyector.
+/// Teclas desde la app recién abierta (F5 incluida) hasta ver Juan 3:16 en el
+/// proyector.
 fn teclas(biblia: &std::sync::Arc<Biblia>) -> Result<usize, String> {
     let mut e = Estado::new(biblia.clone());
     let p = |id: u32| Pantalla { id, x: id as i32 * 1920, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
@@ -132,7 +133,7 @@ fn teclas(biblia: &std::sync::Arc<Biblia>) -> Result<usize, String> {
     }
     e.actualizar(Mensaje::Enter);
     match e.visible().and_then(|c| c.contenido()) {
-        Some((_, c)) if c.starts_with("Juan 3:16") => Ok(texto.len() + 1),
+        Some((_, c)) if c.starts_with("Juan 3:16") => Ok(texto.len() + 2),
         otro => Err(format!("«jn316» y Enter no proyectan Juan 3:16: {otro:?}")),
     }
 }
@@ -142,7 +143,7 @@ fn valor(c: Option<&Celda>, teclas: usize) -> String {
     match c.mide.as_str() {
         "" => c.valor.clone(),
         "pegado" => "sí".into(),
-        "pasos" => format!("cita, Enter ({teclas} teclas con «jn316»)"),
+        "pasos" => format!("F5, cita, Enter ({teclas} teclas con «jn316»)"),
         otro => format!("«{otro}» no se sabe medir"),
     }
 }
@@ -171,7 +172,10 @@ fn informe(raiz: &Path) -> Result<String, String> {
 
     let notas: Vec<Nota> = casos.iter().map(|c| nota(c, &cita::leer(&c.escrito, &biblia))).collect();
     let control: Vec<bool> = casos.iter().map(|c| estricto(&c.escrito) == c.esperado).collect();
-    let bien = notas.iter().filter(|n| **n == Nota::Bien).count();
+    // Entender una cita y rechazar una que no existe son dos cosas: un lector
+    // que no entiende nada también rechaza todo.
+    let (existen, no_existen): (Vec<usize>, Vec<usize>) = (0..casos.len()).partition(|&k| casos[k].esperado.is_some());
+    let bien = |de: &[usize]| de.iter().filter(|&&k| notas[k] == Nota::Bien).count();
 
     let mut t = String::from(
         "# Versebeam y otros programas\n\n\
@@ -180,8 +184,11 @@ fn informe(raiz: &Path) -> Result<String, String> {
          encontramos, y no cuenta ni a favor ni en contra. ᶜ: leído en su código, no probado.\n",
     );
     let _ = writeln!(t, "\nDatos de los demás: {}.\n", datos.leido);
+    let cargo = std::fs::read_to_string(raiz.join("Cargo.toml")).map_err(|e| e.to_string())?;
+    let version = cargo.lines().find_map(|l| l.strip_prefix("version = ")).ok_or("Cargo.toml sin versión")?;
+    let version = version.trim_matches('"');
     let ids: Vec<&str> = std::iter::once("versebeam").chain(datos.programas.iter().map(|p| p.id.as_str())).collect();
-    let _ = write!(t, "| | Versebeam |");
+    let _ = write!(t, "| | Versebeam {version} |");
     for p in &datos.programas {
         let _ = write!(t, " [{}]({}) {} |", p.nombre, p.sitio, p.version);
     }
@@ -206,27 +213,39 @@ fn informe(raiz: &Path) -> Result<String, String> {
         t.push('\n');
         let conocidos = valores.iter().skip(1).any(|v| v != "sin dato");
         match (gana[0], gana[1..].iter().any(|g| *g)) {
-            (true, false) if conocidos => ganamos.push(f.nombre.as_str()),
-            (false, true) => perdemos.push(f.nombre.as_str()),
+            (true, false) if conocidos => {
+                let faltan = valores.iter().filter(|v| *v == "sin dato").count();
+                let codigo = f.celdas.values().any(|c| c.como == "codigo");
+                let mut n = format!("{}{}", f.nombre, if codigo { "ᶜ" } else { "" });
+                if faltan > 0 {
+                    let _ = write!(n, " (sin dato de {faltan})");
+                }
+                ganamos.push(n);
+            }
+            (false, true) => perdemos.push(f.nombre.clone()),
             _ => {}
         }
     }
-    let lista = |v: &[&str]| if v.is_empty() { "nada".to_owned() } else { v.join("; ") };
+    let lista = |v: &[String]| if v.is_empty() { "nada".to_owned() } else { v.join("; ") };
     let _ = writeln!(t, "\n- **Solo Versebeam, entre los datos que hay:** {}.", lista(&ganamos));
     let _ = writeln!(t, "- **Otros lo tienen y Versebeam no:** {}.", lista(&perdemos));
 
     let _ = writeln!(
         t,
         "\n## Medido en Versebeam\n\n| Prueba | Resultado |\n|---|---|\n\
-         | Citas entendidas a la primera | {bien} de {} |\n\
-         | Citas que un lector estricto («Juan 3:16» exacto) entiende | {} de {} |\n\
-         | Teclas hasta ver Juan 3:16 | {teclas} |\n\
+         | Citas entendidas a la primera | {} de {} |\n\
+         | Las mismas, con un lector estricto («Juan 3:16» exacto) | {} de {} |\n\
+         | Citas que no existen, avisadas | {} de {} |\n\
+         | Teclas desde la app recién abierta hasta ver Juan 3:16 | {teclas} |\n\
          | De Enter a la diapositiva dibujada, p95 | {:.1} ms |\n\
-         | Contraste mínimo de la letra en los 31.102 versículos | {:.2} a 1 |\n\
+         | Contraste mínimo de la letra sobre los grabados, en los 31.102 versículos | {:.2} a 1 |\n\
          | Ejecutable, con la Biblia y los grabados adentro | {:.1} MB |",
-        casos.len(),
-        control.iter().filter(|b| **b).count(),
-        casos.len(),
+        bien(&existen),
+        existen.len(),
+        existen.iter().filter(|&&k| control[k]).count(),
+        existen.len(),
+        bien(&no_existen),
+        no_existen.len(),
         medido.p95_ms,
         medido.contraste,
         medido.exe_mb
@@ -260,7 +279,10 @@ fn informe(raiz: &Path) -> Result<String, String> {
         "\n## Qué no dice esta comparación\n\n\
          - No instalamos los otros programas. No hay tiempos ni aciertos de ellos, y por eso no los comparamos en eso.\n\
          - Los casos de citas los escribimos nosotros, en español: sirven para no empeorar, no para decir quién gana.\n\
-         - El instalador de Versebeam es el de la versión 0.2.0, la última publicada.\n\
+         - Los pasos no parten todos del mismo lugar: cada manual empieza donde quiere. Los de Versebeam se cuentan \
+         desde la app recién abierta.\n\
+         - El tamaño del instalador de Versebeam es el de la versión 0.2.0, la última publicada cuando se midió.\n\
+         - Algunas fuentes son la rama principal de un repositorio: pueden cambiar después de la fecha de arriba.\n\
          - No hay un puntaje total: una iglesia que proyecta canciones necesita otro programa, por bien que nos vaya acá.\n\n\
          ## Fuentes\n",
     );
@@ -389,6 +411,14 @@ mod pruebas {
                 assert!(!c.valor.is_empty() && c.mide.is_empty(), "{} / {}", f.nombre, p.nombre);
             }
         }
+    }
+
+    /// Contestar siempre «no existe» no es entender citas.
+    #[test]
+    fn comparar_no_entender_nada_no_suma() {
+        let t = informe(&crate::laminas::raiz()).unwrap();
+        assert!(t.contains("con un lector estricto («Juan 3:16» exacto) | 0 de "), "{t}");
+        assert!(t.contains("desde la app recién abierta"));
     }
 
     #[test]

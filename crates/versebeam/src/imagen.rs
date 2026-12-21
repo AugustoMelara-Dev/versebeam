@@ -49,6 +49,9 @@ pub fn abrir(datos: &[u8]) -> Result<RgbaImage, &'static str> {
     lector.limits(limites);
     let mut d = lector.into_decoder().map_err(|_| t("error.imagen_rota"))?;
     let (w, h) = d.dimensions();
+    if w == 0 || h == 0 {
+        return Err(t("error.imagen_rota"));
+    }
     if u64::from(w) * u64::from(h) > PIXELES_MAX {
         return Err(t("error.imagen_enorme"));
     }
@@ -271,8 +274,10 @@ fn placa(aspecto: f32, color: Rgb) -> image::Handle {
 /// a la forma de la pantalla.
 #[derive(Debug, Clone)]
 pub struct Foto {
+    /// La de `datos`: con ella la encuentran las preferencias.
     pub huella: u64,
-    pub ruta: PathBuf,
+    /// El JPG que se guarda, ya derecho y de un tamaño razonable.
+    pub datos: Arc<Vec<u8>>,
     img: Arc<RgbaImage>,
     corte: Option<((u32, u32), image::Handle, image::Handle)>,
 }
@@ -283,8 +288,13 @@ const FOTO_MAX: (u32, u32) = (2560, 1600);
 const ALTO_CHICA: u32 = 480;
 
 impl Foto {
+    /// Una imagen recién elegida: queda lista para guardar.
     pub fn leer(ruta: &Path) -> Result<Self, &'static str> {
-        let datos = std::fs::read(ruta).map_err(|_| t("error.leer"))?;
+        Self::de(foto_para_guardar(&std::fs::read(ruta).map_err(|_| t("error.leer"))?)?)
+    }
+
+    /// Una foto ya guardada, tal cual.
+    pub fn de(datos: Vec<u8>) -> Result<Self, &'static str> {
         let mut img = achicar(abrir(&datos)?, FOTO_MAX);
         // Lo transparente deja ver el fondo oscuro.
         for p in img.pixels_mut().filter(|p| p[3] < 255) {
@@ -294,7 +304,7 @@ impl Foto {
             }
         }
         color::oscurecer(&mut img);
-        Ok(Self { huella: huella(&datos), ruta: ruta.to_owned(), img: Arc::new(img), corte: None })
+        Ok(Self { huella: huella(&datos), datos: Arc::new(datos), img: Arc::new(img), corte: None })
     }
 
     /// Corta la foto a la forma de la pantalla (desde el centro, sin
@@ -306,7 +316,8 @@ impl Foto {
         let (iw, ih) = self.img.dimensions();
         let s = (iw as f32 / w as f32).min(ih as f32 / h as f32);
         let (cw, ch) = (((w as f32 * s) as u32).clamp(1, iw), ((h as f32 * s) as u32).clamp(1, ih));
-        let corte = ::image::imageops::crop_imm(&*self.img, (iw - cw) / 2, (ih - ch) / 2, cw, ch).to_image();
+        let mut corte = ::image::imageops::crop_imm(&*self.img, (iw - cw) / 2, (ih - ch) / 2, cw, ch).to_image();
+        color::fundir(&mut corte, cw);
         let chica = achicar(corte.clone(), (u32::MAX, ALTO_CHICA));
         let (kw, kh) = chica.dimensions();
         self.corte = Some((
@@ -327,7 +338,7 @@ pub fn huella(datos: &[u8]) -> u64 {
 }
 
 /// La foto elegida, lista para guardar: derecha y de un tamaño razonable.
-pub fn foto_para_guardar(datos: &[u8]) -> Result<Vec<u8>, &'static str> {
+fn foto_para_guardar(datos: &[u8]) -> Result<Vec<u8>, &'static str> {
     let img = achicar(abrir(datos)?, FOTO_MAX);
     let mut plana = ::image::RgbImage::new(img.width(), img.height());
     for (p, q) in plana.pixels_mut().zip(img.pixels()) {

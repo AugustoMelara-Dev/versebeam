@@ -112,7 +112,7 @@ fn guia_un_logo_roto_lo_dice_y_no_pasa() {
     let ruta = foto("roto.png");
     std::fs::write(&ruta, "esto no es una imagen").expect("escribir");
     let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
-    let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+    let _ = e.app.update(Msj::logo_elegido(ruta));
     assert!(e.app.estado.aviso.is_some());
     let _ = e.app.update(Msj::Guia(Toque::Siguiente));
     assert_eq!(e.app.guia.as_ref().map(|g| g.paso), Some(Paso::Iglesia));

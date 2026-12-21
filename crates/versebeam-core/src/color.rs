@@ -82,6 +82,76 @@ pub fn legible(c: Rgb) -> (Rgb, Rgb) {
     if oscurecer <= aclarar { (hacia(0, oscurecer), LETRA_NOCHE) } else { (hacia(255, aclarar), LETRA_DIA) }
 }
 
+/// De qué color a qué color va un fondo liso: lejos de la luz y cerca. Con los
+/// dos se lee la misma letra que con `legible(c)`, y con todo lo del medio.
+pub fn degradado(c: Rgb) -> [Rgb; 2] {
+    let (c, letra) = legible(c);
+    match c {
+        NOCHE => return [NOCHE, [0x1E, 0x2B, 0x36]],
+        [255, 255, 255] => return [c, [0xE0, 0xE7, 0xED]],
+        _ => {}
+    }
+    let clara = letra == LETRA_NOCHE;
+    let lejos = c.map(|x| if clara { x as f32 * 0.62 } else { x as f32 + (255 - x) as f32 * 0.55 } as u8);
+    let meta = c.map(|x| if clara { (x as f32 * 1.55 + 16.0).min(255.0) } else { x as f32 * 0.86 } as u8);
+    // Lo más cerca de la meta que todavía se lee.
+    let (mut a, mut b) = (0u32, 256u32);
+    let hasta = |k: u32| std::array::from_fn(|i| ((u32::from(c[i]) * (255 - k) + u32::from(meta[i]) * k) / 255) as u8);
+    while a + 1 < b {
+        let m = (a + b) / 2;
+        if contraste(luminancia(hasta(m)), luminancia(letra)) >= CONTRASTE { a = m } else { b = m }
+    }
+    [lejos, hasta(a)]
+}
+
+fn suave(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Ruido parejo entre 0 y 1: al redondear con él, un degradado no hace franjas.
+fn grano(x: u32, y: u32) -> f32 {
+    (52.982_918 * (0.067_110_56 * x as f32 + 0.005_837_15 * y as f32).fract()).fract()
+}
+
+/// Un fondo liso con la luz que entra por arriba a la derecha, como en los
+/// grabados.
+pub fn pintar_degradado([lejos, cerca]: [Rgb; 2], w: u32, h: u32) -> Vec<u8> {
+    let (ancho, foco) = (w.max(1) as f32, h as f32 * 0.12);
+    let sale = lejos.map(f32::from);
+    let sube: [f32; 3] = std::array::from_fn(|i| f32::from(cerca[i]) - sale[i]);
+    let mut px = Vec::with_capacity(w as usize * h as usize * 4);
+    for y in 0..h {
+        let dy = (y as f32 - foco) / ancho;
+        let dy2 = dy * dy * 1.3;
+        for x in 0..w {
+            let dx = (ancho - x as f32) / ancho;
+            let t = suave(1.0 - (dx * dx + dy2).sqrt() / 1.05);
+            let g = grano(x, y);
+            for i in 0..3 {
+                px.push((sale[i] + sube[i] * t + g).floor().min(f32::from(lejos[i].max(cerca[i]))) as u8);
+            }
+            px.push(255);
+        }
+    }
+    px
+}
+
+/// Apaga una imagen RGBA hacia la izquierda, donde va la letra, como se funden
+/// los grabados. Solo oscurece: lo que se leía se sigue leyendo.
+pub fn fundir(rgba: &mut [u8], w: u32) {
+    let quita: Vec<f32> = (0..w).map(|x| 0.78 * (1.0 - suave(x as f32 / (w as f32 * 0.85)))).collect();
+    for (y, fila) in rgba.chunks_exact_mut((w as usize * 4).max(1)).enumerate() {
+        for (x, (p, &k)) in fila.as_chunks_mut::<4>().0.iter_mut().zip(&quita).enumerate() {
+            let g = grano(x as u32, y as u32);
+            for i in 0..3 {
+                let (antes, hasta) = (f32::from(p[i]), f32::from(NOCHE[i].min(p[i])));
+                p[i] = p[i].min((antes + (hasta - antes) * k + g) as u8);
+            }
+        }
+    }
+}
+
 /// Oscurece una imagen RGBA para que la letra clara se lea en cada píxel.
 /// Primero parejo, según lo más claro de la foto (sin contar el 0,5 % de
 /// destellos), y después, solo donde todavía no alcanza.
@@ -152,6 +222,46 @@ mod pruebas {
         });
         println!("contraste mínimo en 16.777.216 colores: {peor:.3}:1");
         assert!(peor >= CONTRASTE, "{peor}");
+    }
+
+    /// Los dos extremos de miles de degradados: se leen, y se nota que hay luz.
+    #[test]
+    fn color_el_degradado_se_lee_entero() {
+        let paso = |n: usize| (n * 17) as u8;
+        let todos = (0..4096).map(|n| [paso(n >> 8), paso(n >> 4 & 15), paso(n & 15)]);
+        for c in todos.chain(MUESTRAS).chain([NOCHE, [255; 3]]) {
+            let [lejos, cerca] = degradado(c);
+            let letra = luminancia(legible(c).1);
+            for x in [lejos, cerca] {
+                assert!(contraste(luminancia(x), letra) >= CONTRASTE, "{c:?}: {x:?}");
+            }
+            let salto: i32 = (0..3).map(|i| (i32::from(lejos[i]) - i32::from(cerca[i])).abs()).sum();
+            assert!(salto >= 30 || c == [0; 3], "{c:?}: no se nota ({lejos:?} a {cerca:?})");
+        }
+    }
+
+    /// Cada píxel queda entre los dos extremos y no hay escalones.
+    #[test]
+    fn color_el_degradado_no_tiene_franjas() {
+        for c in [NOCHE, [255; 3], MUESTRAS[1], MUESTRAS[6]] {
+            let [a, b] = degradado(c);
+            let (w, h) = (640usize, 360);
+            let px = pintar_degradado([a, b], w as u32, h);
+            assert_eq!(px.len(), w * h as usize * 4);
+            for (n, p) in px.as_chunks::<4>().0.iter().enumerate() {
+                for i in 0..3 {
+                    assert!((a[i].min(b[i])..=a[i].max(b[i])).contains(&p[i]), "{c:?}: {p:?}");
+                    if n % w > 0 {
+                        assert!(p[i].abs_diff(px[(n - 1) * 4 + i]) <= 2, "{c:?}: un escalón en {n}");
+                    }
+                }
+            }
+            // La luz está arriba a la derecha; la letra, del lado liso.
+            let en = |x: usize, y: usize| {
+                luminancia([px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]])
+            };
+            assert!((en(w - 1, 40) - en(0, 300)).abs() > (luminancia(a) - luminancia(b)).abs() * 0.8);
+        }
     }
 
     #[test]

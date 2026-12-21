@@ -12,7 +12,7 @@ use versebeam_core::estado::revisar_iglesia;
 use versebeam_core::textos::t;
 use versebeam_core::{
     Biblia,
-    estado::{Estado, Iglesia, Mensaje, Pantalla, Pantallas},
+    estado::{Estado, Iglesia, Mensaje, Pantalla, Pantallas, Propio},
     iglesia::Paquete,
     preferencias::Preferencias,
 };
@@ -238,12 +238,41 @@ pub fn leer_preferencias() -> Preferencias {
         .map_or_else(Preferencias::default, |t| Preferencias::de_texto(&t))
 }
 
-/// Si no se puede guardar, la app sigue igual: la próxima vez arranca como siempre.
-pub fn guardar_preferencias(p: &Preferencias) {
-    if let Some(dir) = carpeta_config() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("preferencias.txt"), p.a_texto());
-    }
+/// Escribe varios archivos sin pisar ninguno hasta que todos estén enteros en
+/// el disco: si falta lugar o se corta la luz, queda lo de antes.
+fn escribir(archivos: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+    use std::io::Write as _;
+    let nuevo = |r: &PathBuf| r.with_added_extension("nuevo");
+    let r = (|| {
+        for (ruta, datos) in archivos {
+            let mut f = std::fs::File::create(nuevo(ruta))?;
+            f.write_all(datos)?;
+            f.sync_all()?;
+        }
+        archivos.iter().try_for_each(|(ruta, _)| std::fs::rename(nuevo(ruta), ruta))
+    })();
+    r.map_err(|e: std::io::Error| {
+        for (ruta, _) in archivos {
+            let _ = std::fs::remove_file(nuevo(ruta));
+        }
+        e.to_string()
+    })
+}
+
+fn carpeta_lista() -> Result<PathBuf, String> {
+    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn de_preferencias(dir: &std::path::Path, p: &Preferencias) -> (PathBuf, Vec<u8>) {
+    (dir.join("preferencias.txt"), p.a_texto().into_bytes())
+}
+
+/// Si no se puede guardar, la app sigue igual: la próxima vez arranca como
+/// siempre. Dice si se guardó.
+pub fn guardar_preferencias(p: &Preferencias) -> bool {
+    carpeta_lista().and_then(|dir| escribir(&[de_preferencias(&dir, p)])).is_ok()
 }
 
 /// Lee la portada guardada: nombre, ciudad y, si hay, la ruta del logo.
@@ -251,7 +280,7 @@ pub fn leer_iglesia() -> Option<(Iglesia, Option<PathBuf>)> {
     let dir = carpeta_config()?;
     let texto = std::fs::read_to_string(dir.join("portada.txt")).ok()?;
     let iglesia = iglesia_de_texto(&texto)?;
-    let logo = ["logo.png", "logo.svg"].into_iter().map(|n| dir.join(n)).find(|r| r.exists());
+    let logo = logos(&dir).into_iter().find(|r| r.exists());
     Some((iglesia, logo))
 }
 
@@ -270,29 +299,48 @@ pub fn iglesia_de_texto(texto: &str) -> Option<Iglesia> {
 
 /// Guarda la portada y copia el logo elegido. Devuelve dónde quedó el logo.
 pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Option<PathBuf>, String> {
-    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let viejos = ["logo.png", "logo.svg"].map(|n| dir.join(n));
-    // El logo se lee entero antes de escribir nada: si no sirve, no se guarda
-    // ni el nombre.
-    let nuevo = match logo.filter(|r| !viejos.iter().any(|v| v == r)) {
-        Some(r) => Some(crate::imagen::para_guardar(std::fs::read(r).map_err(|_| t("error.leer"))?)?),
+    let dir = carpeta_lista()?;
+    let (archivos, queda) = de_iglesia(&dir, i, logo.map(|r| (r, None)))?;
+    escribir(&archivos)?;
+    quitar_otros_logos(&dir, queda.as_ref());
+    Ok(queda)
+}
+
+type Archivos = Vec<(PathBuf, Vec<u8>)>;
+
+/// Lo que hay que escribir para guardar la portada, y dónde queda el logo.
+/// `datos`: el logo que ya se leyó (si no, se lee de su ruta).
+fn de_iglesia(
+    dir: &std::path::Path,
+    i: &Iglesia,
+    logo: Option<(&std::path::Path, Option<&[u8]>)>,
+) -> Result<(Archivos, Option<PathBuf>), String> {
+    let mut archivos = Archivos::new();
+    let queda = match logo {
+        Some((r, None)) if logos(dir).iter().any(|v| v == r) => Some(r.to_path_buf()),
+        Some((r, datos)) => {
+            let datos = datos.map_or_else(|| std::fs::read(r).map_err(|_| t("error.leer")), |d| Ok(d.to_vec()))?;
+            let (datos, ext) = crate::imagen::para_guardar(datos)?;
+            let destino = dir.join(format!("logo.{ext}"));
+            archivos.push((destino.clone(), datos));
+            Some(destino)
+        }
         None => None,
     };
     let limpio = |t: &str| t.replace(['\t', '\n', '\r'], " ");
     let texto = format!("nombre\t{}\nciudad\t{}\n", limpio(&i.nombre), limpio(&i.ciudad));
-    std::fs::write(dir.join("portada.txt"), texto).map_err(|e| e.to_string())?;
-    if logo.is_some() && nuevo.is_none() {
-        return Ok(logo.map(std::path::Path::to_path_buf));
-    }
-    let destino = nuevo.as_ref().map(|(_, ext)| dir.join(format!("logo.{ext}")));
-    if let (Some((datos, _)), Some(destino)) = (&nuevo, &destino) {
-        std::fs::write(destino, datos).map_err(|e| e.to_string())?;
-    }
-    for v in viejos.iter().filter(|v| Some(*v) != destino.as_ref()) {
+    archivos.push((dir.join("portada.txt"), texto.into_bytes()));
+    Ok((archivos, queda))
+}
+
+fn logos(dir: &std::path::Path) -> [PathBuf; 2] {
+    ["logo.png", "logo.svg"].map(|n| dir.join(n))
+}
+
+fn quitar_otros_logos(dir: &std::path::Path, queda: Option<&PathBuf>) {
+    for v in logos(dir).iter().filter(|v| Some(*v) != queda) {
         let _ = std::fs::remove_file(v);
     }
-    Ok(destino)
 }
 
 // ─────────────────────────── Versiones nuevas ───────────────────────────
@@ -409,41 +457,58 @@ pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&Logo>, foto: O
         }
         None => None,
     };
-    let foto = foto.map(|f| std::fs::read(&f.ruta)).transpose().map_err(|e| e.to_string())?;
-    let paquete = Paquete { iglesia: e.iglesia.clone(), preferencias: e.preferencias(), logo, foto };
-    std::fs::write(ruta, paquete.a_texto()).map_err(|e| e.to_string())
+    let paquete = Paquete {
+        iglesia: e.iglesia.clone(),
+        preferencias: e.preferencias(),
+        logo,
+        foto: foto.map(|f| f.datos.to_vec()),
+    };
+    foto_completa(&paquete)?;
+    escribir(&[(ruta.to_path_buf(), paquete.a_texto().into_bytes())])
 }
 
-/// Lee un archivo exportado y lo deja guardado en esta computadora. Devuelve
-/// lo leído y dónde quedó el logo.
-pub fn importar(ruta: &std::path::Path) -> Result<(Paquete, Option<PathBuf>), String> {
+/// La foto que nombran las preferencias tiene que venir, y ser esa.
+fn foto_completa(p: &Paquete) -> Result<Option<Foto>, String> {
+    let foto = p.foto.clone().map(Foto::de).transpose()?;
+    match p.preferencias.propio {
+        Some(Propio::Foto(h)) if foto.as_ref().is_none_or(|f| f.huella != h) => Err(t("error.foto_falta").to_owned()),
+        _ => Ok(foto),
+    }
+}
+
+/// Lo que trajo un archivo exportado, ya guardado en esta computadora.
+pub struct Importado {
+    pub paquete: Paquete,
+    pub logo: Option<PathBuf>,
+    pub foto: Option<Foto>,
+}
+
+/// Lee un archivo exportado y lo deja guardado en esta computadora: o entra
+/// todo, o no cambia nada.
+pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
     let texto = std::fs::read_to_string(ruta).map_err(|_| t("error.leer").to_owned())?;
     // El Bloc de notas puede guardar con BOM.
     let paquete = Paquete::de_texto(texto.trim_start_matches('\u{feff}'))?;
+    let foto = foto_completa(&paquete)?;
     // La portada pasa por las mismas reglas que el formulario: lo que no se
     // puede dibujar no se importa, y lo largo se guarda acortado.
     let iglesia = paquete.iglesia.as_ref().map(revisar_iglesia).transpose()?.map(|(i, _)| i);
-    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let logo = match &paquete.logo {
-        Some((bytes, ext)) => {
-            let temporal = dir.join(format!("importado.{ext}"));
-            std::fs::write(&temporal, bytes).map_err(|e| e.to_string())?;
-            let r = iglesia.as_ref().map_or(Ok(None), |i| guardar_iglesia(i, Some(&temporal)));
-            let _ = std::fs::remove_file(&temporal);
-            r?
-        }
-        None => match &iglesia {
-            Some(i) => guardar_iglesia(i, None)?,
-            None => None,
-        },
-    };
-    if let Some(datos) = &paquete.foto {
-        // Se guarda tal cual: su huella es la que dicen las preferencias.
-        std::fs::write(dir.join(FOTO), datos).map_err(|e| e.to_string())?;
+    let dir = carpeta_lista()?;
+    let mut archivos = Archivos::new();
+    let mut logo = None;
+    if let Some(i) = &iglesia {
+        let elegido = paquete.logo.as_ref().map(|(bytes, _)| (ruta, Some(bytes.as_slice())));
+        (archivos, logo) = de_iglesia(&dir, i, elegido)?;
     }
-    guardar_preferencias(&paquete.preferencias);
-    Ok((paquete, logo))
+    if let Some(f) = &foto {
+        archivos.push((ruta_foto(&dir, f.huella), f.datos.to_vec()));
+    }
+    archivos.push(de_preferencias(&dir, &paquete.preferencias));
+    escribir(&archivos)?;
+    if iglesia.is_some() {
+        quitar_otros_logos(&dir, logo.as_ref());
+    }
+    Ok(Importado { paquete, logo, foto })
 }
 
 pub fn elegir_donde_exportar() -> Task<Msj> {
@@ -477,26 +542,41 @@ pub fn elegir_logo() -> Task<Msj> {
             .add_filter(t("dialogo.imagen_filtro"), &crate::imagen::EXTENSIONES)
             .pick_file()
             .await;
-        Msj::LogoElegido(archivo.map(|a| a.path().to_path_buf()))
+        let Some(a) = archivo else { return Msj::Nada };
+        let ruta = a.path().to_path_buf();
+        en_otro_hilo(move || Msj::logo_elegido(ruta)).await.unwrap_or(Msj::Nada)
     })
 }
 
-/// La foto del fondo propio, en la carpeta de configuración.
-const FOTO: &str = "fondo.jpg";
-
-/// Guarda la foto elegida (derecha y de un tamaño razonable) y la lee.
-pub fn guardar_foto(ruta: &std::path::Path) -> Result<Foto, String> {
-    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    let datos = std::fs::read(ruta).map_err(|_| t("error.leer"))?;
-    let jpg = crate::imagen::foto_para_guardar(&datos)?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let destino = dir.join(FOTO);
-    std::fs::write(&destino, jpg).map_err(|e| e.to_string())?;
-    Ok(Foto::leer(&destino)?)
+/// Cada foto de fondo se guarda con su huella en el nombre: la de antes sigue
+/// ahí hasta que las preferencias nombran a la nueva.
+fn ruta_foto(dir: &std::path::Path, huella: u64) -> PathBuf {
+    dir.join(format!("fondo-{huella:016x}.jpg"))
 }
 
+pub fn guardar_foto(f: &Foto) -> Result<(), String> {
+    escribir(&[(ruta_foto(&carpeta_lista()?, f.huella), f.datos.to_vec())])
+}
+
+/// Borra las fotos que las preferencias guardadas ya no nombran.
+pub fn quitar_otras_fotos(propio: Option<Propio>) {
+    let Some(dir) = carpeta_config() else { return };
+    let queda = if let Some(Propio::Foto(h)) = propio { Some(ruta_foto(&dir, h)) } else { None };
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let nombre = f.file_name();
+        let nombre = nombre.to_string_lossy();
+        let huella = nombre.strip_prefix("fondo-").and_then(|n| n.strip_suffix(".jpg"));
+        if huella.is_some_and(|h| h.len() == 16) && Some(f.path()) != queda {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
+/// La foto que nombran las preferencias, si está y es esa.
 pub fn foto_guardada() -> Option<Foto> {
-    Foto::leer(&carpeta_config()?.join(FOTO)).ok()
+    let Some(Propio::Foto(h)) = leer_preferencias().propio else { return None };
+    let datos = std::fs::read(ruta_foto(&carpeta_config()?, h)).ok()?;
+    Foto::de(datos).ok().filter(|f| f.huella == h)
 }
 
 /// Corre algo lento en otro hilo.
