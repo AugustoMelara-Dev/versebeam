@@ -1,6 +1,7 @@
 //! Tareas del proyecto: `cargo xtask <tarea>`.
 
 mod check;
+mod comparar;
 mod corredor;
 mod imports;
 mod laminas;
@@ -15,9 +16,11 @@ const USO: &str = "uso: cargo xtask <tarea>
   guion              un culto entero sin pantalla, en salida/guion
   capturas [--nuevas] rehace las capturas en target/capturas y las compara
                       (--nuevas: acepta las que faltan o cambiaron)
+  comparar [--medir]  Versebeam al lado de otros programas, en comparacion/RESULTADOS.md
+                      (--medir: vuelve a medir tiempos y tamaño; o el comando de otro lector de citas)
   laminas [id]       vuelve a armar los grabados desde laminas/laminas.toml";
 
-const TAREAS: [&str; 6] = ["check", "pruebas", "reglas", "guion", "capturas", "laminas"];
+const TAREAS: [&str; 7] = ["check", "pruebas", "reglas", "guion", "capturas", "comparar", "laminas"];
 
 /// Lo que sobra en la línea de comandos de una tarea.
 fn sobra(args: &[String]) -> Option<String> {
@@ -26,7 +29,7 @@ fn sobra(args: &[String]) -> Option<String> {
         return Some(t.clone());
     }
     let libres = match args.first().map(String::as_str) {
-        Some("laminas" | "pruebas") => 2,
+        Some("laminas" | "pruebas" | "comparar") => 2,
         _ => 1,
     };
     let opcion = match args.first().map(String::as_str) {
@@ -52,6 +55,7 @@ fn main() {
         Some("reglas") => reglas::reglas(&raiz),
         Some("guion") => check::guion(&raiz),
         Some("capturas") => check::capturas(&raiz, args.iter().any(|a| a == "--nuevas")),
+        Some("comparar") => comparar::comparar(&raiz, args.get(1).map(String::as_str)),
         Some("laminas") => laminas::correr(&raiz, args.get(1).map(String::as_str)),
         _ => Err(USO.to_string()),
     };

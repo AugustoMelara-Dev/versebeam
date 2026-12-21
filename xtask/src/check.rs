@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::Instant;
 
 /// Archivos que un clon limpio necesita.
-const NECESARIOS: [&str; 18] = [
+const NECESARIOS: [&str; 19] = [
     "README.md",
     "deny.toml",
     "_typos.toml",
@@ -25,6 +25,7 @@ const NECESARIOS: [&str; 18] = [
     "laminas/laminas.toml",
     "laminas/CREDITOS.md",
     "docs/adr",
+    "comparacion/RESULTADOS.md",
 ];
 
 /// Notas de trabajo que se quedan en el disco de quien las escribe.
@@ -129,10 +130,11 @@ fn a_la_vez(raiz: &Path, pasos: &[(&str, Paso)]) -> Result<(), String> {
 }
 
 /// Los pasos que solo leen.
-const LECTURAS: [(&str, Paso); 6] = [
+const LECTURAS: [(&str, Paso); 7] = [
     ("Archivos del proyecto", archivos),
     ("Formato", |r| correr(r, "cargo", &["fmt", "--all", "--", "--check"])),
     ("Reglas del proyecto", crate::reglas::reglas),
+    ("Comparación al día", crate::comparar::al_dia),
     ("Erratas (typos)", |r| herramienta(r, "typos", None, &[])),
     ("Dependencias sin usar (cargo machete)", |r| herramienta(r, "cargo-machete", None, &[])),
     ("Licencias y avisos de seguridad (cargo deny)", |r| {
