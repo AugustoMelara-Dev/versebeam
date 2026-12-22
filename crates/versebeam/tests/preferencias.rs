@@ -42,7 +42,7 @@ fn preferencias_portada_y_logo_vuelven_igual_y_se_exportan() {
         buscar_novedades: false,
         logo_en_esquina: true,
     };
-    sistema::guardar_preferencias(&p);
+    sistema::guardar_preferencias(&p).expect("guardar");
     assert_eq!(sistema::leer_preferencias(), p);
     assert!(!sistema::primera_vez(), "después de guardar ya no es la primera vez");
 

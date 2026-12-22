@@ -146,6 +146,8 @@ pub enum Mensaje {
     PegarLista(String),
     QuitarDeLista(usize),
     VaciarLista,
+    /// Vuelve la lista a como estaba antes de quitar o vaciar.
+    DeshacerLista,
     /// Clic en la lista o en lo ya mostrado: queda listo, no se manda.
     Preparar(Pasaje),
     /// Ctrl ↓ y Ctrl ↑: queda listo el siguiente o el anterior de la lista.
@@ -189,6 +191,8 @@ pub enum Mensaje {
     Novedad(Option<String>),
     /// Clic en «Actualizar».
     Actualizar,
+    /// La versión nueva ya se bajó; falta instalarla.
+    NovedadBajada,
 }
 
 /// Lo que la app tiene que hacer afuera del estado.
@@ -203,8 +207,10 @@ pub enum Efecto {
     Salir,
     /// Consultar si hay una versión nueva (la única conexión de la app).
     BuscarNovedades,
-    /// Bajar esta versión, instalarla y reiniciar.
+    /// Bajar esta versión. No cierra nada.
     Actualizar(String),
+    /// Instalar lo que se bajó: cierra la app y la vuelve a abrir.
+    Instalar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -264,9 +270,11 @@ type ClaveVivo = (Pasaje, u16, usize, String, Option<(String, String)>, Option<(
 /// Cuántos versículos ya mostrados se recuerdan.
 const MAX_MOSTRADOS: usize = 40;
 /// Cuántos entran en la lista del sermón.
-const MAX_LISTA: usize = 200;
-/// Un Enter que llega antes de esto después de que la voz cambió lo que
-/// estaba listo no manda: el operador todavía miraba lo anterior.
+pub const MAX_LISTA: usize = 200;
+/// Cuántas veces se puede deshacer.
+const MAX_DESHACER: usize = 20;
+/// Un Enter o un clic que llega antes de esto después de que la voz dejó algo
+/// listo no vale: el operador todavía miraba lo anterior.
 const MS_PARA_MIRAR: u64 = 600;
 /// Lo que puede durar una frase dicha de corrido.
 const MS_MISMA_FRASE: u64 = 15_000;
@@ -345,6 +353,9 @@ pub struct Sesion {
 pub struct Estado {
     pub biblia: Arc<Biblia>,
     pub consulta: String,
+    /// La cita del buscador la puso la app (la voz, la lista, volver), no el
+    /// operador: lo que se escriba la reemplaza y Esc no se gasta en borrarla.
+    puesta: bool,
     pub lectura: Lectura,
     /// Lo que saldría con Enter.
     pub listo: Option<Pasaje>,
@@ -355,6 +366,8 @@ pub struct Estado {
     pub lista: Vec<Pasaje>,
     /// El último de la lista que se preparó.
     pub en_lista: Option<usize>,
+    /// La lista antes de cada cosa que se quitó, lo último al final.
+    antes_de_quitar: Vec<(Vec<Pasaje>, Option<usize>)>,
     /// Lo ya mostrado, lo último al final. Dura hasta cerrar la app.
     pub mostrados: Vec<Pasaje>,
     /// La segunda versión, si se abrió una.
@@ -380,8 +393,10 @@ pub struct Estado {
     /// Ver al abrir si hay una versión nueva (se apaga en Ajustes).
     pub buscar_novedades: bool,
     pub logo_en_esquina: bool,
-    /// Una versión nueva lista para instalar.
+    /// Una versión nueva que se puede instalar.
     novedad: Option<String>,
+    /// Ya está bajada: instalarla no espera nada.
+    bajada: bool,
     pub ahora: u64,
     pub duracion: u64,
     pub aviso: Option<String>,
@@ -440,12 +455,14 @@ impl Estado {
         Self {
             biblia,
             consulta: String::new(),
+            puesta: false,
             lectura: Lectura::Vacia,
             listo: None,
             ancla: None,
             marcado: 0,
             lista: Vec::new(),
             en_lista: None,
+            antes_de_quitar: Vec::new(),
             mostrados: Vec::new(),
             segunda: None,
             doble: false,
@@ -462,6 +479,7 @@ impl Estado {
             tamano: 0,
             buscar_novedades: true,
             novedad: None,
+            bajada: false,
             logo_en_esquina: false,
             ahora: 0,
             duracion: DURACION_MS,
@@ -501,6 +519,16 @@ impl Estado {
     /// ni si el operador lo apagó.
     pub fn aviso_novedad(&self) -> Option<&str> {
         self.novedad.as_deref().filter(|_| self.buscar_novedades && !self.presentando())
+    }
+
+    /// Hay algo que el operador escribió en el buscador: Esc lo borra.
+    pub fn escribiendo(&self) -> bool {
+        !self.consulta.is_empty() && !self.puesta
+    }
+
+    /// Se quitó algo de la lista y se puede volver atrás. Dice si se vació.
+    pub fn se_puede_deshacer(&self) -> Option<bool> {
+        (!self.antes_de_quitar.is_empty()).then_some(self.lista.is_empty())
     }
 
     pub fn vivo(&self) -> Option<&Vivo> {
@@ -637,7 +665,13 @@ impl Estado {
             // Escribir nunca cambia el proyector. El control remoto («b», «.»)
             // llega como `Negro` desde la ventana de proyección.
             Mensaje::Escribir(s) => {
+                // Escribir sobre la cita que puso la app empieza de nuevo. Un
+                // guion la extiende: «Juan 14:1» y «-3».
+                let nuevo =
+                    s.strip_prefix(self.consulta.as_str()).filter(|r| self.puesta && !r.starts_with(['-', '–']));
+                let s = nuevo.filter(|r| !r.is_empty()).unwrap_or(&s);
                 self.consulta = s.chars().take(MAX_CONSULTA).collect();
+                self.puesta = false;
                 self.releer();
             }
             // Enter nunca confirma un aviso: quien escribe la próxima cita y da
@@ -652,6 +686,10 @@ impl Estado {
             // segundo Enter lo manda.
             Mensaje::Enter if matches!(self.lectura, Lectura::Frases(_)) => self.elegir(self.marcado),
             Mensaje::Enter => self.mandar(),
+            // Lo mismo con un clic: la página se acaba de mover debajo del mouse.
+            Mensaje::Clic { .. } if self.por_voz.is_some_and(|desde| self.ahora < desde) => {
+                self.aviso = Some(t("voz.recien_cambio").into());
+            }
             // Con la portada en el proyector, las flechas no la tapan: hace falta Enter.
             Mensaje::Siguiente | Mensaje::Anterior if self.portada().is_some() && !self.negro() => {}
             Mensaje::Siguiente | Mensaje::Anterior => {
@@ -671,8 +709,11 @@ impl Estado {
                 // Con las pantallas duplicadas la iglesia ve lo mismo que el
                 // operador: la proyección nunca se corre, Esc pone negro.
                 let duplicadas = self.pantallas.duplicadas;
-                if !self.consulta.is_empty() {
+                // Sin presentar no hay nada que apagar: borra también lo que
+                // puso la app.
+                if self.escribiendo() || !self.consulta.is_empty() && self.sesion.is_none() {
                     self.consulta.clear();
+                    self.puesta = false;
                     self.releer();
                 } else if self.confirmar.is_some() {
                     self.cancelar_pregunta();
@@ -752,6 +793,7 @@ impl Estado {
             }
             Mensaje::QuitarDeLista(i) => {
                 if i < self.lista.len() {
+                    self.recordar_lista();
                     self.lista.remove(i);
                     self.en_lista = match self.en_lista {
                         Some(k) if k > i => Some(k - 1),
@@ -761,9 +803,16 @@ impl Estado {
                     };
                 }
             }
+            Mensaje::VaciarLista if self.lista.is_empty() => {}
             Mensaje::VaciarLista => {
+                self.recordar_lista();
                 self.lista.clear();
                 self.en_lista = None;
+            }
+            Mensaje::DeshacerLista => {
+                if let Some((lista, en)) = self.antes_de_quitar.pop() {
+                    (self.lista, self.en_lista) = (lista, en);
+                }
             }
             Mensaje::Preparar(p) => {
                 if let Some(i) = self.lista.iter().position(|x| *x == p) {
@@ -841,9 +890,19 @@ impl Estado {
             }
             Mensaje::BuscarNovedades => {}
             Mensaje::Novedad(v) => self.novedad = v,
+            // Ya bajada, el botón la instala.
+            Mensaje::Actualizar if self.bajada && self.se_puede_instalar() => efectos.push(Efecto::Instalar),
             Mensaje::Actualizar => {
                 if let Some(v) = self.aviso_novedad() {
                     efectos.push(Efecto::Actualizar(v.to_owned()));
+                }
+            }
+            // Instalar cierra la app. La descarga tarda: mientras tanto el
+            // operador pudo empezar a presentar, y entonces espera otro clic.
+            Mensaje::NovedadBajada => {
+                self.bajada = true;
+                if self.se_puede_instalar() {
+                    efectos.push(Efecto::Instalar);
                 }
             }
             Mensaje::BibliaLeida(Ok(b)) => {
@@ -971,17 +1030,33 @@ impl Estado {
     /// Deja listo un pasaje, como si se hubiera escrito su cita.
     fn preparar(&mut self, p: Pasaje) {
         self.consulta = p.titulo();
+        self.puesta = true;
         self.releer();
     }
 
     fn sumar_a_la_lista(&mut self, pasajes: &[Pasaje]) {
         let entran = pasajes.len().min(MAX_LISTA.saturating_sub(self.lista.len()));
         self.lista.extend(&pasajes[..entran]);
+        self.antes_de_quitar.clear();
         self.aviso = Some(match (entran, pasajes) {
             (n, _) if n < pasajes.len() => tf("lista.llena", &[&MAX_LISTA]),
             (1, [p]) => tf("lista.sumado", &[&p.titulo()]),
             (n, _) => tf("lista.sumados", &[&n]),
         });
+    }
+
+    fn recordar_lista(&mut self) {
+        // «Deshacer» sale donde van los avisos: uno viejo lo taparía.
+        self.aviso = None;
+        self.antes_de_quitar.push((self.lista.clone(), self.en_lista));
+        if self.antes_de_quitar.len() > MAX_DESHACER {
+            self.antes_de_quitar.remove(0);
+        }
+    }
+
+    /// Nadie presenta ni tiene Ajustes a medio llenar.
+    fn se_puede_instalar(&self) -> bool {
+        !self.presentando() && !self.editar_iglesia
     }
 
     /// Lo que se acaba de mandar pasa a ser lo último mostrado.
@@ -1042,19 +1117,21 @@ impl Estado {
         }
         self.ultimo_oido = Some((p, self.ahora));
         self.preparar(p);
-        // Lo primero que se oye no reemplaza nada: el Enter vale ya mismo.
-        self.por_voz = Some(if libre { 0 } else { self.ahora + MS_PARA_MIRAR });
+        // También si no había nada listo: el operador puede estar repitiendo el
+        // Enter de lo que mandó recién, sin haber visto esto.
+        self.por_voz = Some(self.ahora + MS_PARA_MIRAR);
     }
 
     fn releer(&mut self) {
         self.aviso = None;
+        self.por_voz = None;
         self.releer_sin_aviso();
     }
 
+    /// También al cambiar de Biblia: si lo listo lo puso la voz, la espera sigue.
     fn releer_sin_aviso(&mut self) {
         self.lectura = cita::leer(&self.consulta, &self.biblia);
         self.marcado = 0;
-        self.por_voz = None;
         self.listo = match &self.lectura {
             Lectura::Pasaje(p) => Some(*p),
             _ => None,
@@ -1113,6 +1190,9 @@ impl Estado {
         self.por_voz = None;
         self.capitulo = Some((p.libro, p.capitulo));
         self.consulta.clear();
+        self.puesta = false;
+        // Ya se siguió de largo: «Deshacer» deja de ofrecerse.
+        self.antes_de_quitar.clear();
         self.lectura = Lectura::Vacia;
         self.listo = None;
         self.aviso = None;

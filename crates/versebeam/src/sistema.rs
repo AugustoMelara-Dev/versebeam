@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use versebeam_core::estado::revisar_iglesia;
+use versebeam_core::cita::{Pasaje, citas_en};
+use versebeam_core::estado::{MAX_LISTA, revisar_iglesia};
 use versebeam_core::textos::t;
 use versebeam_core::{
     Biblia,
@@ -61,16 +62,15 @@ pub fn vigilar_pantallas() -> impl Stream<Item = Msj> {
     iced::stream::channel(4, async |mut tx: mpsc::Sender<Msj>| {
         let (enviar, mut recibir) = mpsc::unbounded();
         std::thread::spawn(move || {
-            let mut antes = None;
+            let mut vigia = Vigia::default();
             loop {
-                let ahora = pantallas();
-                if antes.as_ref() != Some(&ahora) {
-                    if enviar.unbounded_send(ahora.clone()).is_err() {
-                        return;
-                    }
-                    antes = Some(ahora);
+                if let Some(p) = vigia.mirar(pantallas())
+                    && enviar.unbounded_send(p).is_err()
+                {
+                    return;
                 }
-                std::thread::sleep(Duration::from_millis(500));
+                // Con una duda se vuelve a mirar enseguida.
+                std::thread::sleep(Duration::from_millis(if vigia.duda { 150 } else { 500 }));
             }
         });
         while let Some(p) = iced::futures::StreamExt::next(&mut recibir).await {
@@ -81,18 +81,46 @@ pub fn vigilar_pantallas() -> impl Stream<Item = Msj> {
     })
 }
 
-/// Las pantallas conectadas, en píxeles físicos.
-pub fn pantallas() -> Pantallas {
-    let lista: Vec<_> = display_info::DisplayInfo::all().unwrap_or_default();
+/// Decide qué cambio de pantallas es cierto. Windows a veces no puede leer un
+/// monitor por un instante (el driver se reinicia, la laptop despierta): eso no
+/// es un cable desenchufado, y cerrar la proyección la devolvería en negro.
+#[derive(Default)]
+struct Vigia {
+    antes: Option<Pantallas>,
+    duda: bool,
+}
+
+impl Vigia {
+    /// Lo que se leyó (`None` si falló) → lo que hay que avisar, si cambió.
+    fn mirar(&mut self, ahora: Option<Pantallas>) -> Option<Pantallas> {
+        let ahora = ahora?;
+        // Que falte un monitor tiene que verse dos veces seguidas. Lo que
+        // aparece vale enseguida, y también que Windows duplique: ahí la
+        // iglesia estaría viendo el panel.
+        let falta = self.antes.as_ref().is_some_and(|a| {
+            !(ahora.duplicadas && !a.duplicadas) && a.lista.iter().any(|s| ahora.lista.iter().all(|x| x.id != s.id))
+        });
+        self.duda = falta && !self.duda;
+        if self.duda || self.antes.as_ref() == Some(&ahora) {
+            return None;
+        }
+        self.antes = Some(ahora.clone());
+        Some(ahora)
+    }
+}
+
+/// Las pantallas conectadas, en píxeles físicos; `None` si no se pudo leer.
+fn pantallas() -> Option<Pantallas> {
+    let lista = display_info::DisplayInfo::all().ok().filter(|l| !l.is_empty())?;
     let panel = monitor_del_panel();
-    Pantallas {
+    Some(Pantallas {
         panel: lista.iter().find(|d| Some(manija(d)) == panel).or(lista.iter().find(|d| d.is_primary)).map(|d| d.id),
         lista: lista
             .iter()
             .map(|d| Pantalla { id: d.id, x: d.x, y: d.y, ancho: d.width, alto: d.height, escala: d.scale_factor })
             .collect(),
         duplicadas: duplicadas(),
-    }
+    })
 }
 
 /// Lee una Biblia y deja lista la búsqueda por palabras. Tarda: va en otro hilo.
@@ -130,29 +158,37 @@ pub fn leer_segunda() -> Task<Msj> {
     })
 }
 
-pub fn guardar_segunda(g: Option<&SegundaGuardada>) {
-    let Ok(dir) = carpeta_lista() else { return };
-    let ruta = dir.join("segunda.txt");
+pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
+    let ruta = carpeta_lista()?.join("segunda.txt");
     match g {
         Some(g) => {
             let como =
                 [(g.primera, "primera"), (g.doble, "doble")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>();
-            let _ = escribir(&[(ruta, format!("{}\n{}\n", g.ruta.display(), como.join(" ")).into_bytes())]);
+            escribir(&[(ruta, format!("{}\n{}\n", g.ruta.display(), como.join(" ")).into_bytes())])
         }
-        None => {
-            let _ = std::fs::remove_file(ruta);
-        }
+        None => match std::fs::remove_file(ruta) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        },
     }
 }
 
-/// La lista del sermón: una cita por renglón, como se escribe.
-pub fn leer_lista() -> Option<String> {
-    std::fs::read_to_string(carpeta_config()?.join("lista.txt")).ok()
+/// La lista del sermón, una cita por renglón. Que no haya ninguna no es un
+/// error; que haya una y no se pueda leer, sí: no hay que pisarla.
+pub fn leer_lista(biblia: &Biblia) -> Result<Vec<Pasaje>, String> {
+    let Some(dir) = carpeta_config() else { return Ok(Vec::new()) };
+    let texto = match std::fs::read_to_string(dir.join("lista.txt")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        r => r.map_err(|e| e.to_string())?,
+    };
+    // Sin los números es de una versión anterior, o escrita a mano.
+    let citas = |r: &str| Pasaje::de_renglon(r).map_or_else(|| citas_en(r, biblia), |p| vec![p]);
+    Ok(texto.lines().flat_map(citas).take(MAX_LISTA).collect())
 }
 
-pub fn guardar_lista(lista: &[versebeam_core::cita::Pasaje]) {
-    let texto: String = lista.iter().map(|p| p.titulo() + "\n").collect();
-    let _ = carpeta_lista().and_then(|d| escribir(&[(d.join("lista.txt"), texto.into_bytes())]));
+pub fn guardar_lista(lista: &[Pasaje]) -> Result<(), String> {
+    let texto: String = lista.iter().map(|p| p.renglon() + "\n").collect();
+    escribir(&[(carpeta_lista()?.join("lista.txt"), texto.into_bytes())])
 }
 
 /// Abre el diálogo para elegir la segunda versión y la lee.
@@ -257,6 +293,12 @@ mod win {
         }
     }
 
+    /// La página de códigos del proceso: 65001 es UTF-8.
+    pub fn pagina_de_codigos() -> u32 {
+        // SAFETY: sin punteros.
+        unsafe { windows::Win32::Globalization::GetACP() }
+    }
+
     /// En los modos de línea de comandos, escribe en la consola que lo llamó.
     pub fn consola() {
         use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
@@ -287,10 +329,13 @@ mod win {
         false
     }
     pub fn extender() {}
+    pub fn pagina_de_codigos() -> u32 {
+        65001
+    }
     pub fn consola() {}
 }
 
-pub use win::{consola, extender};
+pub use win::{consola, extender, pagina_de_codigos};
 use win::{duplicadas, manija, monitor_del_panel, poner_encima};
 
 /// Carpeta donde esta computadora guarda la portada (`%APPDATA%\Versebeam`).
@@ -340,10 +385,8 @@ fn de_preferencias(dir: &std::path::Path, p: &Preferencias) -> (PathBuf, Vec<u8>
     (dir.join("preferencias.txt"), p.a_texto().into_bytes())
 }
 
-/// Si no se puede guardar, la app sigue igual: la próxima vez arranca como
-/// siempre. Dice si se guardó.
-pub fn guardar_preferencias(p: &Preferencias) -> bool {
-    carpeta_lista().and_then(|dir| escribir(&[de_preferencias(&dir, p)])).is_ok()
+pub fn guardar_preferencias(p: &Preferencias) -> Result<(), String> {
+    escribir(&[de_preferencias(&carpeta_lista()?, p)])
 }
 
 /// Lee la portada guardada: nombre, ciudad y, si hay, la ruta del logo.
@@ -454,9 +497,24 @@ pub fn buscar_novedades() -> Task<Msj> {
     )
 }
 
-/// Baja la versión nueva, la instala y reinicia la app. Si algo falla, avisa
-/// y sigue todo como estaba.
-pub fn actualizar() -> Task<Msj> {
+/// Una versión nueva en el disco, lista para instalar.
+#[derive(Clone)]
+pub struct Bajada(velopack::VelopackAsset);
+
+impl std::fmt::Debug for Bajada {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Bajada({})", self.0.Version)
+    }
+}
+
+/// Cierra la app, instala lo bajado y la vuelve a abrir. Solo vuelve si falla.
+pub fn instalar(b: &Bajada) -> Result<(), String> {
+    administrador().ok_or(t("error.no_instalada"))?.apply_updates_and_restart(&b.0).map_err(|e| e.to_string())
+}
+
+/// Baja la versión nueva, sin instalarla. Si algo falla, avisa y sigue todo
+/// como estaba.
+pub fn bajar_version() -> Task<Msj> {
     Task::perform(
         async {
             let (tx, rx) = iced::futures::channel::oneshot::channel();
@@ -468,14 +526,13 @@ pub fn actualizar() -> Task<Msj> {
                         return Err(t("error.sin_version").to_owned());
                     };
                     m.download_updates(&u, None).map_err(|e| e.to_string())?;
-                    // Cierra la app, instala y la vuelve a abrir.
-                    m.apply_updates_and_restart(&u.TargetFullRelease).map_err(|e| e.to_string())
+                    Ok(Bajada(u.TargetFullRelease))
                 })();
                 let _ = tx.send(r);
             });
             rx.await.unwrap_or_else(|_| Err(t("error.descarga").to_owned()))
         },
-        Msj::Actualizado,
+        Msj::Bajada,
     )
 }
 
@@ -782,5 +839,41 @@ mod vosk {
     unsafe fn abrir(ruta: &Path) -> Result<libloading::Library, libloading::Error> {
         // SAFETY: lo asegura quien llama.
         unsafe { libloading::Library::new(ruta) }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn con(ids: &[u32], duplicadas: bool) -> Option<Pantallas> {
+        let una = |id: &u32| Pantalla { id: *id, x: 0, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
+        Some(Pantallas { lista: ids.iter().map(una).collect(), duplicadas, panel: Some(1) })
+    }
+
+    /// Un fallo de un instante al leer los monitores cerraba la proyección.
+    #[test]
+    fn un_monitor_se_da_por_perdido_a_la_segunda() {
+        let mut v = Vigia::default();
+        assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+        // Falta una vez, o no se pudo leer: nada.
+        assert_eq!(v.mirar(con(&[1], false)), None);
+        assert_eq!(v.mirar(con(&[1, 2], false)), None);
+        assert_eq!(v.mirar(None), None);
+        assert_eq!(v.mirar(con(&[1], false)), None);
+        // Falta otra vez seguida: es el cable.
+        assert_eq!(v.mirar(con(&[1], false)), con(&[1], false));
+        assert_eq!(v.mirar(con(&[1], false)), None);
+        // Lo que aparece, y Windows duplicando, valen enseguida.
+        assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+        assert_eq!(v.mirar(con(&[1], true)), con(&[1], true));
+        assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+    }
+
+    /// Vosk abre sus archivos con la página de códigos del proceso: sin UTF-8,
+    /// en la carpeta de un usuario «José» no encontraba el modelo.
+    #[test]
+    fn las_rutas_con_tilde_van_en_utf8() {
+        assert_eq!(pagina_de_codigos(), 65001);
     }
 }

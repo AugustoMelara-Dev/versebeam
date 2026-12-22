@@ -34,6 +34,23 @@ impl Pasaje {
         }
     }
 
+    /// Un renglón de la lista guardada: la cita para leerla y los números para
+    /// volver a armarla sin mirar ninguna Biblia (otra versión puede tener
+    /// versículos que la Reina-Valera 1909 no).
+    pub fn renglon(&self) -> String {
+        let Self { libro, capitulo, desde, hasta, entero, .. } = self;
+        format!("{}\t{libro} {capitulo} {desde} {hasta} {}", self.titulo(), u8::from(*entero))
+    }
+
+    pub fn de_renglon(r: &str) -> Option<Self> {
+        let n: Vec<u16> = r.split_once('\t')?.1.split(' ').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+        let &[libro, capitulo, desde, hasta, entero] = &n[..] else { return None };
+        let libro = usize::from(libro);
+        let bien = libro < LIBROS.len() && capitulo > 0 && (1..=hasta).contains(&desde) && entero < 2;
+        let unico = bien && crate::libros::un_capitulo(libro);
+        bien.then_some(Self { libro, capitulo, desde, hasta, entero: entero == 1, unico })
+    }
+
     /// La cita de un versículo del pasaje: «Juan 3:17».
     pub fn cita(&self, vers: u16) -> String {
         let nombre = LIBROS[self.libro].nombre;

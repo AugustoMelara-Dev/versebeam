@@ -73,7 +73,8 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 | <kbd>Tab</kbd> | Elige otro de los encontrados; Enter lo deja listo y otro Enter lo manda |
 | <kbd>Enter</kbd> | Manda al proyector lo que sigue |
 | <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo siguiente o anterior |
-| <kbd>Esc</kbd> | Borra el buscador; con el buscador vacío, negro, y otra vez Esc vuelve |
+| <kbd>Esc</kbd> | Borra lo que escribiste; si no escribiste nada, negro, y otra vez Esc vuelve |
+| <kbd>F8</kbd> | Negro siempre, aunque haya algo escrito o Ajustes esté abierto |
 | <kbd>B</kbd> o <kbd>.</kbd> (el botón de negro del control remoto) | Negro y vuelve, con la proyección al frente |
 | <kbd>F6</kbd> | Portada: el nombre de la iglesia, la ciudad y el logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Letra más chica o más grande |
@@ -85,7 +86,7 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 | <kbd>Ctrl</kbd> <kbd>D</kbd> | Una o dos versiones a la vez, desde el próximo versículo |
 | <kbd>Ctrl</kbd> <kbd>B</kbd> | Cambia entre la primera y la segunda versión |
 
-El proyector solo cambia con Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T, Ctrl M (o un clic en el monitor, para resaltar) y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, recorrer la lista, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
+El proyector solo cambia con Enter, ↓ ↑, Esc, F5, F6, F8, Ctrl − / Ctrl +, Ctrl T, Ctrl M (o un clic en el monitor, para resaltar) y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, recorrer la lista, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
 
 ## Funciones
 
@@ -103,7 +104,7 @@ El proyector solo cambia con Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctr
 
 Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo endereza, le quita el margen vacío y, si se confunde con el fondo, le pone una placa detrás. Un PDF o una foto HEIC hay que guardarlos antes como PNG o JPG.
 
-**Tu fondo.** En Ajustes se elige un color o una imagen de la iglesia. Si hace falta, la app los oscurece para que la letra se lea. Guardarlo en medio del culto no cambia lo que se ve: sale con Ctrl T.
+**Tu fondo.** En Ajustes se elige un color o una imagen de la iglesia. Si hace falta, la app los oscurece para que la letra se lea. Guardarlo en medio del culto no cambia lo que se ve: sale cuando lo elegís con Ctrl T (o el botón Fondo) y Enter.
 
 **Pantallas.** Con el proyector como pantalla extendida, la proyección va a ese monitor y el panel queda en la laptop. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
 

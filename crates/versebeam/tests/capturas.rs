@@ -1300,3 +1300,48 @@ fn capturas_voz() {
     r.push(sacar_panel(&mut e, "voz-escuchando"));
     revisar_todo(r);
 }
+
+/// En la ventana más chica, con un aviso de varios renglones, «Mandar» se ve
+/// entero y con aire abajo.
+#[test]
+fn capturas_mandar_entero_en_la_ventana_mas_chica() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn 3:16");
+    e.enviar(Mensaje::Escribir("1 tes 5:16".into()));
+    for aviso in [None, Some("Un aviso largo, de los que ocupan tres renglones al lado del buscador del panel.")] {
+        e.app.estado.aviso = aviso.map(str::to_owned);
+        let (px, w, h) = e.panel();
+        // El botón claro, en la mitad de la derecha, debajo del monitor.
+        let x = w * 9 / 10;
+        let claro = |y: u32| px[((y * w + x) * 4) as usize..][..3].iter().all(|c| *c > 0xD0);
+        let filas: Vec<u32> = (h / 2..h).filter(|y| claro(*y)).collect();
+        let escala = h as f32 / 600.0;
+        assert!(filas.len() as f32 >= 36.0 * escala, "{aviso:?}: se ven {} px de «Mandar»", filas.len());
+        let abajo = filas.last().map_or(0, |y| h - y);
+        assert!(abajo as f32 >= 10.0 * escala, "{aviso:?}: queda a {abajo} px del borde");
+    }
+    revisar_todo(vec![sacar_panel(&mut e, "panel-minimo-en-vivo")]);
+}
+
+/// Los fondos por su nombre, y «Deshacer» después de vaciar la lista.
+#[test]
+fn capturas_fondos_y_deshacer() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::FondoPropio(Some(Propio::Color([0x12, 0x37, 0x2A]))));
+    e.enviar(Mensaje::ElegirFondo(Fondo::Lamina));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn 3:16");
+    let _ = e.app.update(Msj::MenuFondo);
+    let mut r = vec![sacar_panel(&mut e, "panel-fondos")];
+    let _ = e.app.update(Msj::MenuFondo);
+    let _ = e.app.update(Msj::Pegado(Some("Juan 14:1-3\nSalmos 23".into())));
+    r.push(sacar_panel(&mut e, "preparar-lista-en-vivo"));
+    let _ = e.app.update(Msj::Estado(Mensaje::VaciarLista));
+    assert!(textos(&e, &["Lista vaciada.", "Deshacer"]).iter().all(|x| *x));
+    r.push(sacar_panel(&mut e, "preparar-deshacer"));
+    revisar_todo(r);
+}

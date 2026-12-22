@@ -106,7 +106,7 @@ fn muestra<'a>(app: &'a App, g: &'a Guia, ancho: f32) -> Element<'a, Msj> {
                 atenuado: false,
                 tocable: false,
             };
-            Some(pantalla(e, Some(l), ancho))
+            Some(pantalla(e, Some(l), ancho, 1.0))
         }
     };
     let rotulo = if g.paso == Paso::Practica { t("guia.de_mentira") } else { t("guia.asi_se_ve") };

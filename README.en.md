@@ -71,7 +71,8 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7` |
 | <kbd>Enter</kbd> | Send what comes next to the projector |
 | <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse |
-| <kbd>Esc</kbd> | Clears the search box; when it is empty, black screen, and Esc again brings it back |
+| <kbd>Esc</kbd> | Clears what you typed; if you typed nothing, black screen, and Esc again brings it back |
+| <kbd>F8</kbd> | Always black, even with text in the search box or Settings open |
 | <kbd>B</kbd> or <kbd>.</kbd> (the remote's black-screen button) | Black screen and back, with the projection in front |
 | <kbd>F6</kbd> | Title screen: church name, city and logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Smaller or larger text |
@@ -84,7 +85,7 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | <kbd>Ctrl</kbd> <kbd>D</kbd> | One or two versions at once, from the next verse on |
 | <kbd>Ctrl</kbd> <kbd>B</kbd> | Swaps the first and second version |
 
-The projector only changes with Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T, Ctrl M (or a click on the live monitor, to highlight) and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+The projector only changes with Enter, ↓ ↑, Esc, F5, F6, F8, Ctrl − / Ctrl +, Ctrl T, Ctrl M (or a click on the live monitor, to highlight) and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
 
 ## Your logo and background
 

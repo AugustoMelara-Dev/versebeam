@@ -488,7 +488,10 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
         None => e.editar_iglesia.then(|| ajustes(app)),
     };
     match modal {
-        None => base.into(),
+        None => match app.menu_fondo {
+            Some(i) => stack![base, fondos(app, i)].into(),
+            None => base.into(),
+        },
         Some(m) => {
             // En Ajustes, parte del margen derecho es de la barra de desplazamiento.
             let derecha = if e.editar_iglesia { 28.0 - MARGEN_BARRA } else { 28.0 };
@@ -558,18 +561,12 @@ fn barra(app: &App) -> Element<'_, Msj> {
     };
     let portada = mouse_area(boton(Some("church"), Some(t("portada")), None, Tipo::Plano, m(Mensaje::Portada)))
         .on_right_press(Msj::Estado(Mensaje::EditarIglesia));
-    let nombre_fondo = match e.fondo {
-        Fondo::Lamina => t("fondo.lamina"),
-        Fondo::Oscuro => t("fondo.oscuro"),
-        Fondo::Claro => t("fondo.claro"),
-        Fondo::Propio(_) => t("fondo.propio"),
-    };
     let fondo_boton = button(
         container(
             row![
                 icono("image", 18.0, p::TINTA),
                 text(t("fondo")).size(15),
-                text(nombre_fondo).size(15).color(p::TENUE)
+                text(nombre_fondo(e.fondo)).size(15).color(p::TENUE)
             ]
             .spacing(8)
             .align_y(Center),
@@ -578,7 +575,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
     )
     .height(38)
     .padding([0, 11])
-    .on_press(Msj::Estado(Mensaje::Fondo))
+    .on_press(Msj::MenuFondo)
     .style(estilo(Tipo::Plano, true));
     let letra = row![
         container(text(t("letra")).size(15)).padding([0, 6]),
@@ -586,11 +583,21 @@ fn barra(app: &App) -> Element<'_, Msj> {
         boton(Some("plus"), None, None, Tipo::Plano, m(Mensaje::Letra(1))),
     ]
     .align_y(Center);
-    // Lo que no se pudo hacer, o, si no hay nada, una versión nueva lista.
-    let medio: Element<Msj> = match e.aviso_novedad().filter(|_| problema.is_empty()) {
-        Some(v) => row![
-            text(tf("version.lista", &[&v])).size(14).color(p::TENUE),
-            boton(None, Some(t("version.actualizar")), None, Tipo::Plano, m(Mensaje::Actualizar)),
+    // Lo que no se pudo hacer; si no hay nada, lo que se puede deshacer o una
+    // versión nueva lista.
+    let oferta = match (e.se_puede_deshacer(), e.aviso_novedad()) {
+        _ if !problema.is_empty() => None,
+        (Some(vacia), _) => {
+            let dice = if vacia { t("lista.vaciada") } else { t("lista.quitada") };
+            Some((dice.to_owned(), t("deshacer"), Mensaje::DeshacerLista))
+        }
+        (None, Some(v)) => Some((tf("version.lista", &[&v]), t("version.actualizar"), Mensaje::Actualizar)),
+        (None, None) => None,
+    };
+    let medio: Element<Msj> = match oferta {
+        Some((dice, hacer, mensaje)) => row![
+            text(dice).size(14).color(p::TENUE),
+            boton(None, Some(hacer), None, Tipo::Plano, m(mensaje)),
             space().width(Fill)
         ]
         .width(Length::FillPortion(3))
@@ -622,6 +629,37 @@ fn barra(app: &App) -> Element<'_, Msj> {
     // 60 de alto (38 de los botones más 11 arriba y abajo); un aviso de más
     // renglones la hace crecer, para que se lea entero.
     container(fila).padding([11, 16]).into()
+}
+
+fn nombre_fondo(f: Fondo) -> &'static str {
+    match f {
+        Fondo::Lamina => t("fondo.lamina"),
+        Fondo::Oscuro => t("fondo.oscuro"),
+        Fondo::Claro => t("fondo.claro"),
+        Fondo::Propio(_) => t("fondo.propio"),
+    }
+}
+
+/// Los fondos por su nombre, debajo de su botón: sale solo el que se elige.
+/// Antes el botón pasaba por todos, y con ellos por el blanco.
+fn fondos(app: &App, marcado: usize) -> Element<'_, Msj> {
+    let filas = app.fondos().into_iter().enumerate().map(|(i, f)| {
+        button(container(text(nombre_fondo(f)).size(15)).center_y(Fill))
+            .height(38)
+            .width(Fill)
+            .padding([0, 12])
+            .on_press(Msj::Estado(Mensaje::ElegirFondo(f)))
+            .style(fila_estilo(i == marcado))
+            .into()
+    });
+    let hoja = container(column(filas)).width(190).padding(6).style(|_| container::Style {
+        background: Some(Background::Color(p::CAMPO)),
+        border: Border { color: p::CAMPO_BORDE, width: 1.0, radius: 8.0.into() },
+        ..container::Style::default()
+    });
+    // Un clic en cualquier otro lado los cierra.
+    let lugar = container(opaque(hoja)).align_right(Fill).padding(Padding { top: 54.0, right: 262.0, ..Padding::ZERO });
+    opaque(mouse_area(lugar.height(Fill)).on_press(Msj::MenuFondo))
 }
 
 /// La izquierda: el capítulo como una página de Biblia.
@@ -699,7 +737,7 @@ fn pagina(app: &App) -> Element<'_, Msj> {
         let b = button(row![numero, cuerpo])
             .padding(Padding { top: 6.0, right: 10.0, bottom: 6.0, left: 0.0 })
             .width(Fill)
-            .on_press(Msj::Clic(n))
+            .on_press(Msj::Clic((libro, cap), n))
             .style(move |_, s| button::Style {
                 background: match (elegido, s) {
                     (true, _) => Some(Background::Color(p::ELEGIDO)),
@@ -792,6 +830,19 @@ fn hoja(contenido: Element<'_, Msj>) -> Element<'_, Msj> {
 /// Ancho de la columna de la derecha (como la referencia: 548 en 1366, 760 en 1920).
 pub fn ancho_monitor(panel: Size) -> f32 {
     if panel.width > 1500.0 { 760.0 } else { 548.0 }
+}
+
+/// Cuánto se achican los dos monitores para que en una ventana baja «Mandar»
+/// quede entero, aun con un aviso de tres renglones en la barra.
+fn escala_monitor(panel: Size) -> f32 {
+    let interior = ancho_monitor(panel) - 36.0;
+    // Barra con aviso, márgenes, cabeza, botones y separaciones.
+    let fijo = 77.0 + 32.0 + 24.0 + 38.0 + 61.0;
+    ((panel.height - fijo) / ((interior + ancho_sigue(interior)) * 9.0 / 16.0)).clamp(0.4, 1.0)
+}
+
+fn ancho_sigue(interior: f32) -> f32 {
+    if interior > 600.0 { 430.0 } else { 316.0 }
 }
 
 /// La derecha: lo que ve la iglesia y lo que sigue.
@@ -887,15 +938,16 @@ fn monitor(app: &App) -> Element<'_, Msj> {
                 tocable: ve_algo && !atenuado,
             }),
             interior,
+            escala_monitor(app.tam_panel),
         ));
     }
 
     if ve_algo {
         let hay_vivo = e.vivo().is_some();
         let negro = if e.negro() {
-            boton_ancho(Some("eye"), Some(t("negro.mostrar")), Some("Esc"), Tipo::Primario, m(Mensaje::Negro), Fill)
+            boton_ancho(Some("eye"), Some(t("negro.mostrar")), Some("F8"), Tipo::Primario, m(Mensaje::Negro), Fill)
         } else {
-            boton_ancho(Some("eye-off"), Some(t("negro")), Some("Esc"), Tipo::Borde, m(Mensaje::Negro), Fill)
+            boton_ancho(Some("eye-off"), Some(t("negro")), Some("F8"), Tipo::Borde, m(Mensaje::Negro), Fill)
         };
         let ir = |d: Mensaje| hay_vivo.then_some(Msj::Estado(d));
         col = col.push(
@@ -927,7 +979,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
 /// «Sigue»: lo que sale con Enter. Si no hay nada, esta zona no está.
 fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
     let e = &app.estado;
-    let chico = if interior > 600.0 { 430.0 } else { 316.0 };
+    let chico = ancho_sigue(interior) * escala_monitor(app.tam_panel);
     if let Lectura::Opciones(v) | Lectura::Frases(v) = &e.lectura {
         let frases = matches!(e.lectura, Lectura::Frases(_));
         // Una fila por lectura: la cita y cómo empieza el versículo.
@@ -997,7 +1049,7 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         return Some(
             column![
                 column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2),
-                pantalla(e, lienzo, interior)
+                pantalla(e, lienzo, interior, 1.0)
             ]
             .spacing(12)
             .into(),
@@ -1016,7 +1068,7 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         .spacing(14)
         .height(alto)
         .width(Fill);
-    Some(row![pantalla(e, lienzo, chico), info].spacing(16).into())
+    Some(row![pantalla(e, lienzo, chico, 1.0), info].spacing(16).into())
 }
 
 /// Una fila elegida va sobre gris; las demás, solo bajo el puntero.
@@ -1062,10 +1114,12 @@ fn lista(app: &App) -> Option<Element<'_, Msj>> {
     let mut col = column![].spacing(0);
     if !e.lista.is_empty() {
         col = col.push(
+            // «Vaciar» al lado del título, lejos de las × de cada cita.
             row![
-                titulo(t("lista")),
+                titulo(t("lista")).width(Length::Shrink),
                 boton(None, Some(t("lista.vaciar")), None, Tipo::Tenue, Some(Msj::Estado(Mensaje::VaciarLista)))
             ]
+            .spacing(8)
             .align_y(Center),
         );
         for (i, pa) in e.lista.iter().enumerate() {
@@ -1086,9 +1140,10 @@ fn lista(app: &App) -> Option<Element<'_, Msj>> {
 }
 
 /// Un monitor: la proyección dibujada chica, con la forma de la pantalla.
-pub(crate) fn pantalla<'a>(e: &Estado, lienzo: Option<Lienzo<'a>>, ancho: f32) -> Element<'a, Msj> {
+/// `escala` achica el alto; el ancho del marco queda.
+pub(crate) fn pantalla<'a>(e: &Estado, lienzo: Option<Lienzo<'a>>, ancho: f32, escala: f32) -> Element<'a, Msj> {
     let (w, h) = e.resolucion();
-    let alto_marco = ancho * 9.0 / 16.0;
+    let alto_marco = ancho * escala * 9.0 / 16.0;
     // Una pantalla 4:3 se ve 4:3, dentro del mismo marco.
     let alto = (ancho * h as f32 / w as f32).min(alto_marco);
     let ancho_dibujo = alto * w as f32 / h as f32;
@@ -1229,7 +1284,7 @@ pub(crate) fn previa<'a>(app: &'a App, c: &'a Cuadro, f: Fondo, ancho: f32) -> E
         atenuado: false,
         tocable: false,
     };
-    pantalla(&app.estado, Some(lienzo), ancho)
+    pantalla(&app.estado, Some(lienzo), ancho, 1.0)
 }
 
 fn fondo_propio(app: &App) -> Element<'_, Msj> {

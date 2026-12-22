@@ -127,7 +127,8 @@ impl From<Toque> for Msj {
 
 /// Terminada o saltada, no vuelve a abrirse sola.
 pub fn cerrar(e: &Estado) {
-    sistema::guardar_preferencias(&e.preferencias());
+    // Si falla, la app lo dice con el próximo cambio.
+    let _ = sistema::guardar_preferencias(&e.preferencias());
 }
 
 #[cfg(test)]

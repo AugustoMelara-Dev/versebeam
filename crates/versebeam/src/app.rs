@@ -59,8 +59,11 @@ impl BorradorFondo {
 #[derive(Debug, Clone)]
 pub enum Msj {
     Estado(Mensaje),
-    /// Clic en un versículo de la lista (Shift se mira aparte).
-    Clic(u16),
+    /// Clic en un versículo de la página: de qué libro y capítulo, y cuál
+    /// (Shift se mira aparte).
+    Clic((usize, u16), u16),
+    /// El botón «Fondo»: abre o cierra los nombres.
+    MenuFondo,
     Tecla(Key, Modifiers, window::Id),
     Modificadores(Modifiers),
     CerrarVentana(window::Id),
@@ -80,8 +83,8 @@ pub enum Msj {
     QuitarLogo,
     BorradorEsquina(bool),
     BorradorNovedades(bool),
-    /// Terminó (mal) la actualización: si sale bien, la app ya se reinició.
-    Actualizado(Result<(), String>),
+    /// Terminó de bajarse la versión nueva (o no se pudo).
+    Bajada(Result<sistema::Bajada, String>),
     Exportar,
     Exportado(Option<PathBuf>),
     Importar,
@@ -182,6 +185,12 @@ pub struct App {
     /// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
     medir_arranque: Option<PathBuf>,
     pub voz: Voz,
+    /// Los nombres de los fondos están abiertos: cuál está marcado.
+    pub menu_fondo: Option<usize>,
+    /// La versión nueva, ya bajada.
+    bajada: Option<sistema::Bajada>,
+    /// Ya se dijo que no se puede guardar.
+    aviso_guardar: bool,
     /// La palabra del monitor donde se apretó el botón.
     tocada: Option<usize>,
     /// La lista del sermón como está guardada; `None` hasta leerla.
@@ -249,6 +258,9 @@ impl App {
             logo_borrador: None,
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
             voz: Voz::Apagada,
+            menu_fondo: None,
+            bajada: None,
+            aviso_guardar: false,
             tocada: None,
             lista_guardada: None,
             archivo_segunda: None,
@@ -441,39 +453,55 @@ impl App {
     }
 
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
+        // Lo que no se pudo guardar se vuelve a intentar con cada cosa que
+        // haga el operador, no con cada cuadro ni con cada palabra oída.
+        let guardar = !matches!(m, Msj::Cuadro | Msj::Voz(_) | Msj::Tamano(..) | Msj::Nada);
         let tarea = self.atender(m);
-        self.guardar_preferencias();
-        self.guardar_lo_del_sermon();
+        if guardar {
+            let bien = [self.guardar_preferencias(), self.guardar_lista(), self.guardar_segunda()];
+            match bien.into_iter().find_map(Result::err) {
+                None => self.aviso_guardar = false,
+                Some(e) if !std::mem::replace(&mut self.aviso_guardar, true) => {
+                    self.estado.aviso = Some(tf("error.guardar", &[&e]));
+                }
+                Some(_) => {}
+            }
+        }
         tarea
     }
 
     /// Guarda las preferencias cuando cambian (y la Biblia ya está leída, para
     /// no pisar el capítulo recordado con el de arranque).
-    fn guardar_preferencias(&mut self) {
-        let Some(antes) = &self.preferencias else { return };
+    fn guardar_preferencias(&mut self) -> Result<(), String> {
+        let Some(antes) = &self.preferencias else { return Ok(()) };
         if self.estado.biblia.libros.is_empty() {
-            return;
+            return Ok(());
         }
         let ahora = self.estado.preferencias();
         if *antes != ahora {
-            if sistema::guardar_preferencias(&ahora) && antes.propio != ahora.propio {
+            sistema::guardar_preferencias(&ahora)?;
+            if antes.propio != ahora.propio {
                 sistema::quitar_otras_fotos(ahora.propio);
             }
             self.preferencias = Some(ahora);
         }
+        Ok(())
     }
 
     /// La lista y la segunda versión se guardan solas: el operador las prepara
     /// el viernes y las encuentra el sábado.
-    fn guardar_lo_del_sermon(&mut self) {
-        if self.preferencias.is_none() {
-            return;
-        }
-        if self.lista_guardada.as_ref().is_some_and(|l| *l != self.estado.lista) {
-            sistema::guardar_lista(&self.estado.lista);
+    fn guardar_lista(&mut self) -> Result<(), String> {
+        if self.preferencias.is_some() && self.lista_guardada.as_ref().is_some_and(|l| *l != self.estado.lista) {
+            sistema::guardar_lista(&self.estado.lista)?;
             self.lista_guardada = Some(self.estado.lista.clone());
         }
-        let Some((nombre, ruta)) = &self.archivo_segunda else { return };
+        Ok(())
+    }
+
+    fn guardar_segunda(&mut self) -> Result<(), String> {
+        let Some((nombre, ruta)) = self.archivo_segunda.as_ref().filter(|_| self.preferencias.is_some()) else {
+            return Ok(());
+        };
         let primera = self.estado.biblia.nombre == *nombre;
         let ahora = self
             .estado
@@ -482,9 +510,56 @@ impl App {
             .filter(|b| primera || b.nombre == *nombre)
             .map(|_| sistema::SegundaGuardada { ruta: ruta.clone(), primera, doble: self.estado.doble });
         if ahora != self.segunda_guardada {
-            sistema::guardar_segunda(ahora.as_ref());
+            sistema::guardar_segunda(ahora.as_ref())?;
             self.segunda_guardada = ahora;
         }
+        Ok(())
+    }
+
+    /// Qué hace una tecla con lo que hay abierto. Con Ajustes o una pregunta
+    /// encima, el teclado del panel no toca lo que ve la iglesia: solo Esc, y
+    /// F8 para apagar. El control remoto (la ventana de proyección) sigue.
+    fn tecla_en_el_panel(&mut self, k: &Key, mods: Modifiers, id: window::Id) -> Option<Mensaje> {
+        let m = self.tecla(k, mods, id)?;
+        if self.proyeccion.as_ref().is_some_and(|(p, _)| *p == id) {
+            return Some(m);
+        }
+        let e = &mut self.estado;
+        if e.editar_iglesia || e.confirmar.is_some() {
+            return match m {
+                Mensaje::Escape => Some(m),
+                Mensaje::Negro if !e.negro() => Some(m),
+                _ => {
+                    // Con la pregunta a la vista no hace falta: la pregunta lo dice.
+                    if e.confirmar.is_none() && !matches!(m, Mensaje::Enter | Mensaje::Marcar(_)) {
+                        e.aviso = Some(t("aviso.cerrar_ajustes").into());
+                    }
+                    None
+                }
+            };
+        }
+        // Los fondos: Ctrl T, Tab o las flechas recorren; Enter elige; Esc cierra.
+        let fondos = self.fondos();
+        let mover = |i: usize, d: i8| Some((i + fondos.len()).saturating_add_signed(d.into()) % fondos.len());
+        match (self.menu_fondo, m) {
+            (None, Mensaje::Fondo) => self.abrir_fondos(),
+            (Some(i), Mensaje::Fondo | Mensaje::Siguiente) => self.menu_fondo = mover(i, 1),
+            (Some(i), Mensaje::Anterior) => self.menu_fondo = mover(i, -1),
+            (Some(i), Mensaje::Marcar(d)) => self.menu_fondo = mover(i, d),
+            (Some(i), Mensaje::Enter) => return fondos.get(i).copied().map(Mensaje::ElegirFondo),
+            (Some(_), Mensaje::Escape) => self.menu_fondo = None,
+            (_, m) => return Some(m),
+        }
+        None
+    }
+
+    /// Los fondos que se pueden elegir; el propio, si hay.
+    pub fn fondos(&self) -> Vec<Fondo> {
+        Fondo::TODOS.into_iter().chain(self.estado.propio.map(Fondo::Propio)).collect()
+    }
+
+    fn abrir_fondos(&mut self) {
+        self.menu_fondo = Some(self.fondos().iter().position(|f| *f == self.estado.fondo).unwrap_or(0));
     }
 
     fn atender(&mut self, m: Msj) -> Task<Msj> {
@@ -495,7 +570,9 @@ impl App {
         }
         let mensaje = match m {
             Msj::Estado(m) => Some(m),
-            Msj::Clic(n) => Some(Mensaje::Clic { versiculo: n, extender: self.shift }),
+            // La página cambió entre que se dibujó y el clic.
+            Msj::Clic(donde, _) if self.estado.capitulo != Some(donde) => None,
+            Msj::Clic(_, n) => Some(Mensaje::Clic { versiculo: n, extender: self.shift }),
             // Con la guía abierta, las teclas son de la guía.
             Msj::Tecla(k, mods, id) if self.guia.is_some() => {
                 return match self.tecla(&k, mods, id) {
@@ -503,7 +580,13 @@ impl App {
                     None => Task::none(),
                 };
             }
-            Msj::Tecla(k, mods, id) => self.tecla(&k, mods, id),
+            Msj::Tecla(k, mods, id) => self.tecla_en_el_panel(&k, mods, id),
+            Msj::MenuFondo => {
+                if self.menu_fondo.take().is_none() {
+                    self.abrir_fondos();
+                }
+                return operation::focus(BUSCAR);
+            }
             Msj::Guia(t) => return self.tocar_guia(t),
             Msj::Modificadores(mods) => {
                 self.shift = mods.shift();
@@ -549,12 +632,16 @@ impl App {
                 let aviso = self.estado.aviso.take();
                 self.estado.actualizar(Mensaje::Escribir(self.estado.consulta.clone()));
                 if self.preferencias.is_some() && self.lista_guardada.is_none() {
-                    if let Some(l) = sistema::leer_lista() {
-                        self.estado.actualizar(Mensaje::PegarLista(l));
-                        self.estado.aviso = None;
-                    }
-                    self.lista_guardada = Some(self.estado.lista.clone());
                     self.estado.aviso = aviso;
+                    match sistema::leer_lista(&self.estado.biblia) {
+                        Ok(l) => {
+                            self.estado.lista = l;
+                            self.lista_guardada = Some(self.estado.lista.clone());
+                        }
+                        // Hay una lista y no se pudo leer: `lista_guardada`
+                        // queda en `None` y nada la pisa.
+                        Err(e) => self.estado.aviso = Some(tf("error.leer_lista", &[&e])),
+                    }
                     self.preparar();
                     return sistema::leer_segunda();
                 }
@@ -717,7 +804,8 @@ impl App {
                             if let Fondo::Propio(_) = p.fondo {
                                 p.fondo = Fondo::Lamina;
                             }
-                            sistema::guardar_preferencias(p);
+                            // Si falla, sale el mismo aviso: elegir otro fondo.
+                            let _ = sistema::guardar_preferencias(p);
                         }
                         self.estado.aviso = Some(t("aviso.foto_perdida").to_owned());
                     }
@@ -725,11 +813,13 @@ impl App {
                 self.preparar();
                 return Task::none();
             }
-            Msj::Actualizado(r) => {
-                if let Err(e) = r {
-                    self.estado.aviso = Some(tf("error.actualizar", &[&e]));
-                }
+            Msj::Bajada(Err(e)) => {
+                self.estado.aviso = Some(tf("error.actualizar", &[&e]));
                 return Task::none();
+            }
+            Msj::Bajada(Ok(b)) => {
+                self.bajada = Some(b);
+                Some(Mensaje::NovedadBajada)
             }
             Msj::Exportar => return sistema::elegir_donde_exportar(),
             Msj::Exportado(Some(ruta)) => {
@@ -803,6 +893,11 @@ impl App {
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };
         let Some(m) = mensaje else { return Task::none() };
+        // Escribir, elegir o tocar otra cosa cierra los fondos: el próximo Enter
+        // es para lo que sigue. Lo que llega solo no los cierra.
+        if !matches!(m, Mensaje::Tic(_) | Mensaje::Oido(_) | Mensaje::Pantallas(_) | Mensaje::Novedad(_)) {
+            self.menu_fondo = None;
+        }
         let lista_antes = (self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
         let editando = self.estado.editar_iglesia;
         let iglesia_antes = self.estado.iglesia.clone();
@@ -822,7 +917,15 @@ impl App {
                 Efecto::BuscarNovedades => sistema::buscar_novedades(),
                 Efecto::Actualizar(v) => {
                     self.estado.aviso = Some(tf("version.bajando", &[&v]));
-                    sistema::actualizar()
+                    sistema::bajar_version()
+                }
+                // Acá mismo, sin otro hilo: entre decidirlo y cerrar no puede
+                // entrar un F5.
+                Efecto::Instalar => {
+                    if let Some(Err(e)) = self.bajada.as_ref().map(sistema::instalar) {
+                        self.estado.aviso = Some(tf("error.actualizar", &[&e]));
+                    }
+                    Task::none()
                 }
                 Efecto::GuardarIglesia(i) => {
                     let guardar = |app: &mut Self| Ok::<_, String>((app.guardar_fondo()?, app.guardar_portada(&i)?));
@@ -1072,6 +1175,7 @@ impl App {
         match k.as_ref() {
             Key::Named(Named::F5) => Some(Mensaje::Presentar),
             Key::Named(Named::F6) => Some(Mensaje::Portada),
+            Key::Named(Named::F8) => Some(Mensaje::Negro),
             Key::Named(Named::Enter) => Some(Mensaje::Enter),
             Key::Named(Named::ArrowDown) if mods.command() => Some(Mensaje::DeLaLista(1)),
             Key::Named(Named::ArrowUp) if mods.command() => Some(Mensaje::DeLaLista(-1)),
@@ -1162,6 +1266,9 @@ fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {
         {
             None
         }
+        // Una tecla apretada vale una vez: repetida, Enter elegía y mandaba, y
+        // Esc prendía y apagaba el negro. Tab solo recorre lo encontrado.
+        Event::Keyboard(keyboard::Event::KeyPressed { key, repeat: true, .. }) if key != Key::Named(Named::Tab) => None,
         Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => Some(Msj::Tecla(key, modifiers, id)),
         Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Msj::Modificadores(m)),
         Event::Window(window::Event::CloseRequested) => Some(Msj::CerrarVentana(id)),
@@ -1193,5 +1300,31 @@ mod pruebas {
         let id = window::Id::unique();
         assert!(evento(enter(), event::Status::Captured, id).is_none());
         assert!(matches!(evento(enter(), event::Status::Ignored, id), Some(Msj::Tecla(..))));
+    }
+
+    /// Dejar apretada una tecla elegía y mandaba, o prendía y apagaba el negro.
+    #[test]
+    fn una_tecla_apretada_vale_una_vez() {
+        let id = window::Id::unique();
+        let apretada = |k: Named| {
+            let Event::Keyboard(keyboard::Event::KeyPressed { physical_key, location, modifiers, .. }) = enter() else {
+                unreachable!()
+            };
+            let (key, modified_key) = (Key::Named(k), Key::Named(k));
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modified_key,
+                physical_key,
+                location,
+                modifiers,
+                text: None,
+                repeat: true,
+            })
+        };
+        for k in [Named::Enter, Named::Escape, Named::F5, Named::F6, Named::F8, Named::ArrowDown, Named::PageUp] {
+            assert!(evento(apretada(k), event::Status::Ignored, id).is_none(), "{k:?}");
+        }
+        // Tab solo recorre lo encontrado: apretado, sigue de largo.
+        assert!(evento(apretada(Named::Tab), event::Status::Ignored, id).is_some());
     }
 }

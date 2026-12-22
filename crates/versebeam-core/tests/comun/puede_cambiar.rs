@@ -5,7 +5,8 @@
 use versebeam_core::estado::Mensaje;
 
 /// ¿Puede este mensaje cambiar lo que se ve? (`docs/adr/0002-nada-sale-por-error.md`)
-pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
+/// `escribiendo`: hay algo del operador en el buscador, y Esc es para borrarlo.
+pub fn puede_cambiar(m: &Mensaje, escribiendo: bool) -> bool {
     match m {
         Mensaje::Enter
         | Mensaje::Siguiente
@@ -19,7 +20,7 @@ pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::Resaltar(_)
         | Mensaje::MarcarFrase
         | Mensaje::Confirmar => true,
-        Mensaje::Escape => consulta_vacia,
+        Mensaje::Escape => !escribiendo,
         // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
         // remoto llega como `Negro`).
         Mensaje::Escribir(_) => false,
@@ -33,6 +34,7 @@ pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::PegarLista(_)
         | Mensaje::QuitarDeLista(_)
         | Mensaje::VaciarLista
+        | Mensaje::DeshacerLista
         | Mensaje::Preparar(_)
         | Mensaje::DeLaLista(_)
         | Mensaje::Volver
@@ -56,6 +58,7 @@ pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::Tic(_)
         | Mensaje::BuscarNovedades
         | Mensaje::Novedad(_)
-        | Mensaje::Actualizar => false,
+        | Mensaje::Actualizar
+        | Mensaje::NovedadBajada => false,
     }
 }

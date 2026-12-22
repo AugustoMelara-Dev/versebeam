@@ -42,6 +42,7 @@ foto! {
     iglesia: Option<Iglesia>, editar_iglesia: bool, cuadro: Cuadro, debajo: Option<Cuadro>,
     anterior: Option<(Cuadro, u64)>, clave_cuadro: Option<ClaveCuadro>, mandados: u64, destapada: bool,
     ciudad_avisada: Option<(u32, u32)>, marcado: usize, lista: Vec<Pasaje>, en_lista: Option<usize>,
+    puesta: bool, bajada: bool, antes_de_quitar: Vec<(Vec<Pasaje>, Option<usize>)>,
     mostrados: Vec<Pasaje>, segunda: Option<Arc<Biblia>>, doble: bool, por_voz: Option<u64>,
     hablando_de: Option<(usize, u16)>, ultimo_oido: Option<(Pasaje, u64)>,
 }
@@ -83,6 +84,7 @@ impl Foto {
                 self.segunda.as_ref().map(|b| &b.nombre),
                 self.doble,
                 self.por_voz.map(|t| self.ahora < t),
+                (self.puesta, self.bajada, &self.antes_de_quitar),
                 (self.hablando_de, self.ultimo_oido.map(|(p, t)| (p, self.ahora < t + MS_MISMA_FRASE)))
             )
         )
@@ -126,11 +128,21 @@ fn revisar(
         if cambio && con_contenido {
             return Some("un cambio de pantalla mostró contenido");
         }
-    } else if cambio && !permiso::puede_cambiar(m, antes.consulta.is_empty()) {
+    } else if cambio && !permiso::puede_cambiar(m, !antes.consulta.is_empty() && !antes.puesta) {
         return Some("cambió el proyector sin que el operador lo mandara");
     }
     if *m == Mensaje::Enter && antes.listo.is_none() && cambio {
         return Some("Enter sin nada listo cambió el proyector");
+    }
+    if *m == Mensaje::Enter && cambio {
+        // Sale justo lo que estaba en «Sigue», y con tiempo de haberlo mirado.
+        let cita = ahora.as_ref().and_then(|c| c.as_ref()).map(|(_, cita)| cita.clone());
+        if cita != antes.listo.map(|p| p.cita(p.desde)) {
+            return Some("Enter mandó otra cosa que la que estaba lista");
+        }
+        if antes.por_voz.is_some_and(|desde| antes.ahora < desde) {
+            return Some("Enter mandó lo que la voz acababa de poner");
+        }
     }
     if !e.presentando() && ahora.is_some() {
         return Some("se proyecta sin estar presentando");
@@ -138,7 +150,9 @@ fn revisar(
     if e.destino() != destino && !e.superpuesta() && con_contenido {
         return Some("la proyección cambió de pantalla con contenido");
     }
-    if presentaba && efectos.iter().any(|f| matches!(f, Efecto::BuscarNovedades | Efecto::Actualizar(_))) {
+    if presentaba
+        && efectos.iter().any(|f| matches!(f, Efecto::BuscarNovedades | Efecto::Actualizar(_) | Efecto::Instalar))
+    {
         return Some("se buscó o se instaló una versión nueva mientras se presentaba");
     }
     if e.presentando() && e.aviso_novedad().is_some() {
@@ -192,6 +206,9 @@ fn recorrer(nombre: &str, inicio: &[Mensaje], acciones: &[Mensaje]) -> (usize, u
         let (antes, destino) = (visto(&e), e.destino().cloned());
         for (a, m) in acciones.iter().enumerate() {
             f.poner(&mut e);
+            // El reloj avanza eso desde donde estaba: si no, una espera que
+            // empieza después no terminaría nunca.
+            let m = &if let Mensaje::Tic(d) = m { Mensaje::Tic(f.ahora + d) } else { m.clone() };
             let efectos = e.actualizar(m.clone());
             pasos += 1;
             if let Some(q) = revisar(&f, &antes, destino.as_ref(), m, &e, &efectos) {
@@ -301,6 +318,7 @@ fn explorar_los_ajustes_en_medio_del_culto() {
             Mensaje::BibliaLeida(Err("dañado".into())),
             Mensaje::Novedad(Some("9.9.9".into())),
             Mensaje::Actualizar,
+            Mensaje::NovedadBajada,
             // Con una sola pantalla la proyección tapa el panel.
             pantallas(1, false),
         ],
@@ -328,6 +346,25 @@ fn explorar_lo_que_prepara() {
             Mensaje::Volver,
             Mensaje::Oido("juan tres diecisiete".into()),
             Mensaje::Tic(5_000),
+        ],
+    );
+    assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");
+}
+
+/// Quitar, vaciar y deshacer, en cualquier momento.
+#[test]
+fn explorar_la_lista() {
+    let (n, _) = recorrer(
+        "lista",
+        &[pantallas(2, false), Mensaje::PegarLista("Juan 3:16; Salmos 23:1".into())],
+        &[
+            Mensaje::DeLaLista(1),
+            Mensaje::QuitarDeLista(0),
+            Mensaje::VaciarLista,
+            Mensaje::DeshacerLista,
+            Mensaje::Enter,
+            Mensaje::Escape,
+            Mensaje::Presentar,
         ],
     );
     assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");

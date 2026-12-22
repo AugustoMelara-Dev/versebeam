@@ -269,3 +269,138 @@ fn la_voz_prepara_y_nunca_manda() {
     e.actualizar(Mensaje::Oido("juan tres dieciséis".into()));
     assert_eq!(listo(&e), "Génesis 1:1");
 }
+
+#[test]
+fn quitar_y_vaciar_se_deshacen() {
+    let mut e = estado();
+    e.actualizar(Mensaje::PegarLista("Juan 3:16\nSalmos 23\nJudas 24".into()));
+    e.actualizar(Mensaje::DeLaLista(1));
+    let (lista, en) = (e.lista.clone(), e.en_lista);
+    assert_eq!(e.se_puede_deshacer(), None);
+    e.actualizar(Mensaje::QuitarDeLista(1));
+    e.actualizar(Mensaje::VaciarLista);
+    e.actualizar(Mensaje::VaciarLista);
+    assert_eq!((e.lista.len(), e.se_puede_deshacer()), (0, Some(true)));
+    e.actualizar(Mensaje::DeshacerLista);
+    assert_eq!((e.lista.len(), e.se_puede_deshacer()), (2, Some(false)));
+    e.actualizar(Mensaje::DeshacerLista);
+    assert_eq!((&e.lista, e.en_lista, e.se_puede_deshacer()), (&lista, en, None));
+    // Deshacer no puede pisar lo que se sumó después.
+    e.actualizar(Mensaje::VaciarLista);
+    e.actualizar(Mensaje::PegarLista("Romanos 8:28".into()));
+    assert_eq!(e.se_puede_deshacer(), None);
+}
+
+#[test]
+fn la_actualizacion_espera_a_que_nadie_presente() {
+    use versebeam_core::estado::Efecto;
+    let nuevo = || {
+        let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+        e.actualizar(Mensaje::Novedad(Some("9.9.9".into())));
+        assert_eq!(e.actualizar(Mensaje::Actualizar), [Efecto::Actualizar("9.9.9".into())]);
+        e
+    };
+    // Mientras baja, el operador empieza el culto: no se cierra nada.
+    let mut e = nuevo();
+    e.actualizar(Mensaje::Presentar);
+    assert_eq!(e.actualizar(Mensaje::NovedadBajada), []);
+    assert_eq!(e.actualizar(Mensaje::Actualizar), []);
+    // Al terminar tampoco se cierra sola: hace falta otro clic.
+    assert_eq!(e.actualizar(Mensaje::Presentar), []);
+    assert_eq!(e.aviso_novedad(), Some("9.9.9"));
+    assert_eq!(e.actualizar(Mensaje::Actualizar), [Efecto::Instalar]);
+    // Con Ajustes a medio llenar también espera.
+    let mut e = nuevo();
+    e.actualizar(Mensaje::EditarIglesia);
+    assert_eq!(e.actualizar(Mensaje::NovedadBajada), []);
+    assert_eq!(nuevo().actualizar(Mensaje::NovedadBajada), [Efecto::Instalar]);
+}
+
+#[test]
+fn la_lista_guardada_se_lee_sin_mirar_la_biblia() {
+    use cita::Pasaje;
+    let e = estado();
+    for t in ["Juan 14:1-3", "Salmos 23", "Judas 24", "1 Corintios 13:4"] {
+        let p = cita::citas_en(t, &e.biblia)[0];
+        assert_eq!(Pasaje::de_renglon(&p.renglon()), Some(p), "{t}");
+        assert!(p.renglon().starts_with(t), "se tiene que poder leer: {}", p.renglon());
+    }
+    // 3 Juan 15 no está en la RV1909.
+    let p = Pasaje::versiculo(63, 1, 15);
+    assert_eq!(Pasaje::de_renglon(&p.renglon()), Some(p));
+    for malo in ["", "Juan 3:16", "x\t66 1 1 1 0", "x\t42 0 1 1 0", "x\t42 3 5 4 0", "x\t42 3 1 1", "x\t42 3 1 1 2"] {
+        assert_eq!(Pasaje::de_renglon(malo), None, "{malo:?}");
+    }
+}
+
+#[test]
+fn esc_apaga_aunque_la_voz_o_la_lista_hayan_puesto_una_cita() {
+    let ponen = [
+        Mensaje::Oido("juan catorce tres".into()),
+        Mensaje::Preparar(cita::Pasaje::versiculo(42, 14, 3)),
+        Mensaje::DeLaLista(1),
+    ];
+    for m in ponen {
+        let mut e = estado();
+        e.actualizar(Mensaje::PegarLista("Juan 14:3".into()));
+        mandar(&mut e, "sal 23:1");
+        e.actualizar(m.clone());
+        assert_eq!(listo(&e), "Juan 14:3", "{m:?}");
+        e.actualizar(Mensaje::Escape);
+        assert_eq!(e.visible(), Some(&Cuadro::Negro), "{m:?}: hizo falta otro Esc");
+        // Lo que estaba listo no se pierde.
+        assert_eq!(listo(&e), "Juan 14:3", "{m:?}");
+    }
+    // Lo que escribe el operador se borra primero, como siempre.
+    let mut e = estado();
+    mandar(&mut e, "sal 23:1");
+    e.actualizar(Mensaje::Escribir("jn 3".into()));
+    e.actualizar(Mensaje::Escape);
+    assert_eq!((e.consulta.as_str(), al_aire(&e).as_str()), ("", "Salmos 23:1"));
+}
+
+#[test]
+fn escribir_reemplaza_la_cita_que_puso_la_app() {
+    let mut e = estado();
+    e.actualizar(Mensaje::Oido("juan catorce tres".into()));
+    // El cursor está al final: el campo manda la cita con la letra nueva.
+    e.actualizar(Mensaje::Escribir(format!("{}s", e.consulta)));
+    assert_eq!(e.consulta, "s");
+    e.actualizar(Mensaje::Escribir("sal 23:1".into()));
+    assert_eq!(listo(&e), "Salmos 23:1");
+    // Agregarle el final de un pasaje o borrar una letra sí la corrige.
+    e.actualizar(Mensaje::Preparar(cita::Pasaje::versiculo(42, 14, 1)));
+    e.actualizar(Mensaje::Escribir("Juan 14:1-".into()));
+    e.actualizar(Mensaje::Escribir("Juan 14:1-3".into()));
+    assert_eq!(listo(&e), "Juan 14:1-3");
+    e.actualizar(Mensaje::Preparar(cita::Pasaje::versiculo(42, 14, 13)));
+    e.actualizar(Mensaje::Escribir("Juan 14:1".into()));
+    assert_eq!(listo(&e), "Juan 14:1");
+}
+
+#[test]
+fn lo_que_pone_la_voz_se_mira_antes_de_mandarlo() {
+    let mut e = estado();
+    mandar(&mut e, "sal 23:1");
+    e.actualizar(Mensaje::Oido("juan catorce tres".into()));
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(al_aire(&e), "Salmos 23:1", "un Enter de más mandó algo que nadie miró");
+    e.actualizar(Mensaje::Tic(600));
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(al_aire(&e), "Juan 14:3");
+}
+
+#[test]
+fn un_clic_no_toca_la_pagina_que_acaba_de_cambiar_la_voz() {
+    let mut e = estado();
+    mandar(&mut e, "sal 23:1");
+    e.actualizar(Mensaje::Oido("juan catorce tres".into()));
+    // El operador iba a tocar el 5 de Salmos 23.
+    e.actualizar(Mensaje::Clic { versiculo: 5, extender: false });
+    assert_eq!(listo(&e), "Juan 14:3");
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(al_aire(&e), "Salmos 23:1");
+    e.actualizar(Mensaje::Tic(600));
+    e.actualizar(Mensaje::Clic { versiculo: 5, extender: false });
+    assert_eq!(listo(&e), "Juan 14:5");
+}

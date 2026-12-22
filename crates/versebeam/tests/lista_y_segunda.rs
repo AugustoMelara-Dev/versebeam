@@ -61,6 +61,6 @@ fn la_lista_y_la_segunda_version_siguen_al_volver_a_abrir() {
     // Una instancia de prueba o de captura no guarda nada.
     let mut c = App::new(Estado::new(Arc::new(Biblia::rv1909())));
     let _ = c.update(Msj::Pegado(Some("Juan 3:16".into())));
-    assert_eq!(sistema::leer_lista().as_deref(), Some(""));
+    assert_eq!(sistema::leer_lista(&c.estado.biblia), Ok(Vec::new()));
     let _ = std::fs::remove_dir_all(&dir);
 }

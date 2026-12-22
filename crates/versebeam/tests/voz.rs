@@ -48,6 +48,10 @@ fn voz_solo_cuando_se_pide_y_nunca_manda() {
     assert_eq!(a.voz, Voz::Escuchando("abramos la biblia en juan catorce tres".into()));
     assert_eq!(a.estado.listo.map(|p| p.titulo()).as_deref(), Some("Juan 14:3"));
     assert_eq!(a.estado.visible(), Some(&Cuadro::Negro), "la voz llegó sola al proyector");
+    // Un Enter apurado no lo manda: pasan 0,6 s para mirarlo.
+    let _ = a.update(Msj::Estado(Mensaje::Enter));
+    assert_eq!(a.estado.visible(), Some(&Cuadro::Negro), "salió sin mirarlo");
+    let _ = a.update(Msj::Estado(Mensaje::Tic(a.estado.ahora + 600)));
     let _ = a.update(Msj::Estado(Mensaje::Enter));
     assert!(matches!(a.estado.visible(), Some(Cuadro::Diapositiva(d)) if d.cita.texto == "Juan 14:3"));
 
