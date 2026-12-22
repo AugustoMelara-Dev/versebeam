@@ -2,7 +2,9 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.4.0] - 2026-12-22
+
+Trae también todo lo de la 0.3.0, que no llegó a publicarse: cualquier logo, fondo propio y la guía para empezar.
 
 ### Nuevo
 - Buscar un versículo por lo que dice, sin acentos y con errores de tecleo. Tab elige entre los encontrados.

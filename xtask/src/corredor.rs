@@ -16,6 +16,13 @@ use std::time::Instant;
 /// paralelo por dentro, o son una sola prueba.
 const REPARTIR: [&str; 1] = ["capturas"];
 
+/// Las que miden cuánto tarda algo: van al final y de a una. Con otras ocho
+/// al lado miden qué tan ocupada está la computadora.
+const CON_RELOJ: [(&str, &str); 2] = [
+    ("preparar_y_mostrar", "una_frase_larga_no_traba"),
+    ("versebeam_core", "maqueta::pruebas::versiculo_enorme_se_reparte_rapido"),
+];
+
 /// Cuántos procesos a la vez: cada captura ocupa unos 200 MB.
 const MAX_PROCESOS: usize = 8;
 
@@ -30,7 +37,7 @@ struct Binario {
 
 struct Tanda<'a> {
     binario: &'a Binario,
-    /// `None`: el binario entero.
+    /// `None`: el binario entero, menos las de `CON_RELOJ`.
     prueba: Option<String>,
     /// Cuántas pruebas tienen que pasar.
     esperadas: usize,
@@ -67,6 +74,11 @@ fn pasaron(salida: &str) -> usize {
     salida.lines().filter_map(|l| l.strip_prefix("test result: ok. ")?.split(' ').next()?.parse::<usize>().ok()).sum()
 }
 
+/// Las que miden tiempo, y las demás.
+fn separar(binario: &str, todas: Vec<String>) -> (Vec<String>, Vec<String>) {
+    todas.into_iter().partition(|p| CON_RELOJ.contains(&(binario, p.as_str())))
+}
+
 fn comando(b: &Binario) -> Command {
     let mut c = Command::new(&b.exe);
     c.current_dir(&b.carpeta).env("CARGO_MANIFEST_DIR", &b.carpeta).env("ICED_TEST_BACKEND", "tiny-skia");
@@ -96,7 +108,7 @@ pub fn preparar(raiz: &Path) -> Result<Listas, String> {
 
 /// Corre todo lo compilado. Con `filtro`, solo los binarios que lo contienen.
 pub fn correr(raiz: &Path, listas: &Listas, filtro: Option<&str>) -> Result<(), String> {
-    let mut tandas = Vec::new();
+    let (mut tandas, mut con_reloj) = (Vec::new(), Vec::new());
     for b in listas.0.iter().filter(|b| filtro.is_none_or(|f| b.nombre.contains(f))) {
         let lista =
             comando(b).args(["--list", "--format", "terse"]).output().map_err(|e| format!("{}: {e}", b.nombre))?;
@@ -104,6 +116,8 @@ pub fn correr(raiz: &Path, listas: &Listas, filtro: Option<&str>) -> Result<(), 
         if todas.is_empty() {
             continue;
         }
+        let (relojes, todas) = separar(&b.nombre, todas);
+        con_reloj.extend(relojes.into_iter().map(|p| Tanda { binario: b, prueba: Some(p), esperadas: 1 }));
         if REPARTIR.contains(&b.nombre.as_str()) {
             tandas.extend(todas.into_iter().map(|p| Tanda { binario: b, prueba: Some(p), esperadas: 1 }));
         } else {
@@ -117,33 +131,40 @@ pub fn correr(raiz: &Path, listas: &Listas, filtro: Option<&str>) -> Result<(), 
         t(b).total_cmp(&t(a))
     });
     let hilos = std::thread::available_parallelism().map_or(4, std::num::NonZero::get).min(MAX_PROCESOS);
-    let siguiente = AtomicUsize::new(0);
+    let paralelas = tandas.len();
+    tandas.extend(con_reloj);
     let hechas = Mutex::new(Vec::<(String, f32, usize, Option<String>)>::new());
+    let una = |t: &Tanda| {
+        let reloj = Instant::now();
+        let mut c = comando(t.binario);
+        if let Some(p) = &t.prueba {
+            c.args([p.as_str(), "--exact"]);
+        } else {
+            c.args(CON_RELOJ.iter().filter(|(b, _)| *b == t.binario.nombre).flat_map(|(_, p)| ["--skip", p]));
+        }
+        let (n, falla) = match c.output() {
+            Err(e) => (0, Some(e.to_string())),
+            Ok(o) => {
+                let texto = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+                let n = pasaron(&texto);
+                (n, (!o.status.success() || n != t.esperadas).then_some(texto))
+            }
+        };
+        if let Ok(mut h) = hechas.lock() {
+            h.push((t.nombre(), reloj.elapsed().as_secs_f32(), n, falla));
+        }
+    };
+    let siguiente = AtomicUsize::new(0);
     std::thread::scope(|s| {
         for _ in 0..hilos {
             s.spawn(|| {
-                while let Some(t) = tandas.get(siguiente.fetch_add(1, Ordering::Relaxed)) {
-                    let reloj = Instant::now();
-                    let mut c = comando(t.binario);
-                    if let Some(p) = &t.prueba {
-                        c.args([p.as_str(), "--exact"]);
-                    }
-                    let (n, falla) = match c.output() {
-                        Err(e) => (0, Some(e.to_string())),
-                        Ok(o) => {
-                            let texto =
-                                format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-                            let n = pasaron(&texto);
-                            (n, (!o.status.success() || n != t.esperadas).then_some(texto))
-                        }
-                    };
-                    if let Ok(mut h) = hechas.lock() {
-                        h.push((t.nombre(), reloj.elapsed().as_secs_f32(), n, falla));
-                    }
+                while let Some(t) = tandas[..paralelas].get(siguiente.fetch_add(1, Ordering::Relaxed)) {
+                    una(t);
                 }
             });
         }
     });
+    tandas[paralelas..].iter().for_each(una);
     let mut hechas = hechas.into_inner().map_err(|e| e.to_string())?;
     hechas.sort_by(|a, b| b.1.total_cmp(&a.1));
     if filtro.is_none() {
@@ -208,5 +229,13 @@ mod pruebas {
         assert_eq!(pasaron("test result: ok. 3 passed; 0 failed\nruido\ntest result: ok. 2 passed; 0 failed"), 5);
         assert_eq!(pasaron("test result: FAILED. 3 passed; 1 failed"), 0);
         assert_eq!(pasaron(""), 0);
+    }
+
+    #[test]
+    fn las_que_miden_tiempo_van_aparte() {
+        let (binario, reloj) = CON_RELOJ[0];
+        let todas = vec!["otra".to_owned(), reloj.to_owned()];
+        assert_eq!(separar(binario, todas.clone()), (vec![reloj.to_owned()], vec!["otra".to_owned()]));
+        assert_eq!(separar("capturas", todas.clone()), (vec![], todas));
     }
 }

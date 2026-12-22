@@ -4,7 +4,7 @@ Lo arma `cargo xtask comparar`; no se edita a mano. Lo de Versebeam se mide; lo 
 
 Datos de los demás: 2026-12-21.
 
-| | Versebeam 0.3.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
+| | Versebeam 0.4.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
 |---|---|---|---|---|---|---|---|
 | **Costo** | | | | | | | |
 | Precio por año (USD) | **0** | **0** | **0** | **0** | 210 | 289 | **0** |
@@ -36,11 +36,11 @@ Datos de los demás: 2026-12-21.
 | Las mismas, con un lector estricto («Juan 3:16» exacto) | 0 de 54 |
 | Citas que no existen, avisadas | 5 de 5 |
 | Teclas desde la app recién abierta hasta ver Juan 3:16 | 7 |
-| De Enter a la diapositiva dibujada, p95 | 33.1 ms |
+| De Enter a la diapositiva dibujada, p95 | 47.3 ms |
 | Contraste mínimo de la letra sobre los grabados, en los 31.102 versículos | 7.48 a 1 |
-| Ejecutable, con la Biblia y los grabados adentro | 33.6 MB |
+| Ejecutable, con la Biblia y los grabados adentro | 37.6 MB |
 
-Las citas y las teclas se miden en cada `cargo xtask check`. Los otros tres números son del 2026-12-21, en una sola computadora con Windows 11 y dibujando sin placa de video.
+Las citas y las teclas se miden en cada `cargo xtask check`. Los otros tres números son del 2026-12-22, en una sola computadora con Windows 11 y dibujando sin placa de video.
 
 | Citas de `casos.txt` | A la primera | Entre las opciones | Mal | Lector estricto |
 |---|---|---|---|---|
