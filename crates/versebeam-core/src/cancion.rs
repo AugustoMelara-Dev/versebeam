@@ -109,13 +109,49 @@ fn es_numero(rotulo: &str) -> bool {
     rotulo.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Si un número solo en su renglón es el de la estrofa que sigue o el de una
-/// que se repite. Si no («Himno» y abajo «45»), es letra: se tiene que ver.
-fn numera(rotulo: &str, siguen: &[&str], hay: &[Estrofa]) -> bool {
-    let pegada = siguen.first().is_some_and(|r| !r.is_empty());
-    let sigue_algo = siguen.iter().any(|r| !r.is_empty());
-    let toca = hay.iter().filter(|e| es_numero(&e.rotulo) && !e.rotulo.is_empty()).count() + 1;
-    pegada || sigue_algo && rotulo.parse() == Ok(toca) || hay.iter().any(|e| e.rotulo == rotulo)
+/// Un número solo en su renglón: puede ser el de una estrofa o letra
+/// («Cantamos el himno» y abajo «45»).
+fn numero_suelto(r: &str) -> Option<u32> {
+    rotulo(r).filter(|x| es_numero(x) && !r.starts_with('['))?.parse().ok()
+}
+
+/// Qué renglones son números que nombran una estrofa: los que van en orden
+/// (1, 2, 3…, aunque falte alguno) y los que repiten una ya nombrada. Los
+/// demás son letra: es mejor que se vean a que falten.
+fn numeradas(renglones: &[&str]) -> Vec<bool> {
+    let mut si = vec![false; renglones.len()];
+    let mut usados: Vec<u32> = Vec::new();
+    for (i, r) in renglones.iter().enumerate() {
+        let Some(n) = numero_suelto(r) else { continue };
+        let empieza = i == 0 || renglones[i - 1].is_empty();
+        let letra_abajo = renglones[i + 1..].iter().find(|r| !r.is_empty()).is_some_and(|r| numero_suelto(r).is_none());
+        let mayor = usados.iter().copied().max().unwrap_or(0);
+        // La primera puede no llevar número: la serie empieza en 1 o en 2.
+        let toca = match mayor {
+            0 => empieza && (n == 1 || n == 2 && i > 0),
+            m => n == m + 1 || empieza && n > m,
+        };
+        si[i] = letra_abajo && toca || empieza && usados.contains(&n);
+        if si[i] {
+            usados.push(n);
+        }
+    }
+    si
+}
+
+/// El número del himno, arriba de todo y antes de la estrofa 1: no es letra.
+fn numero_del_himno(renglones: &[&str]) -> bool {
+    let mut hay = renglones.iter().filter(|r| !r.is_empty());
+    let primero = hay.next().and_then(|r| numero_suelto(r));
+    primero.is_some_and(|n| n > 2)
+        && hay.next().and_then(|r| numero_suelto(r)) == Some(1)
+        && hay.any(|r| numero_suelto(r) == Some(2))
+}
+
+/// Estos nombres solos no repiten nada si abajo hay letra: «Verso», otra letra
+/// y otra vez «Verso» son dos estrofas distintas.
+fn nombra_a_cualquiera(rotulo: &str) -> bool {
+    matches!(clave(rotulo).as_str(), "verso" | "estrofa" | "verse" | "stanza")
 }
 
 fn misma_letra(a: &Estrofa, b: &Estrofa) -> bool {
@@ -127,13 +163,12 @@ fn partir(letra: &str) -> Vec<Estrofa> {
     // Si la estrofa que se está leyendo ya terminó (hubo un renglón en blanco).
     let mut cerrada = true;
     let renglones: Vec<&str> = letra.lines().collect();
-    for (i, r) in renglones.iter().copied().enumerate() {
+    let nombra = numeradas(&renglones);
+    let desde = usize::from(numero_del_himno(&renglones));
+    for (i, r) in renglones.iter().copied().enumerate().skip(desde) {
         if r.is_empty() {
             cerrada = true;
-        } else if let Some(rotulo) = rotulo(r).filter(|x| {
-            let dudoso = es_numero(x) && !r.starts_with('[');
-            !dudoso || cerrada && numera(x, &renglones[i + 1..], &hay)
-        }) {
+        } else if let Some(rotulo) = rotulo(r).filter(|_| nombra[i] || numero_suelto(r).is_none()) {
             hay.push(Estrofa { rotulo, renglones: Vec::new() });
             cerrada = false;
         } else {
@@ -150,7 +185,8 @@ fn partir(letra: &str) -> Vec<Estrofa> {
     while i + 1 < hay.len() {
         let k = clave(&hay[i].rotulo);
         let mut suyas = hay.iter().filter(|e| !e.renglones.is_empty() && clave(&e.rotulo) == k).peekable();
-        let suya = suyas.peek().is_none() || suyas.any(|e| misma_letra(e, &hay[i + 1]));
+        let suya =
+            suyas.peek().is_none() || nombra_a_cualquiera(&hay[i].rotulo) || suyas.any(|e| misma_letra(e, &hay[i + 1]));
         if hay[i].renglones.is_empty() && hay[i + 1].rotulo.is_empty() && suya {
             // Se va el rótulo suelto: si quedara, repetiría otra estrofa.
             let r = hay.remove(i).rotulo;
@@ -234,7 +270,10 @@ impl Cancion {
         while let Some((r, sigue)) = resto.split_once('\n').or((!resto.is_empty()).then_some((resto, ""))) {
             let dato = r.split_once(':').map(|(k, v)| (clave(k), v.trim().to_owned()));
             match dato {
-                Some((k, v)) if matches!(k.as_str(), "titulo" | "title") && !v.is_empty() => titulo = v,
+                Some((k, v)) if matches!(k.as_str(), "titulo" | "title") && !v.is_empty() => {
+                    titulo = v;
+                    encabezada = true;
+                }
                 Some((k, v)) if matches!(k.as_str(), "autor" | "author") => autor = v,
                 _ if r.trim().is_empty() => {}
                 // El título arriba de todo, separado de la letra. Pegado a
@@ -242,7 +281,9 @@ impl Cancion {
                 _ if !encabezada && clave(r) == clave(&titulo) && !sigue.trim().is_empty() && {
                     let abajo = sigue.lines().next().unwrap_or_default();
                     let k = abajo.split_once(':').map(|(k, _)| clave(k));
-                    abajo.trim().is_empty() || matches!(k.as_deref(), Some("autor" | "author"))
+                    abajo.trim().is_empty()
+                        || rotulo(abajo.trim()).is_some()
+                        || matches!(k.as_deref(), Some("autor" | "author"))
                 } =>
                 {
                     encabezada = true;
@@ -259,6 +300,20 @@ impl Cancion {
 
     pub fn titulo(&self) -> &str {
         &self.titulo
+    }
+
+    /// Dónde está en `otra` (la misma canción, corregida) la estrofa `i` de
+    /// esta: la que dice lo mismo. De un coro repetido, la misma vuelta.
+    pub fn donde_quedo(&self, i: usize, otra: &Cancion) -> Option<usize> {
+        let dice = &self.estrofas.get(i)?.renglones;
+        let lugares = |c: &Cancion| -> Vec<usize> {
+            c.estrofas.iter().enumerate().filter(|(_, e)| e.renglones == *dice).map(|(i, _)| i).collect()
+        };
+        let (antes, ahora) = (lugares(self), lugares(otra));
+        if antes.len() == ahora.len() {
+            return antes.iter().position(|x| *x == i).and_then(|n| ahora.get(n).copied());
+        }
+        ahora.into_iter().min_by_key(|x| x.abs_diff(i))
     }
 
     pub fn autor(&self) -> &str {
@@ -688,6 +743,10 @@ mod pruebas {
         assert_eq!(letra("Santo", "Santo\nSanto\nSanto\nes el Señor"), "Santo\nSanto\nSanto\nes el Señor");
         assert_eq!(letra("Santo", "SANTO\n\nSanto\n\nSanto"), "Santo\n\nSanto");
         assert_eq!(letra("Santo", "Santo\nAutor: Heber\n\nUno"), "Uno");
+        assert_eq!(letra("Santo", "Santo\n1\nUno\n2\nDos"), "1\nUno\n2\nDos");
+        assert_eq!(letra("Santo", "Santo\n[Estrofa 1]\nUno"), "[Estrofa 1]\nUno");
+        // Con «Título:» ya está dicho: lo de abajo es letra.
+        assert_eq!(letra("x", "Título: Santo\nAutor: H\n\nSanto\n\nSanto es"), "Santo\n\nSanto es");
     }
 
     #[test]
@@ -705,6 +764,11 @@ mod pruebas {
         );
         // Con otra letra abajo, el rótulo repite y la letra es otra estrofa.
         assert_eq!(ver("Coro\nCanta\n\nuno\n\nCoro\n\ndos"), ["Coro:Canta", ":uno", "Coro:Canta", ":dos"]);
+        // «Verso» no se repite como el coro: abajo hay otra estrofa.
+        assert_eq!(
+            ver("Verso\n\nuno\n\nCoro\n\nCanta\n\nVerso\n\ndos\n\nCoro"),
+            ["Verso:uno", "Coro:Canta", "Verso:dos", "Coro:Canta"]
+        );
         for r in ["PRE-CORO", "Pre-Coro", "Pre coro", "Pre-chorus 2:"] {
             assert_eq!(ver(&format!("{r}\nx")), [format!("{}:x", r.trim_end_matches(':'))]);
         }
@@ -718,6 +782,14 @@ mod pruebas {
         };
         assert_eq!(ver("Cantamos el himno\n45"), [":Cantamos el himno/45"]);
         assert_eq!(ver("Cantamos el himno\n\n45"), [":Cantamos el himno", ":45"]);
+        assert_eq!(ver("Cantamos el himno\n45\nde pie"), [":Cantamos el himno/45/de pie"]);
+        assert_eq!(ver("3\n2\n1\nEmpezamos"), [":3/2/1/Empezamos"]);
+        // Pegadas, salteadas, repetidas y con el número del himno arriba.
+        assert_eq!(ver("1\nuno\n2\ndos\n3\ntres"), ["1:uno", "2:dos", "3:tres"]);
+        assert_eq!(ver("1\n\nuno\n\n2\n\ndos\n\n1\n\n3\n\ntres"), ["1:uno", "2:dos", "1:uno", "3:tres"]);
+        assert_eq!(ver("1\n\nuno\n\n3\n\ntres"), ["1:uno", "3:tres"]);
+        assert_eq!(ver("45\n\n1\nuno\n\n2\ndos"), ["1:uno", "2:dos"]);
+        assert_eq!(ver("uno\n\n2\ndos"), [":uno", "2:dos"]);
         assert_eq!(ver("45"), [":45"]);
         assert_eq!(ver("1\nuno\n\n2\ndos\n\n1"), ["1:uno", "2:dos", "1:uno"]);
         assert_eq!(ver("1\n\nuno\n\n2\n\ndos"), ["1:uno", "2:dos"]);

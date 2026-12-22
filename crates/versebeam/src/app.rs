@@ -140,6 +140,31 @@ pub enum Msj {
 }
 
 impl Msj {
+    /// El operador hizo algo, además de tocar la X (o Alt F4, o Cmd Q).
+    fn es_del_operador(&self) -> bool {
+        match self {
+            Msj::Estado(m) => !m.llega_solo(),
+            Msj::Tecla(k, mods, _) => {
+                let sola =
+                    matches!(k, Key::Named(Named::Alt | Named::Control | Named::Shift | Named::Super | Named::Meta));
+                !sola && !mods.alt() && !mods.logo()
+            }
+            Msj::CerrarVentana(_)
+            | Msj::Modificadores(_)
+            | Msj::Tamano(..)
+            | Msj::Cuadro
+            | Msj::Voz(_)
+            | Msj::Bajada(_)
+            | Msj::FotoLeida(_)
+            | Msj::SegundaGuardada(..)
+            | Msj::SegundaPerdida(_)
+            | Msj::PanelAbierto(_)
+            | Msj::BibliaLista(_)
+            | Msj::Nada => false,
+            _ => true,
+        }
+    }
+
     /// Lee el logo elegido. Puede tardar: la app lo hace en otro hilo.
     pub fn logo_elegido(ruta: PathBuf) -> Self {
         let logo = std::fs::read(&ruta).map_err(|_| t("error.leer")).and_then(|datos| Logo::de(&datos, ruta.clone()));
@@ -523,8 +548,13 @@ impl App {
             let cambio = canciones.is_some_and(|c| !crate::canciones::iguales(&c, &self.estado.canciones));
             if cambio {
                 self.aviso_guardar &= de_canciones.is_ok();
-                if let Some(e) = self.canciones_sin_leer() {
-                    self.estado.aviso = Some(e);
+                match self.canciones_sin_leer() {
+                    Ok(None) => {}
+                    Ok(Some(x)) => {
+                        let aviso = self.estado.aviso.take();
+                        self.estado.aviso = Some(aviso.map_or(x.clone(), |a| format!("{a} {x}")));
+                    }
+                    Err(e) => self.estado.aviso = Some(e),
                 }
             }
             let bien = [self.guardar_preferencias(), de_canciones, self.guardar_lista(), self.guardar_segunda()];
@@ -667,12 +697,7 @@ impl App {
         }
         // Solo una segunda X seguida cierra igual: si se siguió trabajando,
         // la próxima vuelve a avisar.
-        let sigue = match &m {
-            Msj::Estado(m) => !m.llega_solo(),
-            Msj::Tecla(Key::Named(Named::Escape), ..) | Msj::Clic(..) | Msj::EditarCancion(_) | Msj::Pegado(_) => true,
-            _ => false,
-        };
-        self.aviso_cerrar &= !sigue;
+        self.aviso_cerrar &= !m.es_del_operador();
         let soltada = matches!(m, Msj::SoltarCancion);
         // La pregunta de borrar dura hasta que el operador hace otra cosa.
         if matches!(m, Msj::Estado(_) | Msj::Clic(..) | Msj::Tecla(..) | Msj::EditarCancion(_)) {
@@ -1055,6 +1080,19 @@ impl App {
             }
             Msj::Importar => return sistema::elegir_que_importar(),
             Msj::Importado(Some(ruta)) => {
+                // Lo de hoy, primero al disco: lo que el archivo cambie queda
+                // en la copia.
+                let de_hoy = match self.canciones_sin_leer() {
+                    Ok(x) => self.guardar_canciones().map(|()| x).map_err(|e| tf("error.guardar", &[&e])),
+                    Err(e) => Err(e),
+                };
+                let de_hoy = match de_hoy {
+                    Ok(x) => x,
+                    Err(e) => {
+                        self.estado.aviso = Some(e);
+                        return Task::none();
+                    }
+                };
                 match sistema::importar(&ruta) {
                     Ok(sistema::Importado { paquete, logo, foto, reemplazadas }) => {
                         self.estado.aplicar(&paquete.preferencias);
@@ -1078,6 +1116,9 @@ impl App {
                         if let Some((n, copia)) = reemplazadas {
                             let r = tf("config.canciones_reemplazadas", &[&n, &copia.display()]);
                             aviso = format!("{aviso} {r}");
+                        }
+                        if let Some(x) = de_hoy {
+                            aviso = format!("{aviso} {x}");
                         }
                         self.estado.aviso = Some(aviso);
                     }

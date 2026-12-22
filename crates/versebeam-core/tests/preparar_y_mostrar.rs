@@ -700,3 +700,22 @@ fn la_que_esta_en_vivo_se_reconoce_aunque_se_corrija() {
     assert_eq!(guardar("Santo eres", "Santo eres", "nueva\n\nuno\n\ndos"), (true, Some(1)));
     assert_eq!(guardar("Santo eres", "Santo eres", "otra\n\ndos"), (true, None));
 }
+
+/// Corregir la canción lista no cambia la estrofa que manda Enter.
+#[test]
+fn la_estrofa_lista_sigue_siendo_la_misma_al_corregir() {
+    let corregir = |estrofa: usize, letra: &str| {
+        let mut e = con_canciones(&[("Himno", "[Coro]\nCanta\n\nuno\n\n[Coro]\n\ndos")]);
+        tocar(&mut e, "Himno", estrofa);
+        e.actualizar(Mensaje::GuardarCancion { antes: Some("Himno".into()), cancion: canto("Himno 2", letra) });
+        (que_sigue(&e), e.consulta.clone())
+    };
+    let si = |i: usize| (format!("Himno 2 {i}"), "Himno 2".to_owned());
+    let con_otra = "nueva\n\n[Coro]\nCanta\n\nuno\n\n[Coro]\n\ndos";
+    assert_eq!(corregir(3, con_otra), si(4));
+    // El segundo coro sigue siendo el segundo.
+    assert_eq!(corregir(2, con_otra), si(3));
+    // La que se corrigió es ella misma; si ya no se sabe cuál es, ninguna.
+    assert_eq!(corregir(3, "[Coro]\nCanta\n\nuno\n\n[Coro]\n\ndos, corregida"), si(3));
+    assert_eq!(corregir(3, "[Coro]\nCanta\n\nuno"), ("-".to_owned(), String::new()));
+}

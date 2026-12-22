@@ -67,9 +67,7 @@ impl Estado {
     /// si la canción se corrigió, se busca la que dice lo mismo.
     pub fn estrofa_en_vivo(&self, c: &Cancion) -> Option<usize> {
         let v = self.canto().filter(|v| v.clave == c.clave())?;
-        let dice = &v.cancion.estrofas().get(v.estrofa)?.renglones;
-        let iguales = c.estrofas().iter().enumerate().filter(|(_, e)| e.renglones == *dice);
-        iguales.map(|(i, _)| i).min_by_key(|i| i.abs_diff(v.estrofa))
+        v.cancion.donde_quedo(v.estrofa, c)
     }
 
     /// Una cita es una cita: las canciones se buscan solo si lo escrito no lo es.
@@ -90,12 +88,25 @@ impl Estado {
             self.hoja = Hoja::Canciones;
         }
         if let Some((c, i)) = self.canto_listo.take() {
-            match self.cancion(c.titulo()).cloned() {
-                Some(c) => self.canto_listo = Some((c.clone(), i.min(c.estrofas().len() - 1))),
-                None => {
-                    self.consulta.clear();
-                    self.puesta = false;
-                }
+            let nueva = self.cancion(c.titulo()).cloned();
+            self.seguir_lista(&c, i, nueva);
+        }
+    }
+
+    /// La canción lista se corrigió: sigue lista la misma estrofa, aunque haya
+    /// cambiado de lugar. Si no se sabe cuál es, ninguna: Enter no elige.
+    fn seguir_lista(&mut self, c: &Arc<Cancion>, i: usize, nueva: Option<Arc<Cancion>>) {
+        self.canto_listo = nueva.and_then(|n| {
+            // Con la misma cantidad, la que no dice lo mismo es la corregida.
+            let corregida = || (n.estrofas().len() == c.estrofas().len()).then_some(i);
+            let i = c.donde_quedo(i, &n).or_else(corregida)?;
+            Some((n, i))
+        });
+        match &self.canto_listo {
+            Some((n, _)) => n.titulo().clone_into(&mut self.consulta),
+            None => {
+                self.consulta.clear();
+                self.puesta = false;
             }
         }
     }
@@ -230,9 +241,8 @@ impl Estado {
             for i in listas.flatten().filter(|i| i.es_canto(k)) {
                 *i = Item::Canto(nueva.titulo().to_owned());
             }
-            if let Some((c, _)) = self.canto_listo.as_mut().filter(|(c, _)| c.clave() == k) {
-                *c = nueva.clone();
-                nueva.titulo().clone_into(&mut self.consulta);
+            if let Some((c, i)) = self.canto_listo.clone().filter(|(c, _)| c.clave() == k) {
+                self.seguir_lista(&c, i, Some(nueva.clone()));
             }
         }
         cancion::sumar(&mut self.canciones, vec![nueva.clone()]);

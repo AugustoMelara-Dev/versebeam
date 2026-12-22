@@ -212,6 +212,64 @@ fn no_dice_guardada_si_no_lo_esta(dir: &Path) {
     assert!(!cerrar(&mut a), "cerró sin avisar");
 }
 
+/// El archivo no se podía leer al abrir y ahora sí: ninguna pisa a otra.
+fn juntar_las_de_antes_y_las_de_hoy_no_pierde_ninguna(dir: &Path) {
+    let ruta = dir.join("canciones.txt");
+    let config = dir.join("iglesia.config");
+    let mut otra = abrir();
+    nueva(&mut otra, "Sublime gracia", "Del archivo");
+    sistema::exportar(&config, &otra.estado, None, None).expect("exportar");
+    let con_ilegible = || {
+        std::fs::write(&ruta, "otra cosa").expect("escribir");
+        abrir()
+    };
+    let bueno = "versebeam-canciones 1\ntitulo\tSublime gracia\n\tCorregida\ntitulo\tRota\n";
+    let mut a = con_ilegible();
+    std::fs::write(&ruta, bueno).expect("escribir");
+    nueva(&mut a, "Sublime gracia", "De hoy");
+    for dice in ["está guardada", "Sublime gracia (2)", "canciones-sin-leer-1.txt"] {
+        assert!(aviso(&a).contains(dice), "no dice «{dice}»: {}", aviso(&a));
+    }
+    let b = abrir();
+    let hay: Vec<_> = b.estado.canciones.iter().map(|c| (c.titulo(), c.letra())).collect();
+    assert_eq!(hay, [("Sublime gracia", "Corregida"), ("Sublime gracia (2)", "De hoy")]);
+
+    // Importar una configuración: la de hoy queda en la copia.
+    let mut a = con_ilegible();
+    nueva(&mut a, "Sublime gracia", "De hoy");
+    let _ = a.update(Msj::Importado(Some(config.clone())));
+    assert_eq!(a.estado.canciones[0].letra(), "De hoy", "importó sin poder guardar la de hoy");
+    std::fs::remove_file(&ruta).expect("quitar");
+    let _ = a.update(Msj::Importado(Some(config)));
+    assert_eq!(a.estado.canciones[0].letra(), "Del archivo");
+    let copia = std::fs::read_to_string(dir.join("canciones-de-antes-1.txt")).expect("copia");
+    assert!(copia.contains("De hoy"), "{copia}");
+}
+
+/// Entre las dos X puede pasar todo el culto: tiene que avisar de nuevo.
+fn solo_dos_x_seguidas_cierran(_: &Path) {
+    let mut a = abrir();
+    nueva(&mut a, "Una", "Uno");
+    escribir(&mut a, "Una", "Otra letra");
+    assert!(!cerrar(&mut a));
+    let _ = a.update(Msj::GuardarCancion);
+    assert!(aviso(&a).contains("Ya hay"), "{:?}", a.estado.aviso);
+    assert!(!cerrar(&mut a), "perdió la letra que no se pudo guardar");
+    let tecla = |k, m| Msj::Tecla(Key::Named(k), m, window::Id::unique());
+    let _ = a.update(tecla(Named::F5, Modifiers::empty()));
+    assert!(!cerrar(&mut a), "una tecla no contó como seguir trabajando");
+    // Alt F4 dos veces cierra, igual que la X.
+    let _ = a.update(tecla(Named::Alt, Modifiers::ALT));
+    let _ = a.update(tecla(Named::F4, Modifiers::ALT));
+    assert!(cerrar(&mut a), "Alt F4 no puede cerrar");
+    // Con la hoja de teclas abierta, el primer Esc cierra el formulario.
+    esc(&mut a);
+    let _ = a.update(tecla(Named::F1, Modifiers::empty()));
+    assert!(!cerrar(&mut a) && a.estado.editar_cancion);
+    esc(&mut a);
+    assert!(!a.estado.editar_cancion, "Esc no hizo nada");
+}
+
 fn la_x_avisa_cada_vez_que_se_perderia_algo(_: &Path) {
     let mut a = abrir();
     escribir(&mut a, "A medias", "Uno");
@@ -313,7 +371,7 @@ fn borrar_pregunta_y_no_en_el_mismo_lugar(_: &Path) {
 fn las_canciones_no_se_pierden() {
     let base = std::env::temp_dir().join(format!("versebeam-canciones-{}", std::process::id()));
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 15] = [
+    let casos: [Caso; 17] = [
         ("siguen al volver a abrir y en la lista", siguen_al_volver_a_abrir_y_en_la_lista),
         ("si no se leen no se pisan", si_no_se_leen_no_se_pisan),
         ("las que no se entienden quedan en una copia", las_que_no_se_entienden_quedan_en_una_copia),
@@ -322,6 +380,8 @@ fn las_canciones_no_se_pierden() {
         ("la configuración lleva las canciones y la letra", la_configuracion_lleva_las_canciones_y_la_letra),
         ("lo que se escribe no se pierde", lo_que_se_escribe_no_se_pierde),
         ("no dice guardada si no lo está", no_dice_guardada_si_no_lo_esta),
+        ("juntar no pierde ninguna", juntar_las_de_antes_y_las_de_hoy_no_pierde_ninguna),
+        ("solo dos X seguidas cierran", solo_dos_x_seguidas_cierran),
         ("la X avisa cada vez que se perdería algo", la_x_avisa_cada_vez_que_se_perderia_algo),
         ("con la guía abierta la X muestra la canción", con_la_guia_abierta_la_x_muestra_la_cancion),
         ("lo muy largo no se corta en silencio", lo_muy_largo_no_se_corta_en_silencio),

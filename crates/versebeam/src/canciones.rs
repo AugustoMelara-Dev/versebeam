@@ -109,7 +109,7 @@ impl App {
         let Some(i) = self.sin_guardar() else {
             // Lo que no se pudo escribir en el disco también se perdería.
             let guardadas =
-                self.preferencias.is_none() || self.guardar_canciones().is_ok() && self.canciones_sin_leer().is_none();
+                self.preferencias.is_none() || self.guardar_canciones().is_ok() && self.canciones_sin_leer().is_ok();
             if !guardadas {
                 self.estado.aviso = Some(t("canciones.sin_guardar").to_owned());
                 self.aviso_cerrar = true;
@@ -120,6 +120,7 @@ impl App {
         // para la próxima vez que se abra.
         self.guardar_lo_de_ajustes();
         self.guia = None;
+        self.teclas = false;
         let b = self.canciones_a_medias.remove(i);
         self.canciones_a_medias.push(b);
         self.contar_pantallas();
@@ -243,25 +244,27 @@ impl App {
         }
     }
 
-    /// Hay canciones de hoy y las de antes no se pudieron leer: no se guardan.
-    /// Si el archivo ya se puede leer (lo tenía otro programa), se juntan.
-    pub(crate) fn canciones_sin_leer(&mut self) -> Option<String> {
+    /// Si las de antes no se pudieron leer al abrir, las de hoy no se guardan
+    /// (el error lo dice). Cuando el archivo ya se puede leer (lo tenía otro
+    /// programa) se juntan, sin que ninguna pise a otra; devuelve qué avisar.
+    pub(crate) fn canciones_sin_leer(&mut self) -> Result<Option<String>, String> {
         let falta = self.preferencias.is_some() && self.canciones_guardadas.is_none();
         if !falta || self.estado.canciones.is_empty() {
-            return None;
+            return Ok(None);
         }
-        match sistema::leer_canciones() {
-            Ok((c, _)) => {
-                let mut todas = c.clone();
-                versebeam_core::cancion::sumar(&mut todas, self.estado.canciones.clone());
-                self.canciones_guardadas = Some(c);
-                let aviso = self.estado.aviso.take();
-                self.estado.actualizar(Mensaje::Canciones(todas));
-                self.estado.aviso = aviso;
-                self.guardar_canciones().err().map(|e| tf("error.guardar", &[&e]))
-            }
-            Err(e) => Some(tf("error.leer_canciones", &[&e])),
-        }
+        let (c, rotas) = sistema::leer_canciones().map_err(|e| tf("error.leer_canciones", &[&e]))?;
+        let habia: std::collections::HashSet<_> =
+            c.iter().chain(&self.estado.canciones).map(|c| c.clave().to_owned()).collect();
+        let todas = versebeam_core::cancion::sin_repetir([&c[..], &self.estado.canciones[..]].concat());
+        let otras: Vec<&str> = todas.iter().filter(|c| !habia.contains(c.clave())).map(|c| c.titulo()).collect();
+        let otras = (!otras.is_empty()).then(|| tf("canciones.con_numero", &[&otras.join(", ")]));
+        let aviso = self.estado.aviso.take();
+        self.estado.actualizar(Mensaje::Canciones(todas));
+        let llena = std::mem::replace(&mut self.estado.aviso, aviso);
+        self.canciones_guardadas = Some(c);
+        self.guardar_canciones().map_err(|e| tf("error.guardar", &[&e]))?;
+        let partes: Vec<String> = [rotas, otras, llena].into_iter().flatten().collect();
+        Ok((!partes.is_empty()).then(|| partes.join(" ")))
     }
 
     pub(crate) fn guardar_canciones(&mut self) -> Result<(), String> {
