@@ -5,9 +5,15 @@
 // Nada de `unwrap` ni `expect` fuera de las pruebas: el núcleo no se cae.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+// Para que las pruebas de adentro usen los mismos archivos que las de afuera.
+#[cfg(test)]
+extern crate self as versebeam_core;
+
 pub mod biblia;
+pub mod buscar;
 pub mod cambios;
 pub mod cita;
+pub mod color;
 pub mod estado;
 pub mod icono;
 pub mod iglesia;
@@ -16,5 +22,6 @@ pub mod libros;
 pub mod maqueta;
 pub mod preferencias;
 pub mod textos;
+pub mod voz;
 
 pub use biblia::Biblia;

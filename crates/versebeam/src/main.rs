@@ -8,8 +8,8 @@ use versebeam::{app, captura, sistema};
 const AYUDA: &str = "Versebeam: proyecta versículos de la Biblia.
 
   versebeam                         abre el panel
-  versebeam --captura \"jn 3:16\" [--fondo lamina|oscuro|claro] [--tam 1920x1080] [--salida x.png]
-            [--vista proyeccion|panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
+  versebeam --captura \"jn 3:16\" [--fondo lamina|oscuro|claro|#1a2b3c|foto.jpg]
+            [--tam 1920x1080] [--salida x.png] [--vista proyeccion|panel] [--antes \"jn 3:15\" --momento 200] [--letra -3..3] [--negro]
                                     dibuja sin ventana; sin --salida, en captura.png
   versebeam --guion culto.txt [--salida carpeta]
                                     corre un guion sin ventana; sin --salida, en salida/guion
@@ -27,6 +27,9 @@ fn main() -> ExitCode {
     let resultado = match args.first().map(String::as_str) {
         None => {
             sistema::elegir_idioma();
+            if !sistema::unica() {
+                return ExitCode::SUCCESS;
+            }
             return app::correr().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
         }
         Some("--captura") => captura::captura(&args),

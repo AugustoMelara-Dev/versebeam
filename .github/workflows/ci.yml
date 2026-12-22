@@ -3,7 +3,12 @@
 name: ci
 on:
   push:
+    branches: [main]
   pull_request:
+# Un cambio nuevo en la misma rama corta la vuelta anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   probar:
     strategy:
@@ -12,18 +17,20 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # La versión sale de rust-toolchain.toml, la misma que en local.
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@v2
+      # Las dependencias compiladas se guardan entre una vuelta y otra.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
         with:
-          tool: typos-cli,cargo-machete,cargo-deny
+          tool: typos-cli@1.53.0,cargo-machete@0.10.1,cargo-deny@0.22.3
       # Formato, clippy, erratas, dependencias, pruebas, guion, capturas,
       # imports del .exe y tamaño: lo mismo que en local.
       - run: cargo xtask check
         env:
           CI: "true"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: runner.os == 'Windows'
         with:
           name: versebeam-windows

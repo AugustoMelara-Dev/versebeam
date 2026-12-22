@@ -34,6 +34,23 @@ impl Pasaje {
         }
     }
 
+    /// Un renglón de la lista guardada: la cita para leerla y los números para
+    /// volver a armarla sin mirar ninguna Biblia (otra versión puede tener
+    /// versículos que la Reina-Valera 1909 no).
+    pub fn renglon(&self) -> String {
+        let Self { libro, capitulo, desde, hasta, entero, .. } = self;
+        format!("{}\t{libro} {capitulo} {desde} {hasta} {}", self.titulo(), u8::from(*entero))
+    }
+
+    pub fn de_renglon(r: &str) -> Option<Self> {
+        let n: Vec<u16> = r.split_once('\t')?.1.split(' ').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+        let &[libro, capitulo, desde, hasta, entero] = &n[..] else { return None };
+        let libro = usize::from(libro);
+        let bien = libro < LIBROS.len() && capitulo > 0 && (1..=hasta).contains(&desde) && entero < 2;
+        let unico = bien && crate::libros::un_capitulo(libro);
+        bien.then_some(Self { libro, capitulo, desde, hasta, entero: entero == 1, unico })
+    }
+
     /// La cita de un versículo del pasaje: «Juan 3:17».
     pub fn cita(&self, vers: u16) -> String {
         let nombre = LIBROS[self.libro].nombre;
@@ -53,6 +70,8 @@ pub enum Lectura {
     Pasaje(Pasaje),
     /// Más de una lectura válida: el operador elige.
     Opciones(Vec<Pasaje>),
+    /// No es una cita: los versículos que dicen algo así, el mejor primero.
+    Frases(Vec<Pasaje>),
     /// No se puede proyectar; el texto dice por qué.
     Problema(String),
 }
@@ -60,8 +79,92 @@ pub enum Lectura {
 const MAX_OPCIONES: usize = 6;
 const RELLENO: [&str; 6] = ["de", "del", "los", "las", "la", "el"];
 
-/// Lee una cita contra la Biblia activa.
+/// Lee lo escrito: una cita o, si no lo es, palabras del versículo.
 pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
+    let cita = leer_cita(consulta, biblia);
+    // Entre comillas se buscan siempre las palabras: «"amor"».
+    let frase = consulta.trim_start().strip_prefix(['"', '«', '“']);
+    let Lectura::Problema(_) = cita else {
+        return match frase {
+            Some(f) => Lectura::Frases(biblia.indice().buscar(biblia, f, MAX_OPCIONES)),
+            None => cita,
+        };
+    };
+    if frase.is_none() && (consulta.contains(|c: char| c.is_ascii_digit()) || nombra_un_libro(consulta)) {
+        return cita;
+    }
+    let hay = biblia.indice().buscar(biblia, frase.unwrap_or(consulta), MAX_OPCIONES);
+    if !hay.is_empty() {
+        Lectura::Frases(hay)
+    } else if consulta.split_whitespace().count() > 1 {
+        Lectura::Problema(t("buscar.nada").into())
+    } else {
+        cita
+    }
+}
+
+/// Lo escrito es un libro, o el comienzo de uno: falta el capítulo. Un libro
+/// que solo se parece no cuenta («amor» no es Amós).
+fn nombra_un_libro(consulta: &str) -> bool {
+    let norm = libros::normalizar(consulta);
+    let (o, resto) = ordinal(norm.trim());
+    let palabras: Vec<&str> = resto.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let prefijo = o.map(|o| o.to_string()).unwrap_or_default();
+    let clave = format!("{prefijo}{}", palabras.concat());
+    let sin = prefijo.clone() + &palabras.iter().filter(|p| !RELLENO.contains(p)).copied().collect::<String>();
+    clave.is_empty()
+        || !resolver_seguro(&clave, o.is_some()).is_empty()
+        || (sin.len() >= 5 && libros::exacto(&sin).is_some())
+}
+
+/// Las citas que hay en un texto cualquiera (el bosquejo de un sermón), en
+/// orden y sin repetir las seguidas. Una cita sin versículo o ambigua no entra.
+pub fn citas_en(texto: &str, biblia: &Biblia) -> Vec<Pasaje> {
+    let mut hay: Vec<Pasaje> = Vec::new();
+    for renglon in texto.split(['\n', '\r', ';', '•', '(', ')', '[', ']', '|', '\t']) {
+        // Un renglón que es solo una cita se lee como en el buscador.
+        let entero = renglon.trim().trim_start_matches(['-', '*', '–']).trim().trim_end_matches('.');
+        if let Lectura::Pasaje(p) = leer_cita(entero, biblia) {
+            if hay.last() != Some(&p) {
+                hay.push(p);
+            }
+            continue;
+        }
+        let ps: Vec<&str> = renglon.split_whitespace().collect();
+        let mut i = 0;
+        while i < ps.len() {
+            // El libro lleva hasta cuatro palabras y la cita, el número que sigue.
+            let encontrada = (1..=4).rev().find_map(|n| {
+                let numero = ps.get(i + n)?.trim_end_matches(['.', ',', ':']);
+                let libro = ps[i..i + n].join(" ");
+                let conocido = libros::exacto(&libros::clave(&libro)).is_some()
+                    || ordinal(&libros::normalizar(&libro)).0.is_some() && nombra_un_libro(&libro);
+                let con_versiculo =
+                    numero.contains(':') || crate::libros::un_capitulo(libros::exacto(&libros::clave(&libro))?);
+                if !conocido || !con_versiculo || !numero.starts_with(|c: char| c.is_ascii_digit()) {
+                    return None;
+                }
+                match leer_cita(&format!("{libro} {numero}"), biblia) {
+                    Lectura::Pasaje(p) => Some((n + 1, p)),
+                    _ => None,
+                }
+            });
+            match encontrada {
+                Some((n, p)) => {
+                    if hay.last() != Some(&p) {
+                        hay.push(p);
+                    }
+                    i += n;
+                }
+                None => i += 1,
+            }
+        }
+    }
+    hay
+}
+
+/// Lee una cita contra la Biblia activa.
+fn leer_cita(consulta: &str, biblia: &Biblia) -> Lectura {
     let norm = libros::normalizar(consulta);
     let s = norm.trim();
     if s.is_empty() {
@@ -71,7 +174,11 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
     let inicio_num = resto.find(|c: char| c.is_ascii_digit()).unwrap_or(resto.len());
     let (letras, numeros) = resto.split_at(inicio_num);
     let pegado = letras.chars().last().is_some_and(char::is_alphabetic);
-    let palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let mut palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    // «juan capítulo 3»: la palabra no es parte del nombre del libro.
+    if palabras.len() > 1 && palabras.last().is_some_and(|p| matches!(*p, "capitulo" | "cap")) {
+        palabras.pop();
+    }
     if palabras.is_empty() {
         return Lectura::Problema(t("cita.primero_libro").into());
     }
@@ -166,6 +273,32 @@ fn ordinal(s: &str) -> (Option<u8>, &str) {
 /// Libros que corresponden a la clave: exacto, por prefijo y, si no hay
 /// ninguno, por parecido (errores de dedo).
 fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
+    let seguros = resolver_seguro(clave, con_ordinal);
+    if !seguros.is_empty() {
+        return seguros;
+    }
+    let letras = clave.chars().filter(|c| c.is_alphabetic()).count();
+    if letras < 3 {
+        return Vec::new();
+    }
+    let tope = if clave.chars().count() <= 4 { 1 } else { 2 };
+    // (distancia, 1 si solo se parece sin el ordinal): «jaun» es Juan, no 1 Juan.
+    let distancias: Vec<(usize, (usize, u8))> = (0..LIBROS.len())
+        .filter_map(|l| {
+            let nombre = libros::clave(LIBROS[l].nombre);
+            let mut d = (distancia(clave, &nombre), 0);
+            if !con_ordinal && nombre.starts_with(|c: char| c.is_ascii_digit()) {
+                d = d.min((distancia(clave, &nombre[1..]), 1));
+            }
+            (d.0 <= tope).then_some((l, d))
+        })
+        .collect();
+    let minima = distancias.iter().map(|&(_, d)| d).min();
+    distancias.into_iter().filter(|&(_, d)| Some(d) == minima).map(|(l, _)| l).collect()
+}
+
+/// Exacto o por prefijo, sin adivinar errores de dedo.
+fn resolver_seguro(clave: &str, con_ordinal: bool) -> Vec<usize> {
     if let Some(l) = libros::exacto(clave) {
         return vec![l];
     }
@@ -186,46 +319,59 @@ fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
             return prefijo;
         }
     }
-    if letras < 3 {
-        return Vec::new();
-    }
-    let tope = if clave.chars().count() <= 4 { 1 } else { 2 };
-    // (distancia, 1 si solo se parece sin el ordinal): «jaun» es Juan, no 1 Juan.
-    let distancias: Vec<(usize, (usize, u8))> = (0..LIBROS.len())
-        .filter_map(|l| {
-            let nombre = libros::clave(LIBROS[l].nombre);
-            let mut d = (distancia(clave, &nombre), 0);
-            if !con_ordinal && nombre.starts_with(|c: char| c.is_ascii_digit()) {
-                d = d.min((distancia(clave, &nombre[1..]), 1));
-            }
-            (d.0 <= tope).then_some((l, d))
-        })
-        .collect();
-    let minima = distancias.iter().map(|&(_, d)| d).min();
-    distancias.into_iter().filter(|&(_, d)| Some(d) == minima).map(|(l, _)| l).collect()
+    Vec::new()
 }
 
 /// Distancia de edición con transposiciones (Damerau, alineación óptima).
-fn distancia(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for (i, fila) in d.iter_mut().enumerate() {
-        fila[0] = i;
-    }
-    for (j, celda) in d[0].iter_mut().enumerate() {
-        *celda = j;
-    }
-    for i in 1..=a.len() {
-        for j in 1..=b.len() {
-            let costo = usize::from(a[i - 1] != b[j - 1]);
-            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + costo);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
-            }
+pub(crate) fn distancia(a: &str, b: &str) -> usize {
+    distancia_hasta(a, b, usize::MAX)
+}
+
+/// La distancia, o cualquier número mayor que `tope` si lo pasa: ahí deja de
+/// contar. Se compara contra las 28.000 palabras de la Biblia con cada letra
+/// que se escribe, así que lo normal no pide memoria.
+pub(crate) fn distancia_hasta(a: &str, b: &str, tope: usize) -> usize {
+    const ENTRA: usize = 24;
+    // Tres filas de la tabla: la de ahora y las dos de antes (una transposición
+    // mira dos para atrás).
+    fn filas(a: &str, b: &mut [char], filas: [&mut [usize]; 3], letras: &str, tope: usize) -> usize {
+        for (lugar, c) in b.iter_mut().zip(letras.chars()) {
+            *lugar = c;
         }
+        let n = b.len();
+        let [mut dos, mut una, mut esta] = filas;
+        for (j, x) in una.iter_mut().enumerate() {
+            *x = j;
+        }
+        let mut anterior = None;
+        for (i, ca) in a.chars().enumerate() {
+            esta[0] = i + 1;
+            let mut menor = i + 1;
+            for j in 1..=n {
+                let mut d = (una[j] + 1).min(esta[j - 1] + 1).min(una[j - 1] + usize::from(ca != b[j - 1]));
+                if j > 1 && anterior == Some(b[j - 1]) && ca == b[j - 2] {
+                    d = d.min(dos[j - 2] + 1);
+                }
+                esta[j] = d;
+                menor = menor.min(d);
+            }
+            // Una transposición parte de la fila de antes: también cuenta.
+            if menor.min(una.iter().copied().min().unwrap_or(0)) > tope {
+                return usize::MAX;
+            }
+            anterior = Some(ca);
+            (dos, una, esta) = (una, esta, dos);
+        }
+        una[n]
     }
-    d[a.len()][b.len()]
+    let n = b.chars().count();
+    if n <= ENTRA {
+        let (mut x, mut y, mut z) = ([0; ENTRA + 1], [0; ENTRA + 1], [0; ENTRA + 1]);
+        filas(a, &mut ['\0'; ENTRA][..n], [&mut x[..=n], &mut y[..=n], &mut z[..=n]], b, tope)
+    } else {
+        let (mut x, mut y, mut z) = (vec![0; n + 1], vec![0; n + 1], vec![0; n + 1]);
+        filas(a, &mut vec!['\0'; n], [&mut x, &mut y, &mut z], b, tope)
+    }
 }
 
 struct Numeros<'a> {
@@ -499,6 +645,49 @@ mod pruebas {
         assert_eq!(distancia("abcdef", "abcdfe"), 1);
         assert_eq!(distancia("apocalipsis", "apocalipssi"), 1);
         assert_eq!(distancia("deuteronomoi", "deuteronomio"), 1);
+    }
+
+    /// La cuenta rápida da lo mismo que la tabla entera de siempre.
+    #[test]
+    fn la_distancia_con_tope_es_la_de_siempre() {
+        fn tabla(a: &str, b: &str) -> usize {
+            let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+            let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+            for i in 0..=a.len() {
+                for j in 0..=b.len() {
+                    if i == 0 || j == 0 {
+                        d[i][j] = i + j;
+                        continue;
+                    }
+                    let costo = usize::from(a[i - 1] != b[j - 1]);
+                    d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + costo);
+                    if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                        d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+                    }
+                }
+            }
+            d[a.len()][b.len()]
+        }
+        // Palabras de pocas letras distintas: muchas se parecen.
+        let mut n = 7u64;
+        let mut palabra = |max: u64| {
+            let mut otro = |hasta: u64| {
+                n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (n >> 33) % hasta
+            };
+            let largo = otro(max);
+            (0..largo).map(|_| ['a', 'b', 'ñ', 'é'][otro(4) as usize]).collect::<String>()
+        };
+        for i in 0..20_000 {
+            let max = if i % 10 == 0 { 40 } else { 9 };
+            let (a, b) = (palabra(max), palabra(max));
+            let debe = tabla(&a, &b);
+            assert_eq!(distancia(&a, &b), debe, "{a} {b}");
+            for tope in 0..3 {
+                let d = distancia_hasta(&a, &b, tope);
+                assert!(if debe <= tope { d == debe } else { d > tope }, "{a} {b} tope {tope}: {d}, y es {debe}");
+            }
+        }
     }
 
     fn libros_de(clave: &str, con_ordinal: bool) -> Vec<&'static str> {

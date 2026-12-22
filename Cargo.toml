@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/versebeam-core", "crates/versebeam", "xtask"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -16,3 +16,9 @@ dbg_macro = "deny"
 # Cada `allow` o `expect` dice por qué.
 allow_attributes_without_reason = "deny"
 todo = "deny"
+
+# `cargo test` a secas: hay pruebas que recorren todos los estados y todos los
+# versículos, y sin optimizar tardan más de diez minutos.
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"

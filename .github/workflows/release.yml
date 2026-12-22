@@ -3,30 +3,39 @@
 # Apenas se publica, la app instalada la ofrece en el panel y el enlace
 # «releases/latest/download/Versebeam-win-Setup.exe» del sitio baja esta versión.
 # Si una prueba falla, no se publica nada.
+#
+# Son dos trabajos: el que compila y corre herramientas de otros no tiene
+# permiso para publicar; el que publica no corre nada de otros, salvo bajar lo
+# que dejó el primero. Las acciones van por su código exacto (`cargo xtask
+# reglas` lo exige): una etiqueta se puede mover, un código no.
 name: release
 on:
   push:
     tags: ["v*"]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  windows:
+  armar:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       VPK_VERSION: "1.2.161"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup toolchain install
       - name: La versión del tag es la del Cargo.toml
+        id: version
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
           $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           if ($version -ne $cargo) { throw "El tag dice $version y Cargo.toml dice $cargo" }
           "VERSION=$version" >> $env:GITHUB_ENV
-      - uses: taiki-e/install-action@v2
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
         with:
-          tool: typos-cli,cargo-machete,cargo-deny
+          tool: typos-cli@1.53.0,cargo-machete@0.10.1,cargo-deny@0.22.3
       - run: cargo xtask check
         env:
           CI: "true"
@@ -63,8 +72,28 @@ jobs:
           }
           if (-not $notas) { throw "CHANGELOG.md no tiene la sección [$env:VERSION]" }
           $notas | Set-Content -Encoding utf8 notas.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: publicar
+          path: |
+            publicar/
+            notas.md
+          if-no-files-found: error
+  publicar:
+    needs: armar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: publicar
+      - name: Lo que llegó es lo que se armó
+        run: cd publicar && sha256sum --check <(tr -d '\r' < SHA256SUMS.txt | sed '1s/^\xEF\xBB\xBF//')
       - name: Publicar la Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} --latest --verify-tag --title "Versebeam ${{ env.VERSION }}" --notes-file notas.md (Get-ChildItem publicar -File).FullName
-        shell: pwsh
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.armar.outputs.version }}
+        run: gh release create "$TAG" --latest --verify-tag --title "Versebeam $VERSION" --notes-file notas.md publicar/*

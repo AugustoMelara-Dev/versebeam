@@ -4,13 +4,16 @@
 //! versión nueva nunca aparece ni se busca ni se instala mientras se presenta.
 
 mod comun;
+#[path = "comun/puede_cambiar.rs"]
+mod permiso;
 
 use comun::Azar;
+use permiso::puede_cambiar;
 use std::sync::Arc;
 use versebeam_core::{
     Biblia,
     cita::{self, Lectura},
-    estado::{Cuadro, Efecto, Estado, Iglesia, Mensaje},
+    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Propio},
     maqueta::Medidor,
 };
 
@@ -63,8 +66,10 @@ const CONSULTAS: [&str; 24] = [
     "job 39:30",
 ];
 
+const PROPIOS: [Option<Propio>; 3] = [None, Some(Propio::Color([200, 180, 90])), Some(Propio::Foto(7))];
+
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(26) {
+    match r.hasta(34) {
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -97,32 +102,45 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
                 ciudad: r.de(&["Tegucigalpa", ""]).to_string(),
             }),
         },
-        23 => match r.hasta(4) {
+        23 => match r.hasta(5) {
+            4 => Mensaje::NovedadBajada,
             0 => Mensaje::BuscarNovedades,
             1 => Mensaje::Novedad(Some("0.3.0".into())),
             2 => Mensaje::Novedad(None),
             _ => Mensaje::Actualizar,
         },
+        24 => Mensaje::ElegirFondo(*r.de(&Fondo::TODOS)),
+        26 => Mensaje::FondoPropio(*r.de(&PROPIOS)),
+        27 => Mensaje::ElegirFondo(Fondo::Propio(Propio::Foto(r.n() % 3))),
+        30 => r
+            .de(&[
+                Mensaje::Volver,
+                Mensaje::Anotar,
+                Mensaje::DeLaLista(1),
+                Mensaje::DeLaLista(-1),
+                Mensaje::QuitarDeLista(0),
+                Mensaje::VaciarLista,
+                Mensaje::DeshacerLista,
+                Mensaje::PegarLista("Juan 3:16\nSalmos 23:1; Romanos 8:28".into()),
+                Mensaje::Marcar(1),
+                Mensaje::AbrirSegunda,
+                Mensaje::Preparar(cita::Pasaje::versiculo(42, 3, 16)),
+            ])
+            .clone(),
+        31 => Mensaje::Oido(r.de(&["juan tres dieciséis", "versículo cinco", "salmo cien", "buenos días"]).to_string()),
+        32 => match r.hasta(5) {
+            0 => Mensaje::SegundaLeida(Ok(r.de(otras).clone())),
+            1 => Mensaje::QuitarSegunda,
+            2 => Mensaje::Intercambiar,
+            _ => Mensaje::Doble,
+        },
+        33 => match r.hasta(3) {
+            0 => Mensaje::MarcarFrase,
+            1 => Mensaje::Resaltar(None),
+            _ => Mensaje::Resaltar(Some((r.hasta(12), r.hasta(12)))),
+        },
+        25 => Mensaje::Capitulo(if r.hasta(2) == 0 { 1 } else { -1 }),
         _ => Mensaje::Tic(r.n() % 100_000),
-    }
-}
-
-/// ¿Puede este mensaje cambiar lo que se ve? (`docs/adr/0002-nada-sale-por-error.md`)
-fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
-    match m {
-        Mensaje::Enter
-        | Mensaje::Siguiente
-        | Mensaje::Anterior
-        | Mensaje::Negro
-        | Mensaje::Letra(_)
-        | Mensaje::Fondo
-        | Mensaje::Presentar
-        | Mensaje::Portada
-        | Mensaje::Confirmar => true,
-        Mensaje::Escape => consulta_vacia,
-        // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
-        // remoto llega como `Negro`).
-        _ => false,
     }
 }
 
@@ -160,15 +178,19 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                         let mut historia = Vec::new();
                         // La portada que el operador pidió con F6 y que todavía vale.
                         let mut pedida: Option<Iglesia> = None;
+                        // Cuándo dejó la voz lo que está listo.
+                        let mut de_la_voz: Option<u64> = None;
                         for _ in 0..(5 + r.hasta(56)) {
                             let m = mensaje(&mut r, biblias);
                             let antes = visto(&e);
-                            let (vacia, listo, destino) = (e.consulta.is_empty(), e.listo, e.destino().cloned());
+                            let (escribiendo, listo, destino) = (e.escribiendo(), e.listo, e.destino().cloned());
+                            let ahora = e.ahora;
                             historia.push(match &m {
                                 Mensaje::BibliaLeida(Ok(b)) => format!("BibliaLeida({})", b.nombre),
                                 otro => format!("{otro:?}"),
                             });
                             let iglesia = e.iglesia.clone();
+                            let fondo = e.fondo;
                             let presentaba = e.presentando();
                             let efectos = e.actualizar(m.clone());
                             pasos += 1;
@@ -182,11 +204,39 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                                 if despues != antes && !matches!(despues, Visto::Nada | Visto::Negro) {
                                     fallas.push(falla("un cambio de pantalla mostró contenido"));
                                 }
-                            } else if !puede_cambiar(&m, vacia) && despues != antes {
+                            } else if !puede_cambiar(&m, escribiendo) && despues != antes {
                                 fallas.push(falla("cambió el proyector sin que el operador lo mandara"));
+                            }
+                            if matches!(m, Mensaje::FondoPropio(_)) && presentaba && e.fondo != fondo {
+                                fallas.push(falla("guardar el fondo propio cambió lo que se ve"));
                             }
                             if m == Mensaje::Enter && listo.is_none() && despues != antes {
                                 fallas.push(falla("Enter sin nada listo cambió el proyector"));
+                            }
+                            // Sale justo lo que estaba en «Sigue», y si lo puso
+                            // la voz, con 0,6 s para mirarlo.
+                            if m == Mensaje::Enter && despues != antes {
+                                let cita = listo.map(|p| p.cita(p.desde));
+                                if !matches!(&despues, Visto::Texto(_, c) if Some(c) == cita.as_ref()) {
+                                    fallas.push(falla("Enter mandó otra cosa que la que estaba lista"));
+                                }
+                                if de_la_voz.is_some_and(|t| ahora < t + 600) {
+                                    fallas.push(falla("Enter mandó lo que la voz acababa de poner"));
+                                }
+                            }
+                            if matches!(m, Mensaje::Oido(_)) && e.listo != listo {
+                                de_la_voz = Some(ahora);
+                            } else if e.listo != listo
+                                || matches!(
+                                    m,
+                                    // El operador eligió eso mismo.
+                                    Mensaje::Escribir(_)
+                                        | Mensaje::Preparar(_)
+                                        | Mensaje::DeLaLista(_)
+                                        | Mensaje::Volver
+                                )
+                            {
+                                de_la_voz = None;
                             }
                             if !e.presentando() && despues != Visto::Nada {
                                 fallas.push(falla("se proyecta sin estar presentando"));
@@ -198,7 +248,7 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                                 fallas.push(falla("la proyección cambió de pantalla con contenido"));
                             }
                             if presentaba
-                                && efectos.iter().any(|f| matches!(f, Efecto::BuscarNovedades | Efecto::Actualizar(_)))
+                                && efectos.iter().any(|f| matches!(f, Efecto::BuscarNovedades | Efecto::Actualizar(_) | Efecto::Instalar))
                             {
                                 fallas.push(falla("se buscó o se instaló una versión nueva mientras se presentaba"));
                             }

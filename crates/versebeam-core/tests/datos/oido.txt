@@ -1,0 +1,226 @@
+# Lo que oyó Vosk (vosk-model-small-es-0.42) de dos voces de Windows, con y sin ruido.
+# Cita esperada (o «-»), sonido, voz y texto. Lo escribió la máquina: no se corrige.
+Juan 14:3	limpio	Raul	abramos la biblia en juan catorce tres
+Juan 14:3	ruido	Raul	abramos la biblia en juan catorce tres
+Juan 14:3	limpio	Sabina	abramos la biblia en juan catorce tres
+Juan 14:3	ruido	Sabina	hablamos la biblia en juan catorce tres
+Romanos 8:28	limpio	Raul	dice la palabra en romanos ocho veintiocho
+Romanos 8:28	ruido	Raul	dice la palabra romanos ocho veintiocho
+Romanos 8:28	limpio	Sabina	dice la palabra en romanos ocho veintiocho
+Romanos 8:28	ruido	Sabina	dice la palabra en romanos ocho veintiocho
+Éxodo 20:8	limpio	Raul	vamos a éxodo capítulo veinte versículo ocho
+Éxodo 20:8	ruido	Raul	vamos a éxodo capítulo veinte versículo ocho
+Éxodo 20:8	limpio	Sabina	vamos a éxodo capítulo veinte versículo ocho
+Éxodo 20:8	ruido	Sabina	vamos a éxodo capítulo veinte versículo ocho
+Apocalipsis 14:12	limpio	Raul	leamos apocalipsis catorce versículo doce
+Apocalipsis 14:12	ruido	Raul	veamos ajuste apocalipsis catorce versículo doce
+Apocalipsis 14:12	limpio	Sabina	leamos apocalipsis catorce versículo doce
+Apocalipsis 14:12	ruido	Sabina	leamos apocalipsis catorce versículo doce
+Génesis 1:1	limpio	Raul	todo comienza en génesis uno uno
+Génesis 1:1	ruido	Raul	todo comienza en génesis uno uno
+Génesis 1:1	limpio	Sabina	todo comienza en génesis uno uno
+Génesis 1:1	ruido	Sabina	todo comienza en génesis uno uno
+Salmos 23:1	limpio	Raul	el salmo veintitrés versículo uno es muy conocido
+Salmos 23:1	ruido	Raul	el salmo veintitrés versículo uno es muy conocido
+Salmos 23:1	limpio	Sabina	el salmo veintitrés versículo uno es muy conocido
+Salmos 23:1	ruido	Sabina	el salmo veintitrés versículo uno es muy conocido
+Isaías 66:23	limpio	Raul	el profeta escribió en isaías sesenta y seis veintitrés
+Isaías 66:23	ruido	Raul	el profeta escribió en isaías sesenta y seis veintitrés
+Isaías 66:23	limpio	Sabina	el profeta escribió en isaías sesenta y seis veintitrés
+Isaías 66:23	ruido	Sabina	el profeta escribió en isaías sesenta y seis veintitrés
+1 Corintios 13:4	limpio	Raul	pablo lo dice en primera de corintios trece cuatro
+1 Corintios 13:4	ruido	Raul	pablo lo dice primera de corintios trece cuatro
+1 Corintios 13:4	limpio	Sabina	pablo lo dice en primera de corintios trece cuatro
+1 Corintios 13:4	ruido	Sabina	sabio lo dice en primera de corintios trece cuatro
+2 Timoteo 3:16	limpio	Raul	busquen segunda de timoteo tres dieciseis
+2 Timoteo 3:16	ruido	Raul	busquen segunda de timoteo tres dieciseis
+2 Timoteo 3:16	limpio	Sabina	busquen segunda de timoteo tres dieciseis
+2 Timoteo 3:16	ruido	Sabina	busquen segunda de timoteo tres dieciseis
+Mateo 24:14	limpio	Raul	y acompañen me mateo veinticuatro catorce
+Mateo 24:14	ruido	Raul	y acompañes me mateo veinticuatro catorce
+Mateo 24:14	limpio	Sabina	y acompañen me a mateo veinticuatro catorce
+Mateo 24:14	ruido	Sabina	y acompañen a mateo veinticuatro catorce
+Hebreos 11:1	limpio	Raul	hebreos once uno nos habla de la fe
+Hebreos 11:1	ruido	Raul	hebreos once uno nos habla de la fe
+Hebreos 11:1	limpio	Sabina	hebreos once uno nos habla de la fe
+Hebreos 11:1	ruido	Sabina	hebreos once uno nos habla de la fe
+Daniel 8:14	limpio	Raul	la profecía de daniel ocho catorce
+Daniel 8:14	ruido	Raul	la profecía de daniel ocho catorce
+Daniel 8:14	limpio	Sabina	la profecía de daniel ocho catorce
+Daniel 8:14	ruido	Sabina	la profecía de daniel ocho catorce
+Lucas 4:16	limpio	Raul	jesús fui a la sinagoga lucas cuatro dieciseis
+Lucas 4:16	ruido	Raul	jesús fui á las sinagogas lucas cuatro dieciseis
+Lucas 4:16	limpio	Sabina	jesús fue a la sinagoga lucas cuatro dieciseis
+Lucas 4:16	ruido	Sabina	jesús fué á las sinagogas lucas cuatro dieciseis
+Efesios 2:8	limpio	Raul	efesios capítulo dos versículo ocho
+Efesios 2:8	ruido	Raul	efesios capítulo dos versículo ocho
+Efesios 2:8	limpio	Sabina	efesios capítulo dos versículo ocho
+Efesios 2:8	ruido	Sabina	efesios capítulo dos versículo ocho
+Filipenses 4:13	limpio	Raul	por eso filipenses cuatro trece
+Filipenses 4:13	ruido	Raul	por eso filipenses cuatro trece
+Filipenses 4:13	limpio	Sabina	por eso filipenses cuatro trece
+Filipenses 4:13	ruido	Sabina	por eso filipenses cuatro trece
+Malaquías 3:10	limpio	Raul	malaquías tres diez hermanos
+Malaquías 3:10	ruido	Raul	malaquías tres diez hermanos
+Malaquías 3:10	limpio	Sabina	malaquías tres diez hermanos
+Malaquías 3:10	ruido	Sabina	malaquías tres diez hermanos
+Santiago 1:5	limpio	Raul	santiago uno cinco nos invita a pedir sabiduría
+Santiago 1:5	ruido	Raul	santiago uno cinco nos invita a pedir sabiduría
+Santiago 1:5	limpio	Sabina	santiago uno cinco nos invita a pedir sabiduría
+Santiago 1:5	ruido	Sabina	santiago uno cinco nos invita a pedir sabiduría
+Proverbios 3:5	limpio	Raul	proverbios capítulo tres versículo cinco
+Proverbios 3:5	ruido	Raul	proverbios capítulo tres versículo cinco
+Proverbios 3:5	limpio	Sabina	proverbios capítulo tres versículo cinco
+Proverbios 3:5	ruido	Sabina	proverbios capítulo tres versículo cinco
+Hechos 2:38	limpio	Raul	pedro responden hechos dos treinta y ocho
+Hechos 2:38	ruido	Raul	pedro responden hechos dos treinta y ocho
+Hechos 2:38	limpio	Sabina	pedro responden hechos dos treinta y ocho
+Hechos 2:38	ruido	Sabina	pedro responden hechos dos treinta y ocho
+1 Juan 1:9	limpio	Raul	primera de juan uno nueve
+1 Juan 1:9	ruido	Raul	primera de juan uno nueve
+1 Juan 1:9	limpio	Sabina	primera de juan uno nueve
+1 Juan 1:9	ruido	Sabina	primera del juan uno nueve
+1 Tesalonicenses 4:16	limpio	Raul	primera de tesalonicenses cuatro dieciseis
+1 Tesalonicenses 4:16	ruido	Raul	primera de tesalonicenses cuatro dieciseis
+1 Tesalonicenses 4:16	limpio	Sabina	primera de tesalonicenses cuatro dieciseis
+1 Tesalonicenses 4:16	ruido	Sabina	primera de tesalonicenses cuatro dieciseis
+Eclesiastés 9:5	limpio	Raul	eclesiastés nueve cinco lo aclara
+Eclesiastés 9:5	ruido	Raul	eclesiastés nueve cinco lo aclara
+Eclesiastés 9:5	limpio	Sabina	eclesiastés nueve cinco lo aclara
+Eclesiastés 9:5	ruido	Sabina	eclesiastés nueve cinco lo aclara
+Gálatas 5:22	limpio	Raul	el fruto del espíritu gálatas cinco veintidós
+Gálatas 5:22	ruido	Raul	el fruto del espíritu gálatas cinco veintidós
+Gálatas 5:22	limpio	Sabina	el fruto del espíritu gálatas cinco veintidós
+Gálatas 5:22	ruido	Sabina	el fruto del espíritu gálatas cinco veintidós
+Josué 1:9	limpio	Raul	dios le dijo á josué en josué uno nueve
+Josué 1:9	ruido	Raul	dios le dijo á josué en josué uno nueve
+Josué 1:9	limpio	Sabina	dios le dijo á josué en josué uno nueve
+Josué 1:9	ruido	Sabina	dios le dijo á josué en josué uno nueve
+-	limpio	Raul	buenos días hermanos que alegría verlos hoy en la iglesia
+-	ruido	Raul	buenos días hermanos que alegría verlos hoy en la iglesia
+-	limpio	Sabina	buenos días hermanos que alegría verlos hoy en la iglesia
+-	ruido	Sabina	buenos días hermanos y alegría verlos hoy en la iglesia
+-	limpio	Raul	sido dos mil años que jesús prometió volver
+-	ruido	Raul	así dos mil años que jesús prometió volver
+-	limpio	Sabina	hace dos mil años que jesús prometió volver
+-	ruido	Sabina	hace dos mil años que jesús prometió volver
+-	limpio	Raul	tenemos tres anuncios para esta semana
+-	ruido	Raul	tenemos tres anuncios para esta semana
+-	limpio	Sabina	tenemos tres anuncios para esta semana
+-	ruido	Sabina	tenemos tres anuncios para esta semana
+-	limpio	Raul	mi hermano daniel cumplió cuarenta y cinco años
+-	ruido	Raul	mi hermano daniel cumplió cuarenta y cinco años
+-	limpio	Sabina	mi hermano daniel cumplió cuarenta y cinco años
+-	ruido	Sabina	mi hermano daniel cumplió cuarenta y cinco años
+-	limpio	Raul	el hermano juan llegó a las ocho y media
+-	ruido	Raul	el hermano juan llegó a las ocho y media
+-	limpio	Sabina	el hermano juan llegó a las ocho y media
+-	ruido	Sabina	el hermano juan llegó a las ocho y media
+-	limpio	Raul	vamos a orar por los enfermos y por las familias
+-	ruido	Raul	vamos a orar por los enfermos y por las familias
+-	limpio	Sabina	vamos a orar por los enfermos y por las familias
+-	ruido	Sabina	vamos a orar por los enfermos y por las familias
+-	limpio	Raul	los números de este mes fueron muy buenos
+-	ruido	Raul	los números de este mes fueron muy buenos
+-	limpio	Sabina	los números de este mes fueron muy buenos
+-	ruido	Sabina	los números de este mes fueron muy buenos
+-	limpio	Raul	marcos y lucas van a recoger la ofrenda
+-	ruido	Raul	marcos y lucas van a recoger la ofrenda
+-	limpio	Sabina	marcos y lucas van a recoger la ofrenda
+-	ruido	Sabina	marcos y lucas van a recoger la ofrenda
+Miqueas 6:8	limpio	Raul	mi que seis ocho nos dice qué pide jehová
+Miqueas 6:8	ruido	Raul	seis ocho nos dice qué pide jehová
+Miqueas 6:8	limpio	Sabina	seis ocho nos dice qué pide jehová
+Miqueas 6:8	ruido	Sabina	seis ocho nos dice qué pide jehová
+Miqueas 7:19	limpio	Raul	le damos en mi quedas capítulo siete versículo diecinueve
+Miqueas 7:19	ruido	Raul	veamos el líquidas capítulo siete versículo diecinueve
+Miqueas 7:19	limpio	Sabina	leamos en mi que has capítulo siete versículo diecinueve
+Miqueas 7:19	ruido	Sabina	leamos emitidas capítulo siete versículo diecinueve
+Nahúm 1:7	limpio	Raul	el profeta en a un uno siete
+Nahúm 1:7	ruido	Raul	el profeta en algunos siete
+Nahúm 1:7	limpio	Sabina	el profeta en aún uno siete
+Nahúm 1:7	ruido	Sabina	el profeta en a uno siete
+Nahúm 1:3	limpio	Raul	creamos un capítulo uno versículo tres
+Nahúm 1:3	ruido	Raul	hablamos de un capítulo uno versículo tres
+Nahúm 1:3	limpio	Sabina	hablamos en la un capítulo uno versículo tres
+Nahúm 1:3	ruido	Sabina	hablamos en la un capítulo uno versículo tres
+Sofonías 3:17	limpio	Raul	suponía estrés diecisiete es una promesa
+Sofonías 3:17	ruido	Raul	suponía estrés diecisiete es una promesa
+Sofonías 3:17	limpio	Sabina	suponía estrés diecisiete es una promesa
+Sofonías 3:17	ruido	Sabina	suponía estrés diecisiete es una promesa
+Sofonías 1:14	limpio	Raul	en el libro de sofá unidas capítulo uno versículo catorce
+Sofonías 1:14	ruido	Raul	en el libro de eso ponías capítulo uno versículo catorce
+Sofonías 1:14	limpio	Sabina	en el libro de suponía es capítulo uno versículo catorce
+Sofonías 1:14	ruido	Sabina	en el libro que suponía es capítulo uno versículo catorce
+Hageo 2:9	limpio	Raul	búsqueda ejido dos nueve
+Hageo 2:9	ruido	Raul	busque nacidos dos nueve
+Hageo 2:9	limpio	Sabina	busque nat geo dos nueve
+Hageo 2:9	ruido	Sabina	en la que o dos nueve
+Hageo 1:5	limpio	Raul	en sido capítulo uno versículo cinco
+Hageo 1:5	ruido	Raul	en nativo capítulo uno versículo cinco
+Hageo 1:5	limpio	Sabina	en aqueo capítulo uno versículo cinco
+Hageo 1:5	ruido	Sabina	en hackeo capítulo uno versículo cinco
+Habacuc 2:4	limpio	Raul	habacuc dos cuatro el justo por su fe vivida
+Habacuc 2:4	ruido	Raul	habacuc dos cuatro el gusto por subjetividad
+Habacuc 2:4	limpio	Sabina	habacuc dos cuatro el justo por su fe vivirá
+Habacuc 2:4	ruido	Sabina	habacuc dos cuatro el justo por subjetividad
+Abdías 15	limpio	Raul	abdías versículo quince
+Abdías 15	ruido	Raul	había versículo quince
+Abdías 15	limpio	Sabina	habrías versículo quince
+Abdías 15	ruido	Sabina	así es versículo quince
+Zacarías 4:6	limpio	Raul	zacarías cuatro seis no con ejército
+Zacarías 4:6	ruido	Raul	zacarías cuatro seis no con ejército
+Zacarías 4:6	limpio	Sabina	zacarías cuatro seis no con ejército
+Zacarías 4:6	ruido	Sabina	zacarías cuatro seis no con ejército
+Salmos 91:1	limpio	Raul	salmo noventa y uno uno
+Salmos 91:1	ruido	Raul	salmo noventa y uno
+Salmos 91:1	limpio	Sabina	salmo noventa y uno uno
+Salmos 91:1	ruido	Sabina	salmo noventa y uno uno
+Salmos 119:105	limpio	Raul	salmo ciento diecinueve versículo ciento cinco
+Salmos 119:105	ruido	Raul	salmo ciento diecinueve versículo ciento cinco
+Salmos 119:105	limpio	Sabina	salmo ciento diecinueve versículo ciento cinco
+Salmos 119:105	ruido	Sabina	salmo ciento diecinueve versículo ciento cinco
+Juan 14:1	limpio	Raul	y jesús les dijo no se turbe vuestro corazón creéis en dios creed también en mí
+Juan 14:1	ruido	Raul	y jesús les dijo no se turbe vuestro corazón creéis en dios cree que también
+Juan 14:1	limpio	Sabina	y jesús les dijo no se turbe vuestro corazón creéis en dios creed también en mí
+Juan 14:1	ruido	Sabina	y jesús les dijo no se turbe vuestro corazón creéis en dios creed también en mí
+Éxodo 20:8	limpio	Raul	recuerden acordarte has del día del reposo para santificar lo
+Éxodo 20:8	ruido	Raul	recuerde acordarte has del día del reposo para santificado
+Éxodo 20:8	limpio	Sabina	recuerden acordarte has del día del reposo para santificar lo
+Éxodo 20:8	ruido	Sabina	recuerden acordarte has del día del reposo para santificar no
+Juan 3:16	limpio	Raul	porque de tal manera amó dios al mundo que ha dado a su hijo unigénito
+Juan 3:16	ruido	Raul	porque de tal manera amó dios al mundo que ha dado a su hijo unigénito
+Juan 3:16	limpio	Sabina	porque de tal manera amó dios al mundo que ha dado a su hijo unigénito
+Juan 3:16	ruido	Sabina	porque de tal manera amó dios al mundo que ha dado a su hijo unigénito
+-	limpio	Raul	hoy quiero hablarles de la esperanza muchas veces nos sentimos cansados y pensamos que nadie nos escucha
+-	ruido	Raul	hoy quiero hablarles de la esperanza muchas veces nos sentimos cansados y pensamos que nadie nos escucha
+-	limpio	Sabina	hoy quiero hablarles de la esperanza muchas veces nos sentimos cansados y pensamos que nadie nos escucha
+-	ruido	Sabina	hoy quiero hablarles de la esperanza muchas veces nos sentimos cansados y pensamos que nadie nos escucha
+-	limpio	Raul	cuando yo tenía quince años mi abuela me llevaba de iglesia todos los sábados caminando casi dos kilómetros
+-	ruido	Raul	cuando yo tenía quince años mi abuela me llevaba la iglesia todos los sábados caminando casi dos kilómetros
+-	limpio	Sabina	cuando yo tenía quince años mi abuela me llevaba a la iglesia todos los sábados caminando casi dos kilómetros
+-	ruido	Sabina	cuando yo tenía quince años mi abuela me llevaba a la iglesia todos los sábados caminando casi dos kilómetros
+-	limpio	Raul	la vida del cristiano no siempre es fácil pero no estamos solos en el camino
+-	ruido	Raul	la vida del cristiano no siempre es fácil pero no estamos solos en el camino
+-	limpio	Sabina	la vida del cristiano no siempre es fácil pero no estamos solos en el camino
+-	ruido	Sabina	la vida del cristiano no siempre es fácil pero no estamos solos en el camino
+-	limpio	Raul	el problema no es la tormenta hermanos el problema es quien va en la barca con nosotros
+-	ruido	Raul	el problema no es una tormenta hermanos el problema es quien va en la barca con nosotros
+-	limpio	Sabina	el problema no es la tormenta hermanos el problema es quien va en la barca con nosotros
+-	ruido	Sabina	el problema no es la tormenta hermanos el problema es quien va en la barca con nosotros
+-	limpio	Raul	hay tres cosas que quiero que se lleven a su casa esta mañana la primera es que dios los conoce
+-	ruido	Raul	hay tres cosas que quiero que se lleven a su casa esta mañana la primera es que dios los conoce
+-	limpio	Sabina	hay tres cosas que quiero que se lleven a su casa esta mañana la primera es que dios los conoce
+-	ruido	Sabina	hay tres cosas que quiero que se lleven a su casa esta mañana la primera es que dios los conoce
+-	limpio	Raul	santiago y pedro estuvieron veinte minutos arreglando el equipo de sonido
+-	ruido	Raul	santiago pedro de estuvieron veinte minutos arreglando el equipo de sonido
+-	limpio	Sabina	santiago y pedro estuvieron veinte minutos arreglando el equipo de sonido
+-	ruido	Sabina	santiago y pedro estuvieron veinte minutos arreglando el equipo de sonido
+-	limpio	Raul	los jóvenes salen el domingo a las siete y regresan a las cinco de la tarde
+-	ruido	Raul	los jóvenes salir del domingo a las siete regresan a las cinco de la tarde
+-	limpio	Sabina	los jóvenes salen el domingo a las siete y regresan a las cinco de la tarde
+-	ruido	Sabina	los jóvenes en el domingo a las siete y regresan a las cinco de la tarde
+-	limpio	Raul	que dios los bendiga y nos vemos el próximo sábado si el señor lo permite
+-	ruido	Raul	que dios los bendiga si nos vemos que el próximo sábado si el señor lo permite
+-	limpio	Sabina	que dios los bendiga y nos vemos el próximo sábado si el señor lo permite
+-	ruido	Sabina	que dios los bendiga y nos vemos el próximo sábado si el señor lo permite

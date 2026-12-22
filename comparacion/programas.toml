@@ -1,0 +1,196 @@
+# Con quién nos comparamos. Cada dato dice de dónde salió (`fuente`) y cómo se
+# sabe: `documentado` (lo dice su sitio o su manual) o `codigo` (lo leímos en su
+# código; no lo probamos). Un programa sin celda en una fila: no se encontró, y
+# así se muestra. Nunca se completa a ojo.
+# Las celdas `mide` de Versebeam no se escriben: se miden al correr.
+leido = "2026-12-21"
+
+[[programas]]
+id = "freeshow"
+nombre = "FreeShow"
+version = "1.6.8"
+sitio = "https://freeshow.app/"
+
+[[programas]]
+id = "openlp"
+nombre = "OpenLP"
+version = "3.1.7"
+sitio = "https://openlp.org/"
+
+[[programas]]
+id = "quelea"
+nombre = "Quelea"
+version = "2027.0"
+sitio = "https://quelea.org/"
+
+[[programas]]
+id = "easyworship"
+nombre = "EasyWorship"
+version = "8.1.120"
+sitio = "https://easyworship.com/"
+
+[[programas]]
+id = "propresenter"
+nombre = "ProPresenter"
+version = "22.1"
+sitio = "https://www.renewedvision.com/propresenter"
+
+[[programas]]
+id = "videopsalm"
+nombre = "VideoPsalm"
+version = "1.29"
+sitio = "https://myvideopsalm.weebly.com/"
+
+[[filas]]
+grupo = "Costo"
+nombre = "Precio por año (USD)"
+mejor = "menor"
+versebeam = { valor = "0", como = "documentado", fuente = "LICENSE" }
+freeshow = { valor = "0", como = "documentado", fuente = "https://freeshow.app/" }
+openlp = { valor = "0", como = "documentado", fuente = "https://openlp.org/" }
+quelea = { valor = "0", como = "documentado", fuente = "https://quelea.org/" }
+easyworship = { valor = "210", como = "documentado", fuente = "https://easyworship.com/pricing" }
+propresenter = { valor = "289", como = "documentado", fuente = "https://www.renewedvision.com/propresenter" }
+videopsalm = { valor = "0", como = "documentado", fuente = "https://myvideopsalm.weebly.com/" }
+
+[[filas]]
+grupo = "Costo"
+nombre = "Código abierto"
+mejor = "si"
+versebeam = { valor = "sí", como = "documentado", fuente = "LICENSE" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://raw.githubusercontent.com/ChurchApps/FreeShow/main/package.json" }
+openlp = { valor = "sí", como = "documentado", fuente = "https://gitlab.com/api/v4/projects/openlp%2Fopenlp?license=true" }
+quelea = { valor = "sí", como = "documentado", fuente = "https://api.github.com/repos/quelea-projection/Quelea" }
+
+[[filas]]
+grupo = "Costo"
+nombre = "Sistemas"
+mejor = ""
+versebeam = { valor = "Windows", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "Windows, macOS, Linux", como = "documentado", fuente = "https://freeshow.app/docs/introduction" }
+openlp = { valor = "Windows, macOS, Linux, FreeBSD", como = "documentado", fuente = "https://openlp.org/" }
+quelea = { valor = "Windows, macOS, Linux", como = "documentado", fuente = "https://quelea-projection.github.io/docs/Installation_Instructions" }
+easyworship = { valor = "Windows, macOS", como = "documentado", fuente = "https://easyworship.com/software/requirements" }
+propresenter = { valor = "Windows, macOS", como = "documentado", fuente = "https://support.renewedvision.com/hc/en-us/articles/360042186713-What-are-the-minimum-system-requirements-for-ProPresenter" }
+videopsalm = { valor = "Windows", como = "documentado", fuente = "https://myvideopsalm.weebly.com/download.html" }
+
+[[filas]]
+grupo = "Instalar"
+nombre = "Instalador para Windows (MB)"
+mejor = "menor"
+versebeam = { valor = "27.3", como = "documentado", fuente = "https://github.com/AugustoMelara-Dev/versebeam/releases/tag/v0.2.0" }
+freeshow = { valor = "128.8", como = "documentado", fuente = "https://api.github.com/repos/ChurchApps/FreeShow/releases/latest" }
+openlp = { valor = "204.5", como = "documentado", fuente = "https://get.openlp.org/3.1.7/" }
+quelea = { valor = "316.0", como = "documentado", fuente = "https://api.github.com/repos/quelea-projection/Quelea/releases?per_page=5" }
+
+[[filas]]
+grupo = "Instalar"
+nombre = "Trae una Biblia en español ya instalada"
+mejor = "si"
+versebeam = { valor = "sí", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "no", como = "codigo", fuente = "https://raw.githubusercontent.com/ChurchApps/FreeShow/main/src/frontend/stores.ts" }
+openlp = { valor = "no", como = "documentado", fuente = "https://manual.openlp.org/wizard.html" }
+quelea = { valor = "no", como = "codigo", fuente = "https://api.github.com/repos/quelea-projection/Quelea/contents/Quelea/bibles" }
+propresenter = { valor = "no", como = "documentado", fuente = "https://support.renewedvision.com/hc/en-us/articles/360041814913" }
+videopsalm = { valor = "no", como = "documentado", fuente = "https://myvideopsalm.weebly.com/how-to-get-bibles.html" }
+
+[[filas]]
+grupo = "Instalar"
+nombre = "Pide registro o suscripción"
+mejor = "no"
+versebeam = { valor = "no", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "no", como = "codigo", fuente = "https://raw.githubusercontent.com/ChurchApps/FreeShow/main/src/frontend/components/main/popups/Initialize.svelte" }
+quelea = { valor = "no", como = "codigo", fuente = "https://raw.githubusercontent.com/quelea-projection/Quelea/master/Quelea/src/main/java/org/quelea/windows/main/Main.java" }
+easyworship = { valor = "sí", como = "documentado", fuente = "https://support.easyworship.com/support/solutions/articles/24000020895" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://support.renewedvision.com/hc/en-us/articles/360042186713-What-are-the-minimum-system-requirements-for-ProPresenter" }
+
+[[filas]]
+grupo = "Proyectar un versículo"
+nombre = "Entiende «jn316»"
+mejor = "si"
+versebeam = { mide = "pegado" }
+freeshow = { valor = "no", como = "codigo", fuente = "https://raw.githubusercontent.com/ChurchApps/json-bible/main/lib/reference.ts" }
+openlp = { valor = "no", como = "codigo", fuente = "https://gitlab.com/openlp/openlp/-/raw/3.1.7/openlp/plugins/bibles/lib/__init__.py" }
+quelea = { valor = "no", como = "codigo", fuente = "https://raw.githubusercontent.com/quelea-projection/Quelea/v2027.0/Quelea/src/main/java/org/quelea/data/bible/BibleReferenceParser.java" }
+
+[[filas]]
+grupo = "Proyectar un versículo"
+nombre = "Pasos, según el manual de cada uno"
+mejor = ""
+versebeam = { mide = "pasos" }
+freeshow = { valor = "Ctrl+F, cita, Enter", como = "documentado", fuente = "https://freeshow.app/docs/scripture" }
+openlp = { valor = "cita, Enter, elegir versículos, clic en «Send to Live»", como = "documentado", fuente = "https://manual.openlp.org/bibles.html" }
+quelea = { valor = "cita, Enter, elegir el ítem, Espacio", como = "documentado", fuente = "https://quelea-projection.github.io/docs/Showing_something_live" }
+easyworship = { valor = "pestaña Scriptures, cita, doble clic", como = "documentado", fuente = "https://support.easyworship.com/support/solutions/articles/24000020401-scriptures" }
+propresenter = { valor = "View > Bibles, cita, Enter, mandar a pantalla", como = "documentado", fuente = "https://support.renewedvision.com/hc/en-us/articles/360041347594-Using-Bibles-in-ProPresenter" }
+videopsalm = { valor = "Alt+B, Ctrl+F, cita, Tab, Enter", como = "documentado", fuente = "https://myvideopsalm.weebly.com/1/post/2014/03/how-to-control-videopsalm-with-a-keyboard-without-a-mouse.html" }
+
+[[filas]]
+grupo = "Qué más hace"
+nombre = "Fondo de imagen propio"
+mejor = "si"
+versebeam = { valor = "sí", como = "documentado", fuente = "CHANGELOG.md" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/docs/media" }
+openlp = { valor = "sí", como = "documentado", fuente = "https://manual.openlp.org/themes.html" }
+quelea = { valor = "sí", como = "documentado", fuente = "https://quelea.org/" }
+easyworship = { valor = "sí", como = "documentado", fuente = "https://support.easyworship.com/support/solutions/articles/24000020402" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://www.renewedvision.com/propresenter" }
+videopsalm = { valor = "sí", como = "documentado", fuente = "https://myvideopsalm.weebly.com/features.html" }
+
+[[filas]]
+grupo = "Qué más hace"
+nombre = "Fondo de video"
+mejor = "si"
+versebeam = { valor = "no", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/docs/media" }
+openlp = { valor = "sí", como = "codigo", fuente = "https://gitlab.com/openlp/openlp/-/raw/3.1.7/openlp/core/lib/theme.py" }
+quelea = { valor = "sí", como = "documentado", fuente = "https://quelea.org/" }
+easyworship = { valor = "sí", como = "documentado", fuente = "https://support.easyworship.com/support/solutions/articles/24000020404-videos" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://www.renewedvision.com/propresenter" }
+videopsalm = { valor = "sí", como = "documentado", fuente = "https://myvideopsalm.weebly.com/features.html" }
+
+[[filas]]
+grupo = "Qué más hace"
+nombre = "Letras de canciones"
+mejor = "si"
+versebeam = { valor = "no", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/" }
+openlp = { valor = "sí", como = "documentado", fuente = "https://openlp.org/" }
+quelea = { valor = "sí", como = "documentado", fuente = "https://quelea.org/" }
+easyworship = { valor = "sí", como = "documentado", fuente = "https://support.easyworship.com/support/solutions/articles/24000020402" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://www.renewedvision.com/propresenter" }
+videopsalm = { valor = "sí", como = "documentado", fuente = "https://myvideopsalm.weebly.com/features.html" }
+
+[[filas]]
+grupo = "Qué más hace"
+nombre = "Control desde el teléfono"
+mejor = "si"
+versebeam = { valor = "no", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/docs/remote" }
+openlp = { valor = "sí", como = "documentado", fuente = "https://manual.openlp.org/web_remote.html" }
+quelea = { valor = "sí", como = "documentado", fuente = "https://quelea-projection.github.io/docs/Mobile_Remote" }
+easyworship = { valor = "sí", como = "documentado", fuente = "https://support.easyworship.com/support/solutions/articles/24000028054-using-the-easyworship-remote-app" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://www.renewedvision.com/propresenter/remote" }
+videopsalm = { valor = "no", como = "documentado", fuente = "https://videopsalm.org/features/" }
+
+[[filas]]
+grupo = "Qué más hace"
+nombre = "Biblias para bajar desde el programa"
+mejor = "si"
+versebeam = { valor = "no", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/docs/scripture" }
+openlp = { valor = "sí", como = "documentado", fuente = "https://manual.openlp.org/wizard.html" }
+easyworship = { valor = "sí", como = "documentado", fuente = "https://easyworship.com/software/bibles" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://support.renewedvision.com/hc/en-us/articles/360041814913" }
+videopsalm = { valor = "sí", como = "documentado", fuente = "https://myvideopsalm.weebly.com/how-to-get-bibles.html" }
+
+[[filas]]
+grupo = "Qué más hace"
+nombre = "Interfaz en español"
+mejor = "si"
+versebeam = { valor = "sí", como = "documentado", fuente = "README.md" }
+freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/docs/features" }
+openlp = { valor = "sí", como = "documentado", fuente = "https://gitlab.com/api/v4/projects/openlp%2Fopenlp/repository/files/resources%2Fi18n%2Fes.ts?ref=3.1.7" }
+quelea = { valor = "sí", como = "codigo", fuente = "https://raw.githubusercontent.com/quelea-projection/Quelea/v2027.0/Quelea/languages/es.lang" }
+propresenter = { valor = "sí", como = "documentado", fuente = "https://support.renewedvision.com/hc/en-us/articles/360060742733-Using-ProPresenter-7-in-Different-Languages" }
+videopsalm = { valor = "sí", como = "documentado", fuente = "https://myvideopsalm.weebly.com/available-translations.html" }

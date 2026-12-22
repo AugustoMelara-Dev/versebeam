@@ -2,6 +2,69 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [0.4.0] - 2026-12-22
+
+Trae también todo lo de la 0.3.0, que no llegó a publicarse: cualquier logo, fondo propio y la guía para empezar.
+
+### Nuevo
+- Buscar un versículo por lo que dice, sin acentos y con errores de tecleo. Tab elige entre los encontrados.
+- La lista del sermón: se pegan las citas o el bosquejo y se recorren con Ctrl ↓ y Ctrl ↑. Se guarda sola.
+- Ctrl Z deja listo el versículo que se mostró antes.
+- Dos versiones de la Biblia lado a lado (Ctrl D) y cambio de versión al instante (Ctrl B).
+- Resaltar palabras en el proyector: con un clic en el monitor o con Ctrl M.
+- Escuchar al predicador: la app deja listo el versículo que se nombra y el operador lo manda con Enter. Corre en la computadora; el reconocedor (55 MB) se baja una vez, si se pide.
+- F8 pone negro siempre, aunque haya algo escrito o Ajustes esté abierto.
+- F1 muestra todas las teclas. Al pasar el mouse por un ícono se lee qué hace.
+- Con algo listo, el panel dice por dónde va la lista y qué viene después. «+ Lista» suma lo que está listo.
+- Desde la portada, un botón vuelve al versículo que estaba.
+- En Ajustes y en la guía, Tab pasa de un campo a otro. Ctrl Enter acepta una pregunta.
+- La bajada del reconocedor se puede cancelar, y si se corta se empieza de nuevo sin dejar nada roto.
+- Quitar una cita de la lista o vaciarla se puede deshacer.
+
+### Cambiado
+- El fondo se elige por su nombre (botón Fondo o Ctrl T, y Enter). Antes, cambiarlo en pleno culto pasaba por el blanco.
+- Escribir reemplaza la cita que puso la app (la voz, la lista o Ctrl Z), y Esc va directo al negro si no escribiste nada.
+- La versión nueva se baja sin cerrar nada, y nunca se instala mientras se presenta.
+- La segunda versión se copia a la carpeta de la app: sigue estando aunque se mueva el archivo.
+- Abrir la app dos veces trae al frente la que ya está abierta.
+- En proyectores 4K el cambio de versículo es directo, sin fundido.
+- Buscar con errores de tecleo es más rápido.
+
+### Arreglado
+- Con Ajustes o una pregunta abiertos, las teclas ya no cambian lo que ve la iglesia.
+- Dejar apretada una tecla vale una vez: Enter ya no elige y manda, ni Esc prende y apaga el negro.
+- Un Enter o un clic justo cuando la voz cambia el versículo no manda ni elige lo que nadie miró.
+- En ventanas chicas, el botón Mandar se ve entero.
+- Si algo no se puede guardar, la app lo dice y vuelve a intentar. Una lista que no se pudo leer no se pisa.
+- La lista conserva las citas que la Reina-Valera 1909 no tiene (3 Juan 15).
+- La voz funciona si la carpeta del usuario lleva tilde o ñ.
+- Un fallo de un instante al leer los monitores ya no cierra la proyección.
+- Si se desenchufa el micrófono, la app lo dice y sigue sola cuando vuelve. Si se atrasa, descarta el audio viejo.
+- El resaltador se distingue también sobre fondo claro, y sus renglones ya no se pisan.
+- En la ventana más chica se ven los botones de abajo, el aviso de Ajustes y lo último que se oyó.
+
+## [0.3.0] - 2026-12-21
+
+### Nuevo
+- Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. Se endereza, se achica si es enorme y se le quita el margen vacío.
+- Todos los fondos lisos tienen un degradado, como los grabados: la luz entra por la derecha y la letra queda del lado oscuro. Las fotos se apagan igual detrás de la letra.
+- Fondo propio: un color o una imagen de tu iglesia, siempre con la letra legible.
+- Una guía de cuatro pasos la primera vez, con una práctica que la iglesia no ve. Se vuelve a abrir desde Ajustes.
+- Exportar e importar también llevan la imagen de fondo.
+- «juan capítulo 3 versículo 16» se entiende.
+- `--fondo` acepta un color (`#12372a`) o una imagen.
+- Una comparación con otros programas, con la fuente de cada dato: `comparacion/RESULTADOS.md`.
+
+### Cambiado
+- La placa detrás del logo sale solo si parte de él se confunde con el fondo.
+- Un logo muy alargado ya no se rechaza.
+- Si un logo no sirve, la app lo dice al elegirlo y explica por qué.
+
+### Arreglado
+- Un logo SVG con letras se veía sin ellas.
+- Guardar escribe todo o nada: un disco lleno o un corte de luz ya no dañan el logo ni el nombre.
+- Al cerrar o terminar con Ajustes abierto, la pregunta quedaba escondida debajo.
+
 ## [0.2.0] - 2026-12-18
 
 ### Nuevo

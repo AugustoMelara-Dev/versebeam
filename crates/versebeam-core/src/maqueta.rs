@@ -121,6 +121,19 @@ impl Estilo {
         (mx, mx + ancho, h * self.margen_y, h * (1.0 - self.margen_y))
     }
 
+    /// Las proporciones de media pantalla, para dos versiones lado a lado.
+    fn de_mitad(self) -> Self {
+        Self {
+            letra: 0.062,
+            letra_ancho: 0.068,
+            margen_x: 0.09,
+            columna_sola: 0.84,
+            cita: 0.032,
+            cita_ancho: 0.05,
+            ..self
+        }
+    }
+
     /// Tamaño de la letra del versículo en el tamaño 0.
     pub fn letra_normal(&self, w: f32, h: f32) -> f32 {
         (h * self.letra).min(w * self.letra_ancho)
@@ -159,6 +172,22 @@ pub struct Diapositiva {
     pub partes: usize,
     /// Libro y capítulo: eligen la lámina. Lo pone el estado.
     pub lugar: Option<(usize, u16)>,
+    /// La segunda versión, a la derecha. Entonces no hay grabado.
+    pub otra: Option<Box<Diapositiva>>,
+    /// Qué palabra del versículo es la primera de esta pantalla. Lo pone el estado.
+    pub primera: usize,
+    /// Las palabras marcadas, con su lugar. En `lineas` siguen enteras.
+    pub marcas: Vec<Marca>,
+}
+
+/// Un pedazo de un renglón con palabras marcadas.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Marca {
+    pub renglon: usize,
+    /// Lo que va antes, lo marcado y lo que sigue.
+    pub antes: Linea,
+    pub marcado: Linea,
+    pub despues: Linea,
 }
 
 impl Diapositiva {
@@ -174,12 +203,24 @@ const REF: f32 = 100.0;
 const SEGURIDAD: f32 = 0.985;
 
 /// Texto, cita, Biblia, ancho, alto, tamaño de letra y si hay lámina.
-type Clave = (String, String, String, u32, u32, i8, bool);
+type Clave = (String, String, String, u32, u32, i8, Lugar);
+
+/// Cuánto de la pantalla usa el versículo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Lugar {
+    Solo,
+    ConLamina,
+    /// Media pantalla: al lado va la otra versión.
+    Mitad,
+}
 
 /// Mide texto con las fuentes de la proyección.
 pub struct Medidor {
     fuentes: FontSystem,
-    palabras: HashMap<(u16, String), f32>,
+    /// Ancho de cada palabra del versículo en `REF`, por peso de letra.
+    palabras: HashMap<u16, HashMap<String, f32>>,
+    /// Ancho de la cita y de los rótulos: se repiten en cada diapositiva.
+    rotulos: HashMap<(u32, u16), HashMap<String, f32>>,
     cache: HashMap<Clave, Vec<Diapositiva>>,
     pub estilo: Estilo,
 }
@@ -199,6 +240,7 @@ impl Medidor {
         Self {
             fuentes: FontSystem::new_with_locale_and_db("es".into(), db),
             palabras: HashMap::new(),
+            rotulos: HashMap::new(),
             cache: HashMap::new(),
             estilo,
         }
@@ -269,11 +311,26 @@ impl Medidor {
     }
 
     fn palabra(&mut self, p: &str, peso: u16) -> f32 {
-        if let Some(&w) = self.palabras.get(&(peso, p.to_owned())) {
+        if let Some(&w) = self.palabras.get(&peso).and_then(|m| m.get(p)) {
             return w;
         }
         let w = self.ancho_linea(p, REF, peso);
-        self.palabras.insert((peso, p.to_owned()), w);
+        self.palabras.entry(peso).or_default().insert(p.to_owned(), w);
+        w
+    }
+
+    /// Como `ancho` con la fuente del panel, pero recuerda lo ya medido.
+    fn ancho_rotulo(&mut self, texto: &str, tam: f32, peso: u16) -> f32 {
+        let clave = (tam.to_bits(), peso);
+        if let Some(&w) = self.rotulos.get(&clave).and_then(|m| m.get(texto)) {
+            return w;
+        }
+        let w = self.ancho(texto, tam, fuentes::PANEL, peso);
+        let medidos = self.rotulos.entry(clave).or_default();
+        if medidos.len() > 1024 {
+            medidos.clear();
+        }
+        medidos.insert(texto.to_owned(), w);
         w
     }
 
@@ -292,11 +349,112 @@ impl Medidor {
         tamano: i8,
         lamina: bool,
     ) -> Vec<Diapositiva> {
-        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lamina);
+        let lugar = if lamina { Lugar::ConLamina } else { Lugar::Solo };
+        self.con_cache(texto, cita, biblia, ancho, alto, tamano, lugar)
+    }
+
+    /// El mismo versículo en dos versiones, lado a lado. Si una ocupa más
+    /// pantallas, la otra se queda en la última suya hasta que termina.
+    pub fn maquetar_doble(
+        &mut self,
+        versiones: [(&str, &str); 2],
+        cita: &str,
+        ancho: u32,
+        alto: u32,
+        tamano: i8,
+    ) -> Vec<Diapositiva> {
+        let mitad = ancho / 2;
+        let [a, b] =
+            versiones.map(|(texto, biblia)| self.con_cache(texto, cita, biblia, mitad, alto, tamano, Lugar::Mitad));
+        let (Some(ua), Some(ub)) = (a.last(), b.last()) else { return a };
+        (0..a.len().max(b.len()))
+            .map(|k| {
+                let mut d = a.get(k).unwrap_or(ua).clone();
+                let mut o = b.get(k).unwrap_or(ub).clone();
+                // Los dos textos empiezan a la misma altura.
+                let arriba = |d: &Diapositiva| d.lineas.first().map_or(0.0, |l| l.y);
+                let y = arriba(&d).min(arriba(&o));
+                let correr = |d: &mut Diapositiva, dx: f32| {
+                    let dy = y - arriba(d);
+                    for l in d.lineas.iter_mut().chain([&mut d.cita]).chain(&mut d.biblia) {
+                        l.x += dx;
+                        l.y += dy;
+                    }
+                    d.ancho = ancho;
+                };
+                correr(&mut d, 0.0);
+                correr(&mut o, mitad as f32);
+                d.otra = Some(Box::new(o));
+                d
+            })
+            .collect()
+    }
+
+    /// Marca las palabras `desde..=hasta` del versículo en esta diapositiva.
+    pub fn resaltar(&mut self, d: &mut Diapositiva, desde: usize, hasta: usize) {
+        let mut n = d.primera;
+        for (renglon, l) in d.lineas.iter().enumerate() {
+            let ps: Vec<&str> = l.texto.split(' ').collect();
+            let (a, b) = (desde.max(n), (hasta + 1).min(n + ps.len()));
+            if a < b {
+                let (a, b) = (a - n, b - n);
+                // Se mide desde el comienzo del renglón: así cada pedazo cae
+                // donde estaba en el renglón entero.
+                let mut hasta_aca = |k: usize, espacio: &str| {
+                    if k == 0 {
+                        return 0.0;
+                    }
+                    self.ancho_linea(&format!("{}{espacio}a", ps[..k].join(" ")), d.tam, d.peso)
+                        - self.ancho_linea("a", d.tam, d.peso)
+                };
+                let (x0, x1, x2) = (hasta_aca(a, " "), hasta_aca(b, ""), hasta_aca(b, " "));
+                let pedazo = |ps: &[&str], x: f32, ancho: f32| Linea { texto: ps.join(" "), x: l.x + x, y: l.y, ancho };
+                d.marcas.push(Marca {
+                    renglon,
+                    antes: pedazo(&ps[..a], 0.0, x0),
+                    marcado: pedazo(&ps[a..b], x0, x1 - x0),
+                    despues: pedazo(&ps[b..], x2, (l.ancho - x2).max(0.0)),
+                });
+            }
+            n += ps.len();
+        }
+    }
+
+    /// Qué palabra de la diapositiva está en ese punto (en píxeles del
+    /// proyector). Entre dos palabras, la más cercana.
+    pub fn palabra_en(&mut self, d: &Diapositiva, x: f32, y: f32) -> Option<usize> {
+        let mut n = d.primera;
+        for l in &d.lineas {
+            let ps: Vec<&str> = l.texto.split(' ').collect();
+            if (l.y..l.y + d.alto_linea).contains(&y) {
+                if x < l.x - d.tam || x > l.x + l.ancho + d.tam {
+                    return None;
+                }
+                let k = (1..ps.len())
+                    .find(|&k| l.x + self.ancho_linea(&ps[..k].join(" "), d.tam, d.peso) + d.tam * 0.12 > x);
+                return Some(n + k.map_or(ps.len() - 1, |k| k - 1));
+            }
+            n += ps.len();
+        }
+        None
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "los mismos datos que `maquetar`")]
+    fn con_cache(
+        &mut self,
+        texto: &str,
+        cita: &str,
+        biblia: &str,
+        ancho: u32,
+        alto: u32,
+        tamano: i8,
+        lugar: Lugar,
+    ) -> Vec<Diapositiva> {
+        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lugar);
         if let Some(d) = self.cache.get(&clave) {
             return d.clone();
         }
-        let d = self.calcular(texto, cita, biblia, ancho, alto, tamano, lamina);
+        let d = self.calcular(texto, cita, biblia, ancho, alto, tamano, lugar);
         if self.cache.len() > 4096 {
             self.cache.clear();
         }
@@ -313,11 +471,11 @@ impl Medidor {
         ancho: u32,
         alto: u32,
         tamano: i8,
-        lamina: bool,
+        lugar: Lugar,
     ) -> Vec<Diapositiva> {
-        let e = self.estilo;
+        let e = if lugar == Lugar::Mitad { self.estilo.de_mitad() } else { self.estilo };
         let (w, h) = (ancho.max(64) as f32, alto.max(48) as f32);
-        let (izq, der, arriba_caja, abajo_caja) = e.caja(w, h, lamina);
+        let (izq, der, arriba_caja, abajo_caja) = e.caja(w, h, lugar == Lugar::ConLamina);
         let util_x = der - izq;
         let paso = e.paso.powi(i32::from(tamano.clamp(*TAMANOS.start(), *TAMANOS.end())));
         let tam_normal = (e.letra_normal(w, h) * paso).round();
@@ -354,7 +512,7 @@ impl Medidor {
         };
         let mut cortes = reparte(cita_alto);
         let mut partes = cortes.len() - 1;
-        let cita_ancho = self.ancho(cita, cita_tam, fuentes::PANEL, 600);
+        let cita_ancho = self.ancho_rotulo(cita, cita_tam, 600);
         // El nombre de la versión va después de la cita. Si el versículo va en
         // varias pantallas, antes dice cuál es («2 de 3»). Si eso no entra al
         // lado de la cita, baja a uno o más renglones propios (por palabras, y
@@ -369,7 +527,7 @@ impl Medidor {
         let mut renglones = 0;
         loop {
             let rotulos: Vec<String> = (0..partes).map(|k| rotulo(k, partes)).collect();
-            let hace_falta = if rotulos.iter().all(|r| self.ancho(r, biblia_tam, fuentes::PANEL, 400) <= al_lado) {
+            let hace_falta = if rotulos.iter().all(|r| self.ancho_rotulo(r, biblia_tam, 400) <= al_lado) {
                 0
             } else {
                 rotulos.iter().map(|r| self.partir(r, biblia_tam, fuentes::PANEL, 400, debajo).len()).max().unwrap_or(1)
@@ -386,7 +544,7 @@ impl Medidor {
             .map(|k| {
                 let r = rotulo(k, partes);
                 if renglones == 0 {
-                    let ancho = self.ancho(&r, biblia_tam, fuentes::PANEL, 400);
+                    let ancho = self.ancho_rotulo(&r, biblia_tam, 400);
                     vec![Linea { texto: r, x: (izq + cita_ancho + cita_tam * 0.6).round(), y: 0.0, ancho }]
                 } else {
                     self.partir(&r, biblia_tam, fuentes::PANEL, 400, debajo)
@@ -435,6 +593,9 @@ impl Medidor {
                     parte: k,
                     partes,
                     lugar: None,
+                    otra: None,
+                    primera: 0,
+                    marcas: Vec::new(),
                 }
             })
             .collect()

@@ -1,0 +1,77 @@
+# Citas como las escribe alguien apurado, y lo que tienen que dar.
+# Formato: lo escrito | lo esperado. «-» quiere decir «tiene que decir que no existe».
+# Las escribimos nosotros: miden si el lector entiende estas formas, no cuántas
+# veces aparece cada una en un culto de verdad.
+
+[pegado]
+jn316 | Juan 3:16
+gn11 | Génesis 1:1
+sal231 | Salmos 23:1
+ro828 | Romanos 8:28
+ap320 | Apocalipsis 3:20
+1co134 | 1 Corintios 13:4
+fil413 | Filipenses 4:13
+sal119105 | Salmos 119:105
+jos19 | Josué 1:9
+2ti316 | 2 Timoteo 3:16
+
+[con espacios]
+jn 3 16 | Juan 3:16
+heb 11 1 | Hebreos 11:1
+1 pedro 5 7 | 1 Pedro 5:7
+is 41 10 | Isaías 41:10
+prov 3 5 | Proverbios 3:5
+salmo 151 | Salmos 15:1
+2 cr 7 14 | 2 Crónicas 7:14
+
+[con dos puntos o punto]
+juan 3:16 | Juan 3:16
+Juan 3.16 | Juan 3:16
+mateo5:3 | Mateo 5:3
+jer 29:11 | Jeremías 29:11
+stg 1:5 | Santiago 1:5
+mr 16:15 | Marcos 16:15
+mc 16:15 | Marcos 16:15
+lc 2:11 | Lucas 2:11
+ecl 3:1 | Eclesiastés 3:1
+hab 3:17 | Habacuc 3:17
+sof 3:17 | Sofonías 3:17
+flm 6 | Filemón 6
+judas 24 | Judas 24
+
+[rangos y capítulos]
+1co 13:4-7 | 1 Corintios 13:4-7
+jn 3:16-18 | Juan 3:16-18
+jn 3:16 al 18 | Juan 3:16-18
+ef 2:8-9 | Efesios 2:8-9
+prov 3 5-6 | Proverbios 3:5-6
+sal 23 | Salmos 23
+salmo 91 | Salmos 91
+éxodo 20 | Éxodo 20
+
+[como se dice]
+primera de corintios 13:4 | 1 Corintios 13:4
+primera corintios 13 | 1 Corintios 13
+segunda timoteo 3:16 | 2 Timoteo 3:16
+II Timoteo 3:16 | 2 Timoteo 3:16
+2da timoteo 3:16 | 2 Timoteo 3:16
+1ra de juan 4:8 | 1 Juan 4:8
+salmo 119 105 | Salmos 119:105
+san juan 3:16 | Juan 3:16
+juan capítulo 3 versículo 16 | Juan 3:16
+cantares 2:4 | Cantares 2:4
+hechos de los apóstoles 2:38 | Hechos 2:38
+
+[sin tildes o en mayúsculas]
+genesis 1:1 | Génesis 1:1
+EXODO 14:14 | Éxodo 14:14
+isaias 53:5 | Isaías 53:5
+JN316 | Juan 3:16
+miqueas 6:8 | Miqueas 6:8
+
+[que no existen]
+juan 22:1 | -
+jn 3:99 | -
+xyz 3:16 | -
+salmo 200:1 | -
+judas 2:1 | -

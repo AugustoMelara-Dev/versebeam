@@ -6,6 +6,7 @@ mod comun;
 use comun::Azar;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use versebeam_core::{
     Biblia, cita,
     estado::{Estado, Mensaje},
@@ -79,18 +80,18 @@ fn archivo(r: &mut Azar, base: &[u8]) -> Vec<u8> {
     b
 }
 
-#[test]
-fn ninguna_entrada_tumba_la_app() {
-    let b = Arc::new(Biblia::rv1909());
-    let mut r = Azar(0x5EED);
+/// Un hilo: sus textos y sus archivos, con su propia semilla. Devuelve
+/// cuántos archivos se rechazaron y cuántas veces se cayó.
+fn tanda(b: &Arc<Biblia>, semilla: u64, textos: u64, archivos: u64) -> (u64, u64) {
+    let mut r = Azar(0x5EED ^ semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut e = Estado::new(b.clone());
     e.actualizar(Mensaje::Pantallas(comun::pantallas(&mut Azar(2))));
     e.actualizar(Mensaje::Presentar);
     let mut panics = 0u64;
-    for _ in 0..TEXTOS {
+    for _ in 0..textos {
         let t = texto(&mut r);
         let ok = catch_unwind(AssertUnwindSafe(|| {
-            let _ = cita::leer(&t, &b);
+            let _ = cita::leer(&t, b);
             e.actualizar(Mensaje::Escribir(t.clone()));
             e.actualizar(Mensaje::ElegirOpcion(0));
             let _ = e.vista_listo();
@@ -106,7 +107,7 @@ fn ninguna_entrada_tumba_la_app() {
     let base =
         b"#nombre: X\nJuan 3:16\tPorque de tal manera.\nJuan 3:17\tPorque no envio.\nGenesis 1:1\tEn el principio.\n";
     let mut rotos = 0u64;
-    for _ in 0..ARCHIVOS {
+    for _ in 0..archivos {
         let a = archivo(&mut r, base);
         match catch_unwind(|| Biblia::leer(&a)) {
             Ok(Ok(nueva)) => {
@@ -122,6 +123,38 @@ fn ninguna_entrada_tumba_la_app() {
             }
         }
     }
+    (rotos, panics)
+}
+
+/// En cuántas tandas se reparte: fijo, para que en toda máquina se prueben
+/// los mismos textos.
+const TANDAS: u64 = 200;
+
+#[test]
+fn ninguna_entrada_tumba_la_app() {
+    assert_eq!((TEXTOS % TANDAS, ARCHIVOS % TANDAS), (0, 0), "sobrarían casos sin probar");
+    let b = Arc::new(Biblia::rv1909());
+    let siguiente = AtomicU64::new(0);
+    let (rotos, panics) = std::thread::scope(|s| {
+        let hilos: Vec<_> = (0..std::thread::available_parallelism().map_or(4, |n| n.get()))
+            .map(|_| {
+                let (b, siguiente) = (&b, &siguiente);
+                s.spawn(move || {
+                    let (mut rotos, mut panics) = (0, 0);
+                    loop {
+                        let k = siguiente.fetch_add(1, Ordering::Relaxed);
+                        if k >= TANDAS {
+                            return (rotos, panics);
+                        }
+                        let (r, p) = tanda(b, k, TEXTOS / TANDAS, ARCHIVOS / TANDAS);
+                        (rotos, panics) = (rotos + r, panics + p);
+                    }
+                })
+            })
+            .collect();
+        hilos.into_iter().map(|h| h.join().expect("una tanda se cayó")).fold((0, 0), |a, x| (a.0 + x.0, a.1 + x.1))
+    });
+    assert!(siguiente.into_inner() >= TANDAS);
     let informe = format!(
         "entrada: {TEXTOS} textos aleatorios y {ARCHIVOS} archivos dañados ({rotos} rechazados con mensaje), {panics} panics\n"
     );

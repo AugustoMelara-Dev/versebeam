@@ -10,15 +10,34 @@ use iced_test::Simulator;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Once};
 use versebeam::app::Msj;
+use versebeam::guia::Toque;
+use versebeam::sistema::oido::Voz;
 use versebeam::{captura::Ensayo, vista};
 use versebeam_core::{
     Biblia,
-    estado::{Fondo, Iglesia, Mensaje},
+    estado::{Cuadro, Fondo, Iglesia, Mensaje, Propio},
     maqueta::fuentes,
 };
 
 /// Píxeles que pueden diferir (bordes suavizados entre procesadores).
 const TOLERANCIA: f64 = 0.002;
+
+/// Lo mismo en un cuadrado de `ZONA` píxeles: un botón que falta es poco en
+/// toda la captura, pero mucho ahí.
+const TOLERANCIA_ZONA: f64 = 0.06;
+const ZONA: u32 = 48;
+
+/// La parte que cambió en la zona que más cambió, y dónde está.
+fn peor_zona(a: &[u8], b: &[u8], ancho: u32) -> (f64, u32, u32) {
+    let mut zonas = std::collections::HashMap::<(u32, u32), u32>::new();
+    for (i, (x, y)) in (0u32..).zip(a.chunks(4).zip(b.chunks(4))) {
+        if x.iter().zip(y).any(|(p, q)| p.abs_diff(*q) > 24) {
+            *zonas.entry((i % ancho / ZONA, i / ancho / ZONA)).or_default() += 1;
+        }
+    }
+    let peor = zonas.into_iter().max_by_key(|(_, n)| *n).unwrap_or_default();
+    (f64::from(peor.1) / f64::from(ZONA * ZONA), peor.0.0 * ZONA, peor.0.1 * ZONA)
+}
 
 fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/capturas")
@@ -91,13 +110,20 @@ fn comparar_con(archivo: &Path, referencia: &Path, nombre: &str, aceptar: bool) 
     let distintos =
         a.2.chunks(4).zip(b.2.chunks(4)).filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > 24)).count();
     let parte = distintos as f64 / f64::from(a.0 * a.1);
-    if parte > TOLERANCIA {
+    let zona = peor_zona(&a.2, &b.2, a.0);
+    if parte > TOLERANCIA || zona.0 > TOLERANCIA_ZONA {
         if aceptar {
             std::fs::copy(archivo, referencia).map_err(|e| e.to_string())?;
             println!("{nombre}: referencia reemplazada ({:.2} % de los píxeles).", parte * 100.0);
             return Ok(());
         }
-        return Err(format!("{nombre}: cambió el {:.2} % de los píxeles (ver {}).", parte * 100.0, archivo.display()));
+        let (peor, x, y) = zona;
+        return Err(format!(
+            "{nombre}: cambió el {:.2} % de los píxeles, y el {:.0} % cerca de ({x}, {y}) (ver {}).",
+            parte * 100.0,
+            peor * 100.0,
+            archivo.display()
+        ));
     }
     Ok(())
 }
@@ -137,6 +163,7 @@ fn nombre_fondo(f: Fondo) -> &'static str {
         Fondo::Lamina => "lamina",
         Fondo::Oscuro => "oscuro",
         Fondo::Claro => "claro",
+        Fondo::Propio(_) => "propio",
     }
 }
 
@@ -145,12 +172,12 @@ fn textos(e: &Ensayo, buscados: &[&str]) -> Vec<bool> {
     buscados.iter().map(|t| sim.find(*t).is_ok()).collect()
 }
 
-#[test]
-fn capturas_proyeccion() {
+/// Los versículos de referencia con un fondo, en las tres resoluciones.
+fn proyeccion_con(fondo: Fondo) {
     let _t = turno();
     let mut r = Vec::new();
     for (w, h) in [(1920, 1080), (1366, 768), (1024, 768)] {
-        for fondo in Fondo::TODOS {
+        {
             for cita in ["jn316", "jn1135", "mt1427", "sal231", "lc2432", "ap147"] {
                 if cita != "jn316" && (w, h) != (1920, 1080) && !(fondo == Fondo::Lamina && cita == "mt1427") {
                     continue;
@@ -163,7 +190,29 @@ fn capturas_proyeccion() {
             }
         }
     }
-    // La portada (F6), en los tres fondos.
+    revisar_todo(r);
+}
+
+#[test]
+fn capturas_proyeccion_lamina() {
+    proyeccion_con(Fondo::Lamina);
+}
+
+#[test]
+fn capturas_proyeccion_oscuro() {
+    proyeccion_con(Fondo::Oscuro);
+}
+
+#[test]
+fn capturas_proyeccion_claro() {
+    proyeccion_con(Fondo::Claro);
+}
+
+/// La portada (F6), en los tres fondos.
+#[test]
+fn capturas_portada() {
+    let _t = turno();
+    let mut r = Vec::new();
     for (w, h) in [(1920, 1080), (1024, 768)] {
         for fondo in Fondo::TODOS {
             let mut e = ensayo(fondo, (w, h));
@@ -174,7 +223,15 @@ fn capturas_proyeccion() {
             r.push(sacar(vista::proyeccion(&e.app), w, h, &nombre));
         }
     }
-    // Un logo oscuro en SVG (una iglesia): va sobre una placa blanca, en la portada y en la esquina.
+    revisar_todo(r);
+}
+
+/// Un logo oscuro en SVG (una iglesia), en la portada y en la esquina.
+#[test]
+fn capturas_logo_oscuro() {
+    let _t = turno();
+    let mut r = Vec::new();
+    // Va sobre una placa blanca, en la portada y en la esquina.
     let dir = std::env::temp_dir().join(format!("versebeam-logo-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let ruta = dir.join("logo.svg");
@@ -207,7 +264,14 @@ fn capturas_proyeccion() {
     let (x, y) = ((w as f32 * (1.0 - 0.03) + h as f32 * 0.065 * 0.07) as usize, (h as f32 * (0.045 + 0.0325)) as usize);
     let i = (y * w as usize + x) * canales;
     assert!(px[i..i + 3].iter().all(|&c| c > 230), "sin placa blanca junto al logo de la esquina: {:?}", &px[i..i + 3]);
-    // Negro: negro puro.
+    revisar_todo(r);
+}
+
+/// Negro puro, y la transición entre las dos partes de un versículo largo.
+#[test]
+fn capturas_negro_y_transicion() {
+    let _t = turno();
+    let mut r = Vec::new();
     let mut e = ensayo(Fondo::Lamina, (1920, 1080));
     e.enviar(Mensaje::Presentar);
     mandar(&mut e, "jn316");
@@ -261,9 +325,31 @@ fn capturas_panel() {
     // La primera vez: un paso corto para la iglesia, que se puede saltar.
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), (1920, 1080)], false);
-    e.app.bienvenida = true;
+    e.app.abrir_guia();
+    for (i, nombre) in ["bienvenida", "guia-fondo", "guia-pantallas", "guia-practica"].into_iter().enumerate() {
+        if i > 0 {
+            let _ = e.app.update(Msj::Guia(Toque::Siguiente));
+        }
+        if i == 3 {
+            for m in [Mensaje::Escribir("jn316".into()), Mensaje::Enter] {
+                let _ = e.app.update(Msj::Guia(Toque::Practica(m)));
+            }
+            for ms in [3_600_000, 7_200_000] {
+                let _ = e.app.update(Msj::Guia(Toque::Practica(Mensaje::Tic(ms))));
+            }
+        }
+        r.push(sacar_panel(&mut e, &format!("panel-1366x768-{nombre}")));
+    }
+    // En la ventana más chica, con un color propio elegido.
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(800, 600)], false);
+    e.app.abrir_guia();
+    let _ = e.app.update(Msj::Guia(Toque::Siguiente));
+    let _ = e.app.update(Msj::ElegirColor([0x12, 0x37, 0x2A]));
+    r.push(sacar_panel(&mut e, "panel-minimo-guia-fondo"));
+    let _ = e.app.update(Msj::Guia(Toque::Saltar));
     e.enviar(Mensaje::EditarIglesia);
-    r.push(sacar_panel(&mut e, "panel-1366x768-bienvenida"));
+    r.push(sacar_panel(&mut e, "panel-minimo-ajustes"));
     // Pantallas duplicadas: aviso con «Extender».
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), (1366, 768)], true);
@@ -568,7 +654,7 @@ fn capturas_guardar_ajustes_no_cambia_lo_que_esta_al_aire() {
     let antes = e.proyeccion().0;
     e.enviar(Mensaje::EditarIglesia);
     let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
-    let _ = e.app.update(Msj::LogoElegido(Some(svg)));
+    let _ = e.app.update(Msj::logo_elegido(svg));
     let _ = e.app.update(Msj::BorradorEsquina(true));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
@@ -593,7 +679,7 @@ fn capturas_el_logo_nuevo_sale_cada_vez_que_se_manda_y_solo_entonces() {
     let rojos = |px: &[u8]| px.chunks(4).filter(|p| p[0] > 150 && p[2] < 100).count();
     let guardar = |e: &mut Ensayo, logo: &std::path::Path| {
         let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
-        let _ = e.app.update(Msj::LogoElegido(Some(logo.to_path_buf())));
+        let _ = e.app.update(Msj::logo_elegido(logo.to_path_buf()));
         let _ = e.app.update(Msj::BorradorEsquina(true));
         let _ = e.app.update(Msj::GuardarPortada);
         assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
@@ -681,7 +767,7 @@ fn capturas_el_fundido_se_lleva_la_portada_con_su_logo() {
     let px = e.proyeccion().0;
     assert!(rojos(&px) > 0 && azules(&px) == 0, "la portada no lleva el logo rojo");
     let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
-    let _ = e.app.update(Msj::LogoElegido(Some(azul)));
+    let _ = e.app.update(Msj::logo_elegido(azul));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
     e.esperar(1000);
@@ -710,7 +796,7 @@ fn capturas_el_logo_nuevo_no_sale_con_mostrar_ni_con_esc() {
     let guardar = |e: &mut Ensayo| {
         let _ = e.app.update(Msj::Estado(Mensaje::EditarIglesia));
         let _ = e.app.update(Msj::BorradorNombre("Iglesia Central".into()));
-        let _ = e.app.update(Msj::LogoElegido(Some(svg.clone())));
+        let _ = e.app.update(Msj::logo_elegido(svg.clone()));
         let _ = e.app.update(Msj::BorradorEsquina(true));
         let _ = e.app.update(Msj::GuardarPortada);
         assert!(!e.app.estado.editar_iglesia, "{:?}", e.app.estado.aviso);
@@ -762,7 +848,7 @@ fn capturas_la_portada_que_no_se_guarda_deja_el_formulario_abierto() {
     let antes = e.app.estado.iglesia.clone();
     e.enviar(Mensaje::EditarIglesia);
     let _ = e.app.update(Msj::BorradorNombre("Iglesia Nueva".into()));
-    let _ = e.app.update(Msj::LogoElegido(Some(malo)));
+    let _ = e.app.update(Msj::logo_elegido(malo));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
     assert_eq!(e.app.borrador.nombre, "Iglesia Nueva");
@@ -846,7 +932,7 @@ fn capturas_ajustes_con_nombre_de_logo_largo_deja_ver_los_botones() {
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(960, 600), (1920, 1080)], false);
     e.enviar(Mensaje::EditarIglesia);
-    let _ = e.app.update(Msj::LogoElegido(Some(svg)));
+    let _ = e.app.update(Msj::logo_elegido(svg));
     let _ = e.app.update(Msj::BorradorNombre("Ca\u{301}\u{301}\u{301}\u{301}\u{301}ntral".into()));
     let _ = e.app.update(Msj::GuardarPortada);
     assert!(e.app.estado.editar_iglesia, "el formulario se cerró");
@@ -898,7 +984,7 @@ fn capturas_el_nombre_del_logo_va_en_un_renglon_sin_tapar_los_botones() {
         let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
         e.pantallas(&[(1366, 768), (1920, 1080)], false);
         e.enviar(Mensaje::EditarIglesia);
-        let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+        let _ = e.app.update(Msj::logo_elegido(ruta));
         let mut sim = Simulator::with_size(ajustes(), Size::new(tam.0, tam.1), vista::panel(&e.app));
         let elegir = sim.find("Elegir").expect("Elegir").bounds();
         let nombre = sim.find(n.as_str()).unwrap_or_else(|_| panic!("no se ve el nombre {n}")).bounds();
@@ -923,32 +1009,12 @@ fn capturas_el_nombre_del_logo_conserva_las_tildes() {
         let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
         e.pantallas(&[(1366, 768), (1920, 1080)], false);
         e.enviar(Mensaje::EditarIglesia);
-        let _ = e.app.update(Msj::LogoElegido(Some(ruta)));
+        let _ = e.app.update(Msj::logo_elegido(ruta));
         pixeles.push(e.panel_a(2.0).0);
     }
     let distintos = pixeles[0].chunks(4).zip(pixeles[1].chunks(4)).filter(|(a, b)| a != b).count();
     // Con las tildes enteras dan unos 850.
     assert!(distintos > 600, "las tildes no se ven enteras: {distintos} píxeles distintos");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// Ronda 24: un logo diez veces más ancho que alto (o al revés) se rechaza: su
-/// placa pediría cientos de megas (4096×1 serían 1,7 GB) y tumbaría la app.
-#[test]
-fn capturas_un_logo_demasiado_alargado_se_rechaza() {
-    let dir = carpeta("logo-alargado");
-    let png = |w: u32, h: u32| {
-        let r = dir.join(format!("{w}x{h}.png"));
-        versebeam::captura::guardar_png(&r, &vec![200; (w * h * 4) as usize], w, h).expect("png");
-        r
-    };
-    assert!(versebeam::captura::leer_logo(&png(400, 40)).is_some(), "10 a 1 sí entra");
-    assert!(versebeam::captura::leer_logo(&png(4096, 8)).is_none(), "4096×8");
-    assert!(versebeam::captura::leer_logo(&png(8, 400)).is_none(), "8×400");
-    let svg = dir.join("fino.svg");
-    std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" width="10000" height="1"><rect width="10000" height="1" fill="#e0e0e0"/></svg>"##)
-        .expect("svg");
-    assert!(versebeam::captura::leer_logo(&svg).is_none(), "svg 10000×1");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1112,6 +1178,30 @@ fn capturas_el_panel_mas_chico_es_el_de_la_ventana_y_el_titulo_entra() {
     }
 }
 
+/// Un ícono que falta en una captura grande se nota, aunque sea menos del
+/// 0,2 % de los píxeles. El borde suavizado de otra computadora, no.
+#[test]
+fn capturas_un_boton_que_falta_es_falla() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/capturas-zonas");
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let (nueva, referencia) = (d.join("nueva.png"), d.join("ref.png"));
+    let pintar = |ruta: &Path, es: &dyn Fn(u32, u32) -> bool| {
+        let px: Vec<u8> = (0..1536 * 2732u32)
+            .flat_map(|i| if es(i % 2732, i / 2732) { [200, 200, 200, 255] } else { [24, 24, 27, 255] })
+            .collect();
+        versebeam::captura::guardar_png(ruta, &px, 2732, 1536).unwrap();
+    };
+    pintar(&nueva, &|_, _| false);
+    // Un ícono de 36 × 36 de trazo fino.
+    pintar(&referencia, &|x, y| (1000..1036).contains(&x) && (800..836).contains(&y) && (x + y) % 6 < 2);
+    assert!(comparar_con(&nueva, &referencia, "ícono", false).is_err(), "pasó una captura sin el ícono");
+    // Un renglón de bordes: un píxel de cada veinte.
+    pintar(&referencia, &|x, y| y % 40 < 20 && (x * 7 + y * 13) % 20 == 0 && x < 100);
+    assert_eq!(comparar_con(&nueva, &referencia, "bordes", false), Ok(()));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
 /// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
 /// la diferencia es una falla.
@@ -1130,20 +1220,205 @@ fn capturas_con_nuevas_se_acepta_lo_que_cambio() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// La marca también está en la app: la bienvenida muestra el ícono de
-/// cuadritos y, en Ajustes, lo marcado va en el celeste de la marca.
+/// Cerrar la ventana con Ajustes abierto pregunta, y la pregunta se ve: antes
+/// quedaba debajo del formulario y parecía que el botón no andaba.
 #[test]
-fn capturas_la_marca_celeste_en_bienvenida_y_ajustes() {
+fn capturas_la_pregunta_de_cerrar_se_ve_con_ajustes_abierto() {
+    let _t = turno();
+    let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+    e.pantallas(&[(1366, 768), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn316");
+    e.enviar(Mensaje::EditarIglesia);
+    let formulario = e.panel().0;
+    e.enviar(Mensaje::Cerrar);
+    assert!(e.panel().0 != formulario, "la pregunta quedó escondida");
+    // Cancelarla devuelve el formulario como estaba.
+    e.enviar(Mensaje::Cancelar);
+    assert!(e.panel().0 == formulario, "cancelar la pregunta cerró el formulario");
+}
+
+/// La marca también está en la app: la guía de la primera vez muestra el
+/// ícono de cuadritos y, en Ajustes, lo marcado va en el celeste de la marca.
+#[test]
+fn capturas_la_marca_celeste_en_la_guia_y_en_ajustes() {
     let _t = turno();
     let celestes = |px: &[u8]| px.chunks(4).filter(|p| p[0] < 100 && p[1] > 150 && p[2] > 180).count();
     let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
     e.pantallas(&[(1366, 768), (1920, 1080)], false);
-    e.app.bienvenida = true;
-    e.enviar(Mensaje::EditarIglesia);
+    e.app.abrir_guia();
     let n = celestes(&e.panel().0);
-    assert!(n > 6, "la bienvenida no muestra el ícono ({n} píxeles celestes)");
-    e.app.bienvenida = false;
+    assert!(n > 6, "la guía no muestra el ícono ({n} píxeles celestes)");
+    let _ = e.app.update(Msj::Guia(Toque::Saltar));
+    e.enviar(Mensaje::EditarIglesia);
     assert!(e.app.borrador_novedades, "«avisar versiones nuevas» viene marcado");
     let n = celestes(&e.panel().0);
     assert!(n > 150, "la casilla marcada no va en celeste ({n} píxeles celestes)");
+}
+
+/// Buscar por palabras, la lista del sermón, dos versiones y el resaltador.
+/// La segunda versión es la misma RV1909 con otro nombre: no hay otra Biblia
+/// libre en español para las pruebas.
+#[test]
+fn capturas_preparar() {
+    let _t = turno();
+    let mut r = Vec::new();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::PegarLista(
+        "Génesis 2:2-3\nÉxodo 20:8-11\nIsaías 66:23\nLucas 4:16\nHebreos 4:9\nApocalipsis 14:12".into(),
+    ));
+    r.push(sacar_panel(&mut e, "preparar-lista-sin-presentar"));
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::DeLaLista(1));
+    e.enviar(Mensaje::Enter);
+    e.enviar(Mensaje::DeLaLista(1));
+    e.enviar(Mensaje::Enter);
+    e.enviar(Mensaje::Escribir("dia del reposo".into()));
+    e.enviar(Mensaje::MarcarFrase);
+    e.esperar(1000);
+    r.push(sacar_panel(&mut e, "preparar-lista"));
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "marca-lamina"));
+    e.enviar(Mensaje::Escribir("no se turbe vuestro corazon".into()));
+    e.enviar(Mensaje::Marcar(1));
+    r.push(sacar_panel(&mut e, "preparar-palabras"));
+    let mut otra = Biblia::rv1909();
+    otra.nombre = "Segunda versión".into();
+    e.enviar(Mensaje::SegundaLeida(Ok(Arc::new(otra))));
+    mandar(&mut e, "jn 14:3");
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "doble-lamina"));
+    r.push(sacar_panel(&mut e, "preparar-doble"));
+    e.enviar(Mensaje::ElegirFondo(Fondo::Claro));
+    e.enviar(Mensaje::Resaltar(Some((0, 3))));
+    e.esperar(1000);
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "doble-claro"));
+    revisar_todo(r);
+}
+
+/// El amarillo se ve con cualquier fondo: iced pinta las imágenes encima de
+/// las formas, y el degradado llegó a taparlo.
+#[test]
+fn capturas_la_marca_se_ve_con_cualquier_fondo() {
+    let _t = turno();
+    for fondo in [Fondo::Lamina, Fondo::Oscuro, Fondo::Claro, Fondo::Propio(Propio::Color([120, 30, 40]))] {
+        let mut e = ensayo(fondo, (1920, 1080));
+        e.enviar(Mensaje::Presentar);
+        mandar(&mut e, "jn 3:16");
+        let amarillos = |e: &mut Ensayo| {
+            let (px, w, _) = e.proyeccion();
+            let debe = if fondo == Fondo::Claro { [0xFF, 0xC1, 0x07] } else { [0xF5, 0xD7, 0x7A] };
+            let es = |p: &[u8]| p[..3] == debe;
+            let en: Vec<(u32, u32)> =
+                (0u32..).zip(px.chunks(4)).filter(|(_, p)| es(p)).map(|(i, _)| (i % w, i / w)).collect();
+            let x = (en.iter().map(|p| p.0).min(), en.iter().map(|p| p.0).max());
+            let y = (en.iter().map(|p| p.1).min(), en.iter().map(|p| p.1).max());
+            x.0.zip(x.1).zip(y.0.zip(y.1))
+        };
+        assert_eq!(amarillos(&mut e), None, "{fondo:?}");
+        e.enviar(Mensaje::Resaltar(Some((1, 3))));
+        e.esperar(1000);
+        let ((x0, x1), (y0, y1)) = amarillos(&mut e).unwrap_or_else(|| panic!("{fondo:?}: la marca no se ve"));
+        let Some(Cuadro::Diapositiva(d)) = e.app.estado.visible() else { panic!("{fondo:?}") };
+        let [m] = &d.marcas[..] else { panic!("{fondo:?}: {:?}", d.marcas) };
+        let (aire, x) = (d.tam * 0.12, &m.marcado);
+        let alto = d.tam * 1.24;
+        let arriba = x.y + (d.alto_linea - alto) / 2.0 + d.tam * 0.06;
+        let bien = [(x0, x.x - aire), (x1, x.x + x.ancho + aire), (y0, arriba), (y1, arriba + alto)];
+        for (hay, debe) in bien {
+            assert!((hay as f32 - debe).abs() <= 3.0, "{fondo:?}: la marca está corrida: {hay} y va en {debe}");
+        }
+    }
+}
+
+/// El pie del panel con la voz: la pregunta, la descarga y lo que se oye.
+#[test]
+fn capturas_voz() {
+    let _t = turno();
+    let mut r = Vec::new();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.app.voz = Voz::Pregunta;
+    r.push(sacar_panel(&mut e, "voz-pregunta"));
+    e.app.voz = Voz::Bajando(42);
+    r.push(sacar_panel(&mut e, "voz-bajando"));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "ex 20:8");
+    let mut otra = Biblia::rv1909();
+    otra.nombre = "Segunda versión larga de prueba".into();
+    e.enviar(Mensaje::SegundaLeida(Ok(Arc::new(otra))));
+    e.app.voz = Voz::Escuchando("abramos la biblia en juan catorce tres".into());
+    e.enviar(Mensaje::Oido("abramos la biblia en juan catorce tres".into()));
+    r.push(sacar_panel(&mut e, "voz-escuchando"));
+    revisar_todo(r);
+}
+
+/// En la ventana más chica, con un aviso de varios renglones, «Mandar» se ve
+/// entero y con aire abajo.
+#[test]
+fn capturas_mandar_entero_en_la_ventana_mas_chica() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn 3:16");
+    e.enviar(Mensaje::Escribir("1 tes 5:16".into()));
+    for aviso in [None, Some("Un aviso largo, de los que ocupan tres renglones al lado del buscador del panel.")] {
+        e.app.estado.aviso = aviso.map(str::to_owned);
+        let (px, w, h) = e.panel();
+        // El botón claro, debajo del monitor: justo a la izquierda de su letra.
+        let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
+        let x = (sim.find("Mandar").expect("Mandar").bounds().x - 4.0) as u32 * w / 960;
+        drop(sim);
+        let claro = |y: u32| px[((y * w + x) * 4) as usize..][..3].iter().all(|c| *c > 0xD0);
+        let filas: Vec<u32> = (h / 2..h).filter(|y| claro(*y)).collect();
+        let escala = h as f32 / 600.0;
+        assert!(filas.len() as f32 >= 36.0 * escala, "{aviso:?}: se ven {} px de «Mandar»", filas.len());
+        let abajo = filas.last().map_or(0, |y| h - y);
+        assert!(abajo as f32 >= 10.0 * escala, "{aviso:?}: queda a {abajo} px del borde");
+    }
+    revisar_todo(vec![sacar_panel(&mut e, "panel-minimo-en-vivo")]);
+}
+
+/// Los fondos por su nombre, y «Deshacer» después de vaciar la lista.
+#[test]
+fn capturas_fondos_y_deshacer() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::FondoPropio(Some(Propio::Color([0x12, 0x37, 0x2A]))));
+    e.enviar(Mensaje::ElegirFondo(Fondo::Lamina));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn 3:16");
+    let _ = e.app.update(Msj::MenuFondo);
+    let mut r = vec![sacar_panel(&mut e, "panel-fondos")];
+    let _ = e.app.update(Msj::MenuFondo);
+    let _ = e.app.update(Msj::Pegado(Some("Juan 14:1-3\nSalmos 23".into())));
+    r.push(sacar_panel(&mut e, "preparar-lista-en-vivo"));
+    let _ = e.app.update(Msj::Estado(Mensaje::VaciarLista));
+    assert!(textos(&e, &["Lista vaciada.", "Deshacer"]).iter().all(|x| *x));
+    r.push(sacar_panel(&mut e, "preparar-deshacer"));
+    revisar_todo(r);
+}
+
+/// La hoja de las teclas, la pregunta con su tecla, y el panel más chico con
+/// la lista, algo listo y dos versiones.
+#[test]
+fn capturas_teclas_pregunta_y_lista_con_algo_listo() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn 3:16");
+    let _ = e.app.update(Msj::Teclas);
+    let mut r = vec![sacar_panel(&mut e, "panel-teclas")];
+    let _ = e.app.update(Msj::Teclas);
+    e.enviar(Mensaje::Presentar);
+    r.push(sacar_panel(&mut e, "panel-pregunta"));
+    e.enviar(Mensaje::Cancelar);
+    e.enviar(Mensaje::PegarLista("Juan 14:1-3\nSalmos 23\nHebreos 4:9\nApocalipsis 14:12".into()));
+    e.enviar(Mensaje::DeLaLista(1));
+    r.push(sacar_panel(&mut e, "preparar-lista-y-listo"));
+    let mut otra = Biblia::rv1909();
+    otra.nombre = "Segunda versión larga de prueba".into();
+    e.enviar(Mensaje::SegundaLeida(Ok(Arc::new(otra))));
+    e.app.voz = Voz::Escuchando("abramos la biblia en juan catorce tres".into());
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
+    r.push(sacar_panel(&mut e, "panel-minimo-lista"));
+    revisar_todo(r);
 }

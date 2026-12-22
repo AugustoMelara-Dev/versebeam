@@ -1,17 +1,21 @@
 //! Todo lo que depende del sistema operativo: pantallas, ventanas, archivos.
 
+pub mod oido;
+
 use crate::app::Msj;
+use crate::imagen::{Foto, Logo};
 use iced::futures::{SinkExt, Stream, channel::mpsc};
 use iced::{Point, Task, window};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use versebeam_core::estado::revisar_iglesia;
+use versebeam_core::cita::{Pasaje, citas_en};
+use versebeam_core::estado::{MAX_LISTA, revisar_iglesia};
 use versebeam_core::textos::t;
 use versebeam_core::{
     Biblia,
-    estado::{Estado, Iglesia, Mensaje, Pantalla, Pantallas},
+    estado::{Estado, Iglesia, Mensaje, Pantalla, Pantallas, Propio},
     iglesia::Paquete,
     preferencias::Preferencias,
 };
@@ -58,16 +62,15 @@ pub fn vigilar_pantallas() -> impl Stream<Item = Msj> {
     iced::stream::channel(4, async |mut tx: mpsc::Sender<Msj>| {
         let (enviar, mut recibir) = mpsc::unbounded();
         std::thread::spawn(move || {
-            let mut antes = None;
+            let mut vigia = Vigia::default();
             loop {
-                let ahora = pantallas();
-                if antes.as_ref() != Some(&ahora) {
-                    if enviar.unbounded_send(ahora.clone()).is_err() {
-                        return;
-                    }
-                    antes = Some(ahora);
+                if let Some(p) = vigia.mirar(pantallas())
+                    && enviar.unbounded_send(p).is_err()
+                {
+                    return;
                 }
-                std::thread::sleep(Duration::from_millis(500));
+                // Con una duda se vuelve a mirar enseguida.
+                std::thread::sleep(Duration::from_millis(if vigia.duda { 150 } else { 500 }));
             }
         });
         while let Some(p) = iced::futures::StreamExt::next(&mut recibir).await {
@@ -78,23 +81,190 @@ pub fn vigilar_pantallas() -> impl Stream<Item = Msj> {
     })
 }
 
-/// Las pantallas conectadas, en píxeles físicos.
-pub fn pantallas() -> Pantallas {
-    let lista: Vec<_> = display_info::DisplayInfo::all().unwrap_or_default();
+/// Decide qué cambio de pantallas es cierto. Windows a veces no puede leer un
+/// monitor por un instante (el driver se reinicia, la laptop despierta): eso no
+/// es un cable desenchufado, y cerrar la proyección la devolvería en negro.
+#[derive(Default)]
+struct Vigia {
+    antes: Option<Pantallas>,
+    duda: bool,
+}
+
+impl Vigia {
+    /// Lo que se leyó (`None` si falló) → lo que hay que avisar, si cambió.
+    fn mirar(&mut self, ahora: Option<Pantallas>) -> Option<Pantallas> {
+        let ahora = ahora?;
+        // Que falte un monitor tiene que verse dos veces seguidas. Lo que
+        // aparece vale enseguida, y también que Windows duplique: ahí la
+        // iglesia estaría viendo el panel.
+        let falta = self.antes.as_ref().is_some_and(|a| {
+            !(ahora.duplicadas && !a.duplicadas) && a.lista.iter().any(|s| ahora.lista.iter().all(|x| x.id != s.id))
+        });
+        self.duda = falta && !self.duda;
+        if self.duda || self.antes.as_ref() == Some(&ahora) {
+            return None;
+        }
+        self.antes = Some(ahora.clone());
+        Some(ahora)
+    }
+}
+
+/// ¿Es la única copia abierta con esta carpeta de configuración? Si ya hay
+/// otra, la trae al frente: dos se pisarían la lista y la portada.
+pub fn unica() -> bool {
+    // Medir el arranque abre la app con la del usuario abierta.
+    std::env::var_os("VERSEBEAM_ARRANQUE").is_some() || primera_copia(&carpeta_config().unwrap_or_default())
+}
+
+/// Espera a que se abra otra copia: es el operador buscando esta ventana.
+pub fn esperar_otra_copia() -> impl Stream<Item = Msj> {
+    iced::stream::channel(1, async |mut tx: mpsc::Sender<Msj>| {
+        let (enviar, mut recibir) = mpsc::unbounded();
+        std::thread::spawn(move || {
+            while otra_copia() {
+                if enviar.unbounded_send(()).is_err() {
+                    return;
+                }
+            }
+        });
+        while iced::futures::StreamExt::next(&mut recibir).await.is_some() {
+            if tx.send(Msj::AlFrente).await.is_err() {
+                return;
+            }
+        }
+    })
+}
+
+/// Las pantallas conectadas, en píxeles físicos; `None` si no se pudo leer.
+fn pantallas() -> Option<Pantallas> {
+    let lista = display_info::DisplayInfo::all().ok().filter(|l| !l.is_empty())?;
     let panel = monitor_del_panel();
-    Pantallas {
+    Some(Pantallas {
         panel: lista.iter().find(|d| Some(manija(d)) == panel).or(lista.iter().find(|d| d.is_primary)).map(|d| d.id),
         lista: lista
             .iter()
             .map(|d| Pantalla { id: d.id, x: d.x, y: d.y, ancho: d.width, alto: d.height, escala: d.scale_factor })
             .collect(),
         duplicadas: duplicadas(),
+    })
+}
+
+/// Lee una Biblia y deja lista la búsqueda por palabras. Tarda: va en otro hilo.
+fn leer_biblia(datos: &[u8]) -> Result<Arc<Biblia>, String> {
+    let b = Biblia::leer(datos)?;
+    b.indice();
+    Ok(Arc::new(b))
+}
+
+/// La segunda versión que se usó la última vez.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SegundaGuardada {
+    pub ruta: PathBuf,
+    /// Se estaba usando como primera (Ctrl B).
+    pub primera: bool,
+    /// Salían las dos a la vez.
+    pub doble: bool,
+}
+
+/// La segunda versión de la última vez: la copia que guarda la app o, si no
+/// está, el archivo que se eligió. `Err` lleva el nombre del que no se pudo leer.
+pub fn segunda_guardada() -> Option<Result<(SegundaGuardada, Arc<Biblia>), String>> {
+    let dir = carpeta_config()?;
+    let texto = std::fs::read_to_string(dir.join("segunda.txt")).ok()?;
+    let mut renglones = texto.lines();
+    let ruta = PathBuf::from(renglones.next()?);
+    let como = renglones.next().unwrap_or_default();
+    let g = SegundaGuardada { ruta, primera: como.contains("primera"), doble: como.contains("doble") };
+    let leer = |r: &std::path::Path| {
+        let datos = std::fs::read(r).ok()?;
+        leer_biblia(&datos).ok().map(|b| (b, datos))
+    };
+    let b = leer(&dir.join(COPIA_SEGUNDA)).map(|(b, _)| b).or_else(|| {
+        // Guardada por una versión que no copiaba, o se perdió la copia.
+        let (b, datos) = leer(&g.ruta)?;
+        copiar_segunda(&datos);
+        Some(b)
+    });
+    let nombre = g.ruta.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    Some(b.map(|b| (g, b)).ok_or(nombre))
+}
+
+/// La copia de la segunda versión: el archivo elegido puede estar en una
+/// memoria USB que mañana no está.
+const COPIA_SEGUNDA: &str = "segunda-biblia.txt";
+
+/// Si no se puede copiar no queda la de antes: sería otra Biblia.
+pub fn copiar_segunda(datos: &[u8]) {
+    let Ok(dir) = carpeta_lista() else { return };
+    let copia = dir.join(COPIA_SEGUNDA);
+    if escribir(&[(copia.clone(), datos.to_vec())]).is_err() {
+        let _ = std::fs::remove_file(copia);
     }
+}
+
+pub fn leer_segunda() -> Task<Msj> {
+    Task::perform(en_otro_hilo(segunda_guardada), |r| match r.flatten() {
+        Some(Ok((g, b))) => Msj::SegundaGuardada(g, b),
+        Some(Err(nombre)) => Msj::SegundaPerdida(nombre),
+        None => Msj::Nada,
+    })
+}
+
+pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
+    let dir = carpeta_lista()?;
+    let ruta = dir.join("segunda.txt");
+    match g {
+        Some(g) => {
+            let como =
+                [(g.primera, "primera"), (g.doble, "doble")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>();
+            escribir(&[(ruta, format!("{}\n{}\n", g.ruta.display(), como.join(" ")).into_bytes())])
+        }
+        None => match std::fs::remove_file(ruta) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => {
+                let _ = std::fs::remove_file(dir.join(COPIA_SEGUNDA));
+                Ok(())
+            }
+        },
+    }
+}
+
+/// La lista del sermón, una cita por renglón. Que no haya ninguna no es un
+/// error; que haya una y no se pueda leer, sí: no hay que pisarla.
+pub fn leer_lista(biblia: &Biblia) -> Result<Vec<Pasaje>, String> {
+    let Some(dir) = carpeta_config() else { return Ok(Vec::new()) };
+    let texto = match std::fs::read_to_string(dir.join("lista.txt")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        r => r.map_err(|e| e.to_string())?,
+    };
+    // Sin los números es de una versión anterior, o escrita a mano.
+    let citas = |r: &str| Pasaje::de_renglon(r).map_or_else(|| citas_en(r, biblia), |p| vec![p]);
+    Ok(texto.lines().flat_map(citas).take(MAX_LISTA).collect())
+}
+
+pub fn guardar_lista(lista: &[Pasaje]) -> Result<(), String> {
+    let texto: String = lista.iter().map(|p| p.renglon() + "\n").collect();
+    escribir(&[(carpeta_lista()?.join("lista.txt"), texto.into_bytes())])
+}
+
+/// Abre el diálogo para elegir la segunda versión y la lee.
+pub fn elegir_segunda() -> Task<Msj> {
+    elegir_archivo_de_biblia(|ruta, datos| {
+        let b = leer_biblia(datos);
+        if b.is_ok() {
+            copiar_segunda(datos);
+        }
+        Msj::SegundaElegida(ruta, b)
+    })
 }
 
 /// Abre el diálogo para elegir una Biblia y la lee.
 pub fn elegir_biblia() -> Task<Msj> {
-    Task::future(async {
+    elegir_archivo_de_biblia(|_, datos| Msj::Estado(Mensaje::BibliaLeida(leer_biblia(datos))))
+}
+
+fn elegir_archivo_de_biblia(listo: fn(PathBuf, &[u8]) -> Msj) -> Task<Msj> {
+    Task::future(async move {
         let archivo = rfd::AsyncFileDialog::new()
             .set_title(t("dialogo.biblia"))
             .add_filter(t("dialogo.biblia_filtro"), &["xml", "usfx", "txt"])
@@ -102,7 +272,10 @@ pub fn elegir_biblia() -> Task<Msj> {
             .await;
         match archivo {
             None => Msj::Nada,
-            Some(a) => Msj::Estado(Mensaje::BibliaLeida(Biblia::leer(&a.read().await).map(Arc::new))),
+            Some(a) => {
+                let (ruta, datos) = (a.path().to_owned(), a.read().await);
+                en_otro_hilo(move || listo(ruta, &datos)).await.unwrap_or(Msj::Nada)
+            }
         }
     })
 }
@@ -123,10 +296,44 @@ pub fn colocar(id: window::Id, p: &Pantalla) -> Task<Msj> {
 #[cfg(windows)]
 mod win {
     use super::*;
+    use std::hash::{Hash as _, Hasher as _};
     use windows::Win32::Devices::Display::*;
-    use windows::Win32::Foundation::{ERROR_SUCCESS, HWND};
+    use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0};
     use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
-    use windows::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos};
+    use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        ASFW_ANY, AllowSetForegroundWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
+    };
+
+    /// El aviso con que otra copia llama a esta. Windows lo cierra al salir.
+    static LLAMADO: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
+
+    pub fn primera_copia(carpeta: &std::path::Path) -> bool {
+        let mut h = std::hash::DefaultHasher::new();
+        carpeta.hash(&mut h);
+        let nombre = windows::core::HSTRING::from(format!("Local\\Versebeam-{:016x}", h.finish()));
+        // SAFETY: el nombre vive hasta el final; el evento queda abierto
+        // mientras dure el proceso, o se avisa a su dueño y este proceso sale.
+        unsafe {
+            // Si no se puede saber, se abre: peor es no abrir.
+            let Ok(aviso) = CreateEventW(None, false, false, &nombre) else { return true };
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                // Esta la abrió el operador, así que puede ceder el frente.
+                let _ = AllowSetForegroundWindow(ASFW_ANY);
+                let _ = SetEvent(aviso);
+                return false;
+            }
+            LLAMADO.get_or_init(|| aviso.0 as isize);
+            true
+        }
+    }
+
+    /// Duerme hasta que otra copia avisa. `false` si no hay a quién esperar.
+    pub fn otra_copia() -> bool {
+        let Some(aviso) = LLAMADO.get() else { return false };
+        // SAFETY: el evento sigue abierto mientras dure el proceso.
+        unsafe { WaitForSingleObject(HANDLE(*aviso as *mut _), INFINITE) == WAIT_OBJECT_0 }
+    }
 
     pub fn manija(d: &display_info::DisplayInfo) -> isize {
         d.raw_handle.0 as isize
@@ -185,6 +392,12 @@ mod win {
         }
     }
 
+    /// La página de códigos del proceso: 65001 es UTF-8.
+    pub fn pagina_de_codigos() -> u32 {
+        // SAFETY: sin punteros.
+        unsafe { windows::Win32::Globalization::GetACP() }
+    }
+
     /// En los modos de línea de comandos, escribe en la consola que lo llamó.
     pub fn consola() {
         use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
@@ -205,6 +418,12 @@ mod win {
     pub fn manija(d: &display_info::DisplayInfo) -> isize {
         d.id as isize
     }
+    pub fn primera_copia(_: &std::path::Path) -> bool {
+        true
+    }
+    pub fn otra_copia() -> bool {
+        false
+    }
     pub fn monitor_del_panel() -> Option<isize> {
         None
     }
@@ -215,11 +434,14 @@ mod win {
         false
     }
     pub fn extender() {}
+    pub fn pagina_de_codigos() -> u32 {
+        65001
+    }
     pub fn consola() {}
 }
 
-pub use win::{consola, extender};
-use win::{duplicadas, manija, monitor_del_panel, poner_encima};
+pub use win::{consola, extender, pagina_de_codigos};
+use win::{duplicadas, manija, monitor_del_panel, otra_copia, poner_encima, primera_copia};
 
 /// Carpeta donde esta computadora guarda la portada (`%APPDATA%\Versebeam`).
 fn carpeta_config() -> Option<PathBuf> {
@@ -237,12 +459,39 @@ pub fn leer_preferencias() -> Preferencias {
         .map_or_else(Preferencias::default, |t| Preferencias::de_texto(&t))
 }
 
-/// Si no se puede guardar, la app sigue igual: la próxima vez arranca como siempre.
-pub fn guardar_preferencias(p: &Preferencias) {
-    if let Some(dir) = carpeta_config() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("preferencias.txt"), p.a_texto());
-    }
+/// Escribe varios archivos sin pisar ninguno hasta que todos estén enteros en
+/// el disco: si falta lugar o se corta la luz, queda lo de antes.
+fn escribir(archivos: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+    use std::io::Write as _;
+    let nuevo = |r: &PathBuf| r.with_added_extension("nuevo");
+    let r = (|| {
+        for (ruta, datos) in archivos {
+            let mut f = std::fs::File::create(nuevo(ruta))?;
+            f.write_all(datos)?;
+            f.sync_all()?;
+        }
+        archivos.iter().try_for_each(|(ruta, _)| std::fs::rename(nuevo(ruta), ruta))
+    })();
+    r.map_err(|e: std::io::Error| {
+        for (ruta, _) in archivos {
+            let _ = std::fs::remove_file(nuevo(ruta));
+        }
+        e.to_string()
+    })
+}
+
+fn carpeta_lista() -> Result<PathBuf, String> {
+    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn de_preferencias(dir: &std::path::Path, p: &Preferencias) -> (PathBuf, Vec<u8>) {
+    (dir.join("preferencias.txt"), p.a_texto().into_bytes())
+}
+
+pub fn guardar_preferencias(p: &Preferencias) -> Result<(), String> {
+    escribir(&[de_preferencias(&carpeta_lista()?, p)])
 }
 
 /// Lee la portada guardada: nombre, ciudad y, si hay, la ruta del logo.
@@ -250,7 +499,7 @@ pub fn leer_iglesia() -> Option<(Iglesia, Option<PathBuf>)> {
     let dir = carpeta_config()?;
     let texto = std::fs::read_to_string(dir.join("portada.txt")).ok()?;
     let iglesia = iglesia_de_texto(&texto)?;
-    let logo = ["logo.png", "logo.svg"].into_iter().map(|n| dir.join(n)).find(|r| r.exists());
+    let logo = logos(&dir).into_iter().find(|r| r.exists());
     Some((iglesia, logo))
 }
 
@@ -269,36 +518,47 @@ pub fn iglesia_de_texto(texto: &str) -> Option<Iglesia> {
 
 /// Guarda la portada y copia el logo elegido. Devuelve dónde quedó el logo.
 pub fn guardar_iglesia(i: &Iglesia, logo: Option<&std::path::Path>) -> Result<Option<PathBuf>, String> {
-    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let viejos = ["logo.png", "logo.svg"].map(|n| dir.join(n));
-    // El logo se revisa antes de escribir nada: si no sirve, no se guarda ni
-    // el nombre.
-    if let Some(r) = logo
-        && !viejos.iter().any(|v| v == r)
-    {
-        crate::captura::leer_logo(r).ok_or(t("error.logo"))?;
-    }
+    let dir = carpeta_lista()?;
+    let (archivos, queda) = de_iglesia(&dir, i, logo.map(|r| (r, None)))?;
+    escribir(&archivos)?;
+    quitar_otros_logos(&dir, queda.as_ref());
+    Ok(queda)
+}
+
+type Archivos = Vec<(PathBuf, Vec<u8>)>;
+
+/// Lo que hay que escribir para guardar la portada, y dónde queda el logo.
+/// `datos`: el logo que ya se leyó (si no, se lee de su ruta).
+fn de_iglesia(
+    dir: &std::path::Path,
+    i: &Iglesia,
+    logo: Option<(&std::path::Path, Option<&[u8]>)>,
+) -> Result<(Archivos, Option<PathBuf>), String> {
+    let mut archivos = Archivos::new();
+    let queda = match logo {
+        Some((r, None)) if logos(dir).iter().any(|v| v == r) => Some(r.to_path_buf()),
+        Some((r, datos)) => {
+            let datos = datos.map_or_else(|| std::fs::read(r).map_err(|_| t("error.leer")), |d| Ok(d.to_vec()))?;
+            let (datos, ext) = crate::imagen::para_guardar(datos)?;
+            let destino = dir.join(format!("logo.{ext}"));
+            archivos.push((destino.clone(), datos));
+            Some(destino)
+        }
+        None => None,
+    };
     let limpio = |t: &str| t.replace(['\t', '\n', '\r'], " ");
     let texto = format!("nombre\t{}\nciudad\t{}\n", limpio(&i.nombre), limpio(&i.ciudad));
-    std::fs::write(dir.join("portada.txt"), texto).map_err(|e| e.to_string())?;
-    match logo {
-        None => {
-            for v in &viejos {
-                let _ = std::fs::remove_file(v);
-            }
-            Ok(None)
-        }
-        Some(r) if viejos.iter().any(|v| v == r) => Ok(Some(r.to_path_buf())),
-        Some(r) => {
-            let ext = if r.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
-            let destino = dir.join(format!("logo.{ext}"));
-            std::fs::copy(r, &destino).map_err(|e| e.to_string())?;
-            for v in viejos.iter().filter(|v| **v != destino) {
-                let _ = std::fs::remove_file(v);
-            }
-            Ok(Some(destino))
-        }
+    archivos.push((dir.join("portada.txt"), texto.into_bytes()));
+    Ok((archivos, queda))
+}
+
+fn logos(dir: &std::path::Path) -> [PathBuf; 2] {
+    ["logo.png", "logo.svg"].map(|n| dir.join(n))
+}
+
+fn quitar_otros_logos(dir: &std::path::Path, queda: Option<&PathBuf>) {
+    for v in logos(dir).iter().filter(|v| Some(*v) != queda) {
+        let _ = std::fs::remove_file(v);
     }
 }
 
@@ -342,9 +602,24 @@ pub fn buscar_novedades() -> Task<Msj> {
     )
 }
 
-/// Baja la versión nueva, la instala y reinicia la app. Si algo falla, avisa
-/// y sigue todo como estaba.
-pub fn actualizar() -> Task<Msj> {
+/// Una versión nueva en el disco, lista para instalar.
+#[derive(Clone)]
+pub struct Bajada(velopack::VelopackAsset);
+
+impl std::fmt::Debug for Bajada {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Bajada({})", self.0.Version)
+    }
+}
+
+/// Cierra la app, instala lo bajado y la vuelve a abrir. Solo vuelve si falla.
+pub fn instalar(b: &Bajada) -> Result<(), String> {
+    administrador().ok_or(t("error.no_instalada"))?.apply_updates_and_restart(&b.0).map_err(|e| e.to_string())
+}
+
+/// Baja la versión nueva, sin instalarla. Si algo falla, avisa y sigue todo
+/// como estaba.
+pub fn bajar_version() -> Task<Msj> {
     Task::perform(
         async {
             let (tx, rx) = iced::futures::channel::oneshot::channel();
@@ -356,14 +631,13 @@ pub fn actualizar() -> Task<Msj> {
                         return Err(t("error.sin_version").to_owned());
                     };
                     m.download_updates(&u, None).map_err(|e| e.to_string())?;
-                    // Cierra la app, instala y la vuelve a abrir.
-                    m.apply_updates_and_restart(&u.TargetFullRelease).map_err(|e| e.to_string())
+                    Ok(Bajada(u.TargetFullRelease))
                 })();
                 let _ = tx.send(r);
             });
             rx.await.unwrap_or_else(|_| Err(t("error.descarga").to_owned()))
         },
-        Msj::Actualizado,
+        Msj::Bajada,
     )
 }
 
@@ -408,7 +682,7 @@ pub fn primera_vez() -> bool {
 }
 
 /// Guarda en un solo archivo la portada, el logo y las preferencias.
-pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Logo>) -> Result<(), String> {
+pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&Logo>, foto: Option<&Foto>) -> Result<(), String> {
     let logo = match logo {
         Some(l) => {
             let ext = if l.ruta.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg")) { "svg" } else { "png" };
@@ -416,36 +690,58 @@ pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&crate::app::Lo
         }
         None => None,
     };
-    let paquete = Paquete { iglesia: e.iglesia.clone(), preferencias: e.preferencias(), logo };
-    std::fs::write(ruta, paquete.a_texto()).map_err(|e| e.to_string())
+    let paquete = Paquete {
+        iglesia: e.iglesia.clone(),
+        preferencias: e.preferencias(),
+        logo,
+        foto: foto.map(|f| f.datos.to_vec()),
+    };
+    foto_completa(&paquete)?;
+    escribir(&[(ruta.to_path_buf(), paquete.a_texto().into_bytes())])
 }
 
-/// Lee un archivo exportado y lo deja guardado en esta computadora. Devuelve
-/// lo leído y dónde quedó el logo.
-pub fn importar(ruta: &std::path::Path) -> Result<(Paquete, Option<PathBuf>), String> {
+/// La foto que nombran las preferencias tiene que venir, y ser esa.
+fn foto_completa(p: &Paquete) -> Result<Option<Foto>, String> {
+    let foto = p.foto.clone().map(Foto::de).transpose()?;
+    match p.preferencias.propio {
+        Some(Propio::Foto(h)) if foto.as_ref().is_none_or(|f| f.huella != h) => Err(t("error.foto_falta").to_owned()),
+        _ => Ok(foto),
+    }
+}
+
+/// Lo que trajo un archivo exportado, ya guardado en esta computadora.
+pub struct Importado {
+    pub paquete: Paquete,
+    pub logo: Option<PathBuf>,
+    pub foto: Option<Foto>,
+}
+
+/// Lee un archivo exportado y lo deja guardado en esta computadora: o entra
+/// todo, o no cambia nada.
+pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
     let texto = std::fs::read_to_string(ruta).map_err(|_| t("error.leer").to_owned())?;
     // El Bloc de notas puede guardar con BOM.
     let paquete = Paquete::de_texto(texto.trim_start_matches('\u{feff}'))?;
+    let foto = foto_completa(&paquete)?;
     // La portada pasa por las mismas reglas que el formulario: lo que no se
     // puede dibujar no se importa, y lo largo se guarda acortado.
     let iglesia = paquete.iglesia.as_ref().map(revisar_iglesia).transpose()?.map(|(i, _)| i);
-    let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let logo = match &paquete.logo {
-        Some((bytes, ext)) => {
-            let temporal = dir.join(format!("importado.{ext}"));
-            std::fs::write(&temporal, bytes).map_err(|e| e.to_string())?;
-            let r = iglesia.as_ref().map_or(Ok(None), |i| guardar_iglesia(i, Some(&temporal)));
-            let _ = std::fs::remove_file(&temporal);
-            r?
-        }
-        None => match &iglesia {
-            Some(i) => guardar_iglesia(i, None)?,
-            None => None,
-        },
-    };
-    guardar_preferencias(&paquete.preferencias);
-    Ok((paquete, logo))
+    let dir = carpeta_lista()?;
+    let mut archivos = Archivos::new();
+    let mut logo = None;
+    if let Some(i) = &iglesia {
+        let elegido = paquete.logo.as_ref().map(|(bytes, _)| (ruta, Some(bytes.as_slice())));
+        (archivos, logo) = de_iglesia(&dir, i, elegido)?;
+    }
+    if let Some(f) = &foto {
+        archivos.push((ruta_foto(&dir, f.huella), f.datos.to_vec()));
+    }
+    archivos.push(de_preferencias(&dir, &paquete.preferencias));
+    escribir(&archivos)?;
+    if iglesia.is_some() {
+        quitar_otros_logos(&dir, logo.as_ref());
+    }
+    Ok(Importado { paquete, logo, foto })
 }
 
 pub fn elegir_donde_exportar() -> Task<Msj> {
@@ -471,14 +767,250 @@ pub fn elegir_que_importar() -> Task<Msj> {
     })
 }
 
-/// Diálogo para elegir el logo de la iglesia (PNG).
+/// Diálogo para elegir el logo de la iglesia.
 pub fn elegir_logo() -> Task<Msj> {
     Task::future(async {
         let archivo = rfd::AsyncFileDialog::new()
             .set_title(t("dialogo.logo"))
-            .add_filter(t("dialogo.logo_filtro"), &["png", "svg"])
+            .add_filter(t("dialogo.imagen_filtro"), &crate::imagen::EXTENSIONES)
             .pick_file()
             .await;
-        Msj::LogoElegido(archivo.map(|a| a.path().to_path_buf()))
+        let Some(a) = archivo else { return Msj::Nada };
+        let ruta = a.path().to_path_buf();
+        en_otro_hilo(move || Msj::logo_elegido(ruta)).await.unwrap_or(Msj::Nada)
     })
+}
+
+/// Cada foto de fondo se guarda con su huella en el nombre: la de antes sigue
+/// ahí hasta que las preferencias nombran a la nueva.
+fn ruta_foto(dir: &std::path::Path, huella: u64) -> PathBuf {
+    dir.join(format!("fondo-{huella:016x}.jpg"))
+}
+
+pub fn guardar_foto(f: &Foto) -> Result<(), String> {
+    escribir(&[(ruta_foto(&carpeta_lista()?, f.huella), f.datos.to_vec())])
+}
+
+/// Borra las fotos que las preferencias guardadas ya no nombran.
+pub fn quitar_otras_fotos(propio: Option<Propio>) {
+    let Some(dir) = carpeta_config() else { return };
+    let queda = if let Some(Propio::Foto(h)) = propio { Some(ruta_foto(&dir, h)) } else { None };
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let nombre = f.file_name();
+        let nombre = nombre.to_string_lossy();
+        let huella = nombre.strip_prefix("fondo-").and_then(|n| n.strip_suffix(".jpg"));
+        if huella.is_some_and(|h| h.len() == 16) && Some(f.path()) != queda {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
+/// La foto que nombran las preferencias, si está y es esa.
+pub fn foto_guardada() -> Option<Foto> {
+    let Some(Propio::Foto(h)) = leer_preferencias().propio else { return None };
+    let datos = std::fs::read(ruta_foto(&carpeta_config()?, h)).ok()?;
+    Foto::de(datos).ok().filter(|f| f.huella == h)
+}
+
+/// Corre algo lento en otro hilo.
+async fn en_otro_hilo<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = iced::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.await.ok()
+}
+
+/// Al abrir: la foto se lee aparte, el panel no la espera.
+pub fn leer_foto() -> Task<Msj> {
+    Task::perform(en_otro_hilo(foto_guardada), |f| Msj::FotoLeida(f.flatten()))
+}
+
+pub fn elegir_foto() -> Task<Msj> {
+    Task::future(async {
+        let archivo = rfd::AsyncFileDialog::new()
+            .set_title(t("dialogo.foto"))
+            .add_filter(t("dialogo.imagen_filtro"), &crate::imagen::EXTENSIONES)
+            .pick_file()
+            .await;
+        let Some(a) = archivo else { return Msj::FotoElegida(None) };
+        let ruta = a.path().to_path_buf();
+        Msj::FotoElegida(en_otro_hilo(move || Foto::leer(&ruta).map_err(str::to_owned)).await)
+    })
+}
+
+/// `libvosk.dll`, con solo las funciones que se usan (`vosk_api.h`, 0.3.45).
+mod vosk {
+    use std::ffi::{CStr, CString, c_char, c_float, c_int, c_void};
+    use std::path::Path;
+    use std::sync::{Arc, Mutex, Weak};
+    use versebeam_core::textos::t;
+
+    type Puntero = *mut c_void;
+    type Texto = unsafe extern "C" fn(Puntero) -> *const c_char;
+    type Soltar = unsafe extern "C" fn(Puntero);
+
+    /// La biblioteca y el modelo, que ocupan unos 150 MB: uno solo para todos.
+    pub struct Modelo {
+        modelo: Puntero,
+        nuevo: unsafe extern "C" fn(Puntero, c_float) -> Puntero,
+        aceptar: unsafe extern "C" fn(Puntero, *const c_char, c_int) -> c_int,
+        resultado: Texto,
+        a_medias: Texto,
+        ultimo: Texto,
+        soltar: Soltar,
+        soltar_modelo: Soltar,
+        // Se cierra después de soltar lo demás.
+        _dll: libloading::Library,
+    }
+
+    // SAFETY: Vosk cuenta los usos del modelo con un contador atómico y solo lo
+    // lee después de abrirlo; las funciones son direcciones fijas de la DLL.
+    unsafe impl Send for Modelo {}
+    // SAFETY: lo mismo; cada reconocedor tiene su propia memoria.
+    unsafe impl Sync for Modelo {}
+
+    /// El modelo de la carpeta que armó `oido`. Apagar y encender enseguida usa
+    /// el mismo, en vez de cargar otro mientras el primero se cierra.
+    pub fn modelo(dir: &Path) -> Result<Arc<Modelo>, String> {
+        static ABIERTO: Mutex<Weak<Modelo>> = Mutex::new(Weak::new());
+        let mut abierto = ABIERTO.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(m) = abierto.upgrade() {
+            return Ok(m);
+        }
+        let m = Arc::new(Modelo::abrir(dir)?);
+        *abierto = Arc::downgrade(&m);
+        Ok(m)
+    }
+
+    impl Modelo {
+        fn abrir(dir: &Path) -> Result<Self, String> {
+            let ruta = CString::new(dir.join("modelo").to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+            // SAFETY: la biblioteca salió del paquete con la huella esperada, y
+            // las firmas son las de su `vosk_api.h`.
+            unsafe {
+                let dll = abrir(&dir.join("libvosk.dll")).map_err(|e| e.to_string())?;
+                let falta = |e: libloading::Error| e.to_string();
+                let nivel: unsafe extern "C" fn(c_int) = *dll.get(b"vosk_set_log_level").map_err(falta)?;
+                let modelo_nuevo: unsafe extern "C" fn(*const c_char) -> Puntero =
+                    *dll.get(b"vosk_model_new").map_err(falta)?;
+                let mut m = Self {
+                    modelo: std::ptr::null_mut(),
+                    nuevo: *dll.get(b"vosk_recognizer_new").map_err(falta)?,
+                    aceptar: *dll.get(b"vosk_recognizer_accept_waveform").map_err(falta)?,
+                    resultado: *dll.get(b"vosk_recognizer_result").map_err(falta)?,
+                    a_medias: *dll.get(b"vosk_recognizer_partial_result").map_err(falta)?,
+                    ultimo: *dll.get(b"vosk_recognizer_final_result").map_err(falta)?,
+                    soltar: *dll.get(b"vosk_recognizer_free").map_err(falta)?,
+                    soltar_modelo: *dll.get(b"vosk_model_free").map_err(falta)?,
+                    _dll: dll,
+                };
+                nivel(-1);
+                m.modelo = modelo_nuevo(ruta.as_ptr());
+                if m.modelo.is_null() { Err(t("voz.archivo_cambiado").to_owned()) } else { Ok(m) }
+            }
+        }
+    }
+
+    impl Drop for Modelo {
+        fn drop(&mut self) {
+            if !self.modelo.is_null() {
+                // SAFETY: se abrió en `abrir` y se suelta una sola vez, cuando
+                // ya no queda ningún reconocedor.
+                unsafe { (self.soltar_modelo)(self.modelo) }
+            }
+        }
+    }
+
+    pub struct Vosk {
+        reconocedor: Puntero,
+        modelo: Arc<Modelo>,
+    }
+
+    impl Vosk {
+        pub fn nuevo(modelo: Arc<Modelo>, frecuencia: u32) -> Result<Self, String> {
+            // SAFETY: el modelo está abierto mientras viva `modelo`.
+            let reconocedor = unsafe { (modelo.nuevo)(modelo.modelo, frecuencia as c_float) };
+            if reconocedor.is_null() {
+                return Err(t("voz.archivo_cambiado").to_owned());
+            }
+            Ok(Self { reconocedor, modelo })
+        }
+
+        /// Un trozo de sonido: si terminó una frase, y lo oído (JSON).
+        pub fn oir(&mut self, sonido: &[i16]) -> (bool, String) {
+            let bytes = c_int::try_from(size_of_val(sonido)).unwrap_or(0);
+            // SAFETY: el reconocedor vive lo que vive `self`, y `bytes` es el
+            // tamaño de `sonido`, que Vosk copia antes de volver.
+            let termino = unsafe { (self.modelo.aceptar)(self.reconocedor, sonido.as_ptr().cast(), bytes) } == 1;
+            (termino, self.leer(if termino { self.modelo.resultado } else { self.modelo.a_medias }))
+        }
+
+        pub fn terminar(&mut self) -> String {
+            self.leer(self.modelo.ultimo)
+        }
+
+        fn leer(&mut self, f: Texto) -> String {
+            // SAFETY: Vosk devuelve un texto suyo que vale hasta la próxima
+            // llamada: se copia acá mismo.
+            unsafe { CStr::from_ptr(f(self.reconocedor)) }.to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for Vosk {
+        fn drop(&mut self) {
+            // SAFETY: se creó en `nuevo` y se suelta una sola vez.
+            unsafe { (self.modelo.soltar)(self.reconocedor) }
+        }
+    }
+
+    #[cfg(windows)]
+    unsafe fn abrir(ruta: &Path) -> Result<libloading::Library, libloading::Error> {
+        use libloading::os::windows::{LOAD_WITH_ALTERED_SEARCH_PATH, Library};
+        // SAFETY: lo asegura quien llama. Con la ruta entera, las otras DLL se
+        // buscan en esa misma carpeta.
+        unsafe { Library::load_with_flags(ruta, LOAD_WITH_ALTERED_SEARCH_PATH).map(Into::into) }
+    }
+
+    #[cfg(not(windows))]
+    unsafe fn abrir(ruta: &Path) -> Result<libloading::Library, libloading::Error> {
+        // SAFETY: lo asegura quien llama.
+        unsafe { libloading::Library::new(ruta) }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn con(ids: &[u32], duplicadas: bool) -> Option<Pantallas> {
+        let una = |id: &u32| Pantalla { id: *id, x: 0, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
+        Some(Pantallas { lista: ids.iter().map(una).collect(), duplicadas, panel: Some(1) })
+    }
+
+    /// Un fallo de un instante al leer los monitores cerraba la proyección.
+    #[test]
+    fn un_monitor_se_da_por_perdido_a_la_segunda() {
+        let mut v = Vigia::default();
+        assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+        // Falta una vez, o no se pudo leer: nada.
+        assert_eq!(v.mirar(con(&[1], false)), None);
+        assert_eq!(v.mirar(con(&[1, 2], false)), None);
+        assert_eq!(v.mirar(None), None);
+        assert_eq!(v.mirar(con(&[1], false)), None);
+        // Falta otra vez seguida: es el cable.
+        assert_eq!(v.mirar(con(&[1], false)), con(&[1], false));
+        assert_eq!(v.mirar(con(&[1], false)), None);
+        // Lo que aparece, y Windows duplicando, valen enseguida.
+        assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+        assert_eq!(v.mirar(con(&[1], true)), con(&[1], true));
+        assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+    }
+
+    /// Vosk abre sus archivos con la página de códigos del proceso: sin UTF-8,
+    /// en la carpeta de un usuario «José» no encontraba el modelo.
+    #[test]
+    fn las_rutas_con_tilde_van_en_utf8() {
+        assert_eq!(pagina_de_codigos(), 65001);
+    }
 }
