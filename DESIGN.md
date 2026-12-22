@@ -22,6 +22,10 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
   dibuja la imagen. La letra tiene 7:1 o más contra el punto más claro que queda
   detrás, en todos los versículos (prueba `laminas`). En 4:3 la letra no toca
   ninguna cara.
+- Resaltador: franja de 1,24 veces la letra, que no pisa el renglón de al lado;
+  amarillo suave en los fondos oscuros y `#ffc107` en los claros.
+- Más grande que 2560×1600, el cambio va directo: dibujar un cuadro en 4K tarda
+  más de la mitad del fundido.
 - Dentro del mismo capítulo la lámina no cambia: solo se funde el texto.
 - Portada: nombre de la iglesia abajo a la izquierda, en serifa seminegrita, y la
   ciudad debajo. El logo va arriba del nombre, sin recolorear; solo se le
@@ -31,7 +35,8 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
 ## Panel
 
 Los colores y para qué es cada uno están en el módulo `p` de
-`crates/versebeam/src/vista.rs`. El celeste es lo que se toca o se elige; el rojo,
+`crates/versebeam/src/vista.rs`; los botones, los formularios y el dibujo de la
+proyección, en `src/vista/`. El celeste es lo que se toca o se elige; el rojo,
 lo que está en vivo; el ámbar, un problema.
 
 Los grises son los zinc del ícono: el panel y el ícono son de la misma familia.
@@ -43,6 +48,10 @@ Los grises son los zinc del ícono: el panel y el ícono son de la misma familia
   clic elige, Shift+clic extiende), el monitor «En vivo» a la derecha con
   Anterior, Siguiente y Negro, y debajo «Sigue» con «Mandar». Si no hay nada que
   seguir, esa zona no está.
+- Un botón de solo ícono dice qué hace al pasar el mouse. F1 abre todas las teclas.
+- Lo que salió bien se dice en el color del texto; el ámbar queda para problemas.
+- Todo tiene que entrar en 960×600: con la página angosta, los botones de abajo
+  quedan en ícono.
 - Cada versículo aparece una vez por zona. Los estados se dicen con una palabra en
   la cabeza del monitor, no con cajas.
 

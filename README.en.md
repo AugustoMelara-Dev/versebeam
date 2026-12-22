@@ -44,7 +44,7 @@ The interface follows the Windows language: Spanish, or English for any other (`
 
 | The operator panel | Searching while presenting |
 |---|---|
-| ![The panel: Exodus 20 on the left, what the church sees on the right](docs/panel.png) | ![Searching "ap 14:12": the panel offers Revelation 14:12 as what comes next, without touching the projector](docs/capturas/buscar.png) |
+| ![The panel: Exodus 20 on the left; on the right, what the church sees, with a highlighted phrase, and the sermon list](docs/panel.png) | ![Searching "no se turbe vuestro corazon": the panel offers John 14:1 and other verses, without touching the projector](docs/capturas/buscar.png) |
 | **Engraving background** | **Dark background** |
 | ![Revelation 21:4 over the engraving of the New Jerusalem](docs/capturas/grabado.jpg) | ![Revelation 14:12 on a dark background](docs/capturas/fondo-oscuro.png) |
 | **Light background** | **Your color or photo** |
@@ -67,6 +67,7 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 
 | Key | What it does |
 |---|---|
+| <kbd>F1</kbd> | Show every key |
 | <kbd>F5</kbd> | Start or stop presenting |
 | Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7` |
 | <kbd>Enter</kbd> | Send what comes next to the projector |
@@ -86,6 +87,13 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | <kbd>Ctrl</kbd> <kbd>B</kbd> | Swaps the first and second version |
 
 The projector only changes with Enter, ↓ ↑, Esc, F5, F6, F8, Ctrl − / Ctrl +, Ctrl T, Ctrl M (or a click on the live monitor, to highlight) and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+
+## Preparing the sermon
+
+- **Search by words.** If you don't remember the reference, type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
+- **Sermon list.** Copy the outline or the references and press **Paste references**: the app picks them out of the text and keeps them in order.
+- **Two versions.** Open a second Bible file and each verse shows in both, side by side.
+- **Highlight.** Click a word on the live monitor, or drag to another, and it is marked in yellow on the projector.
 
 ## Your logo and background
 

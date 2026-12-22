@@ -42,7 +42,7 @@
 
 | El panel del operador | Buscar mientras se presenta |
 |---|---|
-| ![El panel: a la izquierda Éxodo 20, a la derecha lo que ve la iglesia](docs/panel.png) | ![Buscando «ap 14:12»: el panel ofrece Apocalipsis 14:12 como lo próximo, sin cambiar el proyector](docs/capturas/buscar.png) |
+| ![El panel: a la izquierda Éxodo 20; a la derecha lo que ve la iglesia, con una frase resaltada, y la lista del sermón](docs/panel.png) | ![Buscando «no se turbe vuestro corazon»: el panel ofrece Juan 14:1 y otros versículos, sin cambiar el proyector](docs/capturas/buscar.png) |
 | **Fondo con grabado** | **Fondo oscuro** |
 | ![Apocalipsis 21:4 sobre el grabado de la nueva Jerusalén](docs/capturas/grabado.jpg) | ![Apocalipsis 14:12 sobre fondo oscuro](docs/capturas/fondo-oscuro.png) |
 | **Fondo claro** | **Tu color o tu foto** |
@@ -67,6 +67,7 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 
 | Tecla | Qué hace |
 |---|---|
+| <kbd>F1</kbd> | Muestra todas las teclas |
 | <kbd>F5</kbd> | Empieza o termina de presentar |
 | Escribir | Busca: `jn316`, `juan 3 16`, `Juan 3:16`, `sal 23`, `1co 13:4-7`, `judas 5` |
 | Escribir palabras | Busca un versículo por lo que dice: `no se turbe vuestro corazon` |

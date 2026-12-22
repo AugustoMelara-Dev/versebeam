@@ -66,6 +66,22 @@ pub fn tf(clave: &str, valores: &[&dyn Display]) -> String {
     s
 }
 
+/// ¿Este texto salió de esta plantilla? Con lo que sea en cada `{}`.
+pub fn sale_de(texto: &str, clave: &str) -> bool {
+    let mut partes = t(clave).split("{}");
+    let Some(mut resto) = partes.next().and_then(|p| texto.strip_prefix(p)) else { return false };
+    let mut ultima = "";
+    let mut huecos = false;
+    for p in partes {
+        let Some(i) = resto.find(p) else { return false };
+        if !p.is_empty() {
+            resto = &resto[i + p.len()..];
+        }
+        (ultima, huecos) = (p, true);
+    }
+    resto.is_empty() || (huecos && (ultima.is_empty() || texto.ends_with(ultima)))
+}
+
 /// Lo que se repite en un aviso, con los caracteres invisibles (de control,
 /// de formato o que cambian la dirección del texto) escritos por su código:
 /// metidos tal cual no se ven o dan vuelta lo que sigue.
@@ -118,8 +134,11 @@ mod pruebas {
     fn cada_clave_que_usa_el_codigo_existe() {
         let fuentes = [
             include_str!("estado.rs"),
+            include_str!("estado/preparar.rs"),
             include_str!("cita.rs"),
             include_str!("../../versebeam/src/vista.rs"),
+            include_str!("../../versebeam/src/vista/botones.rs"),
+            include_str!("../../versebeam/src/vista/formularios.rs"),
             include_str!("../../versebeam/src/app.rs"),
             include_str!("../../versebeam/src/sistema.rs"),
         ];
@@ -151,5 +170,15 @@ mod pruebas {
         assert_eq!(tf("cita.capitulos", &[&"Juan", &21]), "Juan tiene 21 capítulos.");
         assert_eq!((indice("en-US"), indice("es-HN"), indice("es"), indice("pt-BR")), (1, 0, 0, 1));
         assert_eq!((en(1, "presentar"), en(0, "presentar")), ("Present", "Presentar"));
+    }
+
+    #[test]
+    fn se_sabe_de_que_plantilla_salio() {
+        assert!(sale_de(&tf("lista.sumado", &[&"Juan 3:16"]), "lista.sumado"));
+        assert!(sale_de(&tf("aviso.biblia_nueva", &[&"Mi Biblia", &31102]), "aviso.biblia_nueva"));
+        assert!(sale_de(t("config.exportada"), "config.exportada"));
+        assert!(!sale_de(t("config.importada_acortada"), "config.importada"));
+        assert!(!sale_de(t("lista.sin_citas"), "lista.sumado"));
+        assert!(!sale_de("", "lista.sumado"));
     }
 }

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use versebeam::{
     app::{App, Msj},
-    sistema::oido::{Aviso, Voz},
+    sistema::oido::{Aviso, PIEZAS, Voz},
 };
 use versebeam_core::{
     Biblia,
@@ -41,7 +41,31 @@ fn voz_solo_cuando_se_pide_y_nunca_manda() {
     let _ = a.update(Msj::Voz(Aviso::Listo));
     assert_eq!(a.voz, Voz::Apagada);
 
+    // Una carpeta a medias no cuenta: se ofrece bajarlo otra vez.
     std::fs::create_dir_all(dir.join("voz")).expect("carpeta");
+    let _ = a.update(Msj::Microfono);
+    assert_eq!(a.voz, Voz::Pregunta);
+    // Bajar se puede cortar, y lo que venía en camino no cambia nada. (La
+    // tarea no se corre: esta prueba no usa la red.)
+    let _ = a.update(Msj::BajarVoz(true));
+    let _ = a.update(Msj::Voz(Aviso::Bajado(40)));
+    assert_eq!(a.voz, Voz::Bajando(40));
+    let _ = a.update(Msj::BajarVoz(false));
+    assert_eq!(a.voz, Voz::Apagada);
+    let _ = a.update(Msj::Voz(Aviso::Bajado(41)));
+    assert_eq!(a.voz, Voz::Apagada);
+
+    for (ruta, bytes) in PIEZAS {
+        let ruta = dir.join("voz").join(ruta);
+        std::fs::create_dir_all(ruta.parent().expect("carpeta")).expect("carpeta");
+        std::fs::File::create(ruta).and_then(|f| f.set_len(bytes)).expect("pieza");
+    }
+    // Entero pero no abre: se dice y se ofrece bajarlo.
+    let _ = a.update(Msj::Microfono);
+    let _ = a.update(Msj::Voz(Aviso::Roto("no abre".into())));
+    assert_eq!((&a.voz, a.estado.aviso.as_deref()), (&Voz::Pregunta, Some("no abre")));
+    let _ = a.update(Msj::BajarVoz(false));
+
     let _ = a.update(Msj::Microfono);
     assert_eq!(a.voz, Voz::Escuchando(String::new()));
     let _ = a.update(oido("abramos la biblia en juan catorce tres"));

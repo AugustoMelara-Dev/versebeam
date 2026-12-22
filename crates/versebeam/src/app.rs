@@ -16,7 +16,7 @@ use versebeam_core::estado::revisar_iglesia;
 use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     Biblia, color,
-    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Pantalla, Propio},
+    estado::{Confirmacion, Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Pantalla, Propio},
     icono,
     maqueta::fuentes,
     preferencias::Preferencias,
@@ -64,6 +64,8 @@ pub enum Msj {
     Clic((usize, u16), u16),
     /// El botón «Fondo»: abre o cierra los nombres.
     MenuFondo,
+    /// Abre o cierra la hoja de las teclas.
+    Teclas,
     Tecla(Key, Modifiers, window::Id),
     Modificadores(Modifiers),
     CerrarVentana(window::Id),
@@ -110,9 +112,13 @@ pub enum Msj {
     SegundaElegida(PathBuf, Result<Arc<Biblia>, String>),
     /// La segunda versión de la última vez, ya leída.
     SegundaGuardada(sistema::SegundaGuardada, Arc<Biblia>),
+    /// La segunda versión de la última vez no se pudo leer: el archivo.
+    SegundaPerdida(String),
+    /// Se abrió otra copia de la app: el operador busca esta ventana.
+    AlFrente,
     /// El botón del micrófono: pregunta, enciende o apaga.
     Microfono,
-    /// Bajar el reconocedor, o no.
+    /// Bajar el reconocedor, o no (también a mitad de la bajada).
     BajarVoz(bool),
     Voz(oido::Aviso),
     Nada,
@@ -185,6 +191,10 @@ pub struct App {
     /// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
     medir_arranque: Option<PathBuf>,
     pub voz: Voz,
+    /// Para cortar la bajada del reconocedor.
+    bajando: Option<iced::task::Handle>,
+    /// La hoja con todas las teclas está abierta (F1).
+    pub teclas: bool,
     /// Los nombres de los fondos están abiertos: cuál está marcado.
     pub menu_fondo: Option<usize>,
     /// La versión nueva, ya bajada.
@@ -258,6 +268,8 @@ impl App {
             logo_borrador: None,
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
             voz: Voz::Apagada,
+            bajando: None,
+            teclas: false,
             menu_fondo: None,
             bajada: None,
             aviso_guardar: false,
@@ -521,10 +533,19 @@ impl App {
     /// F8 para apagar. El control remoto (la ventana de proyección) sigue.
     fn tecla_en_el_panel(&mut self, k: &Key, mods: Modifiers, id: window::Id) -> Option<Mensaje> {
         let m = self.tecla(k, mods, id)?;
-        if self.proyeccion.as_ref().is_some_and(|(p, _)| *p == id) {
+        if self.es_la_proyeccion(id) {
             return Some(m);
         }
+        self.teclas = false;
         let e = &mut self.estado;
+        // La pregunta se acepta con la tecla que dice su botón.
+        if m == Mensaje::Enter && mods.command() {
+            match e.confirmar {
+                Some(Confirmacion::Duplicadas) => return Some(Mensaje::Extender),
+                Some(_) => return Some(Mensaje::Confirmar),
+                None => {}
+            }
+        }
         if e.editar_iglesia || e.confirmar.is_some() {
             return match m {
                 Mensaje::Escape => Some(m),
@@ -553,6 +574,10 @@ impl App {
         None
     }
 
+    fn es_la_proyeccion(&self, id: window::Id) -> bool {
+        self.proyeccion.as_ref().is_some_and(|(p, _)| *p == id)
+    }
+
     /// Los fondos que se pueden elegir; el propio, si hay.
     pub fn fondos(&self) -> Vec<Fondo> {
         Fondo::TODOS.into_iter().chain(self.estado.propio.map(Fondo::Propio)).collect()
@@ -573,6 +598,26 @@ impl App {
             // La página cambió entre que se dibujó y el clic.
             Msj::Clic(donde, _) if self.estado.capitulo != Some(donde) => None,
             Msj::Clic(_, n) => Some(Mensaje::Clic { versiculo: n, extender: self.shift }),
+            // Tab pasa de campo en Ajustes y en la guía (la práctica lo usa).
+            Msj::Tecla(Key::Named(Named::Tab), mods, _)
+                if self.estado.confirmar.is_none()
+                    && (self.estado.editar_iglesia || self.guia.as_ref().is_some_and(|g| g.paso != Paso::Practica)) =>
+            {
+                return iced::advanced::widget::operate(vista::PasarCampo::new(!mods.shift())).discard();
+            }
+            // F1, o cualquier tecla con la hoja abierta: Esc solo la cierra.
+            Msj::Tecla(Key::Named(Named::F1), _, id) if self.guia.is_none() && !self.es_la_proyeccion(id) => {
+                self.teclas = !self.teclas;
+                return Task::none();
+            }
+            Msj::Tecla(Key::Named(Named::Escape), _, id) if self.teclas && !self.es_la_proyeccion(id) => {
+                self.teclas = false;
+                return Task::none();
+            }
+            Msj::Teclas => {
+                self.teclas = !self.teclas;
+                return operation::focus(BUSCAR);
+            }
             // Con la guía abierta, las teclas son de la guía.
             Msj::Tecla(k, mods, id) if self.guia.is_some() => {
                 return match self.tecla(&k, mods, id) {
@@ -642,6 +687,7 @@ impl App {
                         // queda en `None` y nada la pisa.
                         Err(e) => self.estado.aviso = Some(tf("error.leer_lista", &[&e])),
                     }
+                    self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
                     self.preparar();
                     return sistema::leer_segunda();
                 }
@@ -659,7 +705,19 @@ impl App {
             }
             Msj::BajarVoz(si) if self.voz == Voz::Pregunta => {
                 self.voz = if si { Voz::Bajando(0) } else { Voz::Apagada };
-                return if si { oido::bajar() } else { Task::none() };
+                if !si {
+                    return Task::none();
+                }
+                let (tarea, cortar) = oido::bajar().abortable();
+                self.bajando = Some(cortar);
+                return tarea;
+            }
+            Msj::BajarVoz(false) if matches!(self.voz, Voz::Bajando(_)) => {
+                if let Some(cortar) = self.bajando.take() {
+                    cortar.abort();
+                }
+                self.voz = Voz::Apagada;
+                return Task::none();
             }
             Msj::BajarVoz(_) => return Task::none(),
             Msj::Voz(a) => match (a, &self.voz) {
@@ -682,7 +740,13 @@ impl App {
                     self.estado.aviso = Some(t("voz.sin_sonido").into());
                     return Task::none();
                 }
-                (oido::Aviso::Fallo(e), _) => {
+                // No abre aunque esté entero: se ofrece bajarlo otra vez.
+                (oido::Aviso::Roto(e), Voz::Escuchando(_)) => {
+                    self.voz = Voz::Pregunta;
+                    self.estado.aviso = Some(e);
+                    return Task::none();
+                }
+                (oido::Aviso::Fallo(e), Voz::Bajando(_) | Voz::Escuchando(_)) => {
                     self.voz = Voz::Apagada;
                     self.estado.aviso = Some(e);
                     return Task::none();
@@ -721,6 +785,16 @@ impl App {
                 self.segunda_guardada = Some(g);
                 self.estado.aviso = aviso;
                 Some(Mensaje::Tic(ms))
+            }
+            Msj::SegundaPerdida(nombre) => {
+                if self.estado.segunda.is_none() && !self.estado.presentando() {
+                    self.estado.aviso.get_or_insert(tf("segunda.perdida", &[&nombre]));
+                }
+                return Task::none();
+            }
+            Msj::AlFrente => {
+                let Some(id) = self.panel else { return Task::none() };
+                return window::minimize(id, false).chain(window::gain_focus(id));
             }
             Msj::BorradorNombre(t) => {
                 // Sin cortar: al guardar se acorta entre palabras, con aviso.
@@ -1246,7 +1320,11 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Msj> {
-        let mut s = vec![event::listen_with(evento), Subscription::run(sistema::vigilar_pantallas)];
+        let mut s = vec![
+            event::listen_with(evento),
+            Subscription::run(sistema::vigilar_pantallas),
+            Subscription::run(sistema::esperar_otra_copia),
+        ];
         let practica = self.guia.as_ref().is_some_and(|g| g.practica.estado.proyeccion().1.is_some());
         if practica || self.estado.proyeccion().1.is_some() {
             s.push(window::frames().map(|_| Msj::Cuadro));

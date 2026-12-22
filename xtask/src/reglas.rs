@@ -178,6 +178,20 @@ fn archivos_rs(dir: &Path, lista: &mut Vec<PathBuf>) {
     }
 }
 
+/// Las acciones de GitHub que no van por su código exacto: una etiqueta la
+/// puede mover quien se quede con la cuenta de su autor, y con ella saldría una
+/// versión nuestra cambiada.
+fn acciones_sueltas(yml: &str) -> Vec<&str> {
+    yml.lines()
+        .filter_map(|l| l.trim().trim_start_matches("- ").strip_prefix("uses:"))
+        .map(|u| u.split('#').next().unwrap_or("").trim())
+        .filter(|u| {
+            let codigo = u.split_once('@').map_or("", |(_, c)| c);
+            codigo.len() != 40 || !codigo.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+        .collect()
+}
+
 pub fn reglas(raiz: &Path) -> Result<(), String> {
     let leer = |r: &str| std::fs::read_to_string(raiz.join(r)).map_err(|e| format!("{r}: {e}"));
     let mut lista = Vec::new();
@@ -197,6 +211,12 @@ pub fn reglas(raiz: &Path) -> Result<(), String> {
         &leer("crates/versebeam-core/tests/nada_sale_por_error.rs")?,
     )?;
     fallas.extend(sin.iter().map(|v| format!("`Mensaje::{v}` no está en la prueba nada_sale_por_error")));
+    for e in std::fs::read_dir(raiz.join(".github/workflows")).map_err(|e| e.to_string())?.flatten() {
+        let nombre = format!(".github/workflows/{}", e.file_name().to_string_lossy());
+        for u in acciones_sueltas(&leer(&nombre)?) {
+            fallas.push(format!("{nombre}: `{u}` va por su código de 40 letras, no por etiqueta"));
+        }
+    }
     // Cada imagen del repo dice de dónde viene.
     let fuentes = leer("laminas/laminas.toml")?;
     for e in std::fs::read_dir(raiz.join("laminas/img")).map_err(|e| e.to_string())?.flatten() {
@@ -255,5 +275,12 @@ mod pruebas {
         assert_eq!(mensajes_sin_probar(estado, prueba), Ok(vec!["Nuevo".to_owned()]));
         assert!(mensajes_sin_probar("enum X {}", prueba).is_err());
         assert!(mensajes_sin_probar(estado, "fn x() {}").is_err());
+    }
+
+    #[test]
+    fn una_accion_por_etiqueta_se_nombra() {
+        let yml =
+            "steps:\n  - uses: a/b@v7\n  - uses: a/c@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n    uses: a/d\n";
+        assert_eq!(acciones_sueltas(yml), ["a/b@v7", "a/d"]);
     }
 }

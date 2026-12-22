@@ -12,12 +12,21 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Resaltar palabras en el proyector: con un clic en el monitor o con Ctrl M.
 - Escuchar al predicador: la app deja listo el versículo que se nombra y el operador lo manda con Enter. Corre en la computadora; el reconocedor (55 MB) se baja una vez, si se pide.
 - F8 pone negro siempre, aunque haya algo escrito o Ajustes esté abierto.
+- F1 muestra todas las teclas. Al pasar el mouse por un ícono se lee qué hace.
+- Con algo listo, el panel dice por dónde va la lista y qué viene después. «+ Lista» suma lo que está listo.
+- Desde la portada, un botón vuelve al versículo que estaba.
+- En Ajustes y en la guía, Tab pasa de un campo a otro. Ctrl Enter acepta una pregunta.
+- La bajada del reconocedor se puede cancelar, y si se corta se empieza de nuevo sin dejar nada roto.
 - Quitar una cita de la lista o vaciarla se puede deshacer.
 
 ### Cambiado
 - El fondo se elige por su nombre (botón Fondo o Ctrl T, y Enter). Antes, cambiarlo en pleno culto pasaba por el blanco.
 - Escribir reemplaza la cita que puso la app (la voz, la lista o Ctrl Z), y Esc va directo al negro si no escribiste nada.
 - La versión nueva se baja sin cerrar nada, y nunca se instala mientras se presenta.
+- La segunda versión se copia a la carpeta de la app: sigue estando aunque se mueva el archivo.
+- Abrir la app dos veces trae al frente la que ya está abierta.
+- En proyectores 4K el cambio de versículo es directo, sin fundido.
+- Buscar con errores de tecleo es más rápido.
 
 ### Arreglado
 - Con Ajustes o una pregunta abiertos, las teclas ya no cambian lo que ve la iglesia.
@@ -28,6 +37,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - La lista conserva las citas que la Reina-Valera 1909 no tiene (3 Juan 15).
 - La voz funciona si la carpeta del usuario lleva tilde o ñ.
 - Un fallo de un instante al leer los monitores ya no cierra la proyección.
+- Si se desenchufa el micrófono, la app lo dice y sigue sola cuando vuelve. Si se atrasa, descarta el audio viejo.
+- El resaltador se distingue también sobre fondo claro, y sus renglones ya no se pisan.
+- En la ventana más chica se ven los botones de abajo, el aviso de Ajustes y lo último que se oyó.
 
 ## [0.3.0] - 2026-12-21
 

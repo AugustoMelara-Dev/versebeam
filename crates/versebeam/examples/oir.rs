@@ -9,7 +9,7 @@ use versebeam_core::{Biblia, voz};
 fn main() -> Result<(), String> {
     let carpeta = std::env::args().nth(1).ok_or("Falta la carpeta con los WAV.")?;
     if !oido::instalada() {
-        oido::bajar_todo(&mut |_| {})?;
+        oido::bajar_todo(&mut |_| true)?;
     }
     let b = Biblia::rv1909();
     b.indice();

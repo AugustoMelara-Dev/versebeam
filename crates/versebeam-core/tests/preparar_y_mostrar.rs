@@ -404,3 +404,184 @@ fn un_clic_no_toca_la_pagina_que_acaba_de_cambiar_la_voz() {
     e.actualizar(Mensaje::Clic { versiculo: 5, extender: false });
     assert_eq!(listo(&e), "Juan 14:5");
 }
+
+/// Lo que la voz va oyendo, palabra por palabra, como llega del reconocedor.
+fn de_a_poco(e: &mut Estado, frase: &str) -> Vec<String> {
+    use versebeam_core::voz::parte_firme;
+    let ps: Vec<&str> = frase.split(' ').collect();
+    let mut preparo = Vec::new();
+    for n in 1..=ps.len() + 1 {
+        let oido = if n > ps.len() { Some(frase.to_owned()) } else { parte_firme(&ps[..n].join(" ")) };
+        e.actualizar(Mensaje::Tic(e.ahora + 300));
+        if let Some(o) = oido {
+            e.actualizar(Mensaje::Oido(o));
+        }
+        if e.listo.is_some() && preparo.last() != Some(&listo(e)) {
+            preparo.push(listo(e));
+        }
+    }
+    preparo
+}
+
+#[test]
+fn una_frase_a_medias_que_no_es_cita_no_prepara_nada() {
+    for f in [
+        "juan tres veces me dijo que venía mañana",
+        "mateo cinco panes y dos pescados tenía el muchacho",
+        "lucas dos semanas después volvió a la iglesia",
+        "daniel cuatro años estuvo trabajando en el campo",
+        "los hechos dos hermanos los contaron en la reunión",
+    ] {
+        assert_eq!(de_a_poco(&mut estado(), f), Vec::<String>::new(), "{f}");
+    }
+    // Las citas de verdad siguen saliendo, también antes de terminar la frase.
+    for (f, cita) in [
+        ("vamos a mateo cinco hermanos", "Mateo 5"),
+        ("leamos juan catorce", "Juan 14"),
+        ("juan catorce tres dice que en la casa", "Juan 14:3"),
+        ("romanos ocho treinta y ocho nos dice que", "Romanos 8:38"),
+        ("en mateo cinco dice bienaventurados los pobres", "Mateo 5"),
+    ] {
+        assert_eq!(de_a_poco(&mut estado(), f), [cita], "{f}");
+    }
+}
+
+/// Una frase larguísima con palabras que la Biblia no tiene trababa el panel.
+#[test]
+fn una_frase_larga_no_traba() {
+    let raras: Vec<String> = (0..20).map(|i| format!("zarpandelo{}tuk", (b'a' + i) as char)).collect();
+    let frase: Vec<String> =
+        (0..131).map(|i| if i % 6 == 0 { raras[(i / 6) % 20].clone() } else { "caminando".into() }).collect();
+    let frase = frase.join(" ");
+    let mut e = estado();
+    // La mejor de tres: otras pruebas corren al mismo tiempo.
+    let ms = (0..3)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            e.actualizar(Mensaje::Oido(frase.clone()));
+            t.elapsed().as_millis()
+        })
+        .min()
+        .unwrap();
+    println!("{ms} ms");
+    assert!(ms < 100, "{ms} ms");
+}
+
+#[test]
+fn tocar_un_versiculo_se_ve_tambien_en_el_buscador() {
+    let mut e = estado();
+    e.actualizar(Mensaje::Escribir("jn 3 17".into()));
+    e.actualizar(Mensaje::Clic { versiculo: 20, extender: false });
+    assert_eq!((listo(&e), e.consulta.as_str()), ("Juan 3:20".into(), "Juan 3:20"));
+    e.actualizar(Mensaje::Clic { versiculo: 21, extender: true });
+    assert_eq!((listo(&e), e.consulta.as_str()), ("Juan 3:20-21".into(), "Juan 3:20-21"));
+    // Cambiar de versión no vuelve a lo que se había escrito antes.
+    e.actualizar(Mensaje::SegundaLeida(Ok(Arc::new(Biblia::rv1909()))));
+    e.actualizar(Mensaje::Intercambiar);
+    assert_eq!(listo(&e), "Juan 3:20-21");
+}
+
+#[test]
+fn esc_cancela_primero_la_pregunta() {
+    let mut e = estado();
+    mandar(&mut e, "jn 3:16");
+    e.actualizar(Mensaje::Escribir("sal 23".into()));
+    e.actualizar(Mensaje::Presentar);
+    assert!(e.confirmar.is_some());
+    e.actualizar(Mensaje::Escape);
+    assert_eq!((e.confirmar, e.consulta.as_str()), (None, "sal 23"));
+    assert_eq!(al_aire(&e), "Juan 3:16");
+}
+
+#[test]
+fn desde_la_portada_se_vuelve_al_versiculo() {
+    use versebeam_core::estado::Iglesia;
+    let mut e = estado();
+    e.iglesia = Some(Iglesia { nombre: "Iglesia Central".into(), ciudad: "Tela".into() });
+    // Sin nada antes, F6 otra vez deja la portada.
+    e.actualizar(Mensaje::Portada);
+    e.actualizar(Mensaje::Portada);
+    assert!(matches!(e.visible(), Some(Cuadro::Portada(_))));
+    mandar(&mut e, "jn 3:16");
+    e.actualizar(Mensaje::Portada);
+    assert!(matches!(e.visible(), Some(Cuadro::Portada(_))));
+    e.actualizar(Mensaje::Portada);
+    assert_eq!(al_aire(&e), "Juan 3:16");
+    // En negro, F6 muestra la portada: no salta al versículo.
+    e.actualizar(Mensaje::Portada);
+    e.actualizar(Mensaje::Negro);
+    e.actualizar(Mensaje::Portada);
+    assert!(matches!(e.visible(), Some(Cuadro::Portada(_))));
+}
+
+#[test]
+fn pegar_dos_veces_no_duplica() {
+    let mut e = estado();
+    e.actualizar(Mensaje::PegarLista("Salmos 1:1".into()));
+    for _ in 0..2 {
+        e.actualizar(Mensaje::PegarLista("Juan 3:16; Salmos 23".into()));
+        assert_eq!(e.lista.len(), 3);
+    }
+    let aviso = e.aviso.clone().unwrap_or_default();
+    assert!(aviso.contains("ya est"), "no avisó: {aviso:?}");
+    // La misma cita más adelante en el sermón sí se puede repetir.
+    e.actualizar(Mensaje::PegarLista("Salmos 1:1".into()));
+    assert_eq!(e.lista.len(), 4);
+}
+
+/// La segunda versión puede ocupar más pantallas: la primera se repite, y las
+/// palabras marcadas siguen siendo las mismas.
+#[test]
+fn la_marca_queda_aunque_la_segunda_version_siga() {
+    let mut e = estado();
+    let larga = "palabra ".repeat(240);
+    let b = Biblia::leer_texto(&format!("#nombre: Larga\nJuan 3:16\t{larga}\n")).unwrap();
+    e.actualizar(Mensaje::SegundaLeida(Ok(Arc::new(b))));
+    mandar(&mut e, "jn 3:16");
+    e.actualizar(Mensaje::Resaltar(Some((1, 3))));
+    let ver = |e: &Estado| match e.visible() {
+        Some(Cuadro::Diapositiva(d)) => (d.parte, d.partes, d.marcas.iter().map(|m| m.marcado.texto.clone()).collect()),
+        otro => panic!("{otro:?}"),
+    };
+    let (parte, partes, marcadas): (usize, usize, Vec<String>) = ver(&e);
+    assert!(parte == 0 && partes > 1 || !marcadas.is_empty(), "{parte} {partes}");
+    assert_eq!(marcadas.join(" "), "de tal manera");
+    e.actualizar(Mensaje::Siguiente);
+    assert_eq!(ver(&e).2.join(" "), "de tal manera", "se perdió la marca");
+    // Marcar de nuevo no salta a otra pantalla.
+    let otra = |e: &Estado| match e.visible() {
+        Some(Cuadro::Diapositiva(d)) => d.otra.as_ref().map(|o| o.texto()),
+        _ => None,
+    };
+    let antes = otra(&e);
+    e.actualizar(Mensaje::Resaltar(Some((0, 1))));
+    assert_eq!(otra(&e), antes);
+    assert_eq!(ver(&e).2.join(" "), "Porque de");
+}
+
+/// En 4K un cuadro tarda más de la mitad de la transición: el cambio va
+/// directo, sin saltos.
+#[test]
+fn en_4k_el_cambio_va_directo() {
+    for (ancho, alto, fluida) in [(1920, 1080, true), (2560, 1440, true), (3840, 2160, false)] {
+        let mut e = Estado::new(std::sync::Arc::new(versebeam_core::Biblia::rv1909()));
+        let lista = [(1, 1366, 768), (2, ancho, alto)].map(|(id, ancho, alto)| versebeam_core::estado::Pantalla {
+            id,
+            x: 0,
+            y: 0,
+            ancho,
+            alto,
+            escala: 1.0,
+        });
+        let p = versebeam_core::estado::Pantallas { lista: lista.into(), duplicadas: false, panel: Some(1) };
+        e.actualizar(Mensaje::Pantallas(p));
+        e.actualizar(Mensaje::Presentar);
+        for cita in ["jn 3:16", "jn 3:17"] {
+            e.actualizar(Mensaje::Tic(e.ahora + 2000));
+            e.actualizar(Mensaje::Escribir(cita.into()));
+            e.actualizar(Mensaje::Enter);
+        }
+        e.actualizar(Mensaje::Tic(e.ahora + 50));
+        assert_eq!(e.proyeccion().1.is_some(), fluida, "{ancho}×{alto}");
+    }
+}

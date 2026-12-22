@@ -125,6 +125,7 @@
   .numero span { color: var(--celeste); }
   .carta.grande { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; }
   .secuencia { display: grid; gap: 8px; font-family: var(--mono); font-size: 14px; }
+  .secuencia span { flex: none; }
   .secuencia div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 8px; background: var(--negro); border: 1px solid var(--linea); color: var(--tenue); }
   .secuencia b { color: var(--blanco); font-weight: 400; }
   .secuencia span { white-space: nowrap; }
@@ -305,6 +306,26 @@
           <p>El panel queda en la laptop y la proyección en el proyector. Si se suelta el cable, vuelve en negro.</p>
         </div>
         <div class="carta media">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg></div>
+          <h3>Busca por lo que dice</h3>
+          <p>¿No te acordás de la cita? Escribí <code>no se turbe vuestro corazon</code> y elegí. Sin acentos y con errores de tecleo.</p>
+        </div>
+        <div class="carta media">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></svg></div>
+          <h3>La lista del sermón</h3>
+          <p>Pegá el bosquejo del predicador: la app saca las citas y las deja en orden, para pasar de una a otra con Ctrl ↓.</p>
+        </div>
+        <div class="carta media">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></div>
+          <h3>Escucha al predicador</h3>
+          <p>Si lo pedís, oye «Juan catorce, tres» y lo deja listo. Nunca lo manda solo: hace falta tu Enter. El audio no sale de la computadora.</p>
+        </div>
+        <div class="carta media">
+          <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg></div>
+          <h3>Dos versiones y resaltador</h3>
+          <p>El versículo en dos Biblias, lado a lado. Y un clic en una palabra la marca en amarillo en el proyector.</p>
+        </div>
+        <div class="carta media">
           <div class="icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 9h4"/><path d="M12 7v5"/><path d="M14 22v-4a2 2 0 0 0-4 0v4"/><path d="M18 22V5.62a1 1 0 0 0-.55-.89l-4.9-2.45a1 1 0 0 0-.9 0L6.55 4.73a1 1 0 0 0-.55.9V22"/><path d="m18 7 3.45 1.72a1 1 0 0 1 .55.9V21a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9.62a1 1 0 0 1 .55-.9L6 7"/></svg></div>
           <h3>Con el nombre de tu iglesia</h3>
           <p>F6 muestra una portada con el nombre, la ciudad y el logo, en casi cualquier formato. El logo puede ir chico en una esquina de cada versículo.</p>
@@ -320,12 +341,13 @@
 
   <section id="panel">
     <div class="ancho dos">
-      <div class="vitrina"><img src="img/buscar.webp" width="1366" height="768" loading="lazy" alt="El panel del operador buscando «sal23»: a la izquierda Juan 3, a la derecha lo que está en vivo y Salmos 23 como lo próximo"></div>
+      <div class="vitrina"><img src="img/buscar.webp" width="1366" height="768" loading="lazy" alt="El panel del operador buscando «no se turbe vuestro corazon»: a la izquierda Éxodo 20, a la derecha lo que está en vivo y los versículos encontrados"></div>
       <div>
         <div class="rotulo">El panel</div>
         <h2>Todo a la vista del operador.</h2>
         <p style="color:var(--tenue);font-size:19px">A la izquierda, el capítulo entero. A la derecha, lo que ve la iglesia y lo que sigue. Funciona con el teclado y con el control remoto del proyector.</p>
         <ul class="teclas">
+          <li><kbd>F1</kbd>Todas las teclas</li>
           <li><kbd>F5</kbd>Empieza o termina de presentar</li>
           <li><kbd>Enter</kbd>Manda lo que sigue</li>
           <li><kbd>↓ ↑</kbd>Versículo siguiente o anterior</li>

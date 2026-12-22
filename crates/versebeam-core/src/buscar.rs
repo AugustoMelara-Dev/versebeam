@@ -4,7 +4,7 @@
 //! Cada palabra vale según lo rara que es (idf). Gana el versículo que junta
 //! más valor, y entre parecidos el que las tiene seguidas y en orden.
 
-use crate::{Biblia, cita::Pasaje, cita::distancia, libros::normalizar};
+use crate::{Biblia, cita::Pasaje, cita::distancia_hasta, libros::normalizar};
 use std::collections::HashMap;
 
 /// Palabras de la búsqueda que se miran.
@@ -64,12 +64,21 @@ pub(crate) fn como_suena(p: &str) -> String {
         .collect()
 }
 
+#[derive(Debug)]
+struct Palabra {
+    texto: Box<str>,
+    /// `como_suena`, ya hecho: comparar con las 28.000 tardaba 30 ms.
+    suena: Box<str>,
+    letras: usize,
+    en: Vec<u32>,
+}
+
 /// En qué versículos está cada palabra.
 #[derive(Debug, Default)]
 pub struct Indice {
     versos: Vec<(u8, u16, u16)>,
     /// Ordenado: permite buscar por comienzo.
-    vocabulario: Vec<(Box<str>, Vec<u32>)>,
+    vocabulario: Vec<Palabra>,
 }
 
 impl Indice {
@@ -90,23 +99,29 @@ impl Indice {
                 }
             }
         }
-        let mut vocabulario: Vec<_> = mapa.into_iter().map(|(p, v)| (p.into_boxed_str(), v)).collect();
-        vocabulario.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let palabra = |(p, en): (String, _)| Palabra {
+            suena: como_suena(&p).into(),
+            letras: p.chars().count(),
+            texto: p.into(),
+            en,
+        };
+        let mut vocabulario: Vec<_> = mapa.into_iter().map(palabra).collect();
+        vocabulario.sort_unstable_by(|a, b| a.texto.cmp(&b.texto));
         Self { versos, vocabulario }
     }
 
     fn exacta(&self, p: &str) -> Option<usize> {
-        self.vocabulario.binary_search_by(|(q, _)| (**q).cmp(p)).ok()
+        self.vocabulario.binary_search_by(|q| (*q.texto).cmp(p)).ok()
     }
 
     fn que_empiezan(&self, p: &str) -> std::ops::Range<usize> {
-        let desde = self.vocabulario.partition_point(|(q, _)| **q < *p);
-        let largo = self.vocabulario[desde..].partition_point(|(q, _)| q.starts_with(p));
+        let desde = self.vocabulario.partition_point(|q| *q.texto < *p);
+        let largo = self.vocabulario[desde..].partition_point(|q| q.texto.starts_with(p));
         desde..desde + largo
     }
 
     /// Qué palabras de la Biblia pueden ser `p`, y cuánto vale cada una (0 a 1).
-    fn formas(&self, p: &str, a_medio_escribir: bool) -> Vec<(usize, f32)> {
+    fn formas(&self, p: &str, a_medio_escribir: bool, con_errores: bool) -> Vec<(usize, f32)> {
         let mut f: Vec<(usize, f32)> = self.exacta(p).map(|i| (i, 1.0)).into_iter().collect();
         for (dicha, escrita) in EQUIVALEN {
             if dicha == p {
@@ -128,24 +143,21 @@ impl Indice {
         }
         // «amaba» por «amó»: otra terminación de la misma palabra.
         let raiz: String = p.chars().take((n - n / 3).max(4)).collect();
-        f.extend(
-            self.que_empiezan(&raiz)
-                .filter(|&i| self.vocabulario[i].0.chars().count().abs_diff(n) <= 3)
-                .map(|i| (i, 0.7)),
-        );
-        if f.is_empty() {
+        f.extend(self.que_empiezan(&raiz).filter(|&i| self.vocabulario[i].letras.abs_diff(n) <= 3).map(|i| (i, 0.7)));
+        if f.is_empty() && con_errores {
             let tope = if n >= 8 { 2 } else { 1 };
             let suena = como_suena(p);
-            f.extend((0..self.vocabulario.len()).filter_map(|i| {
-                let q = &*self.vocabulario[i].0;
-                if q.chars().count().abs_diff(n) > 2 {
+            let largo = suena.chars().count();
+            f.extend(self.vocabulario.iter().enumerate().filter_map(|(i, q)| {
+                if q.letras.abs_diff(n) > 2 {
                     return None;
                 }
-                let otra = como_suena(q);
-                if otra == suena {
+                if *q.suena == *suena {
                     return Some((i, 0.8));
                 }
-                (distancia(&suena, &otra) <= tope).then_some((i, 0.65))
+                // Más letras de diferencia que errores: no hace falta comparar.
+                (q.suena.chars().count().abs_diff(largo) <= tope && distancia_hasta(&suena, &q.suena, tope) <= tope)
+                    .then_some((i, 0.65))
             }));
         }
         f
@@ -153,12 +165,18 @@ impl Indice {
 
     /// Los versículos que mejor responden a lo escrito, el mejor primero.
     pub fn buscar(&self, b: &Biblia, texto: &str, cuantos: usize) -> Vec<Pasaje> {
-        self.con_valor(b, texto, cuantos).into_iter().map(|(p, _)| p).collect()
+        self.con_valor(b, texto, cuantos, true).into_iter().map(|(p, _)| p).collect()
+    }
+
+    /// Lo mismo para una frase oída, con el valor de cada uno. El reconocedor
+    /// no comete errores de dedo: no se buscan, que es lo que más tarda.
+    pub fn dicho(&self, b: &Biblia, texto: &str, cuantos: usize) -> Vec<(Pasaje, f32)> {
+        self.con_valor(b, texto, cuantos, false)
     }
 
     /// Como `buscar`, con el valor de cada uno: 1 es que está todo, y hasta 1,5
     /// si además está seguido y en orden.
-    pub fn con_valor(&self, b: &Biblia, texto: &str, cuantos: usize) -> Vec<(Pasaje, f32)> {
+    fn con_valor(&self, b: &Biblia, texto: &str, cuantos: usize, con_errores: bool) -> Vec<(Pasaje, f32)> {
         let mut pedidas = palabras(texto);
         pedidas.truncate(MAX_PALABRAS);
         if pedidas.iter().map(|p| p.chars().count()).max().unwrap_or(0) < 3 || self.versos.is_empty() {
@@ -177,18 +195,18 @@ impl Indice {
                 continue;
             }
             ya.push(p);
-            let formas = self.formas(p, en_curso && k + 1 == pedidas.len());
-            let veces = formas.iter().map(|&(i, _)| self.vocabulario[i].1.len()).sum();
+            let formas = self.formas(p, en_curso && k + 1 == pedidas.len(), con_errores);
+            let veces = formas.iter().map(|&(i, _)| self.vocabulario[i].en.len()).sum();
             // Una palabra que esta Biblia no tiene pesa como una poco común.
             let peso = if formas.is_empty() { idf(300) } else { idf(veces) };
             valor += peso;
             for &(i, f) in &formas {
-                for &n in &self.vocabulario[i].1 {
+                for &n in &self.vocabulario[i].en {
                     esta[n as usize] = esta[n as usize].max(peso * f);
                 }
             }
             for &(i, _) in &formas {
-                for &n in &self.vocabulario[i].1 {
+                for &n in &self.vocabulario[i].en {
                     suma[n as usize] += std::mem::take(&mut esta[n as usize]);
                 }
             }

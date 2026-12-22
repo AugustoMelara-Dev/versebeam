@@ -27,6 +27,9 @@ fn main() -> ExitCode {
     let resultado = match args.first().map(String::as_str) {
         None => {
             sistema::elegir_idioma();
+            if !sistema::unica() {
+                return ExitCode::SUCCESS;
+            }
             return app::correr().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
         }
         Some("--captura") => captura::captura(&args),

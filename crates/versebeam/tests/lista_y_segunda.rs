@@ -52,11 +52,36 @@ fn la_lista_y_la_segunda_version_siguen_al_volver_a_abrir() {
     assert_eq!(b.estado.segunda.as_ref().map(|s| s.nombre.as_str()), Some("Reina-Valera 1909"));
     assert!(!b.estado.doble);
 
+    // El archivo estaba en una memoria USB: vuelve de la copia propia.
+    let texto = "#nombre: Versión de prueba\nJuan 3:16\tTexto de prueba.\n";
+    let leida = || sistema::segunda_guardada().expect("hay una guardada");
+    std::fs::write(dir.join("otra.txt"), texto).expect("usb");
+    assert_eq!(leida().expect("del archivo").1.nombre, "Versión de prueba");
+    std::fs::remove_file(dir.join("otra.txt")).expect("sin usb");
+    let (g, b2) = leida().expect("de la copia");
+    assert_eq!((b2.nombre.as_str(), g.primera), ("Versión de prueba", true));
+    // Sin la copia ni el archivo se dice cuál falta.
+    std::fs::remove_file(dir.join("segunda-biblia.txt")).expect("copia");
+    assert_eq!(leida().map(|_| ()), Err("otra.txt".to_owned()));
+    let mut c = abrir();
+    let _ = c.update(Msj::SegundaPerdida("otra.txt".into()));
+    assert!(c.estado.aviso.as_deref().is_some_and(|a| a.contains("otra.txt")), "{:?}", c.estado.aviso);
+    assert!(dir.join("segunda.txt").exists(), "olvidó cuál era");
+    sistema::copiar_segunda(texto.as_bytes());
+
     // Vaciar y quitar también se guardan.
     let _ = b.update(Msj::Estado(Mensaje::VaciarLista));
     let _ = b.update(Msj::Estado(Mensaje::QuitarSegunda));
-    assert!(!dir.join("segunda.txt").exists());
+    assert!(!dir.join("segunda.txt").exists() && !dir.join("segunda-biblia.txt").exists());
     assert!(abrir().estado.lista.is_empty());
+
+    // Lo escrito mientras se leía la Biblia ya se ve chico al terminar, sin
+    // esperar otra tecla.
+    let mut d = App::new(Estado::new(Arc::new(Biblia::vacia("Reina-Valera 1909"))));
+    d.preferencias = Some(Preferencias::default());
+    let _ = d.update(Msj::Estado(Mensaje::Escribir("jn316".into())));
+    let _ = d.update(Msj::BibliaLista(Arc::new(Biblia::rv1909())));
+    assert!(d.estado.listo.is_some() && d.listo.is_some(), "«Sigue» quedó sin dibujo");
 
     // Una instancia de prueba o de captura no guarda nada.
     let mut c = App::new(Estado::new(Arc::new(Biblia::rv1909())));

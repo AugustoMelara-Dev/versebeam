@@ -79,15 +79,25 @@ fn sigue_el_tema(antes: &[String]) -> bool {
     antes.last().is_none_or(|p| NEUTRAS.contains(&p.as_str())) && !cerca.iter().any(|p| LIBRO.contains(&p.as_str()))
 }
 
+/// Lo que se dice después de nombrar un capítulo entero («Mateo cinco dice…»).
+/// Con cualquier otra cosa detrás, el número puede contarla: «Juan tres veces».
+fn sigue_a_un_capitulo(p: &str) -> bool {
+    matches!(p, "dice" | "dicen" | "nos" | "habla" | "donde" | "cuando" | "leemos" | "leamos" | "encontramos")
+}
+
 /// La parte de una frase a medio decir que ya no va a cambiar: sin las dos
 /// últimas palabras, y nada si justo ahí se está diciendo un número («ocho
-/// treinta… y ocho»).
+/// treinta… y ocho») o todavía no se sabe qué cuenta («Juan tres… veces»).
 pub fn parte_firme(a_medias: &str) -> Option<String> {
     let ps: Vec<&str> = a_medias.split_whitespace().collect();
     let firmes = ps.len().checked_sub(2)?;
     let sigue = palabras(ps[firmes]).concat();
     let en_medio = numero(std::slice::from_ref(&sigue)).is_some()
         || matches!(sigue.as_str(), "y" | "al" | "del" | "hasta" | "capitulo" | "versiculo" | "versiculos" | "verso");
+    // Después de «Mateo cinco hermanos» también puede venir cualquier cosa.
+    let ultima = ps.get(firmes.wrapping_sub(1)).map(|p| palabras(p).concat()).unwrap_or_default();
+    let cuenta = numero(std::slice::from_ref(&ultima)).is_some() || ultima == "hermanos";
+    let en_medio = en_medio || cuenta && !sigue_a_un_capitulo(&sigue);
     (firmes >= 2 && !en_medio).then(|| ps[firmes.saturating_sub(14)..firmes].join(" "))
 }
 
@@ -148,7 +158,12 @@ fn cita_dicha(ps: &[String], tema: Option<(usize, u16)>, b: &Biblia) -> Option<(
     };
     let Some(v) = desde else {
         // «Juan tres veces» no es Juan 3.
-        let claro = dijo_capitulo || LIBROS[l].codigo == "PSA" || fin == ps.len();
+        let despues = match &ps[fin..] {
+            [] => true,
+            [p] if p == "hermanos" => true,
+            [p, ..] => sigue_a_un_capitulo(p),
+        };
+        let claro = dijo_capitulo || LIBROS[l].codigo == "PSA" || despues;
         let entero = leer(format!("{nombre} {c}")).filter(|_| claro);
         // «Juan veinte, ocho» suena igual que «Juan veintiocho».
         let partido = || (c > 20 && c < 100 && c % 10 > 0).then(|| leer(format!("{nombre} {}:{}", c - c % 10, c % 10)));
@@ -261,7 +276,7 @@ fn frase_dicha(ps: &[String], b: &Biblia) -> Option<Pasaje> {
         .filter_map(|i| {
             // El espacio final dice que la última palabra está entera.
             let trozo = ps[i..ps.len().min(i + VENTANA)].join(" ") + " ";
-            let hay = b.indice().con_valor(b, &trozo, 2);
+            let hay = b.indice().dicho(b, &trozo, 2);
             let (p, v) = *hay.first()?;
             // Dos versículos que dicen lo mismo («Pedid, y se os dará»):
             // no está claro de cuál se habla.

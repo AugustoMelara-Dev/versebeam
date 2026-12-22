@@ -22,6 +22,23 @@ use versebeam_core::{
 /// Píxeles que pueden diferir (bordes suavizados entre procesadores).
 const TOLERANCIA: f64 = 0.002;
 
+/// Lo mismo en un cuadrado de `ZONA` píxeles: un botón que falta es poco en
+/// toda la captura, pero mucho ahí.
+const TOLERANCIA_ZONA: f64 = 0.06;
+const ZONA: u32 = 48;
+
+/// La parte que cambió en la zona que más cambió, y dónde está.
+fn peor_zona(a: &[u8], b: &[u8], ancho: u32) -> (f64, u32, u32) {
+    let mut zonas = std::collections::HashMap::<(u32, u32), u32>::new();
+    for (i, (x, y)) in (0u32..).zip(a.chunks(4).zip(b.chunks(4))) {
+        if x.iter().zip(y).any(|(p, q)| p.abs_diff(*q) > 24) {
+            *zonas.entry((i % ancho / ZONA, i / ancho / ZONA)).or_default() += 1;
+        }
+    }
+    let peor = zonas.into_iter().max_by_key(|(_, n)| *n).unwrap_or_default();
+    (f64::from(peor.1) / f64::from(ZONA * ZONA), peor.0.0 * ZONA, peor.0.1 * ZONA)
+}
+
 fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/capturas")
 }
@@ -93,13 +110,20 @@ fn comparar_con(archivo: &Path, referencia: &Path, nombre: &str, aceptar: bool) 
     let distintos =
         a.2.chunks(4).zip(b.2.chunks(4)).filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > 24)).count();
     let parte = distintos as f64 / f64::from(a.0 * a.1);
-    if parte > TOLERANCIA {
+    let zona = peor_zona(&a.2, &b.2, a.0);
+    if parte > TOLERANCIA || zona.0 > TOLERANCIA_ZONA {
         if aceptar {
             std::fs::copy(archivo, referencia).map_err(|e| e.to_string())?;
             println!("{nombre}: referencia reemplazada ({:.2} % de los píxeles).", parte * 100.0);
             return Ok(());
         }
-        return Err(format!("{nombre}: cambió el {:.2} % de los píxeles (ver {}).", parte * 100.0, archivo.display()));
+        let (peor, x, y) = zona;
+        return Err(format!(
+            "{nombre}: cambió el {:.2} % de los píxeles, y el {:.0} % cerca de ({x}, {y}) (ver {}).",
+            parte * 100.0,
+            peor * 100.0,
+            archivo.display()
+        ));
     }
     Ok(())
 }
@@ -1154,6 +1178,30 @@ fn capturas_el_panel_mas_chico_es_el_de_la_ventana_y_el_titulo_entra() {
     }
 }
 
+/// Un ícono que falta en una captura grande se nota, aunque sea menos del
+/// 0,2 % de los píxeles. El borde suavizado de otra computadora, no.
+#[test]
+fn capturas_un_boton_que_falta_es_falla() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/capturas-zonas");
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let (nueva, referencia) = (d.join("nueva.png"), d.join("ref.png"));
+    let pintar = |ruta: &Path, es: &dyn Fn(u32, u32) -> bool| {
+        let px: Vec<u8> = (0..1536 * 2732u32)
+            .flat_map(|i| if es(i % 2732, i / 2732) { [200, 200, 200, 255] } else { [24, 24, 27, 255] })
+            .collect();
+        versebeam::captura::guardar_png(ruta, &px, 2732, 1536).unwrap();
+    };
+    pintar(&nueva, &|_, _| false);
+    // Un ícono de 36 × 36 de trazo fino.
+    pintar(&referencia, &|x, y| (1000..1036).contains(&x) && (800..836).contains(&y) && (x + y) % 6 < 2);
+    assert!(comparar_con(&nueva, &referencia, "ícono", false).is_err(), "pasó una captura sin el ícono");
+    // Un renglón de bordes: un píxel de cada veinte.
+    pintar(&referencia, &|x, y| y % 40 < 20 && (x * 7 + y * 13) % 20 == 0 && x < 100);
+    assert_eq!(comparar_con(&nueva, &referencia, "bordes", false), Ok(()));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// `cargo xtask capturas --nuevas` acepta lo que cambió (CONTRIBUTING): la
 /// referencia distinta se reemplaza por la captura nueva, y sin `--nuevas`
 /// la diferencia es una falla.
@@ -1257,7 +1305,8 @@ fn capturas_la_marca_se_ve_con_cualquier_fondo() {
         mandar(&mut e, "jn 3:16");
         let amarillos = |e: &mut Ensayo| {
             let (px, w, _) = e.proyeccion();
-            let es = |p: &[u8]| p[..3] == [0xF5, 0xD7, 0x7A];
+            let debe = if fondo == Fondo::Claro { [0xFF, 0xC1, 0x07] } else { [0xF5, 0xD7, 0x7A] };
+            let es = |p: &[u8]| p[..3] == debe;
             let en: Vec<(u32, u32)> =
                 (0u32..).zip(px.chunks(4)).filter(|(_, p)| es(p)).map(|(i, _)| (i % w, i / w)).collect();
             let x = (en.iter().map(|p| p.0).min(), en.iter().map(|p| p.0).max());
@@ -1271,8 +1320,8 @@ fn capturas_la_marca_se_ve_con_cualquier_fondo() {
         let Some(Cuadro::Diapositiva(d)) = e.app.estado.visible() else { panic!("{fondo:?}") };
         let [m] = &d.marcas[..] else { panic!("{fondo:?}: {:?}", d.marcas) };
         let (aire, x) = (d.tam * 0.12, &m.marcado);
-        let alto = d.tam * 1.2;
-        let arriba = x.y + (d.alto_linea - alto) / 2.0;
+        let alto = d.tam * 1.24;
+        let arriba = x.y + (d.alto_linea - alto) / 2.0 + d.tam * 0.06;
         let bien = [(x0, x.x - aire), (x1, x.x + x.ancho + aire), (y0, arriba), (y1, arriba + alto)];
         for (hay, debe) in bien {
             assert!((hay as f32 - debe).abs() <= 3.0, "{fondo:?}: la marca está corrida: {hay} y va en {debe}");
@@ -1314,8 +1363,10 @@ fn capturas_mandar_entero_en_la_ventana_mas_chica() {
     for aviso in [None, Some("Un aviso largo, de los que ocupan tres renglones al lado del buscador del panel.")] {
         e.app.estado.aviso = aviso.map(str::to_owned);
         let (px, w, h) = e.panel();
-        // El botón claro, en la mitad de la derecha, debajo del monitor.
-        let x = w * 9 / 10;
+        // El botón claro, debajo del monitor: justo a la izquierda de su letra.
+        let mut sim = Simulator::with_size(ajustes(), Size::new(960.0, 600.0), vista::panel(&e.app));
+        let x = (sim.find("Mandar").expect("Mandar").bounds().x - 4.0) as u32 * w / 960;
+        drop(sim);
         let claro = |y: u32| px[((y * w + x) * 4) as usize..][..3].iter().all(|c| *c > 0xD0);
         let filas: Vec<u32> = (h / 2..h).filter(|y| claro(*y)).collect();
         let escala = h as f32 / 600.0;
@@ -1343,5 +1394,31 @@ fn capturas_fondos_y_deshacer() {
     let _ = e.app.update(Msj::Estado(Mensaje::VaciarLista));
     assert!(textos(&e, &["Lista vaciada.", "Deshacer"]).iter().all(|x| *x));
     r.push(sacar_panel(&mut e, "preparar-deshacer"));
+    revisar_todo(r);
+}
+
+/// La hoja de las teclas, la pregunta con su tecla, y el panel más chico con
+/// la lista, algo listo y dos versiones.
+#[test]
+fn capturas_teclas_pregunta_y_lista_con_algo_listo() {
+    let _t = turno();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "jn 3:16");
+    let _ = e.app.update(Msj::Teclas);
+    let mut r = vec![sacar_panel(&mut e, "panel-teclas")];
+    let _ = e.app.update(Msj::Teclas);
+    e.enviar(Mensaje::Presentar);
+    r.push(sacar_panel(&mut e, "panel-pregunta"));
+    e.enviar(Mensaje::Cancelar);
+    e.enviar(Mensaje::PegarLista("Juan 14:1-3\nSalmos 23\nHebreos 4:9\nApocalipsis 14:12".into()));
+    e.enviar(Mensaje::DeLaLista(1));
+    r.push(sacar_panel(&mut e, "preparar-lista-y-listo"));
+    let mut otra = Biblia::rv1909();
+    otra.nombre = "Segunda versión larga de prueba".into();
+    e.enviar(Mensaje::SegundaLeida(Ok(Arc::new(otra))));
+    e.app.voz = Voz::Escuchando("abramos la biblia en juan catorce tres".into());
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
+    r.push(sacar_panel(&mut e, "panel-minimo-lista"));
     revisar_todo(r);
 }

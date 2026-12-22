@@ -24,6 +24,19 @@ use versebeam_core::{
     maqueta::{Estilo, Linea, Portada},
 };
 
+mod botones;
+mod formularios;
+mod lienzo;
+mod operaciones;
+
+pub(crate) use botones::{Tipo, boton, estilo, fondo};
+use botones::{boton_ancho, boton_solo, colores_boton, con_ayuda, linea};
+use formularios::{MARGEN_BARRA, ajustes, confirmacion, teclas};
+pub(crate) use formularios::{campo, color_aviso, elegir_propio, previa};
+use lienzo::con;
+pub use lienzo::{Lienzo, Opacidades, franja, mismo_fondo, opacidades, proyeccion};
+pub use operaciones::{AlVersiculo, PasarCampo};
+
 pub const SANS: Font = Font::with_name("Source Sans 3");
 pub(crate) const SANS_SEMI: Font = Font { weight: Weight::Semibold, ..SANS };
 const SERIF: Font = Font::with_name("Source Serif 4 Subhead");
@@ -45,6 +58,8 @@ pub mod p {
     pub const TINTA: Color = c(0xE4E4E7);
     /// Atajos, nombre de la Biblia, ayudas.
     pub const TENUE: Color = c(0xA1A1AA);
+    /// El ejemplo de un campo vacío: 4,5 a 1 contra `CAMPO`.
+    pub const AYUDA: Color = c(0x82828B);
     /// «En vivo» y el número del versículo al aire.
     pub const VIVO: Color = c(0xE8483F);
     /// Lo que sigue, en la página: gris neutro, sin azul.
@@ -53,7 +68,8 @@ pub mod p {
     pub const ENCIMA: Color = c(0x27272A);
     /// La caja de búsqueda y los campos.
     pub const CAMPO: Color = c(0x0B0B0D);
-    pub const CAMPO_BORDE: Color = c(0x52525B);
+    /// Bordes de campos y botones: 3 a 1 contra la página y la barra.
+    pub const CAMPO_BORDE: Color = c(0x71717A);
     /// El celeste de la marca (los cuadritos de luz del ícono): foco y lo marcado.
     pub const CELESTE: Color = c(0x1EC8F0);
     pub const SOBRE_CLARO: Color = c(0x15181A);
@@ -67,6 +83,8 @@ pub mod p {
     pub const LETRA_DIA: Color = c(0x12171C);
     /// El resaltador: detrás de las palabras marcadas, que van en `SOBRE_CLARO`.
     pub const MARCA: Color = c(0xF5D77A);
+    /// Sobre blanco aquel casi no se nota.
+    pub const MARCA_DIA: Color = c(0xFFC107);
 }
 
 pub fn tema_iced() -> Theme {
@@ -132,6 +150,7 @@ fn icono_svg(nombre: &str) -> &'static [u8] {
         "upload",
         "download",
         "projector",
+        "keyboard",
         "x",
         "list",
         "columns",
@@ -148,321 +167,6 @@ pub(crate) fn icono<'a>(nombre: &str, tam: f32, color: Color) -> Element<'a, Msj
         .style(move |_, _| svg::Style { color: Some(color) })
         .into()
 }
-
-// ───────────────────────────── Proyección ─────────────────────────────
-
-/// La ventana de proyección: el cuadro a pantalla completa, sin cursor.
-pub fn proyeccion(app: &App) -> Element<'_, Msj> {
-    let e = &app.estado;
-    let (cuadro, anterior) = e.proyeccion();
-    let lienzo = Lienzo {
-        cuadro,
-        anterior,
-        fondo: e.fondo,
-        logo: app.logo_vivo.as_ref(),
-        laminas: &app.laminas,
-        fotos: &app.fotos,
-        portadas: &app.portadas,
-        ventana: true,
-        esquina: app.esquina_vivo,
-        logo_anterior: app.logo_antes.as_ref(),
-        esquina_anterior: app.esquina_antes,
-        atenuado: false,
-        tocable: false,
-    };
-    mouse_area(canvas::Canvas::new(lienzo).width(Fill).height(Fill)).interaction(mouse::Interaction::Hidden).into()
-}
-
-/// Dibuja un cuadro. Durante la transición cambia solo el texto: primero se va
-/// el anterior y después aparece el nuevo. Si la lámina es la misma (mismo
-/// capítulo), no se vuelve a pintar: no parpadea.
-pub struct Lienzo<'a> {
-    pub cuadro: &'a Cuadro,
-    pub anterior: Option<(&'a Cuadro, f32)>,
-    pub fondo: Fondo,
-    pub logo: Option<&'a Logo>,
-    pub laminas: &'a Laminas,
-    /// Las fotos de fondo leídas.
-    pub fotos: &'a [Foto],
-    /// Los nombres de iglesia medidos para la portada (el logo va encima):
-    /// cada portada se dibuja con el de su nombre.
-    pub portadas: &'a [(crate::app::ClavePortada, Portada)],
-    /// Es la ventana de proyección (no una miniatura del panel).
-    pub ventana: bool,
-    /// El logo chico en la esquina de cada versículo.
-    pub esquina: bool,
-    /// El logo y la esquina del cuadro anterior (el que se va en el fundido).
-    pub logo_anterior: Option<&'a Logo>,
-    pub esquina_anterior: bool,
-    /// En negro, el monitor muestra tenue lo que vuelve con «Mostrar».
-    pub atenuado: bool,
-    /// El monitor de lo que está al aire: un clic marca palabras.
-    pub tocable: bool,
-}
-
-impl canvas::Program<Msj> for Lienzo<'_> {
-    type State = ();
-
-    /// Mientras dura la transición, cada cuadro pide el siguiente: iced 0.14 solo
-    /// redibuja si alguien lo pide.
-    fn update(&self, _: &mut (), e: &canvas::Event, b: Rectangle, c: mouse::Cursor) -> Option<canvas::Action<Msj>> {
-        use mouse::{Button::Left, Event::ButtonPressed, Event::ButtonReleased};
-        let aprieta = match e {
-            canvas::Event::Mouse(ButtonPressed(Left)) => Some(true),
-            canvas::Event::Mouse(ButtonReleased(Left)) => Some(false),
-            _ => None,
-        };
-        if let (Some(aprieta), true, Some(en)) = (aprieta, self.tocable, c.position_in(b)) {
-            return Some(canvas::Action::publish(Msj::Tocar(en.x / b.width, en.y / b.height, aprieta)));
-        }
-        self.anterior.is_some().then(canvas::Action::request_redraw)
-    }
-
-    fn mouse_interaction(&self, _: &(), b: Rectangle, c: mouse::Cursor) -> mouse::Interaction {
-        if self.tocable && c.is_over(b) { mouse::Interaction::Text } else { mouse::Interaction::default() }
-    }
-
-    fn draw(&self, _: &(), r: &Renderer, _: &Theme, b: Rectangle, _: mouse::Cursor) -> Vec<canvas::Geometry> {
-        let mut f = canvas::Frame::new(r, b.size());
-        if self.atenuado {
-            f.fill_rectangle(Point::ORIGIN, b.size(), Color::BLACK);
-            capa(&mut f, self.cuadro, self, 0.25, 1.0, true, self.logo);
-            let esq = esquina(r, b, self.cuadro, self, 0.25, self.logo, self.esquina);
-            return [Some(f.into_geometry()), marcas(r, b, self.cuadro, 0.25), esq].into_iter().flatten().collect();
-        }
-        let logo = match self.anterior {
-            Some((c, a)) => {
-                let o = opacidades(a);
-                // El cuadro que se va lleva el logo que tenía.
-                capa(&mut f, c, self, 1.0, o.texto_anterior, true, self.logo_anterior);
-                let otro_fondo = !mismo_fondo(c, self.cuadro, self.fondo);
-                let alfa = if otro_fondo { o.fondo_nuevo } else { 1.0 };
-                capa(&mut f, self.cuadro, self, alfa, o.texto_nuevo, otro_fondo, self.logo);
-                let nuevo = |a| esquina(r, b, self.cuadro, self, a, self.logo, self.esquina);
-                // El logo no parpadea entre dos versículos con el mismo logo: se queda.
-                let mismo = self.esquina == self.esquina_anterior
-                    && self.logo.map(|l| l.imagen.id()) == self.logo_anterior.map(|l| l.imagen.id());
-                match (c, self.cuadro) {
-                    (Cuadro::Diapositiva(_), Cuadro::Diapositiva(_)) if mismo => nuevo(1.0),
-                    _ => esquina(r, b, c, self, o.texto_anterior, self.logo_anterior, self.esquina_anterior)
-                        .or_else(|| nuevo(alfa)),
-                }
-            }
-            None => {
-                capa(&mut f, self.cuadro, self, 1.0, 1.0, true, self.logo);
-                esquina(r, b, self.cuadro, self, 1.0, self.logo, self.esquina)
-            }
-        };
-        let alfa = self.anterior.map(|(_, a)| opacidades(a));
-        let antes = self.anterior.and_then(|(c, _)| marcas(r, b, c, alfa.as_ref()?.texto_anterior));
-        let ahora = marcas(r, b, self.cuadro, alfa.map_or(1.0, |o| o.texto_nuevo));
-        [Some(f.into_geometry()), antes, ahora, logo].into_iter().flatten().collect()
-    }
-}
-
-/// Dos cuadros con el mismo fondo: los dos negros, o la misma clase de cuadro
-/// con la misma lámina (o ninguna).
-pub fn mismo_fondo(a: &Cuadro, b: &Cuadro, fondo: Fondo) -> bool {
-    std::mem::discriminant(a) == std::mem::discriminant(b)
-        && lamina_de(a, fondo).map(|l| l.id) == lamina_de(b, fondo).map(|l| l.id)
-}
-
-/// Opacidades durante la transición, según cuánto queda del cuadro anterior (1 → 0).
-#[derive(Debug, PartialEq)]
-pub struct Opacidades {
-    pub texto_anterior: f32,
-    pub fondo_nuevo: f32,
-    pub texto_nuevo: f32,
-}
-
-pub fn opacidades(anterior: f32) -> Opacidades {
-    // Primera mitad: se va el texto anterior. Segunda mitad: aparece el nuevo.
-    let a = anterior.clamp(0.0, 1.0);
-    Opacidades {
-        texto_anterior: ((a - 0.5) * 2.0).max(0.0),
-        fondo_nuevo: 1.0 - a,
-        texto_nuevo: ((0.5 - a) * 2.0).max(0.0),
-    }
-}
-
-fn con(c: Color, a: f32) -> Color {
-    Color { a: c.a * a, ..c }
-}
-
-fn capa(
-    f: &mut canvas::Frame,
-    c: &Cuadro,
-    l: &Lienzo,
-    alfa: f32,
-    alfa_texto: f32,
-    fondo_tambien: bool,
-    logo: Option<&Logo>,
-) {
-    let (fondo, tinta) = colores(l.fondo);
-    let tam = f.size();
-    let (w, h) = (tam.width, tam.height);
-    if let Cuadro::Negro = c {
-        return f.fill_rectangle(Point::ORIGIN, tam, con(Color::BLACK, alfa));
-    }
-    if fondo_tambien {
-        f.fill_rectangle(Point::ORIGIN, tam, con(fondo, alfa));
-        let foto = l.fotos.iter().find(|f| l.fondo == Fondo::Propio(Propio::Foto(f.huella)));
-        if let Some(img) = foto.and_then(|f| f.imagen(!l.ventana)) {
-            f.draw_image(Rectangle::new(Point::ORIGIN, tam), canvas::Image::new(img.clone()).opacity(alfa));
-        }
-        // En una pantalla más angosta que 5:4 no hay lugar para la lámina.
-        let lamina =
-            if versebeam_core::maqueta::lamina_cabe(w, h) { l.laminas.de(c, l.fondo, !l.ventana) } else { None };
-        if let Some((img, aspecto)) = lamina {
-            // A la altura de la pantalla, pegada a la derecha: el fundido ya viene en la imagen.
-            let ancho = aspecto * h;
-            let caja = Rectangle::new(Point::new(w - ancho, 0.0), Size::new(ancho, h));
-            f.draw_image(caja, canvas::Image::new(img.clone()).opacity(alfa));
-        } else if let Some(liso) = l.laminas.liso(l.fondo, !l.ventana) {
-            f.draw_image(Rectangle::new(Point::ORIGIN, tam), canvas::Image::new(liso.clone()).opacity(alfa));
-        }
-    }
-    let a = alfa * alfa_texto;
-    match c {
-        Cuadro::Negro => {}
-        Cuadro::Diapositiva(d) => {
-            let s = w / d.ancho as f32;
-            for d in [Some(d), d.otra.as_deref()].into_iter().flatten() {
-                for (i, x) in d.lineas.iter().enumerate() {
-                    // En un renglón con marcas, lo marcado va en su propia capa.
-                    let pedazos = match d.marcas.iter().find(|m| m.renglon == i) {
-                        Some(m) => [Some(&m.antes), Some(&m.despues)],
-                        None => [Some(x), None],
-                    };
-                    for x in pedazos.into_iter().flatten().filter(|x| !x.texto.is_empty()) {
-                        f.fill_text(texto(x, d.tam, d.alto_linea, SERIF, s, con(tinta, a)));
-                    }
-                }
-                f.fill_text(texto(&d.cita, d.cita_tam, d.cita_alto_linea, SANS_SEMI, s, con(tinta, a)));
-                for b in &d.biblia {
-                    f.fill_text(texto(b, d.biblia_tam, d.cita_alto_linea, SANS, s, con(tinta, a)));
-                }
-            }
-        }
-        Cuadro::Portada(i) => {
-            let (izq, der, _, _) = Estilo::default().caja(w, h, l.fondo.lamina());
-            let ancho = der - izq;
-            let tam_ciudad = versebeam_core::maqueta::tam_ciudad(w, h);
-            let base = h * 0.9;
-            f.fill_text(canvas::Text {
-                content: i.ciudad.clone(),
-                position: Point::new(izq, base),
-                size: Pixels(tam_ciudad),
-                line_height: LineHeight::Relative(1.25),
-                font: SANS,
-                color: con(tinta, a * 0.8),
-                align_y: Vertical::Bottom,
-                shaping: Shaping::Advanced,
-                ..canvas::Text::default()
-            });
-            // El nombre ya viene medido para el proyector; acá se escala.
-            let Some((_, p)) = l.portadas.iter().find(|(c, _)| c.0 == i.nombre) else { return };
-            let s = w / p.ancho as f32;
-            for x in &p.nombre {
-                f.fill_text(texto(x, p.tam_nombre, p.alto_nombre, SERIF_SEMI, s, con(tinta, a)));
-            }
-            if let Some(logo) = logo {
-                let alto = h * versebeam_core::maqueta::LOGO_PORTADA;
-                let ancho_logo = (alto * logo.ancho as f32 / logo.alto.max(1) as f32).min(ancho * 0.6);
-                let alto = ancho_logo * logo.alto as f32 / logo.ancho.max(1) as f32;
-                let pie = p.pie_logo * s;
-                let caja = Rectangle::new(Point::new(izq, pie - alto), Size::new(ancho_logo, alto));
-                dibujar_logo(f, logo, caja, l.fondo, a);
-            }
-        }
-    }
-}
-
-/// El amarillo del resaltador, como imagen: iced pinta las imágenes encima de
-/// las formas, y un degradado o una foto taparía un rectángulo.
-/// Del tamaño de un renglón: si se estira mucho, tiny-skia la corre de lugar.
-static AMARILLO: std::sync::LazyLock<iced::widget::image::Handle> = std::sync::LazyLock::new(|| {
-    iced::widget::image::Handle::from_rgba(1024, 128, p::MARCA.into_rgba8().repeat(1024 * 128))
-});
-
-/// Las palabras marcadas, sobre el resaltador. Van en su propia capa: sus
-/// letras son de otro color y no se dibujan con el resto del renglón.
-fn marcas(r: &Renderer, b: Rectangle, c: &Cuadro, alfa: f32) -> Option<canvas::Geometry> {
-    let Cuadro::Diapositiva(d) = c else { return None };
-    if d.marcas.is_empty() {
-        return None;
-    }
-    let mut f = canvas::Frame::new(r, b.size());
-    let s = b.width / d.ancho as f32;
-    for m in &d.marcas {
-        let x = &m.marcado;
-        let aire = d.tam * 0.12;
-        let alto = d.tam * 1.2;
-        let caja = Rectangle::new(
-            Point::new((x.x - aire) * s, (x.y + (d.alto_linea - alto) / 2.0) * s),
-            Size::new((x.ancho + 2.0 * aire) * s, alto * s),
-        );
-        f.draw_image(caja, canvas::Image::new(AMARILLO.clone()).opacity(alfa));
-        f.fill_text(texto(x, d.tam, d.alto_linea, SERIF, s, con(p::SOBRE_CLARO, alfa)));
-    }
-    Some(f.into_geometry())
-}
-
-/// El logo chico arriba a la derecha, donde el texto nunca llega. Va en su
-/// propia capa: en un mismo cuadro las imágenes se pintan después de los
-/// trazos y la lámina taparía la placa.
-fn esquina(
-    r: &Renderer,
-    b: Rectangle,
-    c: &Cuadro,
-    l: &Lienzo,
-    alfa: f32,
-    logo: Option<&Logo>,
-    esquina: bool,
-) -> Option<canvas::Geometry> {
-    let (Cuadro::Diapositiva(d), true, Some(logo)) = (c, esquina, logo) else { return None };
-    // Con dos versiones el texto llega hasta esa esquina.
-    if d.otra.is_some() {
-        return None;
-    }
-    let mut f = canvas::Frame::new(r, b.size());
-    let (w, h) = (b.width, b.height);
-    let alto = h * 0.065;
-    let ancho = (alto * logo.ancho as f32 / logo.alto.max(1) as f32).min(w * 0.12);
-    let alto = ancho * logo.alto as f32 / logo.ancho.max(1) as f32;
-    let caja = Rectangle::new(Point::new(w - w * 0.03 - ancho, h * 0.045), Size::new(ancho, alto));
-    dibujar_logo(&mut f, logo, caja, l.fondo, alfa);
-    Some(f.into_geometry())
-}
-
-/// El logo tal cual, sin recolorear ni recortar. Si no se vería sobre el
-/// fondo (oscuro sobre oscuro o claro sobre claro), lleva una placa detrás.
-fn dibujar_logo(f: &mut canvas::Frame, logo: &Logo, caja: Rectangle, fondo: Fondo, a: f32) {
-    if let Some(placa) = logo.placa(extremos(fondo)) {
-        let m = caja.height * crate::imagen::MARGEN_PLACA;
-        let marco =
-            Rectangle::new(Point::new(caja.x - m, caja.y - m), Size::new(caja.width + 2.0 * m, caja.height + 2.0 * m));
-        f.draw_image(marco, canvas::Image::new(placa.clone()).opacity(a));
-    }
-    f.draw_image(caja, canvas::Image::new(logo.imagen.clone()).opacity(a));
-}
-
-fn texto(l: &Linea, tam: f32, alto: f32, font: Font, s: f32, color: Color) -> canvas::Text {
-    canvas::Text {
-        content: l.texto.clone(),
-        position: Point::new(l.x * s, l.y * s),
-        max_width: f32::INFINITY,
-        color,
-        size: Pixels(tam * s),
-        line_height: LineHeight::Absolute(Pixels(alto * s)),
-        font,
-        align_x: Alinear::Left,
-        align_y: Vertical::Top,
-        shaping: Shaping::Advanced,
-    }
-}
-
-// ─────────────────────────────── Panel ───────────────────────────────
 
 /// El panel del operador.
 pub fn panel(app: &App) -> Element<'_, Msj> {
@@ -485,7 +189,8 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
     let base = container(column![barra(app), linea(true), cuerpo]).style(fondo(p::FONDO));
     let modal: Option<Element<Msj>> = match e.confirmar {
         Some(c) => Some(confirmacion(c)),
-        None => e.editar_iglesia.then(|| ajustes(app)),
+        None if e.editar_iglesia => Some(ajustes(app)),
+        None => app.teclas.then(teclas),
     };
     match modal {
         None => match app.menu_fondo {
@@ -520,7 +225,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
             background: Background::Color(Color::TRANSPARENT),
             border: Border::default(),
             icon: p::TENUE,
-            placeholder: Color { a: 0.75, ..p::TENUE },
+            placeholder: p::AYUDA,
             value: p::TINTA,
             selection: Color { a: 0.35, ..p::CELESTE },
         });
@@ -554,6 +259,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
         (_, Lectura::Problema(t)) => t.clone(),
         _ => String::new(),
     };
+    let color_problema = color_aviso(&problema);
     let presentar = if e.presentando() {
         boton(None, Some(t("presentar.terminar")), None, Tipo::Rojo, m(Mensaje::Presentar))
     } else {
@@ -579,8 +285,8 @@ fn barra(app: &App) -> Element<'_, Msj> {
     .style(estilo(Tipo::Plano, true));
     let letra = row![
         container(text(t("letra")).size(15)).padding([0, 6]),
-        boton(Some("minus"), None, None, Tipo::Plano, m(Mensaje::Letra(-1))),
-        boton(Some("plus"), None, None, Tipo::Plano, m(Mensaje::Letra(1))),
+        boton_solo("minus", t("letra.menos"), Some("Ctrl −"), Tipo::Plano, m(Mensaje::Letra(-1))),
+        boton_solo("plus", t("letra.mas"), Some("Ctrl +"), Tipo::Plano, m(Mensaje::Letra(1))),
     ]
     .align_y(Center);
     // Lo que no se pudo hacer; si no hay nada, lo que se puede deshacer o una
@@ -611,7 +317,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
             .size(14)
             .line_height(LineHeight::Absolute(Pixels(18.0)))
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-            .color(p::AVISO)
+            .color(color_problema)
             .width(Length::FillPortion(3))
             .into(),
     };
@@ -621,7 +327,7 @@ fn barra(app: &App) -> Element<'_, Msj> {
         portada,
         fondo_boton,
         letra,
-        boton(Some("settings"), None, None, Tipo::Plano, m(Mensaje::EditarIglesia)),
+        boton_solo("settings", t("ajustes"), None, Tipo::Plano, m(Mensaje::EditarIglesia)),
         presentar,
     ]
     .spacing(6)
@@ -688,8 +394,8 @@ fn pagina(app: &App) -> Element<'_, Msj> {
             fila = fila.push(biblia());
         }
         let fila = fila
-            .push(boton(Some("chevron-left"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(-1))))
-            .push(boton(Some("chevron-right"), None, None, Tipo::Tenue, m(Mensaje::Capitulo(1))));
+            .push(boton_solo("chevron-left", t("capitulo.anterior"), None, Tipo::Tenue, m(Mensaje::Capitulo(-1))))
+            .push(boton_solo("chevron-right", t("capitulo.siguiente"), None, Tipo::Tenue, m(Mensaje::Capitulo(1))));
         let relleno = Padding { top: 18.0, right: 24.0, bottom: 10.0, left: 44.0 };
         if angosta {
             // El texto del botón queda alineado con el título (el botón tiene
@@ -730,11 +436,17 @@ fn pagina(app: &App) -> Element<'_, Msj> {
                 .line_height(LineHeight::Absolute(Pixels(25.0)))
                 .color(if vivo == Some(n) { p::VIVO } else { p::TENUE }),
         )
-        .width(32)
+        .width(29)
         .padding(Padding { right: 11.0, ..Padding::ZERO })
         .align_x(Horizontal::Right);
         let cuerpo = text(t.to_string()).size(17).font(SERIF).line_height(1.5).width(Fill);
-        let b = button(row![numero, cuerpo])
+        // Lo que está al aire se nota más que lo que sigue.
+        let barra = container(Space::new()).width(3).height(Fill).style(fondo(if vivo == Some(n) {
+            p::VIVO
+        } else {
+            Color::TRANSPARENT
+        }));
+        let b = button(row![barra, numero, cuerpo])
             .padding(Padding { top: 6.0, right: 10.0, bottom: 6.0, left: 0.0 })
             .width(Fill)
             .on_press(Msj::Clic((libro, cap), n))
@@ -772,49 +484,103 @@ fn corto(nombre: &str, max: usize) -> String {
     format!("{}…", nombre.chars().take(max - 1).collect::<String>().trim_end())
 }
 
+/// Las primeras palabras de `texto` que entran en `max` letras, con «…» si
+/// faltan.
+fn primeras(texto: &str, max: usize) -> String {
+    if texto.chars().count() <= max {
+        return texto.to_owned();
+    }
+    let mut sale = String::new();
+    for (i, w) in texto.split_whitespace().enumerate() {
+        if i > 0 && sale.chars().count() + w.chars().count() + 2 > max {
+            return sale + "…";
+        }
+        if i > 0 {
+            sale.push(' ');
+        }
+        sale += w;
+    }
+    sale
+}
+
+/// Las últimas palabras de `texto` que entran en `max` letras.
+fn ultimas(texto: &str, max: usize) -> &str {
+    let texto = texto.trim();
+    let sobra = texto.chars().count().saturating_sub(max);
+    if sobra == 0 {
+        return texto;
+    }
+    // Si el corte cae en una palabra, esa palabra no va; la última va siempre.
+    let corte = texto.char_indices().nth(sobra - 1).map_or(0, |(i, _)| i);
+    texto[corte..].split_once(' ').or_else(|| texto.rsplit_once(' ')).map_or(texto, |(_, fin)| fin)
+}
+
 /// Al pie de la página: lo que se prepara antes del culto.
 fn pie(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
     let m = |m: Mensaje| Some(Msj::Estado(m));
-    let mut fila = row![boton(Some("list"), Some(t("lista.pegar")), None, Tipo::Tenue, Some(Msj::Pegar))]
-        .spacing(4)
-        .align_y(Center);
+    // Con la página angosta quedan los íconos; el nombre, al pasar el mouse.
+    let angosta = app.tam_panel.width - ancho_monitor(app.tam_panel) < 640.0;
+    let b = |icono: &str, nombre: &str, tecla: Option<&str>, tipo: Tipo, al_tocar: Option<Msj>| {
+        let boton = if angosta {
+            boton(Some(icono), None, None, tipo, al_tocar)
+        } else {
+            boton(Some(icono), Some(nombre), None, tipo, al_tocar)
+        };
+        let dice = match tecla {
+            Some(k) if angosta => format!("{nombre} ({k})"),
+            Some(k) => tf("tecla", &[&k]),
+            None if angosta => nombre.to_owned(),
+            None => return boton,
+        };
+        con_ayuda(boton, dice, tooltip::Position::Top)
+    };
+    let mut fila = row![b("list", t("lista.pegar"), None, Tipo::Tenue, Some(Msj::Pegar))].spacing(4).align_y(Center);
     fila = match &e.segunda {
-        None => {
-            fila.push(boton(Some("columns"), Some(t("segunda.abrir")), None, Tipo::Tenue, m(Mensaje::AbrirSegunda)))
-        }
-        Some(b) => {
+        None => fila.push(b("columns", t("segunda.abrir"), None, Tipo::Tenue, m(Mensaje::AbrirSegunda))),
+        Some(v) => {
             let tipo = if e.doble { Tipo::Borde } else { Tipo::Tenue };
-            fila.push(boton(Some("columns"), Some(&corto(&b.nombre, 22)), Some("Ctrl D"), tipo, m(Mensaje::Doble)))
-                .push(boton(Some("swap"), None, Some("Ctrl B"), Tipo::Tenue, m(Mensaje::Intercambiar)))
-                .push(boton(Some("x"), None, None, Tipo::Tenue, m(Mensaje::QuitarSegunda)))
+            fila.push(b("columns", &corto(&v.nombre, 22), Some("Ctrl D"), tipo, m(Mensaje::Doble)))
+                .push(boton_solo("swap", t("segunda.cambiar"), Some("Ctrl B"), Tipo::Tenue, m(Mensaje::Intercambiar)))
+                .push(boton_solo("x", t("segunda.quitar"), None, Tipo::Tenue, m(Mensaje::QuitarSegunda)))
         }
     };
     let tenue = |s: String| {
         container(text(s).size(15).color(p::TENUE).wrapping(iced::widget::text::Wrapping::None)).width(Fill).clip(true)
     };
     let fila = match &app.voz {
-        Voz::Apagada => fila.push(boton(Some("mic"), Some(t("voz.escuchar")), None, Tipo::Tenue, Some(Msj::Microfono))),
+        Voz::Apagada => fila.push(b("mic", t("voz.escuchar"), None, Tipo::Tenue, Some(Msj::Microfono))),
         // Antes de bajar nada, pregunta.
         Voz::Pregunta => row![
-            tenue(t("voz.pregunta").to_owned()),
+            text(t("voz.pregunta"))
+                .size(14)
+                .line_height(LineHeight::Absolute(Pixels(18.0)))
+                .color(p::TENUE)
+                .width(Fill),
             boton(None, Some(t("voz.bajar")), None, Tipo::Primario, Some(Msj::BajarVoz(true))),
             boton(None, Some(t("cancelar")), None, Tipo::Tenue, Some(Msj::BajarVoz(false))),
         ]
         .spacing(4),
-        Voz::Bajando(p) => fila.push(tenue(tf("voz.bajando", &[p]))).spacing(12),
+        Voz::Bajando(p) => row![
+            tenue(tf("voz.bajando", &[p])),
+            boton(None, Some(t("cancelar")), None, Tipo::Tenue, Some(Msj::BajarVoz(false))),
+        ],
         // Lo que se va oyendo, a la vista: el operador sabe si la app
         // entiende. Se ve el final, que es lo que se acaba de decir.
         Voz::Escuchando(oido) => {
-            let n = oido.chars().count().saturating_sub(30);
-            let dice: String = oido.chars().skip(n).collect();
-            let dice = if dice.is_empty() { t("voz.escuchando").to_owned() } else { dice };
-            fila.push(boton(Some("mic"), None, None, Tipo::Primario, Some(Msj::Microfono)))
+            let pagina = app.tam_panel.width - ancho_monitor(app.tam_panel);
+            let botones = if angosta { 315.0 } else { 560.0 };
+            let dice = ultimas(oido, ((pagina - botones) / 7.2).clamp(10.0, 30.0) as usize);
+            let dice = if dice.is_empty() { t("voz.escuchando") } else { dice };
+            fila.push(boton_solo("mic", t("voz.apagar"), None, Tipo::Primario, Some(Msj::Microfono)))
                 .push(Space::new().width(8))
-                .push(tenue(dice))
+                .push(tenue(dice.to_owned()))
         }
     };
-    let fila = fila.align_y(Center);
+    // La ayuda, siempre en el mismo rincón.
+    let hueco = matches!(app.voz, Voz::Apagada).then(|| space().width(Fill));
+    let ayuda = boton_solo("keyboard", t("teclas"), Some("F1"), Tipo::Tenue, Some(Msj::Teclas));
+    let fila = fila.push(hueco).push(ayuda).align_y(Center);
     column![linea(true), container(fila).padding(Padding { top: 8.0, right: 24.0, bottom: 8.0, left: 33.0 })].into()
 }
 
@@ -834,10 +600,12 @@ pub fn ancho_monitor(panel: Size) -> f32 {
 
 /// Cuánto se achican los dos monitores para que en una ventana baja «Mandar»
 /// quede entero, aun con un aviso de tres renglones en la barra.
-fn escala_monitor(panel: Size) -> f32 {
+fn escala_monitor(app: &App) -> f32 {
+    let panel = app.tam_panel;
     let interior = ancho_monitor(panel) - 36.0;
     // Barra con aviso, márgenes, cabeza, botones y separaciones.
-    let fijo = 77.0 + 32.0 + 24.0 + 38.0 + 61.0;
+    let lista = if app.estado.lista.is_empty() { 0.0 } else { 50.0 };
+    let fijo = 77.0 + 32.0 + 24.0 + 38.0 + 61.0 + lista;
     ((panel.height - fijo) / ((interior + ancho_sigue(interior)) * 9.0 / 16.0)).clamp(0.4, 1.0)
 }
 
@@ -868,7 +636,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
         }
     } else if desconectado {
         cabeza = cabeza.push(text(t("monitor.sin_proyector")).size(15).font(SANS_SEMI).color(p::AVISO));
-        cabeza = cabeza.push(detalle(cita_en_vivo(e).unwrap_or_default()));
+        cabeza = cabeza.push(detalle(t("monitor.sin_proyector.ayuda").to_owned()));
     } else {
         // En negro el punto es gris: la iglesia no ve nada, pero se sigue presentando.
         let punto = if e.negro() { p::TENUE } else { p::VIVO };
@@ -892,6 +660,11 @@ fn monitor(app: &App) -> Element<'_, Msj> {
             cabeza = cabeza.push(space().width(Fill));
             cabeza = cabeza.push(detalle(t("monitor.tapa_el_panel").to_owned()));
         }
+    }
+    let con_marca = matches!(cuadro, Cuadro::Diapositiva(d) if !d.marcas.is_empty());
+    if con_marca {
+        cabeza = cabeza.push(space().width(Fill));
+        cabeza = cabeza.push(boton(None, Some(t("resaltar.quitar")), None, Tipo::Tenue, m(Mensaje::Resaltar(None))));
     }
     // Varias pantallas para proyectar: se elige cuál.
     let otras: Vec<_> = pa.lista.iter().filter(|s| Some(s.id) != pa.panel).collect();
@@ -920,7 +693,8 @@ fn monitor(app: &App) -> Element<'_, Msj> {
         _ => (cuadro, anterior),
     };
     if e.presentando() {
-        col = col.push(pantalla(
+        let tocable = ve_algo && !atenuado && matches!(cuadro, Cuadro::Diapositiva(_));
+        let vista = pantalla(
             e,
             Some(Lienzo {
                 cuadro,
@@ -935,11 +709,17 @@ fn monitor(app: &App) -> Element<'_, Msj> {
                 logo_anterior: app.logo_antes.as_ref(),
                 esquina_anterior: app.esquina_antes,
                 atenuado,
-                tocable: ve_algo && !atenuado,
+                tocable,
             }),
             interior,
-            escala_monitor(app.tam_panel),
-        ));
+            escala_monitor(app),
+        );
+        // Un clic distraído marcaba una palabra sin que se entendiera qué pasó.
+        col = col.push(if tocable {
+            con_ayuda(vista, t("resaltar.ayuda").to_owned(), tooltip::Position::Bottom)
+        } else {
+            vista
+        });
     }
 
     if ve_algo {
@@ -949,22 +729,37 @@ fn monitor(app: &App) -> Element<'_, Msj> {
         } else {
             boton_ancho(Some("eye-off"), Some(t("negro")), Some("F8"), Tipo::Borde, m(Mensaje::Negro), Fill)
         };
-        let ir = |d: Mensaje| hay_vivo.then_some(Msj::Estado(d));
-        col = col.push(
-            row![
-                boton_ancho(Some("chevron-left"), Some(t("anterior")), None, Tipo::Borde, ir(Mensaje::Anterior), Fill),
+        let con_portada = matches!(cuadro, Cuadro::Portada(_)) && !e.negro();
+        let ir = |d: Mensaje| (hay_vivo && !con_portada).then_some(Msj::Estado(d));
+        // Con la portada al aire no hay anterior ni siguiente: se vuelve al
+        // versículo. (Si la portada se cambió en Ajustes, F6 muestra la nueva.)
+        let volver = cita_en_vivo(e).filter(|_| con_portada && e.portada() == e.iglesia.as_ref());
+        let botones = match volver {
+            Some(cita) => {
+                let vuelve = tf("portada.volver", &[&cita]);
+                row![boton_ancho(None, Some(&vuelve), Some("F6"), Tipo::Borde, m(Mensaje::Portada), Fill), negro]
+            }
+            None => row![
+                boton_ancho(
+                    Some("chevron-left"),
+                    Some(t("anterior")),
+                    Some("↑"),
+                    Tipo::Borde,
+                    ir(Mensaje::Anterior),
+                    Fill
+                ),
                 boton_ancho(
                     Some("chevron-right"),
                     Some(t("siguiente")),
-                    None,
+                    Some("↓"),
                     Tipo::Borde,
                     ir(Mensaje::Siguiente),
                     Fill
                 ),
                 negro,
-            ]
-            .spacing(8),
-        );
+            ],
+        };
+        col = col.push(botones.spacing(8));
     }
     if let Some(s) = sigue(app, interior) {
         col = if ve_algo {
@@ -979,7 +774,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
 /// «Sigue»: lo que sale con Enter. Si no hay nada, esta zona no está.
 fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
     let e = &app.estado;
-    let chico = ancho_sigue(interior) * escala_monitor(app.tam_panel);
+    let chico = ancho_sigue(interior) * escala_monitor(app);
     if let Lectura::Opciones(v) | Lectura::Frases(v) = &e.lectura {
         let frases = matches!(e.lectura, Lectura::Frases(_));
         // Una fila por lectura: la cita y cómo empieza el versículo.
@@ -992,26 +787,18 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
             }));
         }
         for (i, pa) in v.iter().enumerate() {
-            let comienzo: String = e
-                .biblia
-                .versiculo(pa.libro, pa.capitulo, pa.desde)
-                .unwrap_or_default()
-                .split_whitespace()
-                .take(if frases { 16 } else { 7 })
-                .collect::<Vec<_>>()
-                .join(" ");
+            // Las palabras enteras que entran al lado de la cita.
+            let titulo = pa.titulo();
+            let queda = interior - 60.0 - titulo.chars().count() as f32 * 9.0;
+            let versiculo = e.biblia.versiculo(pa.libro, pa.capitulo, pa.desde).unwrap_or_default();
+            let comienzo = primeras(versiculo, (queda / 7.2) as usize);
             let fila = button(
                 container(
                     row![
-                        text(pa.titulo()).size(17).font(SANS_SEMI),
-                        container(
-                            text(format!("{comienzo}…"))
-                                .size(15)
-                                .color(p::TENUE)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                        )
-                        .width(Fill)
-                        .clip(true),
+                        text(titulo).size(17).font(SANS_SEMI),
+                        container(text(comienzo).size(15).color(p::TENUE).wrapping(iced::widget::text::Wrapping::None))
+                            .width(Fill)
+                            .clip(true),
                     ]
                     .spacing(14)
                     .align_y(Center),
@@ -1044,15 +831,16 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         tocable: false,
     });
     let titulo = text(pa.titulo()).size(24).font(SERIF_SEMI).line_height(1.2);
+    let anotar =
+        || boton(Some("plus"), Some(t("lista.sumar")), Some("Ctrl L"), Tipo::Borde, Some(Msj::Estado(Mensaje::Anotar)));
     if !e.presentando() {
         // Sin presentar, lo que sigue se ve grande; «Presentar» está arriba.
+        let arriba = row![column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2).width(Fill), anotar()];
         return Some(
-            column![
-                column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2),
-                pantalla(e, lienzo, interior, 1.0)
-            ]
-            .spacing(12)
-            .into(),
+            column![arriba.align_y(Vertical::Bottom), pantalla(e, lienzo, interior, 1.0)]
+                .push(como_sigue_la_lista(app))
+                .spacing(12)
+                .into(),
         );
     }
     let accion = boton_ancho(
@@ -1064,11 +852,33 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         Fill,
     );
     let alto = chico * 9.0 / 16.0;
-    let info = column![column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2), accion]
+    let acciones = row![accion, anotar()].spacing(8);
+    let info = column![column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2), acciones]
         .spacing(14)
         .height(alto)
         .width(Fill);
-    Some(row![pantalla(e, lienzo, chico, 1.0), info].spacing(16).into())
+    let abajo = row![pantalla(e, lienzo, chico, 1.0), info].spacing(16);
+    Some(column![abajo].push(como_sigue_la_lista(app)).spacing(12).into())
+}
+
+/// Con algo listo la lista no entra: queda por dónde va y las dos que siguen.
+fn como_sigue_la_lista(app: &App) -> Option<Element<'_, Msj>> {
+    let e = &app.estado;
+    if e.lista.is_empty() {
+        return None;
+    }
+    let va = match e.en_lista {
+        Some(i) => tf("lista.va", &[&(i + 1), &e.lista.len()]),
+        None => t("lista").to_owned(),
+    };
+    let desde = e.en_lista.map_or(0, |i| i + 1);
+    let mut fila = row![text(va).size(15).color(p::TENUE), Space::new().width(6)].spacing(2).align_y(Center);
+    for (i, pa) in e.lista.iter().enumerate().skip(desde).take(2) {
+        let tecla = (i == desde).then_some("Ctrl ↓");
+        fila =
+            fila.push(boton(None, Some(&pa.titulo()), tecla, Tipo::Plano, Some(Msj::Estado(Mensaje::Preparar(*pa)))));
+    }
+    Some(container(fila).height(38).width(Fill).clip(true).into())
 }
 
 /// Una fila elegida va sobre gris; las demás, solo bajo el puntero.
@@ -1125,7 +935,8 @@ fn lista(app: &App) -> Option<Element<'_, Msj>> {
         for (i, pa) in e.lista.iter().enumerate() {
             // Lo ya mostrado queda tenue: se ve por dónde va el sermón.
             let tinta = if e.mostrados.contains(pa) { p::TENUE } else { p::TINTA };
-            let quitar = boton(Some("x"), None, None, Tipo::Tenue, Some(Msj::Estado(Mensaje::QuitarDeLista(i))));
+            let quitar =
+                boton_solo("x", t("lista.quitar"), None, Tipo::Tenue, Some(Msj::Estado(Mensaje::QuitarDeLista(i))));
             col = col.push(row![fila(*pa, e.en_lista == Some(i), tinta), quitar].align_y(Center));
         }
     }
@@ -1164,368 +975,6 @@ pub(crate) fn pantalla<'a>(e: &Estado, lienzo: Option<Lienzo<'a>>, ancho: f32, e
         .into()
 }
 
-fn confirmacion<'a>(c: Confirmacion) -> Element<'a, Msj> {
-    let (pregunta, botones): (&str, Vec<(&str, Mensaje)>) = match c {
-        Confirmacion::Terminar => (
-            t("confirmar.terminar"),
-            vec![(t("presentar.terminar"), Mensaje::Confirmar), (t("confirmar.seguir"), Mensaje::Cancelar)],
-        ),
-        Confirmacion::Cerrar => {
-            (t("confirmar.cerrar"), vec![(t("cerrar"), Mensaje::Confirmar), (t("cancelar"), Mensaje::Cancelar)])
-        }
-        Confirmacion::Duplicadas => (
-            t("confirmar.duplicadas"),
-            vec![
-                (t("confirmar.extender"), Mensaje::Extender),
-                (t("confirmar.proyectar_igual"), Mensaje::Confirmar),
-                (t("cancelar"), Mensaje::Cancelar),
-            ],
-        ),
-    };
-    let botones = botones.into_iter().enumerate().map(|(i, (t, m))| {
-        let tipo = if i == 0 { Tipo::Primario } else { Tipo::Borde };
-        boton(None, Some(t), None, tipo, Some(Msj::Estado(m)))
-    });
-    column![text(pregunta).size(18).line_height(1.45), row(botones).spacing(8)].spacing(22).into()
-}
-
-/// Un campo de Ajustes o de la guía.
-pub(crate) fn campo<'a>(
-    id: &'static str,
-    ayuda: &'static str,
-    valor: &str,
-    f: impl Fn(String) -> Msj + 'a,
-) -> text_input::TextInput<'a, Msj> {
-    text_input(ayuda, valor).id(id).on_input(f).size(17).padding([9, 12]).style(|_, s| text_input::Style {
-        background: Background::Color(p::CAMPO),
-        border: Border {
-            color: if matches!(s, text_input::Status::Focused { .. }) { p::CELESTE } else { p::CAMPO_BORDE },
-            width: 1.0,
-            radius: 7.0.into(),
-        },
-        icon: p::TENUE,
-        placeholder: Color { a: 0.45, ..p::TENUE },
-        value: p::TINTA,
-        selection: Color { a: 0.35, ..p::CELESTE },
-    })
-}
-
-/// Un color para elegir: un cuadrado con el borde celeste si es el elegido.
-fn muestra_color<'a>(c: Rgb, elegido: bool) -> Element<'a, Msj> {
-    button(Space::new())
-        .width(34)
-        .height(34)
-        .on_press(Msj::ElegirColor(c))
-        .style(move |_, s| button::Style {
-            background: Some(Background::Color(rgb(c))),
-            border: Border {
-                color: match (elegido, s) {
-                    (true, _) => p::CELESTE,
-                    (_, button::Status::Hovered) => p::TENUE,
-                    _ => p::CAMPO_BORDE,
-                },
-                width: if elegido { 2.0 } else { 1.0 },
-                radius: 7.0.into(),
-            },
-            ..button::Style::default()
-        })
-        .into()
-}
-
-/// Los colores, el campo para escribir otro y el botón de la imagen.
-pub(crate) fn elegir_propio(app: &App) -> Element<'_, Msj> {
-    let elegido = match &app.borrador_fondo {
-        Some(BorradorFondo::Color(c)) => Some(*c),
-        _ => None,
-    };
-    let colores = color::MUESTRAS.into_iter().map(|c| muestra_color(c, elegido == Some(c)));
-    let foto = matches!(app.borrador_fondo, Some(BorradorFondo::Foto(_)));
-    let mut botones = row![
-        boton(Some("image"), Some(t("fondo.imagen")), None, Tipo::Borde, Some(Msj::ElegirFoto)),
-        campo("color", "#1a2b3c", &app.borrador_color, Msj::EscribirColor).width(110)
-    ]
-    .spacing(8)
-    .align_y(Center);
-    if app.borrador_fondo.is_some() {
-        botones = botones.push(boton(Some("x"), Some(t("ajustes.quitar")), None, Tipo::Tenue, Some(Msj::QuitarFondo)));
-    }
-    let mut todo = column![row(colores).spacing(8), botones].spacing(10);
-    // Un color del medio se corrige para que la letra se lea: se dice.
-    let nota = match elegido {
-        Some(c) if color::legible(c).0 != c => Some(t("fondo.corregido")),
-        _ if foto => Some(t("fondo.foto_oscurecida")),
-        _ => None,
-    };
-    if let Some(n) = nota {
-        todo = todo.push(text(n).size(14).color(p::TENUE));
-    }
-    todo.into()
-}
-
-/// Cómo se ve un cuadro con el fondo que se está eligiendo.
-pub(crate) fn previa<'a>(app: &'a App, c: &'a Cuadro, f: Fondo, ancho: f32) -> Element<'a, Msj> {
-    let fotos = match &app.borrador_fondo {
-        Some(BorradorFondo::Foto(f)) => std::slice::from_ref(f),
-        _ => &app.fotos,
-    };
-    let portadas = app.portada_guia.as_ref().map_or(&[][..], |(_, p)| std::slice::from_ref(p));
-    let lienzo = Lienzo {
-        cuadro: c,
-        anterior: None,
-        fondo: f,
-        logo: app.logo_previo.as_ref(),
-        laminas: &app.laminas,
-        fotos,
-        portadas,
-        ventana: false,
-        esquina: app.borrador_esquina,
-        logo_anterior: None,
-        esquina_anterior: false,
-        atenuado: false,
-        tocable: false,
-    };
-    pantalla(&app.estado, Some(lienzo), ancho, 1.0)
-}
-
-fn fondo_propio(app: &App) -> Element<'_, Msj> {
-    let mut c = column![text(t("ajustes.fondo_propio")).size(15).color(p::TENUE)].spacing(8);
-    let muestra = app.borrador_fondo.as_ref().zip(app.muestra.as_ref());
-    if let Some((b, m)) = muestra {
-        c = c.push(previa(app, m, Fondo::Propio(b.propio()), 260.0));
-    }
-    c.push(elegir_propio(app)).into()
-}
-
-/// Ajustes: los datos de la iglesia y la Biblia.
-fn ajustes(app: &App) -> Element<'_, Msj> {
-    let etiqueta = |t: &'static str| text(t).size(15).color(p::TENUE);
-    // Un nombre de archivo larguísimo ocuparía renglones y empujaría los
-    // botones: se muestra en uno, acortado por el medio (se ve la extensión).
-    let logo = match &app.logo_borrador {
-        Some(r) => r.file_name().map_or(String::new(), |n| acortar_al_medio(&n.to_string_lossy(), 36)),
-        None => t("ajustes.sin_logo").to_owned(),
-    };
-    let mut botones_logo =
-        row![boton(Some("upload"), Some(t("ajustes.elegir")), None, Tipo::Borde, Some(Msj::ElegirLogo))].spacing(8);
-    if app.logo_borrador.is_some() {
-        botones_logo =
-            botones_logo.push(boton(Some("x"), Some(t("ajustes.quitar")), None, Tipo::Tenue, Some(Msj::QuitarLogo)));
-    }
-    let mut cuerpo = column![
-        text(t("ajustes")).size(26).font(SERIF_SEMI),
-        column![
-            etiqueta(t("ajustes.nombre")),
-            campo(NOMBRE, t("ajustes.nombre_ejemplo"), &app.borrador.nombre, Msj::BorradorNombre)
-                .on_submit(Msj::GuardarPortada)
-        ]
-        .spacing(6),
-        column![
-            etiqueta(t("ajustes.ciudad")),
-            campo(CIUDAD, t("ajustes.ciudad_ejemplo"), &app.borrador.ciudad, Msj::BorradorCiudad)
-                .on_submit(Msj::GuardarPortada)
-        ]
-        .spacing(6),
-        // El nombre en su renglón, sin partirse: 36 letras entran aunque
-        // sean todas anchas; si no, se recorta y no pisa nada.
-        column![
-            etiqueta(t("ajustes.logo")),
-            container(text(logo).size(15).wrapping(iced::widget::text::Wrapping::None)).width(Fill).clip(true),
-            botones_logo
-        ]
-        .spacing(8),
-    ]
-    .spacing(18);
-    let casilla = |valor: bool, t: &'static str, f: fn(bool) -> Msj| {
-        checkbox(valor).label(t).on_toggle(f).size(18).text_size(16).spacing(10).style(|_, s| {
-            let marcada = matches!(
-                s,
-                checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true }
-            );
-            checkbox::Style {
-                background: Background::Color(if marcada { p::CELESTE } else { p::CAMPO }),
-                icon_color: p::CAMPO,
-                border: Border {
-                    color: if marcada { p::CELESTE } else { p::CAMPO_BORDE },
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                text_color: Some(p::TINTA),
-            }
-        })
-    };
-    cuerpo = cuerpo
-        .push(fondo_propio(app))
-        .push(casilla(app.borrador_esquina, t("ajustes.logo_esquina"), Msj::BorradorEsquina))
-        .push(casilla(app.borrador_novedades, t("ajustes.novedades"), Msj::BorradorNovedades))
-        .push(
-            row![
-                boton(Some("download"), Some(t("ajustes.exportar")), None, Tipo::Tenue, Some(Msj::Exportar)),
-                boton(Some("upload"), Some(t("ajustes.importar")), None, Tipo::Tenue, Some(Msj::Importar)),
-                boton(Some("eye"), Some(t("ajustes.guia")), None, Tipo::Tenue, Some(Toque::Abrir.into())),
-            ]
-            .spacing(8),
-        );
-    // Lo que no dejó guardar (o por qué se abrió), arriba de los botones.
-    if let Some(a) = &app.estado.aviso {
-        cuerpo = cuerpo.push(
-            text(a.clone())
-                .size(15)
-                .line_height(1.4)
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                .color(p::AVISO),
-        );
-    }
-    let botones = row![
-        boton(None, Some(t("guardar")), None, Tipo::Primario, Some(Msj::GuardarPortada)),
-        boton(None, Some(t("cancelar")), None, Tipo::Borde, Some(Msj::Estado(Mensaje::Cancelar)))
-    ]
-    .spacing(8);
-    // Si no entra en el panel (avisos largos en 960×600), lo de arriba se
-    // desplaza y Guardar y Cancelar quedan fijos abajo, a la vista. Se ancla
-    // abajo: el aviso (lo último) queda a la vista; los campos, desplazando.
-    // La barra va en el margen derecho propio (ver `panel`): no pisa nada.
-    let alto = (app.tam_panel.height - 170.0).max(120.0);
-    let margen_barra = iced::Padding { right: MARGEN_BARRA, ..iced::Padding::ZERO };
-    let desplazable = iced::widget::scrollable(cuerpo.padding(margen_barra))
-        .id(crate::app::AJUSTES)
-        .height(iced::Length::Shrink)
-        .anchor_bottom();
-    column![container(desplazable).max_height(alto), botones].spacing(18).into()
-}
-
-/// Lo que la hoja de Ajustes le deja a la barra de desplazamiento a la derecha.
-const MARGEN_BARRA: f32 = 14.0;
-
-/// `texto` en a lo sumo `max` letras: el principio, «…» y el final.
-fn acortar_al_medio(texto: &str, max: usize) -> String {
-    let n = texto.chars().count();
-    if n <= max {
-        return texto.to_owned();
-    }
-    let fin = max / 3;
-    let principio: String = texto.chars().take(max - fin - 1).collect();
-    let final_: String = texto.chars().skip(n - fin).collect();
-    format!("{principio}…{final_}")
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Tipo {
-    /// Sin borde: las acciones de la barra.
-    Plano,
-    /// Sin borde y en gris: acciones secundarias.
-    Tenue,
-    Borde,
-    /// La acción principal: fondo claro.
-    Primario,
-    /// Terminar la presentación.
-    Rojo,
-}
-
-fn colores_boton(t: Tipo) -> (Option<Color>, Color) {
-    match t {
-        Tipo::Plano | Tipo::Borde => (None, p::TINTA),
-        Tipo::Tenue => (None, p::TENUE),
-        Tipo::Primario => (Some(p::TINTA), p::SOBRE_CLARO),
-        Tipo::Rojo => (Some(p::ROJO), Color::WHITE),
-    }
-}
-
-pub(crate) fn estilo(t: Tipo, activo: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |_, s| {
-        let (fondo, tinta) = colores_boton(t);
-        let encima = activo && matches!(s, button::Status::Hovered | button::Status::Pressed);
-        let fondo = match (fondo, encima) {
-            (Some(c), true) => Some(Color { a: 0.88, ..c }),
-            (None, true) => Some(p::ENCIMA),
-            (f, false) => f,
-        };
-        let alfa = if activo { 1.0 } else { 0.4 };
-        button::Style {
-            background: fondo.map(|c| Background::Color(con(c, alfa))),
-            text_color: con(tinta, alfa),
-            border: Border {
-                color: if t == Tipo::Borde { p::LINEA } else { Color::TRANSPARENT },
-                width: 1.0,
-                radius: 7.0.into(),
-            },
-            ..button::Style::default()
-        }
-    }
-}
-
-/// Botón de 38 px: ícono, texto y tecla, todo opcional. Sin mensaje, queda apagado.
-pub(crate) fn boton<'a>(
-    icono_nombre: Option<&str>,
-    t: Option<&str>,
-    tecla: Option<&str>,
-    tipo: Tipo,
-    al_tocar: Option<Msj>,
-) -> Element<'a, Msj> {
-    let ancho = if t.is_none() { Length::Fixed(38.0) } else { Length::Shrink };
-    boton_ancho(icono_nombre, t, tecla, tipo, al_tocar, ancho)
-}
-
-fn boton_ancho<'a>(
-    icono_nombre: Option<&str>,
-    t: Option<&str>,
-    tecla: Option<&str>,
-    tipo: Tipo,
-    al_tocar: Option<Msj>,
-    ancho: impl Into<Length>,
-) -> Element<'a, Msj> {
-    let activo = al_tocar.is_some();
-    let (_, tinta) = colores_boton(tipo);
-    let tinta = con(tinta, if activo { 1.0 } else { 0.4 });
-    let fuerte = matches!(tipo, Tipo::Primario | Tipo::Rojo);
-    let mut r = row![].spacing(8).align_y(Center);
-    let solo_icono = t.is_none();
-    // La flecha hacia adelante va después del texto, como se lee.
-    let despues = icono_nombre == Some("chevron-right") && t.is_some();
-    if let Some(n) = icono_nombre.filter(|_| !despues) {
-        r = r.push(icono(n, 18.0, tinta));
-    }
-    if let Some(t) = t {
-        r = r.push(text(t.to_owned()).size(15).font(if fuerte { SANS_SEMI } else { SANS }));
-    }
-    if despues {
-        r = r.push(icono("chevron-right", 18.0, tinta));
-    }
-    let b = button(container(r).center_x(Fill).center_y(Fill))
-        .height(38)
-        .width(ancho)
-        .padding([0, if solo_icono { 0 } else { 11 }])
-        .on_press_maybe(al_tocar)
-        .style(estilo(tipo, activo));
-    // La tecla aparece al pasar el mouse, no pegada al botón.
-    match tecla {
-        Some(k) => tooltip(
-            b,
-            container(text(tf("tecla", &[&k])).size(13).color(p::TINTA)).padding([4, 8]).style(|_| container::Style {
-                background: Some(Background::Color(p::CAMPO)),
-                border: Border { color: p::CAMPO_BORDE, width: 1.0, radius: 5.0.into() },
-                ..container::Style::default()
-            }),
-            tooltip::Position::Bottom,
-        )
-        .gap(6)
-        .into(),
-        None => b.into(),
-    }
-}
-
-fn linea<'a>(horizontal: bool) -> Element<'a, Msj> {
-    let (w, h) = if horizontal { (Fill, Length::Fixed(1.0)) } else { (Length::Fixed(1.0), Fill) };
-    container(Space::new()).width(w).height(h).style(fondo(p::LINEA)).into()
-}
-
-pub(crate) fn fondo(c: Color) -> impl Fn(&Theme) -> container::Style {
-    move |_| container::Style {
-        background: Some(Background::Color(c)),
-        text_color: Some(p::TINTA),
-        ..Default::default()
-    }
-}
-
 pub fn fila_id(n: u16) -> iced::widget::Id {
     iced::widget::Id::from(format!("versiculo-{n}"))
 }
@@ -1549,62 +998,89 @@ fn cita_en_vivo(e: &Estado) -> Option<String> {
     Some(p.titulo())
 }
 
-/// Mueve la página hasta el comienzo exacto de un versículo.
-pub struct AlVersiculo {
-    filas: Vec<iced::widget::Id>,
-    contenido: Option<f32>,
-    fila: Option<(usize, f32)>,
-}
-
-impl AlVersiculo {
-    pub fn new(desde: u16) -> Self {
-        // Si un versículo está vacío no tiene fila: sirve el siguiente.
-        let filas = (desde..desde.saturating_add(4)).map(fila_id).collect();
-        Self { filas, contenido: None, fila: None }
-    }
-}
-
-impl iced::advanced::widget::Operation for AlVersiculo {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
-        operate(self);
-    }
-
-    fn scrollable(
-        &mut self,
-        id: Option<&iced::widget::Id>,
-        _: Rectangle,
-        contenido: Rectangle,
-        _: iced::Vector,
-        _: &mut dyn iced::advanced::widget::operation::Scrollable,
-    ) {
-        if id == Some(&iced::widget::Id::new(LISTA)) {
-            self.contenido = Some(contenido.y);
-        }
-    }
-
-    fn container(&mut self, id: Option<&iced::widget::Id>, limites: Rectangle) {
-        if let Some(i) = id.and_then(|id| self.filas.iter().position(|f| f == id))
-            && self.fila.is_none_or(|(j, _)| i < j)
-        {
-            self.fila = Some((i, limites.y));
-        }
-    }
-
-    fn finish(&self) -> iced::advanced::widget::operation::Outcome<()> {
-        use iced::advanced::widget::operation::{Outcome, scrollable::scroll_to};
-        match (self.contenido, self.fila) {
-            (Some(c), Some((_, y))) => Outcome::Chain(Box::new(scroll_to(
-                iced::widget::Id::new(LISTA),
-                iced::widget::scrollable::AbsoluteOffset { x: None, y: Some((y - c).max(0.0)) },
-            ))),
-            _ => Outcome::None,
-        }
-    }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    const FUENTE: &str = concat!(
+        include_str!("vista.rs"),
+        include_str!("vista/botones.rs"),
+        include_str!("vista/formularios.rs"),
+        include_str!("vista_guia.rs")
+    );
+
+    /// Letra 4,5 a 1 y bordes 3 a 1 (WCAG 1.4.3 y 1.4.11).
+    #[test]
+    fn vista_los_colores_del_panel_se_distinguen() {
+        let contraste = |a: Color, b: Color| {
+            let (a, b) = (a.relative_luminance(), b.relative_luminance());
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        };
+        for fondo in [p::FONDO, p::PAGINA, p::CAMPO] {
+            for letra in [p::TINTA, p::TENUE, p::AVISO] {
+                assert!(contraste(letra, fondo) >= 4.5, "{letra:?} sobre {fondo:?}");
+            }
+            assert!(contraste(p::CAMPO_BORDE, fondo) >= 3.0, "borde sobre {fondo:?}");
+        }
+        assert!(contraste(p::AYUDA, p::CAMPO) >= 4.5);
+        assert!(contraste(p::TENUE, p::ELEGIDO) >= 4.5);
+        for marca in [p::MARCA, p::MARCA_DIA] {
+            assert!(contraste(p::SOBRE_CLARO, marca) >= 7.0);
+        }
+    }
+
+    /// Un botón de solo ícono pasa por `boton_solo`, que pide su nombre.
+    #[test]
+    fn vista_ningun_icono_sin_nombre() {
+        let fuente = FUENTE;
+        let mudos: Vec<_> = fuente
+            .split("boton(Some(\"")
+            .skip(1)
+            .filter(|s| s.split_once("\"), ").is_some_and(|(_, resto)| resto.starts_with("None")))
+            .map(|s| s.chars().take(30).collect::<String>())
+            .collect();
+        assert!(mudos.is_empty(), "{mudos:?}");
+    }
+
+    /// Tab va de campo en campo, da la vuelta y no pasa por el buscador.
+    #[test]
+    fn vista_tab_recorre_los_campos() {
+        use iced::advanced::widget::{Operation, operation::Focusable, operation::Outcome};
+        struct Campo(&'static str, bool);
+        impl Focusable for Campo {
+            fn is_focused(&self) -> bool {
+                self.1
+            }
+            fn focus(&mut self) {
+                self.1 = true;
+            }
+            fn unfocus(&mut self) {
+                self.1 = false;
+            }
+        }
+        let mut campos = [Campo(BUSCAR, true), Campo(NOMBRE, false), Campo(CIUDAD, false), Campo("color", false)];
+        let mut pasar = |adelante| {
+            let mut op: Box<dyn Operation> = Box::new(PasarCampo::new(adelante));
+            loop {
+                for c in &mut campos {
+                    let id = iced::widget::Id::new(c.0);
+                    op.focusable(Some(&id), Rectangle::default(), c);
+                }
+                match op.finish() {
+                    Outcome::Chain(o) => op = o,
+                    _ => break,
+                }
+            }
+            campos.iter().filter(|c| c.1).map(|c| c.0).collect::<Vec<_>>()
+        };
+        for debe in [NOMBRE, CIUDAD, "color", NOMBRE] {
+            assert_eq!(pasar(true), [debe]);
+        }
+        for debe in ["color", CIUDAD] {
+            assert_eq!(pasar(false), [debe]);
+        }
+    }
+
     use versebeam_core::estado::Estado;
 
     /// En la transición nunca se ven dos versículos a la vez: el anterior se va
@@ -1636,9 +1112,11 @@ mod pruebas {
     /// Cada ícono que nombra la vista está en la tabla (si no, se dibuja vacío).
     #[test]
     fn vista_cada_icono_usado_existe() {
-        let fuente = include_str!("vista.rs");
+        let fuente = FUENTE;
         let mut usados = Vec::new();
-        for (pre, post) in [("boton(Some(\"", "\""), ("boton_ancho(Some(\"", "\""), ("icono(\"", "\"")] {
+        for (pre, post) in
+            [("boton(Some(\"", "\""), ("boton_ancho(Some(\"", "\""), ("icono(\"", "\""), ("boton_solo(\"", "\"")]
+        {
             for trozo in fuente.split(pre).skip(1) {
                 if let Some(n) =
                     trozo.split(post).next().filter(|n| n.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
@@ -1652,5 +1130,19 @@ mod pruebas {
         assert!(usados.len() > 5, "{usados:?}");
         let faltan: Vec<_> = usados.iter().filter(|n| icono_svg(n).is_empty()).collect();
         assert!(faltan.is_empty(), "íconos sin SVG: {faltan:?}");
+    }
+
+    #[test]
+    fn se_ven_palabras_enteras() {
+        let oido = "abramos la biblia en juan catorce tres";
+        assert_eq!(ultimas(oido, 14), "catorce tres");
+        assert_eq!(ultimas(oido, 12), "catorce tres");
+        assert_eq!(ultimas(oido, 11), "tres");
+        assert_eq!(ultimas(oido, 2), "tres");
+        assert_eq!(ultimas(oido, 99), oido);
+        assert_eq!(ultimas("", 5), "");
+        assert_eq!(primeras("No se turbe vuestro corazón", 14), "No se turbe…");
+        assert_eq!(primeras("No se turbe", 11), "No se turbe");
+        assert_eq!(primeras("Jehová", 2), "Jehová");
     }
 }

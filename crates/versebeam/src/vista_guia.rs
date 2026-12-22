@@ -4,7 +4,8 @@
 use crate::app::{App, CIUDAD, Msj, NOMBRE, PRACTICA};
 use crate::guia::{Guia, Paso, TAREAS, Toque};
 use crate::vista::{
-    Lienzo, SANS_SEMI, SERIF_SEMI, Tipo, boton, campo, elegir_propio, estilo, fondo, icono, p, pantalla, previa,
+    Lienzo, SANS_SEMI, SERIF_SEMI, Tipo, boton, campo, color_aviso, elegir_propio, estilo, fondo, icono, p, pantalla,
+    previa,
 };
 use iced::widget::{Space, button, column, container, image, row, scrollable, space, text};
 use iced::{Background, Border, Center, Element, Fill, Padding};
@@ -38,7 +39,7 @@ pub fn guia<'a>(app: &'a App, g: &'a Guia) -> Element<'a, Msj> {
     .spacing(24)
     .width(izquierda);
     if let Some(a) = &app.estado.aviso {
-        lado = lado.push(text(a.clone()).size(15).line_height(1.4).color(p::AVISO));
+        lado = lado.push(text(a.clone()).size(15).line_height(1.4).color(color_aviso(a)));
     }
     let cuerpo = row![
         scrollable(lado.padding(Padding { right: 14.0, ..Padding::ZERO })).height(Fill).width(izquierda),

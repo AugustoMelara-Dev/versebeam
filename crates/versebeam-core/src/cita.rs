@@ -324,25 +324,54 @@ fn resolver_seguro(clave: &str, con_ordinal: bool) -> Vec<usize> {
 
 /// Distancia de edición con transposiciones (Damerau, alineación óptima).
 pub(crate) fn distancia(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for (i, fila) in d.iter_mut().enumerate() {
-        fila[0] = i;
-    }
-    for (j, celda) in d[0].iter_mut().enumerate() {
-        *celda = j;
-    }
-    for i in 1..=a.len() {
-        for j in 1..=b.len() {
-            let costo = usize::from(a[i - 1] != b[j - 1]);
-            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + costo);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
-            }
+    distancia_hasta(a, b, usize::MAX)
+}
+
+/// La distancia, o cualquier número mayor que `tope` si lo pasa: ahí deja de
+/// contar. Se compara contra las 28.000 palabras de la Biblia con cada letra
+/// que se escribe, así que lo normal no pide memoria.
+pub(crate) fn distancia_hasta(a: &str, b: &str, tope: usize) -> usize {
+    const ENTRA: usize = 24;
+    // Tres filas de la tabla: la de ahora y las dos de antes (una transposición
+    // mira dos para atrás).
+    fn filas(a: &str, b: &mut [char], filas: [&mut [usize]; 3], letras: &str, tope: usize) -> usize {
+        for (lugar, c) in b.iter_mut().zip(letras.chars()) {
+            *lugar = c;
         }
+        let n = b.len();
+        let [mut dos, mut una, mut esta] = filas;
+        for (j, x) in una.iter_mut().enumerate() {
+            *x = j;
+        }
+        let mut anterior = None;
+        for (i, ca) in a.chars().enumerate() {
+            esta[0] = i + 1;
+            let mut menor = i + 1;
+            for j in 1..=n {
+                let mut d = (una[j] + 1).min(esta[j - 1] + 1).min(una[j - 1] + usize::from(ca != b[j - 1]));
+                if j > 1 && anterior == Some(b[j - 1]) && ca == b[j - 2] {
+                    d = d.min(dos[j - 2] + 1);
+                }
+                esta[j] = d;
+                menor = menor.min(d);
+            }
+            // Una transposición parte de la fila de antes: también cuenta.
+            if menor.min(una.iter().copied().min().unwrap_or(0)) > tope {
+                return usize::MAX;
+            }
+            anterior = Some(ca);
+            (dos, una, esta) = (una, esta, dos);
+        }
+        una[n]
     }
-    d[a.len()][b.len()]
+    let n = b.chars().count();
+    if n <= ENTRA {
+        let (mut x, mut y, mut z) = ([0; ENTRA + 1], [0; ENTRA + 1], [0; ENTRA + 1]);
+        filas(a, &mut ['\0'; ENTRA][..n], [&mut x[..=n], &mut y[..=n], &mut z[..=n]], b, tope)
+    } else {
+        let (mut x, mut y, mut z) = (vec![0; n + 1], vec![0; n + 1], vec![0; n + 1]);
+        filas(a, &mut vec!['\0'; n], [&mut x, &mut y, &mut z], b, tope)
+    }
 }
 
 struct Numeros<'a> {
@@ -616,6 +645,49 @@ mod pruebas {
         assert_eq!(distancia("abcdef", "abcdfe"), 1);
         assert_eq!(distancia("apocalipsis", "apocalipssi"), 1);
         assert_eq!(distancia("deuteronomoi", "deuteronomio"), 1);
+    }
+
+    /// La cuenta rápida da lo mismo que la tabla entera de siempre.
+    #[test]
+    fn la_distancia_con_tope_es_la_de_siempre() {
+        fn tabla(a: &str, b: &str) -> usize {
+            let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+            let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+            for i in 0..=a.len() {
+                for j in 0..=b.len() {
+                    if i == 0 || j == 0 {
+                        d[i][j] = i + j;
+                        continue;
+                    }
+                    let costo = usize::from(a[i - 1] != b[j - 1]);
+                    d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + costo);
+                    if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                        d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+                    }
+                }
+            }
+            d[a.len()][b.len()]
+        }
+        // Palabras de pocas letras distintas: muchas se parecen.
+        let mut n = 7u64;
+        let mut palabra = |max: u64| {
+            let mut otro = |hasta: u64| {
+                n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (n >> 33) % hasta
+            };
+            let largo = otro(max);
+            (0..largo).map(|_| ['a', 'b', 'ñ', 'é'][otro(4) as usize]).collect::<String>()
+        };
+        for i in 0..20_000 {
+            let max = if i % 10 == 0 { 40 } else { 9 };
+            let (a, b) = (palabra(max), palabra(max));
+            let debe = tabla(&a, &b);
+            assert_eq!(distancia(&a, &b), debe, "{a} {b}");
+            for tope in 0..3 {
+                let d = distancia_hasta(&a, &b, tope);
+                assert!(if debe <= tope { d == debe } else { d > tope }, "{a} {b} tope {tope}: {d}, y es {debe}");
+            }
+        }
     }
 
     fn libros_de(clave: &str, con_ordinal: bool) -> Vec<&'static str> {

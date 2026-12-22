@@ -34,17 +34,21 @@ fn todo_cabe_en_todas_las_pantallas() {
     let (casos, diapositivas, multiples, max_partes) =
         (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
     let fallas = std::sync::Mutex::new(Vec::<String>::new());
+    let siguiente = AtomicUsize::new(0);
     std::thread::scope(|s| {
-        for trozo in versiculos.chunks(versiculos.len().div_ceil(hilos)) {
-            let (casos, diapositivas, multiples, max_partes, fallas) =
-                (&casos, &diapositivas, &multiples, &max_partes, &fallas);
+        for _ in 0..hilos {
+            let (casos, diapositivas, multiples, max_partes, fallas, siguiente) =
+                (&casos, &diapositivas, &multiples, &max_partes, &fallas, &siguiente);
+            let versiculos = &versiculos;
             s.spawn(move || {
                 let mut m = Medidor::default();
                 let e = m.estilo;
                 let fallar = |f: String| fallas.lock().unwrap().push(f);
                 // El mismo texto con la misma letra mide lo mismo: se mide una vez.
                 let mut medidas = HashMap::<(String, u32, u16), f32>::new();
-                for (cita, texto) in trozo {
+                // De a uno: con partes iguales, los núcleos lentos terminaban
+                // mucho después que los demás.
+                while let Some((cita, texto)) = versiculos.get(siguiente.fetch_add(1, Ordering::Relaxed)) {
                     medidas.clear();
                     if !m.cubre(texto) {
                         fallar(format!("{cita}: la fuente no tiene todos los caracteres"));
@@ -128,6 +132,7 @@ let real_biblia = *medidas
         }
     });
     let fallas = fallas.into_inner().unwrap();
+    assert_eq!(casos.load(Ordering::Relaxed), versiculos.len() * RESOLUCIONES.len() * TAMANOS.count() * 2);
     let informe = format!(
         "caben: {} casos ({} versículos × {} resoluciones × {} tamaños × con y sin lámina), {} diapositivas, {} versículos repartidos en varias, máximo {} partes, {} fallas\n",
         casos.load(Ordering::Relaxed),
