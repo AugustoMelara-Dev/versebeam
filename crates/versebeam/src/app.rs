@@ -97,6 +97,15 @@ pub enum Msj {
     /// Al abrir: la foto guardada, si todavía está.
     FotoLeida(Option<Foto>),
     Guia(Toque),
+    /// Pegar las citas del sermón que estén copiadas.
+    Pegar,
+    Pegado(Option<String>),
+    /// Clic sobre el versículo al aire, en el monitor: dónde (de 0 a 1), y si
+    /// es al apretar o al soltar. Marca de una palabra a la otra.
+    Tocar(f32, f32, bool),
+    SegundaElegida(PathBuf, Result<Arc<Biblia>, String>),
+    /// La segunda versión de la última vez, ya leída.
+    SegundaGuardada(sistema::SegundaGuardada, Arc<Biblia>),
     Nada,
 }
 
@@ -166,6 +175,13 @@ pub struct App {
     pub logo_borrador: Option<PathBuf>,
     /// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
     medir_arranque: Option<PathBuf>,
+    /// La palabra del monitor donde se apretó el botón.
+    tocada: Option<usize>,
+    /// La lista del sermón como está guardada; `None` hasta leerla.
+    lista_guardada: Option<Vec<versebeam_core::cita::Pasaje>>,
+    /// De qué archivo salió la segunda versión (nombre y lugar), y lo guardado.
+    archivo_segunda: Option<(String, PathBuf)>,
+    segunda_guardada: Option<sistema::SegundaGuardada>,
     /// Tamaño lógico de la ventana del panel.
     pub tam_panel: Size,
     /// Las láminas ya decodificadas.
@@ -225,6 +241,10 @@ impl App {
             borrador: Iglesia::default(),
             logo_borrador: None,
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
+            tocada: None,
+            lista_guardada: None,
+            archivo_segunda: None,
+            segunda_guardada: None,
             tam_panel: Size::new(1366.0, 768.0),
             laminas: Laminas::default(),
             portadas: Vec::new(),
@@ -240,7 +260,10 @@ impl App {
         let leer = Task::future(async {
             let (tx, rx) = iced::futures::channel::oneshot::channel();
             std::thread::spawn(move || {
-                let _ = tx.send(Arc::new(Biblia::rv1909()));
+                let b = Biblia::rv1909();
+                // Lista la búsqueda por palabras antes de la primera letra.
+                b.indice();
+                let _ = tx.send(Arc::new(b));
             });
             rx.await.map_or(Msj::Nada, Msj::BibliaLista)
         });
@@ -412,6 +435,7 @@ impl App {
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
         let tarea = self.atender(m);
         self.guardar_preferencias();
+        self.guardar_lo_del_sermon();
         tarea
     }
 
@@ -428,6 +452,30 @@ impl App {
                 sistema::quitar_otras_fotos(ahora.propio);
             }
             self.preferencias = Some(ahora);
+        }
+    }
+
+    /// La lista y la segunda versión se guardan solas: el operador las prepara
+    /// el viernes y las encuentra el sábado.
+    fn guardar_lo_del_sermon(&mut self) {
+        if self.preferencias.is_none() {
+            return;
+        }
+        if self.lista_guardada.as_ref().is_some_and(|l| *l != self.estado.lista) {
+            sistema::guardar_lista(&self.estado.lista);
+            self.lista_guardada = Some(self.estado.lista.clone());
+        }
+        let Some((nombre, ruta)) = &self.archivo_segunda else { return };
+        let primera = self.estado.biblia.nombre == *nombre;
+        let ahora = self
+            .estado
+            .segunda
+            .as_ref()
+            .filter(|b| primera || b.nombre == *nombre)
+            .map(|_| sistema::SegundaGuardada { ruta: ruta.clone(), primera, doble: self.estado.doble });
+        if ahora != self.segunda_guardada {
+            sistema::guardar_segunda(ahora.as_ref());
+            self.segunda_guardada = ahora;
         }
     }
 
@@ -492,7 +540,49 @@ impl App {
                 // Lo que ya se avisó (falta la foto) se tiene que poder leer.
                 let aviso = self.estado.aviso.take();
                 self.estado.actualizar(Mensaje::Escribir(self.estado.consulta.clone()));
+                if self.preferencias.is_some() && self.lista_guardada.is_none() {
+                    if let Some(l) = sistema::leer_lista() {
+                        self.estado.actualizar(Mensaje::PegarLista(l));
+                        self.estado.aviso = None;
+                    }
+                    self.lista_guardada = Some(self.estado.lista.clone());
+                    self.estado.aviso = aviso;
+                    self.preparar();
+                    return sistema::leer_segunda();
+                }
                 self.estado.aviso = aviso.or(self.estado.aviso.take());
+                Some(Mensaje::Tic(ms))
+            }
+            Msj::Pegar => return iced::clipboard::read().map(Msj::Pegado),
+            Msj::Pegado(t) => Some(Mensaje::PegarLista(t.unwrap_or_default().chars().take(100_000).collect())),
+            Msj::Tocar(x, y, true) => {
+                self.tocada = self.estado.palabra_en(x, y);
+                return Task::none();
+            }
+            Msj::Tocar(x, y, false) => {
+                let hasta = self.estado.palabra_en(x, y);
+                self.tocada.take().zip(hasta).map(|r| Mensaje::Resaltar(Some(r)))
+            }
+            Msj::SegundaElegida(ruta, b) => {
+                if let Ok(b) = &b {
+                    self.archivo_segunda = Some((b.nombre.clone(), ruta));
+                }
+                Some(Mensaje::SegundaLeida(b))
+            }
+            Msj::SegundaGuardada(g, b) => {
+                // Mientras se leía, el operador abrió otra o ya presenta.
+                if self.estado.segunda.is_some() || self.estado.presentando() {
+                    return Task::none();
+                }
+                let aviso = self.estado.aviso.take();
+                self.archivo_segunda = Some((b.nombre.clone(), g.ruta.clone()));
+                self.estado.actualizar(Mensaje::SegundaLeida(Ok(b)));
+                self.estado.doble = g.doble;
+                if g.primera {
+                    self.estado.actualizar(Mensaje::Intercambiar);
+                }
+                self.segunda_guardada = Some(g);
+                self.estado.aviso = aviso;
                 Some(Mensaje::Tic(ms))
             }
             Msj::BorradorNombre(t) => {
@@ -673,6 +763,7 @@ impl App {
         for efecto in self.estado.actualizar(m) {
             tareas.push(match efecto {
                 Efecto::ElegirArchivo => sistema::elegir_biblia(),
+                Efecto::ElegirSegunda => sistema::elegir_segunda(),
                 Efecto::ExtenderPantallas => {
                     sistema::extender();
                     Task::none()
@@ -932,6 +1023,9 @@ impl App {
             Key::Named(Named::F5) => Some(Mensaje::Presentar),
             Key::Named(Named::F6) => Some(Mensaje::Portada),
             Key::Named(Named::Enter) => Some(Mensaje::Enter),
+            Key::Named(Named::ArrowDown) if mods.command() => Some(Mensaje::DeLaLista(1)),
+            Key::Named(Named::ArrowUp) if mods.command() => Some(Mensaje::DeLaLista(-1)),
+            Key::Named(Named::Tab) => Some(Mensaje::Marcar(if mods.shift() { -1 } else { 1 })),
             Key::Named(Named::ArrowDown | Named::PageDown) => Some(Mensaje::Siguiente),
             Key::Named(Named::ArrowUp | Named::PageUp) => Some(Mensaje::Anterior),
             Key::Named(Named::Escape) => Some(Mensaje::Escape),
@@ -939,6 +1033,11 @@ impl App {
                 "+" | "=" => Some(Mensaje::Letra(1)),
                 "-" => Some(Mensaje::Letra(-1)),
                 "t" | "T" => Some(Mensaje::Fondo),
+                "l" | "L" => Some(Mensaje::Anotar),
+                "z" | "Z" => Some(Mensaje::Volver),
+                "m" | "M" => Some(Mensaje::MarcarFrase),
+                "d" | "D" => Some(Mensaje::Doble),
+                "b" | "B" => Some(Mensaje::Intercambiar),
                 _ => None,
             },
             // Con la proyección al frente, el buscador no recibe teclas: «b» y «.»

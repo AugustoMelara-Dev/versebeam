@@ -104,6 +104,7 @@ fn muestra<'a>(app: &'a App, g: &'a Guia, ancho: f32) -> Element<'a, Msj> {
                 logo_anterior: None,
                 esquina_anterior: false,
                 atenuado: false,
+                tocable: false,
             };
             Some(pantalla(e, Some(l), ancho))
         }

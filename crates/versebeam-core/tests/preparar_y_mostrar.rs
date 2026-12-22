@@ -1,0 +1,268 @@
+//! La lista del sermón, volver, las dos versiones, el resaltador y la voz,
+//! contra el estado de verdad.
+
+use std::sync::Arc;
+use versebeam_core::{
+    Biblia,
+    cita::{self, Lectura},
+    estado::{Cuadro, Estado, Fondo, Mensaje, Pantalla, Pantallas},
+};
+
+fn estado() -> Estado {
+    let mut e = Estado::new(Arc::new(Biblia::rv1909()));
+    let lista = (0..2)
+        .map(|i| Pantalla { id: i + 1, x: i as i32 * 1920, y: 0, ancho: 1920, alto: 1080, escala: 1.0 })
+        .collect();
+    e.actualizar(Mensaje::Pantallas(Pantallas { lista, duplicadas: false, panel: Some(1) }));
+    e.actualizar(Mensaje::Presentar);
+    e
+}
+
+fn listo(e: &Estado) -> String {
+    e.listo.map_or("-".into(), |p| p.titulo())
+}
+
+fn al_aire(e: &Estado) -> String {
+    match e.visible() {
+        Some(Cuadro::Diapositiva(d)) => d.cita.texto.clone(),
+        otro => format!("{otro:?}"),
+    }
+}
+
+fn mandar(e: &mut Estado, cita: &str) {
+    e.actualizar(Mensaje::Escribir(cita.into()));
+    e.actualizar(Mensaje::Enter);
+}
+
+/// Otra «versión», con texto inventado para la prueba.
+fn otra() -> Arc<Biblia> {
+    Arc::new(
+        Biblia::leer_texto(
+            "#nombre: Versión de prueba\nJuan 3:16\tTexto de prueba para el dieciséis.\nJuan 3:17\tTexto de prueba para el diecisiete.\n",
+        )
+        .unwrap(),
+    )
+}
+
+#[test]
+fn por_palabras_hacen_falta_dos_enter() {
+    let mut e = estado();
+    mandar(&mut e, "jn316");
+    e.actualizar(Mensaje::Escribir("no se turbe vuestro corazon".into()));
+    assert!(matches!(&e.lectura, Lectura::Frases(v) if v.len() > 1), "{:?}", e.lectura);
+    e.actualizar(Mensaje::Enter);
+    assert_eq!((listo(&e).as_str(), al_aire(&e).as_str()), ("Juan 14:1", "Juan 3:16"));
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(al_aire(&e), "Juan 14:1");
+}
+
+#[test]
+fn tab_elige_otro_y_da_la_vuelta() {
+    let mut e = estado();
+    e.actualizar(Mensaje::Escribir("pedid y se os dara".into()));
+    let Lectura::Frases(v) = e.lectura.clone() else { panic!("{:?}", e.lectura) };
+    e.actualizar(Mensaje::Marcar(1));
+    assert_eq!(e.marcado, 1);
+    e.actualizar(Mensaje::Marcar(-1));
+    e.actualizar(Mensaje::Marcar(-1));
+    assert_eq!(e.marcado, v.len() - 1);
+    e.actualizar(Mensaje::Marcar(1));
+    e.actualizar(Mensaje::Marcar(1));
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(listo(&e), v[1].titulo());
+}
+
+/// Un libro a medio escribir sigue siendo una cita; «amor» no es Amós.
+#[test]
+fn que_es_cita_y_que_son_palabras() {
+    let b = Biblia::rv1909();
+    for libro in ["juan", "corint", "1 co", "amos", "hechos", "primera de juan", "los salmos", "jn"] {
+        assert!(matches!(cita::leer(libro, &b), Lectura::Problema(_)), "{libro}: {:?}", cita::leer(libro, &b));
+    }
+    for frase in ["amor", "la luz del mundo", "juan bautista", "\"amos", "los reyes de la tierra"] {
+        assert!(matches!(cita::leer(frase, &b), Lectura::Frases(_)), "{frase}: {:?}", cita::leer(frase, &b));
+    }
+}
+
+#[test]
+fn citas_de_un_bosquejo_pegado() {
+    let b = Biblia::rv1909();
+    let bosquejo = "EL SÁBADO\n1. La creación (Génesis 2:1-3)\n- Éxodo 20:8-11\n\n\
+        2. Jesús y el sábado: leer Lucas 4:16; Marcos 2:27, 28 y también 1 Corintios 13:4.\n\
+        A las 10:30 oración. Daniel 45 años.\tJudas 24\nApocalipsis 14:12";
+    let hay: Vec<String> = cita::citas_en(bosquejo, &b).iter().map(|p| p.titulo()).collect();
+    assert_eq!(
+        hay,
+        [
+            "Génesis 2:1-3",
+            "Éxodo 20:8-11",
+            "Lucas 4:16",
+            "Marcos 2:27",
+            "1 Corintios 13:4",
+            "Judas 24",
+            "Apocalipsis 14:12"
+        ]
+    );
+}
+
+#[test]
+fn la_lista_se_recorre_sin_mandar_nada() {
+    let mut e = estado();
+    e.actualizar(Mensaje::PegarLista("Juan 3:16\nSalmos 23\nRomanos 8:28".into()));
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert_eq!((listo(&e).as_str(), al_aire(&e).as_str()), ("Juan 3:16", "Some(Negro)"));
+    e.actualizar(Mensaje::Enter);
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert_eq!((listo(&e).as_str(), al_aire(&e).as_str()), ("Salmos 23", "Juan 3:16"));
+    e.actualizar(Mensaje::QuitarDeLista(1));
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert_eq!(listo(&e), "Romanos 8:28");
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert_eq!(listo(&e), "Romanos 8:28");
+    assert!(e.aviso.is_some());
+}
+
+#[test]
+fn volver_deja_listo_el_de_antes() {
+    let mut e = estado();
+    e.actualizar(Mensaje::Volver);
+    assert_eq!(listo(&e), "-");
+    mandar(&mut e, "jn 3:16");
+    e.actualizar(Mensaje::Siguiente);
+    mandar(&mut e, "sal 23:1");
+    mandar(&mut e, "ro 8:28");
+    e.actualizar(Mensaje::Volver);
+    assert_eq!((listo(&e).as_str(), al_aire(&e).as_str()), ("Salmos 23:1", "Romanos 8:28"));
+    // Se había avanzado con la flecha: se vuelve a donde se estaba.
+    e.actualizar(Mensaje::Volver);
+    assert_eq!(listo(&e), "Juan 3:17");
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(al_aire(&e), "Juan 3:17");
+}
+
+#[test]
+fn dos_versiones_salen_con_lo_proximo_que_se_manda() {
+    let mut e = estado();
+    mandar(&mut e, "jn 3:16");
+    let antes = e.visible().cloned();
+    e.actualizar(Mensaje::SegundaLeida(Ok(otra())));
+    assert_eq!(e.visible().cloned(), antes, "abrir la segunda versión cambió el proyector");
+    e.actualizar(Mensaje::Siguiente);
+    let Some(Cuadro::Diapositiva(d)) = e.visible() else { panic!() };
+    let o = d.otra.as_ref().expect("falta la segunda versión");
+    assert_eq!(o.texto(), "Texto de prueba para el diecisiete.");
+    assert_eq!(o.biblia[0].texto, "Versión de prueba");
+    // Un versículo que la segunda no tiene sale solo.
+    mandar(&mut e, "sal 23:1");
+    assert!(matches!(e.visible(), Some(Cuadro::Diapositiva(d)) if d.otra.is_none()));
+    e.actualizar(Mensaje::Intercambiar);
+    assert_eq!(e.biblia.nombre, "Versión de prueba");
+    assert_eq!(al_aire(&e), "Salmos 23:1");
+}
+
+/// Los versículos largos, en dos versiones, no se salen de su mitad ni se pisan.
+#[test]
+fn dos_versiones_caben() {
+    let b = Biblia::rv1909();
+    let mut e = estado();
+    let mut revisadas = 0;
+    for (l, caps) in b.libros.iter().enumerate() {
+        for (c, vs) in caps.iter().enumerate() {
+            // Uno de cada nueve, y siempre los más largos.
+            for (v, t) in vs.iter().enumerate().filter(|(v, t)| (l + c + v) % 9 == 0 || t.len() > 420) {
+                let cita = cita::Pasaje::versiculo(l, c as u16 + 1, v as u16 + 1).titulo();
+                for (w, h, tam) in [(1920, 1080, 0), (1024, 768, 3)] {
+                    let ds =
+                        e.medidor().maquetar_doble([(t, "Reina-Valera 1909"), (t, "Otra versión")], &cita, w, h, tam);
+                    let todo: Vec<String> = ds.iter().map(|d| d.texto()).collect();
+                    assert_eq!(todo.join(" "), t.split_whitespace().collect::<Vec<_>>().join(" "), "{cita}");
+                    for d in &ds {
+                        let o = d.otra.as_ref().unwrap();
+                        let mitad = w as f32 / 2.0;
+                        for (d, desde, hasta) in [(d, 0.0, mitad), (&**o, mitad, w as f32)] {
+                            for x in d.lineas.iter().chain([&d.cita]).chain(&d.biblia) {
+                                assert!(x.x >= desde && x.x + x.ancho <= hasta, "{cita} {w}×{h}: {x:?}");
+                                assert!(x.y >= 0.0 && x.y + d.cita_alto_linea <= h as f32, "{cita} {w}×{h}: {x:?}");
+                            }
+                        }
+                        revisadas += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("{revisadas} pantallas dobles revisadas");
+    assert!(revisadas > 6000);
+}
+
+#[test]
+fn marcar_una_frase_y_sacarla() {
+    let mut e = estado();
+    mandar(&mut e, "jn 3:16");
+    let marcado = |e: &Estado| match e.visible() {
+        Some(Cuadro::Diapositiva(d)) => d.marcas.iter().map(|m| m.marcado.texto.clone()).collect::<Vec<_>>().join(" "),
+        _ => String::new(),
+    };
+    e.actualizar(Mensaje::Escribir("hijo unigenito".into()));
+    e.actualizar(Mensaje::MarcarFrase);
+    assert_eq!(marcado(&e), "Hijo unigénito,");
+    assert!(e.consulta.is_empty());
+    // Los pedazos arman el renglón entero, en su lugar.
+    let Some(Cuadro::Diapositiva(d)) = e.visible().cloned() else { panic!() };
+    for m in &d.marcas {
+        let entero = [&m.antes.texto, &m.marcado.texto, &m.despues.texto];
+        let entero: Vec<&str> = entero.into_iter().filter(|t| !t.is_empty()).map(String::as_str).collect();
+        assert_eq!(entero.join(" "), d.lineas[m.renglon].texto);
+        assert!(
+            m.antes.x <= m.marcado.x
+                && m.marcado.x + m.marcado.ancho <= d.lineas[m.renglon].x + d.lineas[m.renglon].ancho + 1.0
+        );
+    }
+    // Un clic en el centro de lo marcado encuentra esas palabras.
+    let m = &d.marcas[0];
+    let (x, y) = ((m.marcado.x + 5.0) / 1920.0, (m.marcado.y + d.alto_linea / 2.0) / 1080.0);
+    let n = e.palabra_en(x, y).unwrap();
+    assert!(e.vivo().unwrap().resalte.unwrap().0 == n);
+    e.actualizar(Mensaje::MarcarFrase);
+    assert_eq!(marcado(&e), "");
+    e.actualizar(Mensaje::Resaltar(Some((4, 2))));
+    assert_ne!(marcado(&e), "");
+    e.actualizar(Mensaje::Siguiente);
+    assert_eq!(marcado(&e), "", "la marca pasó a otro versículo");
+    e.actualizar(Mensaje::Resaltar(Some((0, 9999))));
+    assert_eq!(marcado(&e), "");
+}
+
+#[test]
+fn marcar_tambien_con_dos_versiones() {
+    let mut e = estado();
+    e.actualizar(Mensaje::SegundaLeida(Ok(otra())));
+    mandar(&mut e, "jn 3:16");
+    for fondo in [Fondo::Lamina, Fondo::Claro] {
+        e.actualizar(Mensaje::Resaltar(None));
+        e.actualizar(Mensaje::ElegirFondo(fondo));
+        e.actualizar(Mensaje::Resaltar(Some((0, 3))));
+        let Some(Cuadro::Diapositiva(d)) = e.visible() else { panic!() };
+        assert!(d.otra.is_some() && !d.marcas.is_empty(), "{fondo:?}: {:?}", e.vivo().unwrap().resalte);
+    }
+}
+
+#[test]
+fn la_voz_prepara_y_nunca_manda() {
+    let mut e = estado();
+    e.actualizar(Mensaje::Tic(10_000));
+    mandar(&mut e, "sal 23:1");
+    e.actualizar(Mensaje::Oido("abramos la biblia en juan catorce tres".into()));
+    assert_eq!((listo(&e).as_str(), al_aire(&e).as_str()), ("Juan 14:3", "Salmos 23:1"));
+    // Cambió lo que estaba listo: un Enter apurado no manda lo que no se miró.
+    e.actualizar(Mensaje::Oido("y también romanos ocho veintiocho".into()));
+    e.actualizar(Mensaje::Enter);
+    assert_eq!((listo(&e).as_str(), al_aire(&e).as_str()), ("Romanos 8:28", "Salmos 23:1"));
+    e.actualizar(Mensaje::Tic(11_000));
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(al_aire(&e), "Romanos 8:28");
+    // Lo que escribe el operador manda sobre lo que se oye.
+    e.actualizar(Mensaje::Escribir("gn 1:1".into()));
+    e.actualizar(Mensaje::Oido("juan tres dieciséis".into()));
+    assert_eq!(listo(&e), "Génesis 1:1");
+}

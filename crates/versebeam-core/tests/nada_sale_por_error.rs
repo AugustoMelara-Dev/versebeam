@@ -69,7 +69,7 @@ const CONSULTAS: [&str; 24] = [
 const PROPIOS: [Option<Propio>; 3] = [None, Some(Propio::Color([200, 180, 90])), Some(Propio::Foto(7))];
 
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(30) {
+    match r.hasta(34) {
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -111,6 +111,32 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
         24 => Mensaje::ElegirFondo(*r.de(&Fondo::TODOS)),
         26 => Mensaje::FondoPropio(*r.de(&PROPIOS)),
         27 => Mensaje::ElegirFondo(Fondo::Propio(Propio::Foto(r.n() % 3))),
+        30 => r
+            .de(&[
+                Mensaje::Volver,
+                Mensaje::Anotar,
+                Mensaje::DeLaLista(1),
+                Mensaje::DeLaLista(-1),
+                Mensaje::QuitarDeLista(0),
+                Mensaje::VaciarLista,
+                Mensaje::PegarLista("Juan 3:16\nSalmos 23:1; Romanos 8:28".into()),
+                Mensaje::Marcar(1),
+                Mensaje::AbrirSegunda,
+                Mensaje::Preparar(cita::Pasaje::versiculo(42, 3, 16)),
+            ])
+            .clone(),
+        31 => Mensaje::Oido(r.de(&["juan tres dieciséis", "versículo cinco", "salmo cien", "buenos días"]).to_string()),
+        32 => match r.hasta(5) {
+            0 => Mensaje::SegundaLeida(Ok(r.de(otras).clone())),
+            1 => Mensaje::QuitarSegunda,
+            2 => Mensaje::Intercambiar,
+            _ => Mensaje::Doble,
+        },
+        33 => match r.hasta(3) {
+            0 => Mensaje::MarcarFrase,
+            1 => Mensaje::Resaltar(None),
+            _ => Mensaje::Resaltar(Some((r.hasta(12), r.hasta(12)))),
+        },
         25 => Mensaje::Capitulo(if r.hasta(2) == 0 { 1 } else { -1 }),
         _ => Mensaje::Tic(r.n() % 100_000),
     }

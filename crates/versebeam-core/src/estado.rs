@@ -138,6 +138,35 @@ pub enum Mensaje {
         extender: bool,
     },
     ElegirOpcion(usize),
+    /// Tab: marca otro de los versículos encontrados por sus palabras.
+    Marcar(i8),
+    /// Ctrl L: lo que está listo se suma a la lista del sermón.
+    Anotar,
+    /// Las citas que haya en un texto pegado van al final de la lista.
+    PegarLista(String),
+    QuitarDeLista(usize),
+    VaciarLista,
+    /// Clic en la lista o en lo ya mostrado: queda listo, no se manda.
+    Preparar(Pasaje),
+    /// Ctrl ↓ y Ctrl ↑: queda listo el siguiente o el anterior de la lista.
+    DeLaLista(i8),
+    /// Ctrl Z: queda listo lo que se mostró antes.
+    Volver,
+    /// Ctrl M: marca en lo que está al aire la frase escrita en el buscador.
+    /// Sin nada escrito, saca la marca.
+    MarcarFrase,
+    /// Marca (o saca) esas palabras del versículo al aire: de la primera a la última.
+    Resaltar(Option<(usize, usize)>),
+    /// Botón «Segunda versión».
+    AbrirSegunda,
+    SegundaLeida(Result<Arc<Biblia>, String>),
+    QuitarSegunda,
+    /// Ctrl B: la segunda versión pasa a ser la primera.
+    Intercambiar,
+    /// Ctrl D: lo próximo que se mande sale en una versión o en las dos.
+    Doble,
+    /// Lo que se oyó decir, ya en palabras.
+    Oido(String),
     /// Flechas de la página: el capítulo anterior (-1) o el siguiente (+1).
     Capitulo(i8),
     /// Botón «Cambiar Biblia».
@@ -166,6 +195,8 @@ pub enum Mensaje {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Efecto {
     ElegirArchivo,
+    /// Elegir el archivo de la segunda versión.
+    ElegirSegunda,
     /// Guardar los datos de la portada en esta computadora.
     GuardarIglesia(Iglesia),
     ExtenderPantallas,
@@ -213,6 +244,10 @@ pub struct Vivo {
     /// Nombre de la Biblia de la que salió el texto: no cambia si después se
     /// carga otra.
     biblia: String,
+    /// El mismo versículo en la segunda versión, y cómo se llama.
+    segundo: Option<(String, String)>,
+    /// Las palabras marcadas, de la primera a la última.
+    pub resalte: Option<(usize, usize)>,
     /// Primera palabra de la parte que se ve. Al cambiar la letra o la pantalla
     /// se busca la parte que la contiene, así la iglesia no salta de lugar.
     palabra: Option<usize>,
@@ -224,7 +259,15 @@ pub const DURACION_MS: u64 = 250;
 /// Qué está en vivo, si hay negro, la resolución y el tamaño de letra.
 /// Lo que define el cuadro: el texto entra también, porque el mismo pasaje en
 /// otra Biblia es otro cuadro.
-type ClaveCuadro = (Option<(Pasaje, u16, usize, String)>, Option<Iglesia>, bool, (u32, u32), i8, Fondo);
+type ClaveCuadro = (Option<ClaveVivo>, Option<Iglesia>, bool, (u32, u32), i8, Fondo);
+type ClaveVivo = (Pasaje, u16, usize, String, Option<(String, String)>, Option<(usize, usize)>);
+/// Cuántos versículos ya mostrados se recuerdan.
+const MAX_MOSTRADOS: usize = 40;
+/// Cuántos entran en la lista del sermón.
+const MAX_LISTA: usize = 200;
+/// Un Enter que llega antes de esto después de que la voz cambió lo que
+/// estaba listo no manda: el operador todavía miraba lo anterior.
+const MS_PARA_MIRAR: u64 = 600;
 const MAX_CONSULTA: usize = 120;
 /// Letras como máximo del nombre y de la ciudad de la portada: con más, tapaban la séptima columna.
 pub const MAX_IGLESIA: usize = 80;
@@ -304,6 +347,22 @@ pub struct Estado {
     /// Lo que saldría con Enter.
     pub listo: Option<Pasaje>,
     ancla: Option<u16>,
+    /// Cuál de los versículos encontrados está marcado (Tab).
+    pub marcado: usize,
+    /// Los versículos del sermón, en orden.
+    pub lista: Vec<Pasaje>,
+    /// El último de la lista que se preparó.
+    pub en_lista: Option<usize>,
+    /// Lo ya mostrado, lo último al final. Dura hasta cerrar la app.
+    pub mostrados: Vec<Pasaje>,
+    /// La segunda versión, si se abrió una.
+    pub segunda: Option<Arc<Biblia>>,
+    /// Lo próximo que se mande sale en las dos versiones.
+    pub doble: bool,
+    /// Lo que está listo lo preparó la voz, y desde cuándo vale el Enter.
+    pub por_voz: Option<u64>,
+    /// Libro y capítulo de los que se viene hablando («versículo cinco»).
+    hablando_de: Option<(usize, u16)>,
     /// Capítulo que se ve a la izquierda.
     pub capitulo: Option<(usize, u16)>,
     /// `Some` mientras se presenta.
@@ -380,6 +439,14 @@ impl Estado {
             lectura: Lectura::Vacia,
             listo: None,
             ancla: None,
+            marcado: 0,
+            lista: Vec::new(),
+            en_lista: None,
+            mostrados: Vec::new(),
+            segunda: None,
+            doble: false,
+            por_voz: None,
+            hablando_de: None,
             // Sin nada escrito, la página muestra Juan 3 (la app pone el último usado).
             capitulo: Some((JUAN, 3)),
             sesion: None,
@@ -533,16 +600,26 @@ impl Estado {
     /// Cómo se vería «Listo» en el proyector.
     pub fn vista_listo(&mut self) -> Option<Diapositiva> {
         let p = self.listo?;
-        let texto = self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned();
-        let (w, h) = self.resolucion();
-        let lamina = self.fondo.lamina();
-        let mut d = self
-            .medidor
-            .maquetar(&texto, &p.cita(p.desde), &self.biblia.nombre, w, h, self.tamano, lamina)
-            .into_iter()
-            .next()?;
+        let v = Vivo {
+            pasaje: p,
+            versiculo: p.desde,
+            parte: 0,
+            texto: self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned(),
+            biblia: self.biblia.nombre.clone(),
+            segundo: self.en_la_segunda(p.libro, p.capitulo, p.desde),
+            resalte: None,
+            palabra: None,
+        };
+        let mut d = self.maquetar_vivo(&v).into_iter().next()?;
         d.lugar = Some((p.libro, p.capitulo));
         Some(d)
+    }
+
+    /// Qué palabra del versículo al aire está en ese punto de la pantalla
+    /// (de 0 a 1 en cada sentido).
+    pub fn palabra_en(&mut self, x: f32, y: f32) -> Option<usize> {
+        let Cuadro::Diapositiva(d) = &self.cuadro else { return None };
+        self.medidor.palabra_en(d, x * d.ancho as f32, y * d.alto as f32)
     }
 
     pub fn actualizar(&mut self, m: Mensaje) -> Vec<Efecto> {
@@ -562,6 +639,13 @@ impl Estado {
             // Enter no puede terminar la presentación por accidente.
             // Con el formulario de la portada abierto, Enter es de ese formulario.
             Mensaje::Enter if self.editar_iglesia => {}
+            // La voz acaba de cambiar lo que estaba listo: primero se mira.
+            Mensaje::Enter if self.por_voz.is_some_and(|desde| self.ahora < desde) => {
+                self.aviso = Some(t("voz.recien_cambio").into());
+            }
+            // Lo encontrado por sus palabras se ve primero en «Sigue»; el
+            // segundo Enter lo manda.
+            Mensaje::Enter if matches!(self.lectura, Lectura::Frases(_)) => self.elegir(self.marcado),
             Mensaje::Enter => self.mandar(),
             // Con la portada en el proyector, las flechas no la tapan: hace falta Enter.
             Mensaje::Siguiente | Mensaje::Anterior if self.portada().is_some() && !self.negro() => {}
@@ -642,14 +726,108 @@ impl Estado {
                 }
             },
             Mensaje::Clic { versiculo, extender } => self.clic(versiculo, extender),
-            Mensaje::ElegirOpcion(i) => {
-                if let Lectura::Opciones(o) = &self.lectura
-                    && let Some(p) = o.get(i)
-                {
-                    self.consulta = p.titulo();
-                    self.releer();
+            Mensaje::ElegirOpcion(i) => self.elegir(i),
+            Mensaje::Marcar(d) => {
+                if let Lectura::Frases(v) = &self.lectura {
+                    let n = v.len().max(1);
+                    self.marcado = (self.marcado + n).saturating_add_signed(d.signum().into()) % n;
                 }
             }
+            Mensaje::Anotar => match self.listo {
+                Some(p) => self.sumar_a_la_lista(&[p]),
+                None => self.aviso = Some(t("lista.nada_listo").into()),
+            },
+            Mensaje::PegarLista(texto) => {
+                let hay = cita::citas_en(&texto, &self.biblia);
+                if hay.is_empty() {
+                    self.aviso = Some(t("lista.sin_citas").into());
+                } else {
+                    self.sumar_a_la_lista(&hay);
+                }
+            }
+            Mensaje::QuitarDeLista(i) => {
+                if i < self.lista.len() {
+                    self.lista.remove(i);
+                    self.en_lista = match self.en_lista {
+                        Some(k) if k > i => Some(k - 1),
+                        // El que sigue ocupa su lugar: Ctrl ↓ no lo saltea.
+                        Some(k) if k == i => k.checked_sub(1),
+                        k => k,
+                    };
+                }
+            }
+            Mensaje::VaciarLista => {
+                self.lista.clear();
+                self.en_lista = None;
+            }
+            Mensaje::Preparar(p) => {
+                if let Some(i) = self.lista.iter().position(|x| *x == p) {
+                    self.en_lista = Some(i);
+                }
+                self.preparar(p);
+            }
+            Mensaje::DeLaLista(d) => {
+                let i = match self.en_lista {
+                    None => Some(0),
+                    Some(i) => i.checked_add_signed(d.signum().into()),
+                };
+                match i.and_then(|i| Some((i, *self.lista.get(i)?))) {
+                    Some((i, p)) => {
+                        self.en_lista = Some(i);
+                        self.preparar(p);
+                    }
+                    None if self.lista.is_empty() => self.aviso = Some(t("lista.vacia").into()),
+                    None => self.aviso = Some(t("lista.no_hay_mas").into()),
+                }
+            }
+            Mensaje::Volver => {
+                // Lo último es lo que está al aire: se vuelve al de antes. Otra
+                // vez, uno más atrás.
+                let ya = self.listo.and_then(|l| self.mostrados.iter().rposition(|p| *p == l));
+                let hasta = ya.unwrap_or(match self.vivo() {
+                    Some(_) => self.mostrados.len().saturating_sub(1),
+                    None => self.mostrados.len(),
+                });
+                match hasta.checked_sub(1).and_then(|i| self.mostrados.get(i).copied()) {
+                    Some(p) => self.preparar(p),
+                    None => self.aviso = Some(t("lista.nada_antes").into()),
+                }
+            }
+            Mensaje::Resaltar(r) => {
+                let palabras = self.vivo().map_or(0, |v| v.texto.split_whitespace().count());
+                let r = r.map(|(a, b)| (a.min(b), a.max(b))).filter(|&(_, b)| b < palabras);
+                if let Some(v) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) {
+                    // Marcar lo que ya estaba marcado lo saca.
+                    v.resalte = r.filter(|_| v.resalte != r);
+                }
+            }
+            Mensaje::MarcarFrase => self.marcar_frase(),
+            Mensaje::AbrirSegunda => efectos.push(Efecto::ElegirSegunda),
+            Mensaje::SegundaLeida(Ok(b)) => {
+                self.aviso = Some(tf("segunda.lista", &[&b.nombre]));
+                self.segunda = Some(b);
+                self.doble = true;
+            }
+            Mensaje::SegundaLeida(Err(e)) => {
+                self.aviso = Some(tf("aviso.biblia_mala", &[&e, &self.biblia.nombre]));
+            }
+            Mensaje::QuitarSegunda => {
+                self.segunda = None;
+                self.doble = false;
+            }
+            Mensaje::Intercambiar => match self.segunda.take() {
+                Some(b) => {
+                    self.segunda = Some(std::mem::replace(&mut self.biblia, b));
+                    self.releer_sin_aviso();
+                    self.aviso = Some(tf("segunda.ahora", &[&self.biblia.nombre]));
+                }
+                None => self.aviso = Some(t("segunda.falta").into()),
+            },
+            Mensaje::Doble => match self.segunda {
+                Some(_) => self.doble = !self.doble,
+                None => self.aviso = Some(t("segunda.falta").into()),
+            },
+            Mensaje::Oido(texto) => self.oir(&texto),
             Mensaje::Capitulo(d) => self.mover_pagina(d),
             Mensaje::CambiarBiblia => efectos.push(Efecto::ElegirArchivo),
             // Nunca mientras se presenta.
@@ -776,6 +954,86 @@ impl Estado {
         }
     }
 
+    /// Elige una de las lecturas o de los versículos encontrados: queda listo.
+    fn elegir(&mut self, i: usize) {
+        if let Lectura::Opciones(o) | Lectura::Frases(o) = &self.lectura
+            && let Some(p) = o.get(i).copied()
+        {
+            self.preparar(p);
+        }
+    }
+
+    /// Deja listo un pasaje, como si se hubiera escrito su cita.
+    fn preparar(&mut self, p: Pasaje) {
+        self.consulta = p.titulo();
+        self.releer();
+    }
+
+    fn sumar_a_la_lista(&mut self, pasajes: &[Pasaje]) {
+        let entran = pasajes.len().min(MAX_LISTA.saturating_sub(self.lista.len()));
+        self.lista.extend(&pasajes[..entran]);
+        self.aviso = Some(match (entran, pasajes) {
+            (n, _) if n < pasajes.len() => tf("lista.llena", &[&MAX_LISTA]),
+            (1, [p]) => tf("lista.sumado", &[&p.titulo()]),
+            (n, _) => tf("lista.sumados", &[&n]),
+        });
+    }
+
+    /// Lo que se acaba de mandar pasa a ser lo último mostrado.
+    fn recordar(&mut self, p: Pasaje) {
+        self.mostrados.retain(|x| *x != p);
+        self.mostrados.push(p);
+        if self.mostrados.len() > MAX_MOSTRADOS {
+            self.mostrados.remove(0);
+        }
+    }
+
+    /// El versículo en la segunda versión, si se muestran las dos y lo tiene.
+    fn en_la_segunda(&self, libro: usize, cap: u16, vers: u16) -> Option<(String, String)> {
+        let b = self.segunda.as_ref().filter(|_| self.doble)?;
+        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre.clone()))
+    }
+
+    /// Busca la frase escrita en el versículo al aire y la marca.
+    fn marcar_frase(&mut self) {
+        let buscada = crate::buscar::palabras(&self.consulta);
+        let Some(v) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) else {
+            self.aviso = Some(t("resaltar.sin_vivo").into());
+            return;
+        };
+        if buscada.is_empty() {
+            v.resalte = None;
+            return;
+        }
+        // Cada palabra como se ve, con su puntuación pegada.
+        let dice: Vec<String> = v.texto.split_whitespace().map(|p| crate::buscar::palabras(p).concat()).collect();
+        let lugar = dice.windows(buscada.len()).position(|w| {
+            let (ultima, antes) = (w.len() - 1, &w[..w.len() - 1]);
+            *antes == buscada[..ultima] && w[ultima].starts_with(&buscada[ultima])
+        });
+        match lugar {
+            Some(i) => {
+                v.resalte = Some((i, i + buscada.len() - 1));
+                self.consulta.clear();
+                self.releer();
+            }
+            None => self.aviso = Some(t("resaltar.no_esta").into()),
+        }
+    }
+
+    /// Lo oído deja un versículo listo; nunca lo manda. Lo que el operador
+    /// escribió o preparó no se toca.
+    fn oir(&mut self, texto: &str) {
+        let Some(p) = crate::voz::entender(texto, &mut self.hablando_de, &self.biblia) else { return };
+        let libre = self.consulta.is_empty() && self.listo.is_none();
+        if self.editar_iglesia || self.listo == Some(p) || !(libre || self.por_voz.is_some()) {
+            return;
+        }
+        self.preparar(p);
+        // Lo primero que se oye no reemplaza nada: el Enter vale ya mismo.
+        self.por_voz = Some(if libre { 0 } else { self.ahora + MS_PARA_MIRAR });
+    }
+
     fn releer(&mut self) {
         self.aviso = None;
         self.releer_sin_aviso();
@@ -783,6 +1041,8 @@ impl Estado {
 
     fn releer_sin_aviso(&mut self) {
         self.lectura = cita::leer(&self.consulta, &self.biblia);
+        self.marcado = 0;
+        self.por_voz = None;
         self.listo = match &self.lectura {
             Lectura::Pasaje(p) => Some(*p),
             _ => None,
@@ -809,23 +1069,36 @@ impl Estado {
             self.aviso = match &self.lectura {
                 Lectura::Opciones(_) => Some(t("aviso.opciones").into()),
                 Lectura::Problema(m) => Some(m.clone()),
-                Lectura::Vacia | Lectura::Pasaje(_) => None,
+                Lectura::Vacia | Lectura::Pasaje(_) | Lectura::Frases(_) => None,
             };
             return;
         };
         let Some(texto) = self.biblia.versiculo(p.libro, p.capitulo, p.desde) else { return };
         let (texto, biblia) = (texto.to_owned(), self.biblia.nombre.clone());
+        let segundo = self.en_la_segunda(p.libro, p.capitulo, p.desde);
         let Some(s) = self.sesion.as_mut() else {
             self.aviso = Some(t("aviso.presionar_f5").into());
             return;
         };
-        s.vivo = Some(Vivo { pasaje: p, versiculo: p.desde, parte: 0, texto, biblia, palabra: None });
+        s.vivo = Some(Vivo {
+            pasaje: p,
+            versiculo: p.desde,
+            parte: 0,
+            texto,
+            biblia,
+            segundo,
+            resalte: None,
+            palabra: None,
+        });
         s.negro = false;
         self.mandados += 1;
         s.portada = None;
         if s.superpuesta {
             s.superpuesta_visible = true;
         }
+        self.recordar(p);
+        self.hablando_de = Some((p.libro, p.capitulo));
+        self.por_voz = None;
         self.capitulo = Some((p.libro, p.capitulo));
         self.consulta.clear();
         self.lectura = Lectura::Vacia;
@@ -834,9 +1107,19 @@ impl Estado {
     }
 
     fn partes(&mut self, v: &Vivo) -> usize {
+        self.maquetar_vivo(v).len()
+    }
+
+    /// Las diapositivas de un versículo, en una versión o en las dos.
+    fn maquetar_vivo(&mut self, v: &Vivo) -> Vec<Diapositiva> {
         let (w, h) = self.resolucion();
-        let lamina = self.fondo.lamina();
-        self.medidor.maquetar(&v.texto, &v.pasaje.cita(v.versiculo), &v.biblia, w, h, self.tamano, lamina).len()
+        let (cita, tam) = (v.pasaje.cita(v.versiculo), self.tamano);
+        match &v.segundo {
+            Some((texto, biblia)) => {
+                self.medidor.maquetar_doble([(&v.texto, &v.biblia), (texto, biblia)], &cita, w, h, tam)
+            }
+            None => self.medidor.maquetar(&v.texto, &cita, &v.biblia, w, h, tam, self.fondo.lamina()),
+        }
     }
 
     fn mover(&mut self, adelante: bool) {
@@ -875,11 +1158,18 @@ impl Estado {
             v.versiculo = nv;
             v.texto = texto.to_owned();
             v.biblia = self.biblia.nombre.clone();
+            v.segundo = self.en_la_segunda(l, nc, nv);
+            v.resalte = None;
             v.parte = 0;
             if !adelante {
                 v.parte = self.partes(&v).saturating_sub(1);
             }
             self.capitulo = Some((l, nc));
+            // «Volver» lleva a donde se llegó con las flechas.
+            if nc != c || !(v.pasaje.desde..=v.pasaje.hasta).contains(&nv) {
+                self.mostrados.pop();
+                self.recordar(Pasaje::versiculo(l, nc, nv));
+            }
         }
         // La parte la eligió el operador: manda sobre la palabra guardada.
         v.palabra = None;
@@ -1005,6 +1295,7 @@ impl Estado {
             _ => self.ancla = Some(versiculo),
         }
         self.listo = Some(p);
+        self.por_voz = None;
         self.aviso = None;
     }
 
@@ -1014,7 +1305,8 @@ impl Estado {
         let portada = self.portada().cloned();
         let negro = self.negro();
         let clave = (
-            vivo.as_ref().map(|v| (v.pasaje, v.versiculo, v.parte, v.texto.clone() + &v.biblia)),
+            vivo.as_ref()
+                .map(|v| (v.pasaje, v.versiculo, v.parte, v.texto.clone() + &v.biblia, v.segundo.clone(), v.resalte)),
             portada.clone(),
             negro,
             self.resolucion(),
@@ -1055,10 +1347,7 @@ impl Estado {
                 Cuadro::Portada(i)
             }
             Some(v) => {
-                let (w, h) = self.resolucion();
-                let lamina = self.fondo.lamina();
-                let mut d =
-                    self.medidor.maquetar(&v.texto, &v.pasaje.cita(v.versiculo), &v.biblia, w, h, self.tamano, lamina);
+                let mut d = self.maquetar_vivo(&v);
                 // Dónde empieza cada parte, contando palabras.
                 let mut inicios = Vec::with_capacity(d.len());
                 let mut n = 0;
@@ -1082,6 +1371,10 @@ impl Estado {
                 } else {
                     let mut d = d.swap_remove(parte);
                     d.lugar = Some((v.pasaje.libro, v.pasaje.capitulo));
+                    d.primera = inicios.get(parte).copied().unwrap_or_default();
+                    if let Some((a, b)) = v.resalte {
+                        self.medidor.resaltar(&mut d, a, b);
+                    }
                     Cuadro::Diapositiva(d)
                 }
             }
@@ -1139,6 +1432,8 @@ pub fn lamina_de(c: &Cuadro, fondo: Fondo) -> Option<&'static crate::laminas::La
         return None;
     }
     match c {
+        // Con dos versiones el texto ocupa todo el ancho: no hay lugar.
+        Cuadro::Diapositiva(d) if d.otra.is_some() => None,
         Cuadro::Diapositiva(d) => d.lugar.and_then(|(l, c)| crate::laminas::de(l, c)),
         Cuadro::Portada(_) => crate::laminas::portada(),
         Cuadro::Negro => None,

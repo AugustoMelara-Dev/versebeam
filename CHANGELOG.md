@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Nuevo
+- Buscar un versículo por lo que dice, sin acentos y con errores de tecleo. Tab elige entre los encontrados.
+- La lista del sermón: se pegan las citas o el bosquejo y se recorren con Ctrl ↓ y Ctrl ↑. Se guarda sola.
+- Ctrl Z deja listo el versículo que se mostró antes.
+- Dos versiones de la Biblia lado a lado (Ctrl D) y cambio de versión al instante (Ctrl B).
+- Resaltar palabras en el proyector: con un clic en el monitor o con Ctrl M.
+
 ## [0.3.0] - 2026-12-21
 
 ### Nuevo

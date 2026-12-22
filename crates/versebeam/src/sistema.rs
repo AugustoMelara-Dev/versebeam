@@ -93,9 +93,78 @@ pub fn pantallas() -> Pantallas {
     }
 }
 
+/// Lee una Biblia y deja lista la búsqueda por palabras. Tarda: va en otro hilo.
+fn leer_biblia(datos: &[u8]) -> Result<Arc<Biblia>, String> {
+    let b = Biblia::leer(datos)?;
+    b.indice();
+    Ok(Arc::new(b))
+}
+
+/// La segunda versión que se usó la última vez.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SegundaGuardada {
+    pub ruta: PathBuf,
+    /// Se estaba usando como primera (Ctrl B).
+    pub primera: bool,
+    /// Salían las dos a la vez.
+    pub doble: bool,
+}
+
+pub fn leer_segunda() -> Task<Msj> {
+    let guardada = carpeta_config().and_then(|d| std::fs::read_to_string(d.join("segunda.txt")).ok());
+    let Some(texto) = guardada else { return Task::none() };
+    let mut renglones = texto.lines();
+    let Some(ruta) = renglones.next().map(PathBuf::from) else { return Task::none() };
+    let como = renglones.next().unwrap_or_default();
+    let g = SegundaGuardada { ruta, primera: como.contains("primera"), doble: como.contains("doble") };
+    Task::future(async move {
+        let (tx, rx) = iced::futures::channel::oneshot::channel();
+        std::thread::spawn(move || {
+            // Si el archivo ya no está, se empieza sin segunda versión.
+            let b = std::fs::read(&g.ruta).ok().and_then(|d| leer_biblia(&d).ok());
+            let _ = tx.send(b.map(|b| (g, b)));
+        });
+        rx.await.ok().flatten().map_or(Msj::Nada, |(g, b)| Msj::SegundaGuardada(g, b))
+    })
+}
+
+pub fn guardar_segunda(g: Option<&SegundaGuardada>) {
+    let Ok(dir) = carpeta_lista() else { return };
+    let ruta = dir.join("segunda.txt");
+    match g {
+        Some(g) => {
+            let como =
+                [(g.primera, "primera"), (g.doble, "doble")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>();
+            let _ = escribir(&[(ruta, format!("{}\n{}\n", g.ruta.display(), como.join(" ")).into_bytes())]);
+        }
+        None => {
+            let _ = std::fs::remove_file(ruta);
+        }
+    }
+}
+
+/// La lista del sermón: una cita por renglón, como se escribe.
+pub fn leer_lista() -> Option<String> {
+    std::fs::read_to_string(carpeta_config()?.join("lista.txt")).ok()
+}
+
+pub fn guardar_lista(lista: &[versebeam_core::cita::Pasaje]) {
+    let texto: String = lista.iter().map(|p| p.titulo() + "\n").collect();
+    let _ = carpeta_lista().and_then(|d| escribir(&[(d.join("lista.txt"), texto.into_bytes())]));
+}
+
+/// Abre el diálogo para elegir la segunda versión y la lee.
+pub fn elegir_segunda() -> Task<Msj> {
+    elegir_archivo_de_biblia(Msj::SegundaElegida)
+}
+
 /// Abre el diálogo para elegir una Biblia y la lee.
 pub fn elegir_biblia() -> Task<Msj> {
-    Task::future(async {
+    elegir_archivo_de_biblia(|_, b| Msj::Estado(Mensaje::BibliaLeida(b)))
+}
+
+fn elegir_archivo_de_biblia(listo: fn(PathBuf, Result<Arc<Biblia>, String>) -> Msj) -> Task<Msj> {
+    Task::future(async move {
         let archivo = rfd::AsyncFileDialog::new()
             .set_title(t("dialogo.biblia"))
             .add_filter(t("dialogo.biblia_filtro"), &["xml", "usfx", "txt"])
@@ -103,7 +172,7 @@ pub fn elegir_biblia() -> Task<Msj> {
             .await;
         match archivo {
             None => Msj::Nada,
-            Some(a) => Msj::Estado(Mensaje::BibliaLeida(Biblia::leer(&a.read().await).map(Arc::new))),
+            Some(a) => listo(a.path().to_owned(), leer_biblia(&a.read().await)),
         }
     })
 }

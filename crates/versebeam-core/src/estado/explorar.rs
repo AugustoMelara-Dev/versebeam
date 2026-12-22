@@ -41,14 +41,16 @@ foto! {
     novedad: Option<String>, ahora: u64, duracion: u64, aviso: Option<String>, confirmar: Option<Confirmacion>,
     iglesia: Option<Iglesia>, editar_iglesia: bool, cuadro: Cuadro, debajo: Option<Cuadro>,
     anterior: Option<(Cuadro, u64)>, clave_cuadro: Option<ClaveCuadro>, mandados: u64, destapada: bool,
-    ciudad_avisada: Option<(u32, u32)>,
+    ciudad_avisada: Option<(u32, u32)>, marcado: usize, lista: Vec<Pasaje>, en_lista: Option<usize>,
+    mostrados: Vec<Pasaje>, segunda: Option<Arc<Biblia>>, doble: bool, por_voz: Option<u64>,
+    hablando_de: Option<(usize, u16)>,
 }
 
 impl Foto {
     /// Dos estados con la misma clave se comportan igual.
     fn clave(&self) -> String {
         format!(
-            "{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}|{:?}",
+            "{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}|{:?}|{:?}",
             self.biblia.nombre,
             self.consulta,
             self.lectura,
@@ -72,7 +74,17 @@ impl Foto {
             self.debajo.as_ref().map(Cuadro::contenido),
             self.clave_cuadro,
             self.destapada,
-            self.ciudad_avisada
+            self.ciudad_avisada,
+            (
+                self.marcado,
+                &self.lista,
+                self.en_lista,
+                &self.mostrados,
+                self.segunda.as_ref().map(|b| &b.nombre),
+                self.doble,
+                self.por_voz.map(|t| self.ahora < t),
+                self.hablando_de
+            )
         )
     }
 }
@@ -291,6 +303,53 @@ fn explorar_los_ajustes_en_medio_del_culto() {
             Mensaje::Actualizar,
             // Con una sola pantalla la proyección tapa el panel.
             pantallas(1, false),
+        ],
+    );
+    assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");
+}
+
+/// Lo que prepara versículos (palabras, lista, volver, voz, dos versiones):
+/// en ningún estado llega al proyector sin Enter.
+#[test]
+fn explorar_lo_que_prepara() {
+    let (n, _) = recorrer(
+        "preparar",
+        &[pantallas(2, false), Mensaje::PegarLista("Juan 3:16; Salmos 23:1".into())],
+        &[
+            escribir("\"dieciseis"),
+            Mensaje::Marcar(1),
+            Mensaje::Enter,
+            Mensaje::Siguiente,
+            Mensaje::Escape,
+            Mensaje::Presentar,
+            Mensaje::Confirmar,
+            Mensaje::DeLaLista(1),
+            Mensaje::QuitarDeLista(0),
+            Mensaje::Volver,
+            Mensaje::Oido("juan tres diecisiete".into()),
+            Mensaje::Tic(5_000),
+        ],
+    );
+    assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");
+}
+
+#[test]
+fn explorar_dos_versiones_y_marcas() {
+    let (n, _) = recorrer(
+        "versiones",
+        &[pantallas(2, false), Mensaje::Presentar],
+        &[
+            escribir("jn316"),
+            escribir("dieciseis"),
+            Mensaje::Enter,
+            Mensaje::Siguiente,
+            Mensaje::Negro,
+            Mensaje::SegundaLeida(Ok(biblia("B"))),
+            Mensaje::QuitarSegunda,
+            Mensaje::Intercambiar,
+            Mensaje::Doble,
+            Mensaje::MarcarFrase,
+            Mensaje::Resaltar(Some((0, 1))),
         ],
     );
     assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");

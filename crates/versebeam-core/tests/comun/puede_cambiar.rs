@@ -16,6 +16,8 @@ pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         | Mensaje::ElegirFondo(_)
         | Mensaje::Presentar
         | Mensaje::Portada
+        | Mensaje::Resaltar(_)
+        | Mensaje::MarcarFrase
         | Mensaje::Confirmar => true,
         Mensaje::Escape => consulta_vacia,
         // Escribir nunca cambia el proyector, tampoco «b» o «.» (el control
@@ -24,6 +26,22 @@ pub fn puede_cambiar(m: &Mensaje, consulta_vacia: bool) -> bool {
         // Sin `_`: un mensaje nuevo no compila hasta que se decide acá.
         Mensaje::Clic { .. }
         | Mensaje::ElegirOpcion(_)
+        // La lista, volver, la segunda versión y la voz dejan algo listo:
+        // sale recién con Enter.
+        | Mensaje::Marcar(_)
+        | Mensaje::Anotar
+        | Mensaje::PegarLista(_)
+        | Mensaje::QuitarDeLista(_)
+        | Mensaje::VaciarLista
+        | Mensaje::Preparar(_)
+        | Mensaje::DeLaLista(_)
+        | Mensaje::Volver
+        | Mensaje::AbrirSegunda
+        | Mensaje::SegundaLeida(_)
+        | Mensaje::QuitarSegunda
+        | Mensaje::Intercambiar
+        | Mensaje::Doble
+        | Mensaje::Oido(_)
         | Mensaje::Capitulo(_)
         | Mensaje::EditarIglesia
         | Mensaje::GuardarIglesia(_)

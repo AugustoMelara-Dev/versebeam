@@ -10,6 +10,7 @@
 extern crate self as versebeam_core;
 
 pub mod biblia;
+pub mod buscar;
 pub mod cambios;
 pub mod cita;
 pub mod color;
@@ -21,5 +22,6 @@ pub mod libros;
 pub mod maqueta;
 pub mod preferencias;
 pub mod textos;
+pub mod voz;
 
 pub use biblia::Biblia;

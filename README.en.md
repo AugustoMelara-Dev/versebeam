@@ -76,8 +76,15 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | <kbd>F6</kbd> | Title screen: church name, city and logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Smaller or larger text |
 | <kbd>Ctrl</kbd> <kbd>T</kbd> | Background: engraving, dark, light or your own |
+| <kbd>Tab</kbd> | When searching by words, moves to the next match; Enter gets it ready |
+| <kbd>Ctrl</kbd> <kbd>L</kbd> | Adds what is ready to the sermon list |
+| <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Gets the next or previous item on the list ready |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Gets the previously shown verse ready |
+| <kbd>Ctrl</kbd> <kbd>M</kbd> | Highlights the words you typed on the projector; again, removes it |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> | One or two versions at once, from the next verse on |
+| <kbd>Ctrl</kbd> <kbd>B</kbd> | Swaps the first and second version |
 
-The projector only changes with the non-search keys in this table: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+The projector only changes with Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T, Ctrl M (or a click on the live monitor, to highlight) and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
 
 ## Your logo and background
 

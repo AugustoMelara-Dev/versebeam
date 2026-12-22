@@ -69,6 +69,8 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 |---|---|
 | <kbd>F5</kbd> | Empieza o termina de presentar |
 | Escribir | Busca: `jn316`, `juan 3 16`, `Juan 3:16`, `sal 23`, `1co 13:4-7`, `judas 5` |
+| Escribir palabras | Busca un versículo por lo que dice: `no se turbe vuestro corazon` |
+| <kbd>Tab</kbd> | Elige otro de los encontrados; Enter lo deja listo y otro Enter lo manda |
 | <kbd>Enter</kbd> | Manda al proyector lo que sigue |
 | <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo siguiente o anterior |
 | <kbd>Esc</kbd> | Borra el buscador; con el buscador vacío, negro, y otra vez Esc vuelve |
@@ -76,10 +78,24 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 | <kbd>F6</kbd> | Portada: el nombre de la iglesia, la ciudad y el logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Letra más chica o más grande |
 | <kbd>Ctrl</kbd> <kbd>T</kbd> | Fondo: lámina, oscuro, claro o el propio |
+| <kbd>Ctrl</kbd> <kbd>L</kbd> | Suma lo que está listo a la lista del sermón |
+| <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Deja listo el siguiente o el anterior de la lista |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deja listo el versículo que se mostró antes |
+| <kbd>Ctrl</kbd> <kbd>M</kbd> | Resalta en el proyector las palabras que escribiste; otra vez, lo saca |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> | Una o dos versiones a la vez, desde el próximo versículo |
+| <kbd>Ctrl</kbd> <kbd>B</kbd> | Cambia entre la primera y la segunda versión |
 
-El proyector solo cambia con las teclas de esta tabla que no son de búsqueda: Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
+El proyector solo cambia con Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctrl T, Ctrl M (o un clic en el monitor, para resaltar) y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, recorrer la lista, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
 
 ## Funciones
+
+**Buscar por palabras.** Si no te acordás de la cita, escribí lo que recuerdes. No hacen falta los acentos, perdona errores de tecleo y entiende muchas palabras de otras versiones («angustie» por «turbe»). No acierta siempre: con 30 frases que no conocía encontró 26.
+
+**La lista del sermón.** Copiá el bosquejo o las citas que te pasó el predicador y tocá **Pegar citas**: la app saca las citas del texto y las deja en orden. La lista se guarda sola. Sin lista, ahí aparecen los versículos ya mostrados.
+
+**Dos versiones a la vez.** **Segunda versión** abre otro archivo de Biblia y el versículo sale en las dos, lado a lado. Con dos versiones no hay grabado: el texto usa todo el ancho.
+
+**Resaltar.** Hacé clic en una palabra del monitor «En vivo», o arrastrá hasta otra, y se marca en amarillo en el proyector. La marca se va al cambiar de versículo.
 
 **Tu iglesia.** El nombre, la ciudad y el logo salen en la portada (F6) y, si querés, el logo va chico en una esquina de cada versículo. Todo queda en esa computadora (`%APPDATA%\Versebeam`). Con Exportar e Importar lo pasás a otra en un solo archivo. La app no trae ningún logo.
 

@@ -14,7 +14,7 @@ use versebeam::guia::Toque;
 use versebeam::{captura::Ensayo, vista};
 use versebeam_core::{
     Biblia,
-    estado::{Fondo, Iglesia, Mensaje},
+    estado::{Cuadro, Fondo, Iglesia, Mensaje, Propio},
     maqueta::fuentes,
 };
 
@@ -1205,4 +1205,76 @@ fn capturas_la_marca_celeste_en_la_guia_y_en_ajustes() {
     assert!(e.app.borrador_novedades, "«avisar versiones nuevas» viene marcado");
     let n = celestes(&e.panel().0);
     assert!(n > 150, "la casilla marcada no va en celeste ({n} píxeles celestes)");
+}
+
+/// Buscar por palabras, la lista del sermón, dos versiones y el resaltador.
+/// La segunda versión es la misma RV1909 con otro nombre: no hay otra Biblia
+/// libre en español para las pruebas.
+#[test]
+fn capturas_preparar() {
+    let _t = turno();
+    let mut r = Vec::new();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::PegarLista(
+        "Génesis 2:2-3\nÉxodo 20:8-11\nIsaías 66:23\nLucas 4:16\nHebreos 4:9\nApocalipsis 14:12".into(),
+    ));
+    r.push(sacar_panel(&mut e, "preparar-lista-sin-presentar"));
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::DeLaLista(1));
+    e.enviar(Mensaje::Enter);
+    e.enviar(Mensaje::DeLaLista(1));
+    e.enviar(Mensaje::Enter);
+    e.enviar(Mensaje::Escribir("dia del reposo".into()));
+    e.enviar(Mensaje::MarcarFrase);
+    e.esperar(1000);
+    r.push(sacar_panel(&mut e, "preparar-lista"));
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "marca-lamina"));
+    e.enviar(Mensaje::Escribir("no se turbe vuestro corazon".into()));
+    e.enviar(Mensaje::Marcar(1));
+    r.push(sacar_panel(&mut e, "preparar-palabras"));
+    let mut otra = Biblia::rv1909();
+    otra.nombre = "Segunda versión".into();
+    e.enviar(Mensaje::SegundaLeida(Ok(Arc::new(otra))));
+    mandar(&mut e, "jn 14:3");
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "doble-lamina"));
+    r.push(sacar_panel(&mut e, "preparar-doble"));
+    e.enviar(Mensaje::ElegirFondo(Fondo::Claro));
+    e.enviar(Mensaje::Resaltar(Some((0, 3))));
+    e.esperar(1000);
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "doble-claro"));
+    revisar_todo(r);
+}
+
+/// El amarillo se ve con cualquier fondo: iced pinta las imágenes encima de
+/// las formas, y el degradado llegó a taparlo.
+#[test]
+fn capturas_la_marca_se_ve_con_cualquier_fondo() {
+    let _t = turno();
+    for fondo in [Fondo::Lamina, Fondo::Oscuro, Fondo::Claro, Fondo::Propio(Propio::Color([120, 30, 40]))] {
+        let mut e = ensayo(fondo, (1920, 1080));
+        e.enviar(Mensaje::Presentar);
+        mandar(&mut e, "jn 3:16");
+        let amarillos = |e: &mut Ensayo| {
+            let (px, w, _) = e.proyeccion();
+            let es = |p: &[u8]| p[..3] == [0xF5, 0xD7, 0x7A];
+            let en: Vec<(u32, u32)> =
+                (0u32..).zip(px.chunks(4)).filter(|(_, p)| es(p)).map(|(i, _)| (i % w, i / w)).collect();
+            let x = (en.iter().map(|p| p.0).min(), en.iter().map(|p| p.0).max());
+            let y = (en.iter().map(|p| p.1).min(), en.iter().map(|p| p.1).max());
+            x.0.zip(x.1).zip(y.0.zip(y.1))
+        };
+        assert_eq!(amarillos(&mut e), None, "{fondo:?}");
+        e.enviar(Mensaje::Resaltar(Some((1, 3))));
+        e.esperar(1000);
+        let ((x0, x1), (y0, y1)) = amarillos(&mut e).unwrap_or_else(|| panic!("{fondo:?}: la marca no se ve"));
+        let Some(Cuadro::Diapositiva(d)) = e.app.estado.visible() else { panic!("{fondo:?}") };
+        let [m] = &d.marcas[..] else { panic!("{fondo:?}: {:?}", d.marcas) };
+        let (aire, x) = (d.tam * 0.12, &m.marcado);
+        let alto = d.tam * 1.2;
+        let arriba = x.y + (d.alto_linea - alto) / 2.0;
+        let bien = [(x0, x.x - aire), (x1, x.x + x.ancho + aire), (y0, arriba), (y1, arriba + alto)];
+        for (hay, debe) in bien {
+            assert!((hay as f32 - debe).abs() <= 3.0, "{fondo:?}: la marca está corrida: {hay} y va en {debe}");
+        }
+    }
 }

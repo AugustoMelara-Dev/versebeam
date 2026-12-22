@@ -72,6 +72,7 @@ pub struct Biblia {
     /// `libros[l][c - 1][v - 1]`. Un libro sin capítulos no está en esta
     /// versión; un versículo vacío no existe en ella.
     pub libros: Vec<Vec<Vec<Box<str>>>>,
+    indice: crate::buscar::Perezoso,
 }
 
 /// La Reina-Valera 1909 que viene dentro del ejecutable.
@@ -79,13 +80,19 @@ pub const RV1909: &str = include_str!("../datos/rv1909.txt");
 
 impl Biblia {
     pub fn vacia(nombre: &str) -> Self {
-        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()] }
+        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()], indice: Default::default() }
     }
 
     /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si
     /// algún día no se pudiera, la app abre sin versículos en vez de caerse.
     pub fn rv1909() -> Self {
         Self::leer_texto(RV1909).unwrap_or_else(|_| Self::vacia("Reina-Valera 1909"))
+    }
+
+    /// Para buscar por palabras. La primera vez tarda: la app lo arma en el
+    /// hilo que lee la Biblia.
+    pub fn indice(&self) -> &crate::buscar::Indice {
+        self.indice.de(self)
     }
 
     /// Texto del versículo, si existe en esta versión.

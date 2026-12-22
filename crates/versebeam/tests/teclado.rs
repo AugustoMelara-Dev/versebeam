@@ -40,3 +40,24 @@ fn teclado_las_teclas_del_culto() {
     assert_eq!(c("j", Modifiers::empty()), None);
     assert_eq!(c("t", Modifiers::empty()), None);
 }
+
+#[test]
+fn teclado_preparar_y_marcar() {
+    let a = app();
+    let w = window::Id::unique();
+    let n = |k, m| a.tecla(&Key::Named(k), m, w);
+    assert_eq!(n(Named::Tab, Modifiers::empty()), Some(Mensaje::Marcar(1)));
+    assert_eq!(n(Named::Tab, Modifiers::SHIFT), Some(Mensaje::Marcar(-1)));
+    assert_eq!(n(Named::ArrowDown, Modifiers::COMMAND), Some(Mensaje::DeLaLista(1)));
+    assert_eq!(n(Named::ArrowUp, Modifiers::COMMAND), Some(Mensaje::DeLaLista(-1)));
+    let teclas = [
+        ("l", Mensaje::Anotar),
+        ("z", Mensaje::Volver),
+        ("m", Mensaje::MarcarFrase),
+        ("d", Mensaje::Doble),
+        ("b", Mensaje::Intercambiar),
+    ];
+    for (k, m) in teclas {
+        assert_eq!(a.tecla(&Key::Character(k.into()), Modifiers::COMMAND, w), Some(m), "Ctrl {k}");
+    }
+}
