@@ -15,6 +15,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 
 ### Arreglado
 - F1 con Ajustes abierto parecía no hacer nada y se llevaba el Esc siguiente.
+- Cerrar, o actualizar, con algo escrito en Ajustes o en la guía sin guardar lo perdía sin avisar. Lo mismo la lista del culto, si no se había podido guardar.
 
 ## [0.4.0] - 2026-12-22
 

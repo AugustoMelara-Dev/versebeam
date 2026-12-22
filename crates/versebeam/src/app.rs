@@ -1185,7 +1185,7 @@ impl App {
                 // Acá mismo, sin otro hilo: entre decidirlo y cerrar no puede
                 // entrar un F5.
                 // Reiniciar se llevaría una canción sin guardar.
-                Efecto::Instalar if self.frenar_el_cierre(true) => Task::none(),
+                Efecto::Instalar if self.frenar_el_cierre(true) || self.guia.is_some() => Task::none(),
                 Efecto::Instalar => {
                     if let Some(Err(e)) = self.bajada.as_ref().map(sistema::instalar) {
                         self.estado.aviso = Some(tf("error.actualizar", &[&e]));
@@ -1285,6 +1285,31 @@ impl App {
             || self.borrador_novedades != self.estado.buscar_novedades
             || self.borrador_apariencia != self.estado.apariencia
             || self.borrador_fondo.as_ref().map(BorradorFondo::propio) != self.estado.propio
+    }
+
+    /// Lo escrito en Ajustes o en la guía se perdería: se muestra y se dice.
+    pub(crate) fn frenar_por_ajustes(&mut self) -> bool {
+        let abierto = self.estado.editar_iglesia || self.guia.is_some();
+        if !(abierto || self.borrador_pendiente) || !self.borrador_cambiado() {
+            return false;
+        }
+        if !abierto {
+            self.borrador_pendiente = false;
+            self.estado.actualizar(Mensaje::EditarIglesia);
+        }
+        self.teclas = false;
+        self.estado.aviso = Some(t("ajustes.sin_guardar").to_owned());
+        true
+    }
+
+    /// La lista del culto que no se pudo escribir también se perdería.
+    pub(crate) fn frenar_por_la_lista(&mut self) -> bool {
+        let sin_leer = self.lista_guardada.is_none() && !self.estado.lista.is_empty();
+        let falta = self.preferencias.is_some() && (sin_leer || self.guardar_lista().is_err());
+        if falta {
+            self.estado.aviso = Some(t("lista.sin_guardar").to_owned());
+        }
+        falta
     }
 
     /// Algo cierra Ajustes o la guía sin que el operador lo pida: lo escrito

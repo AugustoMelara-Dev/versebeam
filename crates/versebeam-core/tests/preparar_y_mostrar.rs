@@ -717,5 +717,7 @@ fn la_estrofa_lista_sigue_siendo_la_misma_al_corregir() {
     assert_eq!(corregir(2, con_otra), si(3));
     // La que se corrigió es ella misma; si ya no se sabe cuál es, ninguna.
     assert_eq!(corregir(3, "[Coro]\nCanta\n\nuno\n\n[Coro]\n\ndos, corregida"), si(3));
-    assert_eq!(corregir(3, "[Coro]\nCanta\n\nuno"), ("-".to_owned(), String::new()));
+    for otra in ["[Coro]\nCanta\n\nuno", "dos, corregida\n\n[Coro]\nCanta\n\n[Coro]\n\nuno"] {
+        assert_eq!(corregir(3, otra), ("-".to_owned(), String::new()));
+    }
 }

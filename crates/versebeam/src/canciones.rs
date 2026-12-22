@@ -112,9 +112,10 @@ impl App {
                 self.preferencias.is_none() || self.guardar_canciones().is_ok() && self.canciones_sin_leer().is_ok();
             if !guardadas {
                 self.estado.aviso = Some(t("canciones.sin_guardar").to_owned());
-                self.aviso_cerrar = true;
             }
-            return !guardadas;
+            let frena = !guardadas || self.frenar_por_ajustes() || self.frenar_por_la_lista();
+            self.aviso_cerrar |= frena;
+            return frena;
         };
         // El formulario de la canción va adelante; lo escrito en Ajustes queda
         // para la próxima vez que se abra.
@@ -255,7 +256,7 @@ impl App {
         let (c, rotas) = sistema::leer_canciones().map_err(|e| tf("error.leer_canciones", &[&e]))?;
         let habia: std::collections::HashSet<_> =
             c.iter().chain(&self.estado.canciones).map(|c| c.clave().to_owned()).collect();
-        let todas = versebeam_core::cancion::sin_repetir([&c[..], &self.estado.canciones[..]].concat());
+        let todas = versebeam_core::cancion::sin_repetir([&self.estado.canciones[..], &c[..]].concat());
         let otras: Vec<&str> = todas.iter().filter(|c| !habia.contains(c.clave())).map(|c| c.titulo()).collect();
         let otras = (!otras.is_empty()).then(|| tf("canciones.con_numero", &[&otras.join(", ")]));
         let aviso = self.estado.aviso.take();

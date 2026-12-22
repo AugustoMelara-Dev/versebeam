@@ -232,7 +232,7 @@ fn juntar_las_de_antes_y_las_de_hoy_no_pierde_ninguna(dir: &Path) {
     }
     let b = abrir();
     let hay: Vec<_> = b.estado.canciones.iter().map(|c| (c.titulo(), c.letra())).collect();
-    assert_eq!(hay, [("Sublime gracia", "Corregida"), ("Sublime gracia (2)", "De hoy")]);
+    assert_eq!(hay, [("Sublime gracia", "De hoy"), ("Sublime gracia (2)", "Corregida")]);
 
     // Importar una configuración: la de hoy queda en la copia.
     let mut a = con_ilegible();
@@ -268,6 +268,42 @@ fn solo_dos_x_seguidas_cierran(_: &Path) {
     assert!(!cerrar(&mut a) && a.estado.editar_cancion);
     esc(&mut a);
     assert!(!a.estado.editar_cancion, "Esc no hizo nada");
+}
+
+/// Lo de Ajustes, la guía y la lista también se perdería.
+fn la_x_avisa_por_ajustes_la_guia_y_la_lista(dir: &Path) {
+    let nombre = || Msj::BorradorNombre("Iglesia Nueva".into());
+    for con_esc in [false, true] {
+        let mut a = abrir();
+        let _ = a.update(Msj::Estado(Mensaje::EditarIglesia));
+        let _ = a.update(nombre());
+        if con_esc {
+            esc(&mut a);
+        }
+        assert!(!cerrar(&mut a) && aviso(&a).contains("Ajustes"), "{:?}", a.estado.aviso);
+        assert!(a.estado.editar_iglesia && a.borrador.nombre == "Iglesia Nueva");
+        assert!(cerrar(&mut a), "la segunda X seguida no cerró");
+    }
+    let mut a = abrir();
+    a.abrir_guia();
+    assert!(cerrar(&mut a), "sin nada escrito no hay qué avisar");
+    let _ = a.update(nombre());
+    // Tampoco se reinicia sola para actualizar.
+    let _ = a.update(Msj::Estado(Mensaje::NovedadBajada));
+    assert!(aviso(&a).contains("Ajustes"), "{:?}", a.estado.aviso);
+    let _ = a.update(nombre());
+    assert!(!cerrar(&mut a) && a.guia.is_some());
+
+    let lista = |x: &str| Msj::Pegado(Some(x.into()));
+    let mut a = abrir();
+    std::fs::create_dir_all(dir.join("lista.txt/x")).expect("carpeta");
+    let _ = a.update(lista("Juan 3:16"));
+    assert!(!cerrar(&mut a) && aviso(&a).contains("lista"), "{:?}", a.estado.aviso);
+    assert!(cerrar(&mut a));
+    // Y si no se pudo leer al abrir.
+    let mut a = abrir();
+    let _ = a.update(lista("Juan 3:17"));
+    assert!(!cerrar(&mut a) && aviso(&a).contains("lista"), "{:?}", a.estado.aviso);
 }
 
 fn la_x_avisa_cada_vez_que_se_perderia_algo(_: &Path) {
@@ -371,7 +407,7 @@ fn borrar_pregunta_y_no_en_el_mismo_lugar(_: &Path) {
 fn las_canciones_no_se_pierden() {
     let base = std::env::temp_dir().join(format!("versebeam-canciones-{}", std::process::id()));
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 17] = [
+    let casos: [Caso; 18] = [
         ("siguen al volver a abrir y en la lista", siguen_al_volver_a_abrir_y_en_la_lista),
         ("si no se leen no se pisan", si_no_se_leen_no_se_pisan),
         ("las que no se entienden quedan en una copia", las_que_no_se_entienden_quedan_en_una_copia),
@@ -382,6 +418,7 @@ fn las_canciones_no_se_pierden() {
         ("no dice guardada si no lo está", no_dice_guardada_si_no_lo_esta),
         ("juntar no pierde ninguna", juntar_las_de_antes_y_las_de_hoy_no_pierde_ninguna),
         ("solo dos X seguidas cierran", solo_dos_x_seguidas_cierran),
+        ("la X avisa por Ajustes, la guía y la lista", la_x_avisa_por_ajustes_la_guia_y_la_lista),
         ("la X avisa cada vez que se perdería algo", la_x_avisa_cada_vez_que_se_perderia_algo),
         ("con la guía abierta la X muestra la canción", con_la_guia_abierta_la_x_muestra_la_cancion),
         ("lo muy largo no se corta en silencio", lo_muy_largo_no_se_corta_en_silencio),

@@ -97,8 +97,12 @@ impl Estado {
     /// cambiado de lugar. Si no se sabe cuál es, ninguna: Enter no elige.
     fn seguir_lista(&mut self, c: &Arc<Cancion>, i: usize, nueva: Option<Arc<Cancion>>) {
         self.canto_listo = nueva.and_then(|n| {
-            // Con la misma cantidad, la que no dice lo mismo es la corregida.
-            let corregida = || (n.estrofas().len() == c.estrofas().len()).then_some(i);
+            // Con la misma cantidad, la que está en su lugar es ella corregida,
+            // salvo que sea otra que se movió.
+            let corregida = || {
+                let nueva = n.estrofas().get(i).filter(|_| n.estrofas().len() == c.estrofas().len())?;
+                c.estrofas().iter().all(|e| e.renglones != nueva.renglones).then_some(i)
+            };
             let i = c.donde_quedo(i, &n).or_else(corregida)?;
             Some((n, i))
         });
