@@ -1,7 +1,7 @@
 [package]
 publish = false
 name = "versebeam"
-description = "Proyecta versículos de la Biblia en la iglesia."
+description = "Proyecta versículos de la Biblia y canciones en la iglesia."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

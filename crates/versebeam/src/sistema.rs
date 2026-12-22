@@ -3,6 +3,7 @@
 pub mod oido;
 
 use crate::app::Msj;
+use crate::canciones::Traidas;
 use crate::imagen::{Foto, Logo};
 use iced::futures::{SinkExt, Stream, channel::mpsc};
 use iced::{Point, Task, window};
@@ -10,9 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use versebeam_core::cita::{Pasaje, citas_en};
+use versebeam_core::cancion::{self, Cancion, Item};
+use versebeam_core::cita::citas_en;
 use versebeam_core::estado::{MAX_LISTA, revisar_iglesia};
-use versebeam_core::textos::t;
+use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     Biblia,
     estado::{Estado, Iglesia, Mensaje, Pantalla, Pantallas, Propio},
@@ -229,20 +231,100 @@ pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
     }
 }
 
-/// La lista del sermón, una cita por renglón. Que no haya ninguna no es un
+/// Donde quedan las canciones de la iglesia.
+const CANCIONES: &str = "canciones.txt";
+
+/// Las canciones guardadas, y qué avisar si alguna no se entendió. Que no haya
+/// ninguna no es un error; que haya y no se puedan leer, sí: no hay que pisarlas.
+pub fn leer_canciones() -> Result<(Vec<Arc<Cancion>>, Option<String>), String> {
+    let Some(dir) = carpeta_config() else { return Ok(Default::default()) };
+    let ruta = dir.join(CANCIONES);
+    let datos = match std::fs::read(&ruta) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
+        r => r.map_err(|e| e.to_string())?,
+    };
+    let texto = std::str::from_utf8(&datos).map_err(|_| t("error.no_canciones"))?;
+    let (canciones, malas) = cancion::de_texto(texto).ok_or(t("error.no_canciones"))?;
+    if malas == 0 {
+        return Ok((canciones, None));
+    }
+    // Al guardar se perderían las que no se entendieron: antes, una copia.
+    let copia = (1..100)
+        .map(|n| dir.join(format!("canciones-sin-leer-{n}.txt")))
+        .find(|c| !c.exists() || std::fs::read(c).is_ok_and(|d| d == datos))
+        .ok_or(t("error.no_canciones"))?;
+    if !copia.exists() {
+        escribir(&[(copia.clone(), datos)])?;
+    }
+    Ok((canciones, Some(tf("canciones.rotas", &[&malas, &copia.display()]))))
+}
+
+fn de_canciones(dir: &std::path::Path, c: &[Arc<Cancion>]) -> (PathBuf, Vec<u8>) {
+    (dir.join(CANCIONES), cancion::a_texto(c).into_bytes())
+}
+
+pub fn guardar_canciones(c: &[Arc<Cancion>]) -> Result<(), String> {
+    escribir(&[de_canciones(&carpeta_lista()?, c)])
+}
+
+/// Lee letras de archivos de texto, una canción en cada uno. También sirve el
+/// archivo de canciones de otra computadora.
+pub fn traer_canciones(rutas: &[PathBuf]) -> Traidas {
+    let mut x = Traidas::default();
+    for r in rutas {
+        let nombre = |n: Option<&std::ffi::OsStr>| n.unwrap_or_default().to_string_lossy().into_owned();
+        // Una letra pesa unos pocos KB; 32 MB alcanzan para miles juntas.
+        let leida = std::fs::metadata(r)
+            .and_then(
+                |m| if m.len() > 32 << 20 { Err(std::io::ErrorKind::FileTooLarge.into()) } else { std::fs::read(r) },
+            )
+            .map_err(|_| t("error.leer").to_owned())
+            .and_then(|datos| {
+                let texto = cancion::texto_de_archivo(&datos);
+                match cancion::de_texto(&texto) {
+                    Some((_, malas)) if malas > 0 => Err(t("error.canciones_rotas").to_owned()),
+                    Some((c, _)) => Ok(c),
+                    None => Cancion::de_archivo(&nombre(r.file_stem()), &texto).map(|c| vec![Arc::new(c)]),
+                }
+            });
+        match leida {
+            Ok(c) => x.canciones.extend(c),
+            Err(e) => x.fallidas.push((nombre(r.file_name()), e)),
+        }
+    }
+    x
+}
+
+pub fn elegir_canciones() -> Task<Msj> {
+    Task::future(async {
+        let archivos = rfd::AsyncFileDialog::new()
+            .set_title(t("dialogo.canciones"))
+            .add_filter(t("dialogo.texto_filtro"), &["txt"])
+            .pick_files()
+            .await;
+        let Some(archivos) = archivos else { return Msj::Nada };
+        let rutas: Vec<PathBuf> = archivos.iter().map(|a| a.path().to_path_buf()).collect();
+        en_otro_hilo(move || Msj::CancionesTraidas(traer_canciones(&rutas))).await.unwrap_or(Msj::Nada)
+    })
+}
+
+/// La lista del culto, una cita o canción por renglón. Que no haya ninguna no es un
 /// error; que haya una y no se pueda leer, sí: no hay que pisarla.
-pub fn leer_lista(biblia: &Biblia) -> Result<Vec<Pasaje>, String> {
+pub fn leer_lista(biblia: &Biblia) -> Result<Vec<Item>, String> {
     let Some(dir) = carpeta_config() else { return Ok(Vec::new()) };
     let texto = match std::fs::read_to_string(dir.join("lista.txt")) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         r => r.map_err(|e| e.to_string())?,
     };
     // Sin los números es de una versión anterior, o escrita a mano.
-    let citas = |r: &str| Pasaje::de_renglon(r).map_or_else(|| citas_en(r, biblia), |p| vec![p]);
+    let citas = |r: &str| match Item::de_renglon(r) {
+        Some(i) => vec![i],
+        None => citas_en(r, biblia).into_iter().map(Item::Pasaje).collect(),
+    };
     Ok(texto.lines().flat_map(citas).take(MAX_LISTA).collect())
 }
 
-pub fn guardar_lista(lista: &[Pasaje]) -> Result<(), String> {
+pub fn guardar_lista(lista: &[Item]) -> Result<(), String> {
     let texto: String = lista.iter().map(|p| p.renglon() + "\n").collect();
     escribir(&[(carpeta_lista()?.join("lista.txt"), texto.into_bytes())])
 }
@@ -695,6 +777,7 @@ pub fn exportar(ruta: &std::path::Path, e: &Estado, logo: Option<&Logo>, foto: O
         preferencias: e.preferencias(),
         logo,
         foto: foto.map(|f| f.datos.to_vec()),
+        canciones: e.canciones.clone(),
     };
     foto_completa(&paquete)?;
     escribir(&[(ruta.to_path_buf(), paquete.a_texto().into_bytes())])
@@ -735,6 +818,13 @@ pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
     }
     if let Some(f) = &foto {
         archivos.push((ruta_foto(&dir, f.huella), f.datos.to_vec()));
+    }
+    if !paquete.canciones.is_empty() {
+        // Se suman a las de esta computadora; con el mismo título, queda la
+        // del archivo.
+        let (mut canciones, _) = leer_canciones()?;
+        cancion::sumar(&mut canciones, paquete.canciones.clone());
+        archivos.push(de_canciones(&dir, &canciones));
     }
     archivos.push(de_preferencias(&dir, &paquete.preferencias));
     escribir(&archivos)?;

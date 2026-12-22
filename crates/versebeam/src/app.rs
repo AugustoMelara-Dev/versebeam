@@ -1,5 +1,6 @@
 //! La app: un solo estado, la ventana del panel y la de proyección.
 
+use crate::canciones::{Borrador, Escrito, Traidas};
 use crate::guia::{Guia, Paso, Toque};
 use crate::imagen::Foto;
 pub use crate::imagen::Logo;
@@ -18,7 +19,7 @@ use versebeam_core::{
     Biblia, color,
     estado::{Confirmacion, Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Pantalla, Propio},
     icono,
-    maqueta::fuentes,
+    maqueta::{Apariencia, fuentes},
     preferencias::Preferencias,
 };
 
@@ -28,6 +29,9 @@ pub const NOMBRE: &str = "nombre";
 /// La parte de Ajustes que se desplaza.
 pub const AJUSTES: &str = "ajustes";
 pub const CIUDAD: &str = "ciudad";
+/// Los campos de una canción.
+pub const TITULO: &str = "titulo";
+pub const LETRA: &str = "letra";
 /// El buscador de la práctica.
 pub const PRACTICA: &str = "practica";
 
@@ -85,6 +89,17 @@ pub enum Msj {
     QuitarLogo,
     BorradorEsquina(bool),
     BorradorNovedades(bool),
+    BorradorApariencia(Apariencia),
+    /// Abre el formulario de una canción: la que se llama así, o una nueva.
+    EditarCancion(Option<String>),
+    EscribirCancion(Escrito),
+    GuardarCancion,
+    /// Cierra el formulario y tira lo escrito.
+    SoltarCancion,
+    /// «Borrar» pregunta en su lugar; `true` es el segundo botón.
+    BorrarCancion(bool),
+    ImportarCanciones,
+    CancionesTraidas(Traidas),
     /// Terminó de bajarse la versión nueva (o no se pudo).
     Bajada(Result<sistema::Bajada, String>),
     Exportar,
@@ -157,6 +172,15 @@ pub struct App {
     guardado: bool,
     pub borrador_esquina: bool,
     pub borrador_novedades: bool,
+    pub borrador_apariencia: Apariencia,
+    /// Las canciones a medio escribir. La última es la del formulario.
+    pub canciones_a_medias: Vec<Borrador>,
+    /// Ya se dijo que cerrar pierde una canción sin guardar.
+    pub(crate) aviso_cerrar: bool,
+    /// Se está preguntando si borrar la canción abierta.
+    pub borrar_cancion: bool,
+    /// Las canciones como están guardadas; `None` hasta leerlas.
+    pub(crate) canciones_guardadas: Option<Vec<Arc<versebeam_core::cancion::Cancion>>>,
     /// Lo último que se guardó de las preferencias; `None` si esta instancia no
     /// guarda nada (capturas y pruebas).
     pub preferencias: Option<Preferencias>,
@@ -204,7 +228,7 @@ pub struct App {
     /// La palabra del monitor donde se apretó el botón.
     tocada: Option<usize>,
     /// La lista del sermón como está guardada; `None` hasta leerla.
-    lista_guardada: Option<Vec<versebeam_core::cita::Pasaje>>,
+    lista_guardada: Option<Vec<versebeam_core::cancion::Item>>,
     /// De qué archivo salió la segunda versión (nombre y lugar), y lo guardado.
     archivo_segunda: Option<(String, PathBuf)>,
     segunda_guardada: Option<sistema::SegundaGuardada>,
@@ -248,6 +272,11 @@ impl App {
             guardado: false,
             borrador_esquina: false,
             borrador_novedades: true,
+            borrador_apariencia: Apariencia::default(),
+            canciones_a_medias: Vec::new(),
+            aviso_cerrar: false,
+            borrar_cancion: false,
+            canciones_guardadas: None,
             preferencias: None,
             listo: None,
             ultimo: None,
@@ -422,12 +451,24 @@ impl App {
         let pantalla = self.estado.resolucion();
         let borrador = self.borrador_fondo.as_ref().map(|b| Fondo::Propio(b.propio()));
         let practica = self.guia.as_ref().map(|g| g.practica.estado.fondo);
-        self.laminas.preparar_lisos([Some(fondo), guia, practica, borrador].into_iter().flatten(), pantalla);
+        let muestra = self.estado.editar_iglesia.then(|| self.fondo_de_muestra());
+        let lisos = [Some(fondo), guia, practica, borrador, muestra];
+        self.laminas.preparar_lisos(lisos.into_iter().flatten(), pantalla);
         for f in &mut self.fotos {
             f.preparar(pantalla);
         }
         if let Some(BorradorFondo::Foto(f)) = &mut self.borrador_fondo {
             f.preparar(pantalla);
+        }
+    }
+
+    /// Con qué fondo va la muestra de Ajustes: el propio que se está
+    /// eligiendo o uno liso como el de ahora.
+    pub fn fondo_de_muestra(&self) -> Fondo {
+        match (&self.borrador_fondo, self.estado.fondo) {
+            (Some(b), _) => Fondo::Propio(b.propio()),
+            (None, Fondo::Claro) => Fondo::Claro,
+            _ => Fondo::Oscuro,
         }
     }
 
@@ -442,6 +483,8 @@ impl App {
         let juan = versebeam_core::estado::JUAN;
         if let Some(texto) = self.estado.biblia.versiculo(juan, 3, 16).map(str::to_owned) {
             let nombre = self.estado.biblia.nombre.clone();
+            // La letra que se está eligiendo, todavía sin guardar.
+            self.estado.medidor().apariencia = self.borrador_apariencia;
             let d = self.estado.medidor().maquetar(&texto, "Juan 3:16", &nombre, w, h, 0, fondo.lamina());
             self.muestra = d.into_iter().next().map(|mut d| {
                 d.lugar = Some((juan, 3));
@@ -470,7 +513,8 @@ impl App {
         let guardar = !matches!(m, Msj::Cuadro | Msj::Voz(_) | Msj::Tamano(..) | Msj::Nada);
         let tarea = self.atender(m);
         if guardar {
-            let bien = [self.guardar_preferencias(), self.guardar_lista(), self.guardar_segunda()];
+            let bien =
+                [self.guardar_preferencias(), self.guardar_canciones(), self.guardar_lista(), self.guardar_segunda()];
             match bien.into_iter().find_map(Result::err) {
                 None => self.aviso_guardar = false,
                 Some(e) if !std::mem::replace(&mut self.aviso_guardar, true) => {
@@ -546,10 +590,17 @@ impl App {
                 None => {}
             }
         }
-        if e.editar_iglesia || e.confirmar.is_some() {
+        if e.editar_iglesia || e.editar_cancion || e.confirmar.is_some() {
             return match m {
                 Mensaje::Escape => Some(m),
                 Mensaje::Negro if !e.negro() => Some(m),
+                // Escribiendo una canción, casi todas las teclas son del texto.
+                _ if e.editar_cancion => {
+                    if matches!(m, Mensaje::Presentar | Mensaje::Portada | Mensaje::VerCanciones) {
+                        e.aviso = Some(t("cancion.cerrar_antes").into());
+                    }
+                    None
+                }
                 _ => {
                     // Con la pregunta a la vista no hace falta: la pregunta lo dice.
                     if e.confirmar.is_none() && !matches!(m, Mensaje::Enter | Mensaje::Marcar(_)) {
@@ -593,6 +644,10 @@ impl App {
         if let Some(g) = &mut self.guia {
             g.practica.actualizar(Mensaje::Tic(ms));
         }
+        // La pregunta de borrar dura hasta que el operador hace otra cosa.
+        if matches!(m, Msj::Estado(_) | Msj::Clic(..) | Msj::Tecla(..) | Msj::EditarCancion(_)) {
+            self.borrar_cancion = false;
+        }
         let mensaje = match m {
             Msj::Estado(m) => Some(m),
             // La página cambió entre que se dibujó y el clic.
@@ -601,7 +656,9 @@ impl App {
             // Tab pasa de campo en Ajustes y en la guía (la práctica lo usa).
             Msj::Tecla(Key::Named(Named::Tab), mods, _)
                 if self.estado.confirmar.is_none()
-                    && (self.estado.editar_iglesia || self.guia.as_ref().is_some_and(|g| g.paso != Paso::Practica)) =>
+                    && (self.estado.editar_iglesia
+                        || self.estado.editar_cancion
+                        || self.guia.as_ref().is_some_and(|g| g.paso != Paso::Practica)) =>
             {
                 return iced::advanced::widget::operate(vista::PasarCampo::new(!mods.shift())).discard();
             }
@@ -637,6 +694,7 @@ impl App {
                 self.shift = mods.shift();
                 None
             }
+            Msj::CerrarVentana(id) if Some(id) == self.panel && self.frenar_el_cierre() => return Task::none(),
             Msj::CerrarVentana(id) => (Some(id) == self.panel).then_some(Mensaje::Cerrar),
             Msj::PanelAbierto(raw) => {
                 sistema::recordar_panel(raw);
@@ -677,7 +735,8 @@ impl App {
                 let aviso = self.estado.aviso.take();
                 self.estado.actualizar(Mensaje::Escribir(self.estado.consulta.clone()));
                 if self.preferencias.is_some() && self.lista_guardada.is_none() {
-                    self.estado.aviso = aviso;
+                    let de_canciones = self.leer_canciones();
+                    self.estado.aviso = de_canciones.or(aviso);
                     match sistema::leer_lista(&self.estado.biblia) {
                         Ok(l) => {
                             self.estado.lista = l;
@@ -831,6 +890,41 @@ impl App {
                 self.borrador_novedades = v;
                 return Task::none();
             }
+            Msj::BorradorApariencia(a) => {
+                self.borrador_apariencia = a;
+                self.preparar();
+                return Task::none();
+            }
+            Msj::EditarCancion(titulo) => return self.abrir_cancion(titulo.as_deref()),
+            Msj::EscribirCancion(e) => {
+                self.escribir_cancion(e);
+                return Task::none();
+            }
+            Msj::GuardarCancion => match self.guardar_cancion() {
+                Some(m) => Some(m),
+                None => return Task::none(),
+            },
+            Msj::SoltarCancion => {
+                self.soltar_cancion();
+                self.estado.aviso = None;
+                Some(Mensaje::EditarCancion(false))
+            }
+            Msj::BorrarCancion(false) => {
+                self.borrar_cancion = true;
+                return Task::none();
+            }
+            Msj::BorrarCancion(true) => {
+                if !std::mem::take(&mut self.borrar_cancion) {
+                    return Task::none();
+                }
+                self.estado.abierta().map(|c| Mensaje::BorrarCancion(c.titulo().to_owned()))
+            }
+            Msj::ImportarCanciones => return sistema::elegir_canciones(),
+            Msj::CancionesTraidas(x) => {
+                self.sumar_traidas(x);
+                self.preparar();
+                return Task::none();
+            }
             Msj::ElegirFoto => return sistema::elegir_foto(),
             Msj::FotoElegida(None) => return Task::none(),
             Msj::FotoElegida(Some(Err(e))) => {
@@ -935,6 +1029,7 @@ impl App {
                             self.logo = logo.and_then(Logo::leer);
                         }
                         self.fotos.extend(foto);
+                        self.estado.actualizar(Mensaje::Canciones(paquete.canciones));
                         self.preparar();
                         self.abrir_formulario();
                         let clave = if acortada { "config.importada_acortada" } else { "config.importada" };
@@ -972,8 +1067,11 @@ impl App {
         if !matches!(m, Mensaje::Tic(_) | Mensaje::Oido(_) | Mensaje::Pantallas(_) | Mensaje::Novedad(_)) {
             self.menu_fondo = None;
         }
-        let lista_antes = (self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
+        let lista_antes = (self.estado.hoja(), self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
         let editando = self.estado.editar_iglesia;
+        let con_cancion = self.estado.editar_cancion;
+        let guarda_cancion = matches!(m, Mensaje::GuardarCancion { .. });
+        let borrada = if let Mensaje::BorrarCancion(x) = &m { Some(x.clone()) } else { None };
         let iglesia_antes = self.estado.iglesia.clone();
         let por_pantallas = matches!(m, Mensaje::Pantallas(_));
         // Esc cierra Ajustes sin guardar: lo escrito queda para la próxima vez.
@@ -995,6 +1093,8 @@ impl App {
                 }
                 // Acá mismo, sin otro hilo: entre decidirlo y cerrar no puede
                 // entrar un F5.
+                // Reiniciar se llevaría una canción sin guardar.
+                Efecto::Instalar if self.frenar_el_cierre() => Task::none(),
                 Efecto::Instalar => {
                     if let Some(Err(e)) = self.bajada.as_ref().map(sistema::instalar) {
                         self.estado.aviso = Some(tf("error.actualizar", &[&e]));
@@ -1031,11 +1131,27 @@ impl App {
             self.borrador_pendiente = true;
             self.estado.aviso = Some(t("aviso.formulario_esc").to_owned());
         }
+        if let Some(x) = borrada {
+            self.canciones_a_medias.retain(|b| b.antes.as_deref() != Some(&x));
+        }
+        if con_cancion && !self.estado.editar_cancion {
+            if guarda_cancion {
+                self.soltar_cancion();
+            } else if let Some(b) = self.canciones_a_medias.last() {
+                // Se cerró con Esc o porque las pantallas se duplicaron.
+                if b.cambiado() {
+                    let con = if b.antes.is_some() { "cancion.editar" } else { "canciones.nueva" };
+                    self.estado.aviso = Some(tf("cancion.a_medias", &[&t(con)]));
+                } else {
+                    self.soltar_cancion();
+                }
+            }
+        }
         self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
         self.preparar();
-        let lista = (self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
+        let lista = (self.estado.hoja(), self.estado.capitulo, vista::arriba_de_la_lista(&self.estado));
         if lista != lista_antes
-            && let Some(desde) = lista.1
+            && let Some(desde) = lista.2
         {
             tareas.push(iced::advanced::widget::operate(vista::AlVersiculo::new(desde)).discard());
         }
@@ -1045,10 +1161,8 @@ impl App {
                 self.abrir_formulario();
                 tareas.push(operation::focus(NOMBRE));
             }
-        } else {
-            if self.guia.is_none() {
-                tareas.push(operation::focus(BUSCAR));
-            }
+        } else if self.guia.is_none() && !self.estado.editar_cancion {
+            tareas.push(operation::focus(BUSCAR));
         }
         Task::batch(tareas)
     }
@@ -1076,6 +1190,7 @@ impl App {
             || self.logo_borrador != self.logo.as_ref().map(|l| l.ruta.clone())
             || self.borrador_esquina != self.estado.logo_en_esquina
             || self.borrador_novedades != self.estado.buscar_novedades
+            || self.borrador_apariencia != self.estado.apariencia
             || self.borrador_fondo.as_ref().map(BorradorFondo::propio) != self.estado.propio
     }
 
@@ -1084,6 +1199,7 @@ impl App {
         self.logo_borrador = self.logo.as_ref().map(|l| l.ruta.clone());
         self.borrador_esquina = self.estado.logo_en_esquina;
         self.borrador_novedades = self.estado.buscar_novedades;
+        self.borrador_apariencia = self.estado.apariencia;
         self.logo_previo = self.logo.clone();
         self.borrador_color.clear();
         self.borrador_fondo = match self.estado.propio {
@@ -1141,6 +1257,7 @@ impl App {
     fn guardar_resto(&mut self, propio: Option<Propio>) {
         self.estado.logo_en_esquina = self.borrador_esquina;
         self.estado.buscar_novedades = self.borrador_novedades;
+        self.estado.apariencia = self.borrador_apariencia;
         let nuevo = propio.is_some() && propio != self.estado.propio && self.estado.presentando();
         self.estado.actualizar(Mensaje::FondoPropio(propio));
         if nuevo {
@@ -1249,6 +1366,7 @@ impl App {
         match k.as_ref() {
             Key::Named(Named::F5) => Some(Mensaje::Presentar),
             Key::Named(Named::F6) => Some(Mensaje::Portada),
+            Key::Named(Named::F7) => Some(Mensaje::VerCanciones),
             Key::Named(Named::F8) => Some(Mensaje::Negro),
             Key::Named(Named::Enter) => Some(Mensaje::Enter),
             Key::Named(Named::ArrowDown) if mods.command() => Some(Mensaje::DeLaLista(1)),

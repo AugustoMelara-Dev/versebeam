@@ -2,10 +2,13 @@
 //! computadora. Todo es local: nada sale de la máquina.
 
 use crate::{
+    cancion::{self, Cancion},
     color::{self, Rgb},
     estado::Iglesia,
     preferencias::Preferencias,
+    textos::t,
 };
+use std::sync::Arc;
 
 /// Placa detrás del logo cuando no se vería sobre el fondo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +106,8 @@ pub struct Paquete {
     pub logo: Option<(Vec<u8>, String)>,
     /// La foto de fondo (JPG), si eligió una.
     pub foto: Option<Vec<u8>>,
+    /// Las canciones y los anuncios de la iglesia.
+    pub canciones: Vec<Arc<Cancion>>,
 }
 
 const CABEZA: &str = "versebeam-config 1";
@@ -121,6 +126,9 @@ impl Paquete {
         if let Some(bytes) = &self.foto {
             t.push_str(&format!("foto\t{}\n", base64(bytes)));
         }
+        if !self.canciones.is_empty() {
+            t.push_str(&format!("canciones\t{}\n", base64(cancion::a_texto(&self.canciones).as_bytes())));
+        }
         t
     }
 
@@ -132,12 +140,20 @@ impl Paquete {
         let resto: Vec<&str> = lineas.collect();
         let mut iglesia = Iglesia::default();
         let (mut logo, mut foto) = (None, None);
+        let mut canciones = Vec::new();
         for l in &resto {
             match l.split_once('\t') {
                 Some(("nombre", v)) => iglesia.nombre = v.trim().to_owned(),
                 Some(("ciudad", v)) => iglesia.ciudad = v.trim().to_owned(),
                 Some(("foto", v)) => {
                     foto = Some(de_base64(v.trim()).ok_or("La foto de fondo del archivo está rota.")?);
+                }
+                Some(("canciones", v)) => {
+                    let leidas = de_base64(v.trim()).and_then(|b| String::from_utf8(b).ok());
+                    match leidas.as_deref().and_then(cancion::de_texto) {
+                        Some((c, 0)) => canciones = c,
+                        _ => return Err(t("error.canciones_rotas").to_owned()),
+                    }
                 }
                 Some(("logo", v)) => {
                     let (ext, datos) = v.split_once('\t').ok_or("El logo del archivo está roto.")?;
@@ -155,6 +171,7 @@ impl Paquete {
             preferencias: Preferencias::de_texto(&resto.join("\n")),
             logo,
             foto,
+            canciones,
         })
     }
 }
@@ -270,9 +287,11 @@ mod pruebas {
             preferencias: Preferencias { capitulo: (0, 1), fondo: Fondo::Oscuro, ..Default::default() },
             logo: Some((vec![0x89, b'P', b'N', b'G', 0, 255], "png".into())),
             foto: Some(vec![0xFF, 0xD8, 1, 2]),
+            canciones: vec![Arc::new(Cancion::new("Santo", "", "Uno\n\nDos", false).unwrap())],
         };
         assert_eq!(Paquete::de_texto(&p.a_texto()), Ok(p));
         assert!(Paquete::de_texto("hola").is_err());
+        assert!(Paquete::de_texto("versebeam-config 1\ncanciones\tAAAA\n").is_err(), "canciones rotas");
         assert!(Paquete::de_texto("versebeam-config 1\nlogo\texe\tAAAA\n").is_err());
     }
 }

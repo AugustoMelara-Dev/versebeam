@@ -1,0 +1,644 @@
+//! Las canciones de la iglesia (y los anuncios): el texto que escribe el
+//! operador, partido en estrofas. Una estrofa es una pantalla.
+//!
+//! La letra se escribe como en una hoja: un renglón en blanco separa las
+//! estrofas y un rótulo («Coro», «Estrofa 2:», «[Puente]») le pone nombre a la
+//! que sigue. Un rótulo solo, sin letra abajo, repite la estrofa que ya se
+//! llamó así: el coro se escribe una sola vez.
+
+use crate::biblia::{es_marca, letras, marcas_apiladas, se_puede_dibujar};
+use crate::buscar::palabras;
+use crate::cita::Pasaje;
+use crate::textos::{t, tf};
+use std::sync::Arc;
+
+/// Letras como máximo del título y del autor: entran en un renglón.
+pub const MAX_TITULO: usize = 80;
+/// Letras como máximo de la letra entera. Un himno largo tiene unas 3000.
+pub const MAX_LETRA: usize = 20_000;
+/// Cuántas canciones entran en la lista de la iglesia.
+pub const MAX_CANCIONES: usize = 5000;
+/// Cuántas canciones se ofrecen al buscar.
+const MAX_HALLADAS: usize = 6;
+
+/// Una pantalla de la canción.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Estrofa {
+    /// Como lo escribió el operador («Coro»), o nada.
+    pub rotulo: String,
+    pub renglones: Vec<String>,
+}
+
+/// Una canción ya revisada: todo lo que tiene se puede dibujar. Solo se arma
+/// con `new`, así nada que llegue de un archivo se saltea las reglas.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cancion {
+    titulo: String,
+    autor: String,
+    letra: String,
+    pie: bool,
+    estrofas: Vec<Estrofa>,
+    clave: String,
+}
+
+/// Con qué se comparan dos títulos: sin mayúsculas, tildes ni signos.
+pub fn clave(titulo: &str) -> String {
+    let c = palabras(titulo).join(" ");
+    // Un título de puros signos («¡!») también tiene que poder encontrarse.
+    if c.is_empty() { titulo.trim().to_lowercase() } else { c }
+}
+
+/// Los espacios raros pasan a espacio, los finales de renglón a `\n` y lo que
+/// no ocupa lugar (la marca del comienzo de un archivo, un corte invisible) se va.
+fn limpiar(texto: &str) -> String {
+    texto
+        .replace("\r\n", "\n")
+        .chars()
+        .filter(|c| !matches!(c, '\u{FEFF}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{AD}'))
+        .map(|c| match c {
+            '\r' | '\u{B}' | '\u{C}' | '\u{85}' | '\u{2028}' | '\u{2029}' => '\n',
+            '\t' | '\u{A0}' | '\u{202F}' | '\u{3000}' | '\u{2000}'..='\u{200A}' => ' ',
+            c => c,
+        })
+        .collect()
+}
+
+fn un_renglon(texto: &str) -> String {
+    limpiar(texto).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// El nombre de la estrofa, si el renglón es un rótulo y no letra.
+fn rotulo(renglon: &str) -> Option<String> {
+    if let Some(r) = renglon.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+        let r = r.trim();
+        return (!r.is_empty() && !r.contains(['[', ']'])).then(|| r.to_owned());
+    }
+    const NOMBRES: [&str; 11] = [
+        "coro",
+        "estribillo",
+        "chorus",
+        "estrofa",
+        "verso",
+        "verse",
+        "puente",
+        "bridge",
+        "precoro",
+        "prechorus",
+        "stanza",
+    ];
+    // «Coro», «CORO 2:», «Pre-coro», «2.ª estrofa» no: una palabra y, si acaso, un número.
+    let sin = renglon.trim_end_matches([':', '.']).trim();
+    let ps = palabras(&sin.replace("re-c", "rec"));
+    let numero = |p: &str| p.len() <= 2 && p.chars().all(|c| c.is_ascii_digit());
+    let es = match &ps[..] {
+        [n] => NOMBRES.contains(&n.as_str()) || numero(n) && sin.chars().all(|c| c.is_ascii_digit()),
+        [n, k] => NOMBRES.contains(&n.as_str()) && numero(k),
+        _ => false,
+    };
+    es.then(|| sin.to_owned())
+}
+
+fn partir(letra: &str) -> Vec<Estrofa> {
+    let mut hay: Vec<Estrofa> = Vec::new();
+    // Si la estrofa que se está leyendo ya terminó (hubo un renglón en blanco).
+    let mut cerrada = true;
+    for r in letra.lines() {
+        if r.is_empty() {
+            cerrada = true;
+        } else if let Some(rotulo) = rotulo(r) {
+            hay.push(Estrofa { rotulo, renglones: Vec::new() });
+            cerrada = false;
+        } else {
+            match hay.last_mut().filter(|_| !cerrada) {
+                Some(e) => e.renglones.push(r.to_owned()),
+                None => hay.push(Estrofa { rotulo: String::new(), renglones: vec![r.to_owned()] }),
+            }
+            cerrada = false;
+        }
+    }
+    // «Coro», un renglón en blanco y la letra: si ninguna otra se llama así, el
+    // rótulo es de esa letra.
+    for i in 0..hay.len().saturating_sub(1) {
+        let (vacia, k) = (hay[i].renglones.is_empty(), clave(&hay[i].rotulo));
+        let sola = !hay.iter().any(|e| !e.renglones.is_empty() && clave(&e.rotulo) == k);
+        if vacia && sola && hay[i + 1].rotulo.is_empty() {
+            hay[i + 1].rotulo = std::mem::take(&mut hay[i].rotulo);
+        }
+    }
+    // Un rótulo solo repite: la que ya se llamó así o, si no, la que vendrá.
+    let con_letra: Vec<Estrofa> = hay.iter().filter(|e| !e.renglones.is_empty()).cloned().collect();
+    let mut dichas: Vec<Estrofa> = Vec::new();
+    for e in &mut hay {
+        if e.renglones.is_empty() {
+            let igual = |x: &&Estrofa| clave(&x.rotulo) == clave(&e.rotulo);
+            if let Some(x) = dichas.iter().rev().find(igual).or_else(|| con_letra.iter().find(igual)) {
+                e.renglones = x.renglones.clone();
+            }
+        } else {
+            dichas.push(e.clone());
+        }
+    }
+    hay.retain(|e| !e.renglones.is_empty());
+    hay
+}
+
+/// Dónde se encontró lo buscado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Donde {
+    TituloEmpieza,
+    Titulo,
+    Letra(usize),
+}
+
+impl Cancion {
+    /// Revisa y arma. El error dice qué cambiar.
+    pub fn new(titulo: &str, autor: &str, letra: &str, pie: bool) -> Result<Self, String> {
+        let (titulo, autor) = (un_renglon(titulo), un_renglon(autor));
+        let letra = limpiar(letra)
+            .lines()
+            .map(|r| r.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim_matches('\n')
+            .to_owned();
+        if titulo.is_empty() {
+            return Err(t("cancion.falta_titulo").into());
+        }
+        if letras(&titulo) > MAX_TITULO || letras(&autor) > MAX_TITULO {
+            return Err(tf("cancion.titulo_largo", &[&MAX_TITULO]));
+        }
+        if letra.chars().count() > MAX_LETRA {
+            return Err(tf("cancion.letra_larga", &[&MAX_LETRA]));
+        }
+        for x in [&titulo, &autor, &letra] {
+            if let Some(c) = x.chars().find(|&c| c != '\n' && !se_puede_dibujar(c)) {
+                return Err(tf("cancion.letra_rara", &[&c.to_string()]));
+            }
+            if marcas_apiladas(x) {
+                return Err(t("cancion.marcas").into());
+            }
+        }
+        let se_ve = |x: &str| x.chars().any(|c| !c.is_whitespace() && !es_marca(c));
+        if !se_ve(&titulo) {
+            return Err(t("cancion.falta_titulo").into());
+        }
+        let estrofas = partir(&letra);
+        if !estrofas.iter().flat_map(|e| &e.renglones).any(|r| se_ve(r)) {
+            return Err(t("cancion.falta_letra").into());
+        }
+        let clave = clave(&titulo);
+        Ok(Self { titulo, autor, letra, pie, estrofas, clave })
+    }
+
+    /// La canción de un archivo de texto suelto: el nombre del archivo es el
+    /// título, salvo que adentro diga «Título:» y «Autor:» al comienzo.
+    pub fn de_archivo(nombre: &str, texto: &str) -> Result<Self, String> {
+        let texto = limpiar(texto);
+        let (mut titulo, mut autor) = (nombre.to_owned(), String::new());
+        let mut resto = texto.as_str();
+        while let Some((r, sigue)) = resto.split_once('\n').or((!resto.is_empty()).then_some((resto, ""))) {
+            let dato = r.split_once(':').map(|(k, v)| (clave(k), v.trim().to_owned()));
+            match dato {
+                Some((k, v)) if matches!(k.as_str(), "titulo" | "title") && !v.is_empty() => titulo = v,
+                Some((k, v)) if matches!(k.as_str(), "autor" | "author") => autor = v,
+                _ if r.trim().is_empty() || clave(r) == clave(&titulo) && !sigue.trim().is_empty() => {}
+                _ => break,
+            }
+            resto = sigue;
+        }
+        // Un título de más no es motivo para dejar la canción afuera.
+        let titulo: String = titulo.chars().take(MAX_TITULO).collect();
+        let autor: String = autor.chars().take(MAX_TITULO).collect();
+        Self::new(&titulo, &autor, resto, true)
+    }
+
+    pub fn titulo(&self) -> &str {
+        &self.titulo
+    }
+
+    pub fn autor(&self) -> &str {
+        &self.autor
+    }
+
+    /// La letra como se escribe en el formulario.
+    pub fn letra(&self) -> &str {
+        &self.letra
+    }
+
+    /// Si debajo de la letra van el título y el autor. Un anuncio no los lleva.
+    pub fn pie(&self) -> bool {
+        self.pie
+    }
+
+    /// Nunca está vacía.
+    pub fn estrofas(&self) -> &[Estrofa] {
+        &self.estrofas
+    }
+
+    pub fn clave(&self) -> &str {
+        &self.clave
+    }
+
+    /// Dónde está lo buscado: todas las palabras en el título, o seguidas en
+    /// la letra. La última puede estar a medio escribir.
+    fn donde(&self, buscado: &[String]) -> Option<Donde> {
+        let (ultima, antes) = buscado.split_last()?;
+        let titulo: Vec<&str> = self.clave.split(' ').collect();
+        let esta =
+            |ps: &[&str], p: &str, entera: bool| ps.iter().any(|x| if entera { *x == p } else { x.starts_with(p) });
+        if antes.iter().all(|p| esta(&titulo, p, true)) && esta(&titulo, ultima, false) {
+            let empieza = self.clave.starts_with(&buscado.join(" "));
+            return Some(if empieza { Donde::TituloEmpieza } else { Donde::Titulo });
+        }
+        // En la letra, una palabra sola encontraría casi todo.
+        if buscado.len() < 2 {
+            return None;
+        }
+        self.estrofas
+            .iter()
+            .position(|e| {
+                let ps = palabras(&e.renglones.join(" "));
+                ps.windows(buscado.len())
+                    .any(|w| w[..antes.len()] == *antes && w[antes.len()].starts_with(ultima.as_str()))
+            })
+            .map(Donde::Letra)
+    }
+}
+
+/// Una canción encontrada y la estrofa que dice lo buscado.
+pub type Hallada = (Arc<Cancion>, usize);
+
+/// Las canciones que se llaman o dicen algo así: primero por el título y,
+/// aparte, por la letra.
+pub fn buscar(canciones: &[Arc<Cancion>], texto: &str) -> (Vec<Hallada>, Vec<Hallada>) {
+    let buscado = palabras(texto);
+    // Con una letra suelta saldría cualquiera.
+    if buscado.iter().map(|p| p.chars().count()).sum::<usize>() < 2 {
+        return Default::default();
+    }
+    let mut hay: Vec<(Donde, &Arc<Cancion>)> = canciones.iter().filter_map(|c| Some((c.donde(&buscado)?, c))).collect();
+    hay.sort_by(|(a, x), (b, y)| {
+        let orden = |d: &Donde| if let Donde::Letra(_) = d { Donde::Letra(0) } else { *d };
+        orden(a).cmp(&orden(b)).then_with(|| x.clave.cmp(&y.clave))
+    });
+    hay.truncate(MAX_HALLADAS);
+    let (mut titulo, mut letra) = (Vec::new(), Vec::new());
+    for (d, c) in hay {
+        match d {
+            Donde::Letra(i) => letra.push((c.clone(), i)),
+            _ => titulo.push((c.clone(), 0)),
+        }
+    }
+    (titulo, letra)
+}
+
+/// Suma `nuevas` a `canciones` (ordenadas por título): la que ya estaba con el
+/// mismo título queda como la nueva. Devuelve cuántas no entraron.
+pub fn sumar(canciones: &mut Vec<Arc<Cancion>>, nuevas: Vec<Arc<Cancion>>) -> usize {
+    let mut afuera = 0;
+    for n in nuevas {
+        match canciones.binary_search_by(|c| c.clave.as_str().cmp(&n.clave)) {
+            Ok(i) => canciones[i] = n,
+            Err(_) if canciones.len() >= MAX_CANCIONES => afuera += 1,
+            Err(i) => canciones.insert(i, n),
+        }
+    }
+    afuera
+}
+
+const ENCABEZADO: &str = "versebeam-canciones 1";
+
+/// El archivo de las canciones, para leerlo y escribirlo también a mano:
+/// `clave<TAB>valor`, y la letra con un tabulador adelante de cada renglón.
+pub fn a_texto(canciones: &[Arc<Cancion>]) -> String {
+    let mut s = format!("{ENCABEZADO}\n");
+    for c in canciones {
+        s += &format!("\ntitulo\t{}\n", c.titulo);
+        if !c.autor.is_empty() {
+            s += &format!("autor\t{}\n", c.autor);
+        }
+        if !c.pie {
+            s += "pie\tno\n";
+        }
+        for r in c.letra.lines() {
+            s += &format!("\t{r}\n");
+        }
+    }
+    s
+}
+
+/// Las canciones del archivo, y cuántas no se pudieron leer. `None`: no es un
+/// archivo de canciones.
+pub fn de_texto(texto: &str) -> Option<(Vec<Arc<Cancion>>, usize)> {
+    let texto = limpiar_sin_tabuladores(texto);
+    let mut renglones = texto.lines();
+    if renglones.next()?.trim() != ENCABEZADO {
+        return None;
+    }
+    let mut hay = Vec::new();
+    let mut malas = 0;
+    let mut actual: Option<(String, String, String, bool)> = None;
+    let mut cerrar = |actual: Option<(String, String, String, bool)>| {
+        if let Some((titulo, autor, letra, pie)) = actual {
+            match Cancion::new(&titulo, &autor, &letra, pie) {
+                Ok(c) => hay.push(Arc::new(c)),
+                Err(_) => malas += 1,
+            }
+        }
+    };
+    for r in renglones {
+        let Some((clave, valor)) = r.split_once('\t') else { continue };
+        if clave == "titulo" {
+            cerrar(actual.take());
+            actual = Some((valor.to_owned(), String::new(), String::new(), true));
+        } else if let Some((_, autor, letra, pie)) = &mut actual {
+            match clave {
+                "autor" => valor.clone_into(autor),
+                "pie" => *pie = valor.trim() != "no",
+                "" => {
+                    letra.push_str(valor);
+                    letra.push('\n');
+                }
+                _ => {}
+            }
+        }
+    }
+    cerrar(actual);
+    let mut ordenadas = Vec::new();
+    malas += sumar(&mut ordenadas, hay);
+    Some((ordenadas, malas))
+}
+
+fn limpiar_sin_tabuladores(texto: &str) -> String {
+    texto.trim_start_matches('\u{FEFF}').replace("\r\n", "\n")
+}
+
+/// El texto de un archivo cualquiera: UTF-8, UTF-16 con su marca, o el de los
+/// Bloc de notas viejos (Windows-1252), que es como están muchas letras.
+pub fn texto_de_archivo(bytes: &[u8]) -> String {
+    let de_a_dos = |b: &[u8], f: fn([u8; 2]) -> u16| {
+        let (pares, _) = b.as_chunks::<2>();
+        String::from_utf16_lossy(&pares.iter().map(|p| f(*p)).collect::<Vec<_>>())
+    };
+    match bytes {
+        [0xFF, 0xFE, resto @ ..] => de_a_dos(resto, u16::from_le_bytes),
+        [0xFE, 0xFF, resto @ ..] => de_a_dos(resto, u16::from_be_bytes),
+        _ => std::str::from_utf8(bytes).map_or_else(
+            |_| bytes.iter().map(|b| de_1252(*b)).collect(),
+            |t| t.trim_start_matches('\u{FEFF}').to_owned(),
+        ),
+    }
+}
+
+fn de_1252(b: u8) -> char {
+    const ALTOS: [char; 32] = [
+        '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘', '’', '“', '”', '•',
+        '–', '—', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
+    ];
+    match b {
+        0x80..=0x9F => ALTOS[usize::from(b - 0x80)],
+        b => char::from(b),
+    }
+}
+
+/// Una cosa de la lista del culto: un pasaje o una canción (por su título: la
+/// letra se puede corregir después de anotarla).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Item {
+    Pasaje(Pasaje),
+    Canto(String),
+}
+
+/// Cómo empieza el renglón de una canción en la lista guardada.
+const CANTO: &str = "canción: ";
+
+impl Item {
+    pub fn titulo(&self) -> String {
+        match self {
+            Item::Pasaje(p) => p.titulo(),
+            Item::Canto(c) => c.clone(),
+        }
+    }
+
+    /// Es esta canción.
+    pub fn es_canto(&self, clave_buscada: &str) -> bool {
+        matches!(self, Item::Canto(x) if clave(x) == clave_buscada)
+    }
+
+    /// Un renglón de la lista guardada.
+    pub fn renglon(&self) -> String {
+        match self {
+            Item::Pasaje(p) => p.renglon(),
+            Item::Canto(c) => format!("{CANTO}{c}"),
+        }
+    }
+
+    pub fn de_renglon(r: &str) -> Option<Self> {
+        match r.strip_prefix(CANTO).map(un_renglon) {
+            Some(x) if x.is_empty() => None,
+            Some(x) => Some(Item::Canto(x)),
+            None => Pasaje::de_renglon(r).map(Item::Pasaje),
+        }
+    }
+}
+
+impl From<Pasaje> for Item {
+    fn from(p: Pasaje) -> Self {
+        Item::Pasaje(p)
+    }
+}
+
+impl PartialEq<Pasaje> for Item {
+    fn eq(&self, p: &Pasaje) -> bool {
+        matches!(self, Item::Pasaje(x) if x == p)
+    }
+}
+
+/// Las canciones y las citas de un texto pegado, en orden. Un renglón que es
+/// el título de una canción de la iglesia es esa canción.
+pub fn items_en(texto: &str, canciones: &[Arc<Cancion>], biblia: &crate::Biblia) -> Vec<Item> {
+    let mut hay = Vec::new();
+    let mut citas = String::new();
+    let soltar = |citas: &mut String, hay: &mut Vec<Item>| {
+        hay.extend(crate::cita::citas_en(&std::mem::take(citas), biblia).into_iter().map(Item::Pasaje));
+    };
+    for r in limpiar(texto).lines() {
+        let r = r.trim().trim_start_matches(['-', '*', '•', '–']).trim();
+        // «3. Sublime gracia» y «canción: Sublime gracia» también.
+        let sin_numero = r.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['.', ')']).trim();
+        let sin_rotulo = r.strip_prefix(CANTO).unwrap_or(r);
+        let canto = [r, sin_numero, sin_rotulo].iter().filter(|x| !x.is_empty()).find_map(|x| {
+            let k = clave(x);
+            canciones.binary_search_by(|c| c.clave.as_str().cmp(&k)).ok().and_then(|i| canciones.get(i))
+        });
+        match canto {
+            Some(c) => {
+                soltar(&mut citas, &mut hay);
+                hay.push(Item::Canto(c.titulo.clone()));
+            }
+            None => {
+                citas.push_str(r);
+                citas.push('\n');
+            }
+        }
+    }
+    soltar(&mut citas, &mut hay);
+    hay
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn se_leen_los_archivos_viejos() {
+        for bytes in [
+            "¡Señor, “canción”!".as_bytes().to_vec(),
+            "\u{FEFF}¡Señor, “canción”!".as_bytes().to_vec(),
+            b"\xA1Se\xF1or, \x93canci\xF3n\x94!".to_vec(),
+            [vec![0xFF, 0xFE], "¡Señor, “canción”!".encode_utf16().flat_map(u16::to_le_bytes).collect()].concat(),
+            [vec![0xFE, 0xFF], "¡Señor, “canción”!".encode_utf16().flat_map(u16::to_be_bytes).collect()].concat(),
+        ] {
+            assert_eq!(texto_de_archivo(&bytes), "¡Señor, “canción”!");
+        }
+        assert_eq!(texto_de_archivo(&[]), "");
+    }
+
+    const HIMNO: &str = "Estrofa 1:\nUno, dos\ntres, cuatro\n\nCoro\nCanta, canta\n\n2\nCinco, seis\n\nCORO:\n";
+
+    fn himno() -> Cancion {
+        Cancion::new(" Himno  de prueba ", "Anónimo", HIMNO, true).unwrap()
+    }
+
+    #[test]
+    fn se_parte_en_estrofas_y_el_coro_se_repite() {
+        let c = himno();
+        assert_eq!(c.titulo(), "Himno de prueba");
+        let ver: Vec<(&str, String)> = c.estrofas().iter().map(|e| (&*e.rotulo, e.renglones.join("/"))).collect();
+        assert_eq!(
+            ver,
+            [
+                ("Estrofa 1", "Uno, dos/tres, cuatro".into()),
+                ("Coro", "Canta, canta".into()),
+                ("2", "Cinco, seis".into()),
+                ("CORO", "Canta, canta".into())
+            ]
+        );
+        // Volver a armarla con su propia letra da lo mismo.
+        assert_eq!(Cancion::new(c.titulo(), c.autor(), c.letra(), c.pie()).unwrap(), c);
+    }
+
+    #[test]
+    fn un_rotulo_no_se_come_la_letra() {
+        for (r, es) in [
+            ("Coro", true),
+            ("[Final x2]", true),
+            ("Pre-coro:", true),
+            ("ESTROFA 12.", true),
+            ("3", true),
+            ("Coro de ángeles", false),
+            ("Final", false),
+            ("Verso a verso", false),
+            ("100 ovejas", false),
+            ("[]", false),
+        ] {
+            assert_eq!(rotulo(r).is_some(), es, "{r}");
+        }
+        // Sin renglón en blanco, el rótulo también empieza otra.
+        assert_eq!(Cancion::new("x", "", "a\nCoro\nb", true).unwrap().estrofas().len(), 2);
+        // Con el coro escrito al final, el rótulo solo de antes lo encuentra.
+        let c = Cancion::new("x", "", "Coro\n\na\n\nCoro\nb", true).unwrap();
+        assert_eq!(c.estrofas()[0].renglones, ["b"]);
+        // Un rótulo que no repite nada no deja una pantalla vacía.
+        assert_eq!(Cancion::new("x", "", "Puente\n\nCoro\na", true).unwrap().estrofas().len(), 1);
+        // Con un renglón en blanco entre el rótulo y su letra, también.
+        let c = Cancion::new("x", "", "CORO\n\na\n\nEstrofa 1\n\nb\n\nCORO", true).unwrap();
+        let ver: Vec<_> = c.estrofas().iter().map(|e| (e.rotulo.as_str(), e.renglones.join("/"))).collect();
+        assert_eq!(ver, [("CORO", "a".into()), ("Estrofa 1", "b".into()), ("CORO", "a".into())]);
+    }
+
+    #[test]
+    fn lo_que_no_se_puede_proyectar_se_dice() {
+        let mal = |ti: &str, au: &str, le: &str| Cancion::new(ti, au, le, true).unwrap_err();
+        assert!(mal("  ", "", "a").contains(t("cancion.falta_titulo")));
+        assert!(mal("a", "", " \n\n").contains(t("cancion.falta_letra")));
+        assert!(mal("a", "", "Coro\n").contains(t("cancion.falta_letra")));
+        assert!(mal("a", "", "canta 🎵").contains('🎵'));
+        assert!(mal("你", "", "a").contains('你'));
+        assert!(mal(&"a".repeat(81), "", "a").contains("80"));
+        assert!(mal("a", "", &"a ".repeat(MAX_LETRA)).contains("20000"));
+        assert!(!mal("a", "", "a\u{301}\u{301}\u{301}\u{301}").is_empty());
+        // Lo que pega Word o una página web entra igual.
+        let c = Cancion::new("a", "", "\u{FEFF}Uno\u{A0}dos\t“tres”…\r\n\u{200B}cuatro\r\rcinco", true).unwrap();
+        assert_eq!(c.letra(), "Uno dos “tres”…\ncuatro\n\ncinco");
+    }
+
+    #[test]
+    fn el_archivo_va_y_vuelve() {
+        let hay = [himno(), Cancion::new("Anuncio", "", "titulo\nReunión, 19 h", false).unwrap()].map(Arc::new);
+        let texto = a_texto(&hay);
+        let (leidas, malas) = de_texto(&texto).unwrap();
+        assert_eq!((leidas.len(), malas), (2, 0));
+        assert_eq!((leidas[0].titulo(), leidas[0].pie()), ("Anuncio", false));
+        assert_eq!(*leidas[1], *hay[0]);
+        // Guardado con el Bloc de notas (BOM y \r\n) se lee igual.
+        let bloc = format!("\u{FEFF}{}", texto.replace('\n', "\r\n"));
+        assert_eq!(de_texto(&bloc).unwrap().0, leidas);
+        // Lo roto se cuenta y no se lleva a las demás.
+        let roto = format!("{texto}\ntitulo\tSin letra\nbasura\n\ntitulo\tOtra\n\ta\n");
+        assert_eq!(de_texto(&roto).map(|(v, m)| (v.len(), m)), Some((3, 1)));
+        assert_eq!(de_texto("cualquier cosa"), None);
+        assert_eq!(de_texto(""), None);
+    }
+
+    #[test]
+    fn un_archivo_suelto_es_una_cancion() {
+        let c = Cancion::de_archivo("Sublime gracia", "Sublime gracia\n\nUno\ndos").unwrap();
+        assert_eq!((c.titulo(), c.estrofas().len()), ("Sublime gracia", 1));
+        let c = Cancion::de_archivo("track01", "Título: Castillo fuerte\nAutor: Lutero\n\nUno").unwrap();
+        assert_eq!((c.titulo(), c.autor(), c.letra()), ("Castillo fuerte", "Lutero", "Uno"));
+        // Una letra que es solo su título no queda vacía.
+        assert_eq!(Cancion::de_archivo("Santo", "Santo").unwrap().letra(), "Santo");
+        assert!(Cancion::de_archivo("x", "").is_err());
+    }
+
+    #[test]
+    fn se_busca_por_titulo_y_por_letra() {
+        let mut hay = Vec::new();
+        let nueva = |ti: &str, le: &str| Arc::new(Cancion::new(ti, "", le, true).unwrap());
+        sumar(&mut hay, vec![nueva("Cuán grande es", "a\n\nMi corazón entona"), nueva("Grande gozo", "b")]);
+        let titulos = |q: &str| {
+            let (a, b) = buscar(&hay, q);
+            let t = |v: Vec<Hallada>| v.into_iter().map(|(c, i)| (c.titulo().to_owned(), i)).collect::<Vec<_>>();
+            (t(a), t(b))
+        };
+        let cuan = || ("Cuán grande es".to_owned(), 0);
+        assert_eq!(titulos("gran"), (vec![("Grande gozo".into(), 0), cuan()], vec![]));
+        assert_eq!(titulos("cuan gr"), (vec![cuan()], vec![]));
+        assert_eq!(titulos("corazon ent"), (vec![], vec![("Cuán grande es".into(), 1)]));
+        assert_eq!(titulos("corazon"), (vec![], vec![]));
+        assert_eq!(titulos("g"), (vec![], vec![]));
+        assert_eq!(titulos(""), (vec![], vec![]));
+        // El mismo título, con otra letra, reemplaza.
+        assert_eq!(sumar(&mut hay, vec![nueva("CUAN GRANDE ES", "c")]), 0);
+        assert_eq!((hay.len(), hay[0].letra()), (2, "c"));
+    }
+
+    #[test]
+    fn el_bosquejo_mezcla_citas_y_canciones() {
+        let b = crate::Biblia::rv1909();
+        let hay = [Arc::new(himno())];
+        let v = items_en("1. Himno de prueba\n- Juan 3:16; Salmos 23\nHIMNO DE PRUEBA\nJudas 24", &hay, &b);
+        let v: Vec<String> = v.iter().map(Item::titulo).collect();
+        assert_eq!(v, ["Himno de prueba", "Juan 3:16", "Salmos 23", "Himno de prueba", "Judas 24"]);
+    }
+
+    #[test]
+    fn un_renglon_de_la_lista_va_y_vuelve() {
+        for i in [Item::Canto("Juan 3:16".into()), Item::Pasaje(Pasaje::versiculo(42, 3, 16))] {
+            assert_eq!(Item::de_renglon(&i.renglon()), Some(i));
+        }
+        assert_eq!(Item::de_renglon("canción: "), None);
+        assert_eq!(Item::de_renglon("Juan 3:16"), None);
+    }
+}

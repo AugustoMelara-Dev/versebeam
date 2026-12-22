@@ -12,8 +12,9 @@ use permiso::puede_cambiar;
 use std::sync::Arc;
 use versebeam_core::{
     Biblia,
+    cancion::Cancion,
     cita::{self, Lectura},
-    estado::{Cuadro, Efecto, Estado, Fondo, Iglesia, Mensaje, Propio},
+    estado::{Cuadro, Efecto, Estado, Fondo, Hoja, Iglesia, Mensaje, Propio},
     maqueta::Medidor,
 };
 
@@ -39,7 +40,9 @@ fn visto(e: &Estado) -> Visto {
     }
 }
 
-const CONSULTAS: [&str; 24] = [
+const CONSULTAS: [&str; 26] = [
+    "santo",
+    "digno de",
     "jn316",
     "sal 23",
     "1co13:4-7",
@@ -68,8 +71,31 @@ const CONSULTAS: [&str; 24] = [
 
 const PROPIOS: [Option<Propio>; 3] = [None, Some(Propio::Color([200, 180, 90])), Some(Propio::Foto(7))];
 
+/// Canciones de prueba; la segunda «Santo» es la primera, corregida.
+fn canciones() -> [Arc<Cancion>; 4] {
+    let letras = ["Santo, santo\nes el Señor\n\nCoro\nDigno de gloria", "Santo\n\nsea tu nombre", "Canta\n\ncanta"];
+    let muchos = ["Aleluya, aleluya"; 24].join("\n");
+    [("Santo", letras[0]), ("Santo", letras[1]), ("Canta", letras[2]), ("Aleluya", &muchos)]
+        .map(|(t, l)| Arc::new(Cancion::new(t, "Anónimo", l, true).unwrap()))
+}
+
 fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
-    match r.hasta(34) {
+    fn mensaje_de_canciones(r: &mut Azar) -> Mensaje {
+        let hay = canciones();
+        let titulo = r.de(&["Santo", "Canta", "Aleluya", "Otra"]).to_string();
+        match r.hasta(9) {
+            0 | 1 => Mensaje::PrepararCancion { titulo, estrofa: r.hasta(4) },
+            2 => Mensaje::Canciones(vec![r.de(&hay).clone()]),
+            3 => Mensaje::VerCanciones,
+            4 => Mensaje::AbrirHoja(*r.de(&[Hoja::Biblia, Hoja::Canciones, Hoja::Cancion])),
+            5 => Mensaje::EditarCancion(r.hasta(3) > 0),
+            6 => Mensaje::GuardarCancion { antes: (r.hasta(3) > 0).then_some(titulo), cancion: r.de(&hay).clone() },
+            7 => Mensaje::BorrarCancion(titulo),
+            _ => Mensaje::PegarLista("Santo\nJuan 3:16\nCanta".into()),
+        }
+    }
+    match r.hasta(38) {
+        34..=37 => mensaje_de_canciones(r),
         0..=4 => {
             let base = *r.de(&CONSULTAS);
             Mensaje::Escribir(if r.hasta(4) == 0 { format!("{base}{}", r.hasta(100)) } else { base.to_owned() })
@@ -144,6 +170,14 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
     }
 }
 
+/// El texto es parte de una estrofa de alguna canción y debajo va su título.
+fn es_canto(texto: &str, titulo: &str) -> bool {
+    canciones()
+        .iter()
+        .filter(|c| c.titulo() == titulo)
+        .any(|c| c.estrofas().iter().any(|e| e.renglones.join(" ").contains(texto)))
+}
+
 /// El texto es parte de un versículo real y la cita es la suya.
 fn es_versiculo(texto: &str, cita_txt: &str, biblias: &[Arc<Biblia>]) -> bool {
     biblias.iter().any(|b| match cita::leer(cita_txt, b) {
@@ -175,6 +209,7 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                         let mut r = Azar(semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
                         let mut e = Estado::con_medidor(rv.clone(), medidor);
                         e.actualizar(Mensaje::Pantallas(comun::pantallas(&mut r)));
+                        e.actualizar(Mensaje::Canciones(canciones()[1..].to_vec()));
                         let mut historia = Vec::new();
                         // La portada que el operador pidió con F6 y que todavía vale.
                         let mut pedida: Option<Iglesia> = None;
@@ -184,6 +219,7 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                             let m = mensaje(&mut r, biblias);
                             let antes = visto(&e);
                             let (escribiendo, listo, destino) = (e.escribiendo(), e.listo, e.destino().cloned());
+                            let canto_listo = e.canto_listo.clone();
                             let ahora = e.ahora;
                             historia.push(match &m {
                                 Mensaje::BibliaLeida(Ok(b)) => format!("BibliaLeida({})", b.nombre),
@@ -210,13 +246,14 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                             if matches!(m, Mensaje::FondoPropio(_)) && presentaba && e.fondo != fondo {
                                 fallas.push(falla("guardar el fondo propio cambió lo que se ve"));
                             }
-                            if m == Mensaje::Enter && listo.is_none() && despues != antes {
+                            if m == Mensaje::Enter && listo.is_none() && canto_listo.is_none() && despues != antes {
                                 fallas.push(falla("Enter sin nada listo cambió el proyector"));
                             }
                             // Sale justo lo que estaba en «Sigue», y si lo puso
                             // la voz, con 0,6 s para mirarlo.
                             if m == Mensaje::Enter && despues != antes {
-                                let cita = listo.map(|p| p.cita(p.desde));
+                                let titulo = canto_listo.as_ref().map(|(c, _)| c.titulo().to_owned());
+                                let cita = titulo.or(listo.map(|p| p.cita(p.desde)));
                                 if !matches!(&despues, Visto::Texto(_, c) if Some(c) == cita.as_ref()) {
                                     fallas.push(falla("Enter mandó otra cosa que la que estaba lista"));
                                 }
@@ -227,6 +264,7 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                             if matches!(m, Mensaje::Oido(_)) && e.listo != listo {
                                 de_la_voz = Some(ahora);
                             } else if e.listo != listo
+                                || e.canto_listo != canto_listo
                                 || matches!(
                                     m,
                                     // El operador eligió eso mismo.
@@ -266,8 +304,11 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                             if let Visto::Texto(t, c) = &despues {
                                 pedida = None;
                                 mostrados += 1;
-                                if !es_versiculo(t, c, biblias) {
-                                    fallas.push(falla("se proyectó algo que no es un versículo con su cita"));
+                                if e.canto().is_some() == e.vivo().is_some() {
+                                    fallas.push(falla("en vivo tiene que haber un versículo o una canción, no los dos"));
+                                }
+                                if !(if e.canto().is_some() { es_canto(t, c) } else { es_versiculo(t, c, biblias) }) {
+                                    fallas.push(falla("se proyectó algo que no es un versículo con su cita ni una canción con su título"));
                                 }
                             }
                             if fallas.len() > 5 {
