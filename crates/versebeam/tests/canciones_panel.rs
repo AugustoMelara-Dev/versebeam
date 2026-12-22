@@ -149,10 +149,9 @@ fn con_cinco_mil_canciones_no_se_traba() {
     let todas = (0..5000).map(|i| cancion(&format!("Himno {i}"), &format!("{letra}\n\nCoro\n{letra}"))).collect();
     e.enviar(Mensaje::Canciones(todas));
     e.enviar(Mensaje::VerCanciones);
-    let mut peor = 0;
-    for x in ["h", "hi", "himno", "himno 4", "himno 499", "misma estrofa", "renglon de prueb", "amor de dios"] {
-        // La mejor de tres: mide el programa y no lo ocupada que esté la máquina.
-        let ms = (0..3)
+    // La mejor de tres: mide el programa y no lo ocupada que esté la máquina.
+    let medir = |e: &mut Ensayo, x: &str| {
+        (0..3)
             .map(|_| {
                 e.enviar(Mensaje::Escribir(String::new()));
                 let t = Instant::now();
@@ -161,11 +160,79 @@ fn con_cinco_mil_canciones_no_se_traba() {
                 t.elapsed().as_millis()
             })
             .min()
-            .unwrap_or_default();
-        println!("{x}: {ms} ms");
-        peor = peor.max(ms);
-    }
+            .unwrap_or_default()
+    };
     // En debug todo es unas diez veces más lento.
     let tope = if cfg!(debug_assertions) { 1000 } else { 100 };
-    assert!(peor < tope, "una tecla tardó {peor} ms");
+    for x in ["h", "hi", "himno", "himno 4", "himno 499", "misma estrofa", "renglon de prueb", "amor de dios"] {
+        let ms = medir(&mut e, x);
+        println!("{x}: {ms} ms");
+        assert!(ms < tope, "«{x}» tardó {ms} ms");
+    }
+}
+
+/// Arrepentirse de borrar no cambia lo que ve la iglesia.
+#[test]
+fn esc_en_la_pregunta_de_borrar_solo_la_cierra() {
+    let mut e = ensayo((1366, 768));
+    e.enviar(Mensaje::Canciones(vec![cancion("Una", "Uno\n\nDos")]));
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::PrepararCancion { titulo: "Una".into(), estrofa: 0 });
+    e.enviar(Mensaje::Enter);
+    e.enviar(Mensaje::PrepararCancion { titulo: "Una".into(), estrofa: 1 });
+    let id = window::Id::unique();
+    for negro in [false, true] {
+        if negro {
+            e.enviar(Mensaje::Negro);
+        }
+        for t in [Named::Escape, Named::Enter] {
+            let antes = e.app.estado.visible().cloned();
+            let _ = e.app.update(Msj::BorrarCancion(false));
+            assert!(e.app.borrar_cancion);
+            let _ = e.app.update(Msj::Tecla(Key::Named(t), Modifiers::empty(), id));
+            assert!(!e.app.borrar_cancion, "{t:?} no cerró la pregunta");
+            assert_eq!(e.app.estado.visible().cloned(), antes, "{t:?} cambió la proyección");
+        }
+    }
+}
+
+/// F1 con un formulario encima no se vería: no hace nada.
+#[test]
+fn con_un_formulario_abierto_f1_no_abre_nada() {
+    let mut e = ensayo((1366, 768));
+    let id = window::Id::unique();
+    let _ = e.app.update(Msj::EditarCancion(None));
+    let _ = e.app.update(Msj::Tecla(Key::Named(Named::F1), Modifiers::empty(), id));
+    assert!(!e.app.teclas);
+    let _ = e.app.update(Msj::Tecla(Key::Named(Named::Escape), Modifiers::empty(), id));
+    assert!(!e.app.estado.editar_cancion, "Esc no cerró el formulario");
+}
+
+/// Cada hoja empieza por su comienzo, o por lo que se estaba viendo.
+#[test]
+fn cada_hoja_se_abre_en_su_lugar() {
+    let mut e = ensayo((1366, 768));
+    let muchas = (100..300).map(|i| cancion(&format!("Himno {i}"), "Uno\n\nDos")).collect();
+    e.enviar(Mensaje::Canciones(muchas));
+    e.enviar(Mensaje::VerCanciones);
+    assert_eq!(vista::arriba_de_la_lista(&e.app.estado), Some(1));
+    e.enviar(Mensaje::PrepararCancion { titulo: "Himno 250".into(), estrofa: 0 });
+    assert_eq!(vista::arriba_de_la_lista(&e.app.estado), Some(1));
+    e.enviar(Mensaje::AbrirHoja(Hoja::Canciones));
+    let (visible, filas) = e.medir_lista();
+    let fila = filas.iter().find(|(n, _)| *n == 151).expect("la fila").1;
+    assert!(fila.y >= visible.y && fila.y + fila.height <= visible.y + visible.height, "{fila:?} en {visible:?}");
+}
+
+/// Después de importar o de tocar «Borrar» se puede seguir escribiendo.
+#[test]
+fn el_buscador_recupera_el_foco() {
+    let mut e = ensayo((1366, 768));
+    e.enviar(Mensaje::Canciones(vec![cancion("Una", "Uno")]));
+    e.enviar(Mensaje::PrepararCancion { titulo: "Una".into(), estrofa: 0 });
+    assert!(e.app.update(Msj::BorrarCancion(false)).units() > 0);
+    assert!(e.app.update(Msj::CancionesTraidas(Default::default())).units() > 0);
+    // Con un formulario abierto, el foco sigue en el formulario.
+    let _ = e.app.update(Msj::EditarCancion(None));
+    assert_eq!(e.app.update(Msj::CancionesTraidas(Default::default())).units(), 0);
 }

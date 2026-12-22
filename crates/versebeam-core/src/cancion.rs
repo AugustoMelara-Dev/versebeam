@@ -39,6 +39,9 @@ pub struct Cancion {
     pie: bool,
     estrofas: Vec<Estrofa>,
     clave: String,
+    /// Las palabras de cada estrofa, como se comparan al buscar: con un espacio
+    /// adelante de cada una.
+    buscable: Vec<String>,
 }
 
 /// Con qué se comparan dos títulos: sin mayúsculas, tildes ni signos.
@@ -88,7 +91,11 @@ fn rotulo(renglon: &str) -> Option<String> {
     ];
     // «Coro», «CORO 2:», «Pre-coro», «2.ª estrofa» no: una palabra y, si acaso, un número.
     let sin = renglon.trim_end_matches([':', '.']).trim();
-    let ps = palabras(&sin.replace("re-c", "rec"));
+    let mut ps = palabras(&sin.replace('-', " "));
+    if ps.len() > 1 && ps[0] == "pre" {
+        let resto = ps.remove(1);
+        ps[0].push_str(&resto);
+    }
     let numero = |p: &str| p.len() <= 2 && p.chars().all(|c| c.is_ascii_digit());
     let es = match &ps[..] {
         [n] => NOMBRES.contains(&n.as_str()) || numero(n) && sin.chars().all(|c| c.is_ascii_digit()),
@@ -98,14 +105,35 @@ fn rotulo(renglon: &str) -> Option<String> {
     es.then(|| sin.to_owned())
 }
 
+fn es_numero(rotulo: &str) -> bool {
+    rotulo.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Si un número solo en su renglón es el de la estrofa que sigue o el de una
+/// que se repite. Si no («Himno» y abajo «45»), es letra: se tiene que ver.
+fn numera(rotulo: &str, siguen: &[&str], hay: &[Estrofa]) -> bool {
+    let pegada = siguen.first().is_some_and(|r| !r.is_empty());
+    let sigue_algo = siguen.iter().any(|r| !r.is_empty());
+    let toca = hay.iter().filter(|e| es_numero(&e.rotulo) && !e.rotulo.is_empty()).count() + 1;
+    pegada || sigue_algo && rotulo.parse() == Ok(toca) || hay.iter().any(|e| e.rotulo == rotulo)
+}
+
+fn misma_letra(a: &Estrofa, b: &Estrofa) -> bool {
+    palabras(&a.renglones.join(" ")) == palabras(&b.renglones.join(" "))
+}
+
 fn partir(letra: &str) -> Vec<Estrofa> {
     let mut hay: Vec<Estrofa> = Vec::new();
     // Si la estrofa que se está leyendo ya terminó (hubo un renglón en blanco).
     let mut cerrada = true;
-    for r in letra.lines() {
+    let renglones: Vec<&str> = letra.lines().collect();
+    for (i, r) in renglones.iter().copied().enumerate() {
         if r.is_empty() {
             cerrada = true;
-        } else if let Some(rotulo) = rotulo(r) {
+        } else if let Some(rotulo) = rotulo(r).filter(|x| {
+            let dudoso = es_numero(x) && !r.starts_with('[');
+            !dudoso || cerrada && numera(x, &renglones[i + 1..], &hay)
+        }) {
             hay.push(Estrofa { rotulo, renglones: Vec::new() });
             cerrada = false;
         } else {
@@ -116,14 +144,19 @@ fn partir(letra: &str) -> Vec<Estrofa> {
             cerrada = false;
         }
     }
-    // «Coro», un renglón en blanco y la letra: si ninguna otra se llama así, el
-    // rótulo es de esa letra.
-    for i in 0..hay.len().saturating_sub(1) {
-        let (vacia, k) = (hay[i].renglones.is_empty(), clave(&hay[i].rotulo));
-        let sola = !hay.iter().any(|e| !e.renglones.is_empty() && clave(&e.rotulo) == k);
-        if vacia && sola && hay[i + 1].rotulo.is_empty() {
-            hay[i + 1].rotulo = std::mem::take(&mut hay[i].rotulo);
+    // «Coro», un renglón en blanco y la letra: si ninguna otra se llama así, o
+    // si es la misma letra escrita de nuevo, el rótulo es de esa letra.
+    let mut i = 0;
+    while i + 1 < hay.len() {
+        let k = clave(&hay[i].rotulo);
+        let mut suyas = hay.iter().filter(|e| !e.renglones.is_empty() && clave(&e.rotulo) == k).peekable();
+        let suya = suyas.peek().is_none() || suyas.any(|e| misma_letra(e, &hay[i + 1]));
+        if hay[i].renglones.is_empty() && hay[i + 1].rotulo.is_empty() && suya {
+            // Se va el rótulo suelto: si quedara, repetiría otra estrofa.
+            let r = hay.remove(i).rotulo;
+            hay[i].rotulo = r;
         }
+        i += 1;
     }
     // Un rótulo solo repite: la que ya se llamó así o, si no, la que vendrá.
     let con_letra: Vec<Estrofa> = hay.iter().filter(|e| !e.renglones.is_empty()).cloned().collect();
@@ -187,7 +220,8 @@ impl Cancion {
             return Err(t("cancion.falta_letra").into());
         }
         let clave = clave(&titulo);
-        Ok(Self { titulo, autor, letra, pie, estrofas, clave })
+        let buscable = estrofas.iter().map(|e| format!(" {}", palabras(&e.renglones.join(" ")).join(" "))).collect();
+        Ok(Self { titulo, autor, letra, pie, estrofas, clave, buscable })
     }
 
     /// La canción de un archivo de texto suelto: el nombre del archivo es el
@@ -196,12 +230,23 @@ impl Cancion {
         let texto = limpiar(texto);
         let (mut titulo, mut autor) = (nombre.to_owned(), String::new());
         let mut resto = texto.as_str();
+        let mut encabezada = false;
         while let Some((r, sigue)) = resto.split_once('\n').or((!resto.is_empty()).then_some((resto, ""))) {
             let dato = r.split_once(':').map(|(k, v)| (clave(k), v.trim().to_owned()));
             match dato {
                 Some((k, v)) if matches!(k.as_str(), "titulo" | "title") && !v.is_empty() => titulo = v,
                 Some((k, v)) if matches!(k.as_str(), "autor" | "author") => autor = v,
-                _ if r.trim().is_empty() || clave(r) == clave(&titulo) && !sigue.trim().is_empty() => {}
+                _ if r.trim().is_empty() => {}
+                // El título arriba de todo, separado de la letra. Pegado a
+                // ella no es el título: muchos himnos se llaman como empiezan.
+                _ if !encabezada && clave(r) == clave(&titulo) && !sigue.trim().is_empty() && {
+                    let abajo = sigue.lines().next().unwrap_or_default();
+                    let k = abajo.split_once(':').map(|(k, _)| clave(k));
+                    abajo.trim().is_empty() || matches!(k.as_deref(), Some("autor" | "author"))
+                } =>
+                {
+                    encabezada = true;
+                }
                 _ => break,
             }
             resto = sigue;
@@ -254,14 +299,8 @@ impl Cancion {
         if buscado.len() < 2 {
             return None;
         }
-        self.estrofas
-            .iter()
-            .position(|e| {
-                let ps = palabras(&e.renglones.join(" "));
-                ps.windows(buscado.len())
-                    .any(|w| w[..antes.len()] == *antes && w[antes.len()].starts_with(ultima.as_str()))
-            })
-            .map(Donde::Letra)
+        let seguidas = format!(" {}", buscado.join(" "));
+        self.buscable.iter().position(|e| e.contains(&seguidas)).map(Donde::Letra)
     }
 }
 
@@ -304,6 +343,35 @@ pub fn sumar(canciones: &mut Vec<Arc<Cancion>>, nuevas: Vec<Arc<Cancion>>) -> us
         }
     }
     afuera
+}
+
+/// Dos canciones distintas con el mismo título, en el mismo archivo o traídas
+/// juntas: la segunda pasa a llamarse «Santo (2)», así no se pierde ninguna.
+pub fn sin_repetir(canciones: Vec<Arc<Cancion>>) -> Vec<Arc<Cancion>> {
+    let mut hay: std::collections::HashMap<String, Arc<Cancion>> = Default::default();
+    // Los títulos que ya son de otra no se usan para la renombrada.
+    let de_antes: std::collections::HashSet<String> = canciones.iter().map(|c| c.clave.clone()).collect();
+    let mut quedan = Vec::new();
+    for c in canciones {
+        let mut c = c;
+        if let Some(x) = hay.get(&c.clave) {
+            if x.letra == c.letra {
+                continue;
+            }
+            let otra = (2..).find_map(|n| {
+                let n = format!(" ({n})");
+                let corto: String = c.titulo.chars().take(MAX_TITULO - n.len()).collect();
+                let titulo = corto + &n;
+                let k = clave(&titulo);
+                (!hay.contains_key(&k) && !de_antes.contains(&k)).then_some((titulo, k))
+            });
+            let Some((titulo, clave)) = otra else { continue };
+            c = Arc::new(Cancion { titulo, clave, ..(*c).clone() });
+        }
+        hay.insert(c.clave.clone(), c.clone());
+        quedan.push(c);
+    }
+    quedan
 }
 
 const ENCABEZADO: &str = "versebeam-canciones 1";
@@ -365,7 +433,7 @@ pub fn de_texto(texto: &str) -> Option<(Vec<Arc<Cancion>>, usize)> {
     }
     cerrar(actual);
     let mut ordenadas = Vec::new();
-    malas += sumar(&mut ordenadas, hay);
+    malas += sumar(&mut ordenadas, sin_repetir(hay));
     Some((ordenadas, malas))
 }
 
@@ -423,6 +491,15 @@ impl Item {
     /// Es esta canción.
     pub fn es_canto(&self, clave_buscada: &str) -> bool {
         matches!(self, Item::Canto(x) if clave(x) == clave_buscada)
+    }
+
+    /// La misma cosa, aunque el título de la canción se haya vuelto a escribir
+    /// con otras mayúsculas o tildes.
+    pub fn es_lo_mismo(&self, otro: &Item) -> bool {
+        match otro {
+            Item::Canto(c) => self.es_canto(&clave(c)),
+            Item::Pasaje(_) => self == otro,
+        }
     }
 
     /// Un renglón de la lista guardada.
@@ -600,6 +677,62 @@ mod pruebas {
         // Una letra que es solo su título no queda vacía.
         assert_eq!(Cancion::de_archivo("Santo", "Santo").unwrap().letra(), "Santo");
         assert!(Cancion::de_archivo("x", "").is_err());
+    }
+
+    /// Un himno que se llama como empieza no pierde su primer verso.
+    #[test]
+    fn el_titulo_no_se_lleva_el_primer_verso() {
+        let letra = |n: &str, x: &str| Cancion::de_archivo(n, x).unwrap().letra().to_owned();
+        let castillo = "Castillo fuerte es nuestro Dios,\ndefensa y buen escudo.";
+        assert_eq!(letra("Castillo fuerte es nuestro Dios", castillo), castillo);
+        assert_eq!(letra("Santo", "Santo\nSanto\nSanto\nes el Señor"), "Santo\nSanto\nSanto\nes el Señor");
+        assert_eq!(letra("Santo", "SANTO\n\nSanto\n\nSanto"), "Santo\n\nSanto");
+        assert_eq!(letra("Santo", "Santo\nAutor: Heber\n\nUno"), "Uno");
+    }
+
+    #[test]
+    fn el_rotulo_separado_de_su_letra_no_inventa_pantallas() {
+        let ver = |x: &str| {
+            let c = Cancion::new("x", "", x, true).unwrap();
+            c.estrofas().iter().map(|e| format!("{}:{}", e.rotulo, e.renglones.join("/"))).collect::<Vec<_>>()
+        };
+        assert_eq!(ver("Coro\n\nCanta\n\nuno\n\ndos"), ["Coro:Canta", ":uno", ":dos"]);
+        assert_eq!(ver("uno\n\nCoro\n\nCanta\n\ndos"), [":uno", "Coro:Canta", ":dos"]);
+        // El coro escrito entero cada vez no sale dos veces seguidas.
+        assert_eq!(
+            ver("Coro\n\nCanta\n\nEstrofa 1\n\nuno\n\nCoro\n\n¡Canta!"),
+            ["Coro:Canta", "Estrofa 1:uno", "Coro:¡Canta!"]
+        );
+        // Con otra letra abajo, el rótulo repite y la letra es otra estrofa.
+        assert_eq!(ver("Coro\nCanta\n\nuno\n\nCoro\n\ndos"), ["Coro:Canta", ":uno", "Coro:Canta", ":dos"]);
+        for r in ["PRE-CORO", "Pre-Coro", "Pre coro", "Pre-chorus 2:"] {
+            assert_eq!(ver(&format!("{r}\nx")), [format!("{}:x", r.trim_end_matches(':'))]);
+        }
+    }
+
+    #[test]
+    fn un_numero_solo_se_ve_si_no_nombra_una_estrofa() {
+        let ver = |x: &str| {
+            let c = Cancion::new("x", "", x, true).unwrap();
+            c.estrofas().iter().map(|e| format!("{}:{}", e.rotulo, e.renglones.join("/"))).collect::<Vec<_>>()
+        };
+        assert_eq!(ver("Cantamos el himno\n45"), [":Cantamos el himno/45"]);
+        assert_eq!(ver("Cantamos el himno\n\n45"), [":Cantamos el himno", ":45"]);
+        assert_eq!(ver("45"), [":45"]);
+        assert_eq!(ver("1\nuno\n\n2\ndos\n\n1"), ["1:uno", "2:dos", "1:uno"]);
+        assert_eq!(ver("1\n\nuno\n\n2\n\ndos"), ["1:uno", "2:dos"]);
+    }
+
+    /// Dos con el mismo título en el archivo: ninguna desaparece al guardar.
+    #[test]
+    fn dos_con_el_mismo_titulo_quedan_las_dos() {
+        let texto = "versebeam-canciones 1\ntitulo\tSanto\n\tA\ntitulo\tSANTO\n\tB\ntitulo\tSanto (2)\n\tC\ntitulo\tSanto\n\tA\n";
+        let (v, malas) = de_texto(texto).unwrap();
+        let v: Vec<_> = v.iter().map(|c| (c.titulo(), c.letra())).collect();
+        assert_eq!((v, malas), (vec![("Santo", "A"), ("Santo (2)", "C"), ("SANTO (3)", "B")], 0));
+        let largo = "a".repeat(MAX_TITULO);
+        let v = sin_repetir(["A", "B"].map(|x| Arc::new(Cancion::new(&largo, "", x, true).unwrap())).to_vec());
+        assert_eq!((v.len(), v[1].titulo().chars().count()), (2, MAX_TITULO));
     }
 
     #[test]

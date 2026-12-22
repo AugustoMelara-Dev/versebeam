@@ -83,7 +83,7 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
     fn mensaje_de_canciones(r: &mut Azar) -> Mensaje {
         let hay = canciones();
         let titulo = r.de(&["Santo", "Canta", "Aleluya", "Otra"]).to_string();
-        match r.hasta(9) {
+        match r.hasta(10) {
             0 | 1 => Mensaje::PrepararCancion { titulo, estrofa: r.hasta(4) },
             2 => Mensaje::Canciones(vec![r.de(&hay).clone()]),
             3 => Mensaje::VerCanciones,
@@ -91,6 +91,7 @@ fn mensaje(r: &mut Azar, otras: &[Arc<Biblia>]) -> Mensaje {
             5 => Mensaje::EditarCancion(r.hasta(3) > 0),
             6 => Mensaje::GuardarCancion { antes: (r.hasta(3) > 0).then_some(titulo), cancion: r.de(&hay).clone() },
             7 => Mensaje::BorrarCancion(titulo),
+            8 => Mensaje::TocarLista(r.hasta(5)),
             _ => Mensaje::PegarLista("Santo\nJuan 3:16\nCanta".into()),
         }
     }
@@ -271,6 +272,7 @@ fn nada_sale_sin_que_el_operador_lo_mande() {
                                     Mensaje::Escribir(_)
                                         | Mensaje::Preparar(_)
                                         | Mensaje::DeLaLista(_)
+                                        | Mensaje::TocarLista(_)
                                         | Mensaje::Volver
                                 )
                             {

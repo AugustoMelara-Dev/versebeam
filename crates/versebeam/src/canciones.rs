@@ -69,7 +69,7 @@ pub struct Traidas {
 }
 
 /// Las mismas canciones, sin comparar letra por letra: se mira en cada tecla.
-fn iguales(a: &[Arc<Cancion>], b: &[Arc<Cancion>]) -> bool {
+pub(crate) fn iguales(a: &[Arc<Cancion>], b: &[Arc<Cancion>]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b))
 }
 
@@ -101,8 +101,25 @@ impl App {
     }
 
     /// Antes de cerrar o reiniciar: la primera vez muestra lo que se perdería.
-    pub(crate) fn frenar_el_cierre(&mut self) -> bool {
-        let Some(i) = self.sin_guardar().filter(|_| !self.aviso_cerrar) else { return false };
+    /// Un reinicio que no pidió el operador (`siempre`) espera las veces que haga falta.
+    pub(crate) fn frenar_el_cierre(&mut self, siempre: bool) -> bool {
+        if self.aviso_cerrar && !siempre {
+            return false;
+        }
+        let Some(i) = self.sin_guardar() else {
+            // Lo que no se pudo escribir en el disco también se perdería.
+            let guardadas =
+                self.preferencias.is_none() || self.guardar_canciones().is_ok() && self.canciones_sin_leer().is_none();
+            if !guardadas {
+                self.estado.aviso = Some(t("canciones.sin_guardar").to_owned());
+                self.aviso_cerrar = true;
+            }
+            return !guardadas;
+        };
+        // El formulario de la canción va adelante; lo escrito en Ajustes queda
+        // para la próxima vez que se abra.
+        self.guardar_lo_de_ajustes();
+        self.guia = None;
         let b = self.canciones_a_medias.remove(i);
         self.canciones_a_medias.push(b);
         self.contar_pantallas();
@@ -116,7 +133,7 @@ impl App {
         self.aviso_cerrar = false;
         let Some(b) = self.canciones_a_medias.last_mut() else { return };
         let mut contar = true;
-        // El tope solo evita pegar un libro entero: lo largo se dice al guardar.
+        // El tope solo evita pegar un libro entero.
         match e {
             Escrito::Titulo(x) => {
                 b.titulo = x.chars().take(1000).collect();
@@ -128,9 +145,9 @@ impl App {
                 contar = a.is_edit();
                 let entra = (MAX_LETRA * 3).saturating_sub(b.letra.text().len());
                 match a {
+                    // Cortarla sería perder letra sin que se note.
                     Action::Edit(Edit::Paste(x)) if x.len() > entra => {
-                        let corto: String = x.chars().take(entra / 4).collect();
-                        b.letra.perform(Action::Edit(Edit::Paste(Arc::new(corto))));
+                        self.estado.aviso = Some(tf("cancion.letra_larga", &[&MAX_LETRA]));
                     }
                     a => b.letra.perform(a),
                 }
@@ -172,6 +189,8 @@ impl App {
     /// puede estar corregida.
     pub(crate) fn sumar_traidas(&mut self, x: Traidas) {
         let Traidas { mut canciones, fallidas } = x;
+        // Dos archivos con el mismo título: entran las dos.
+        canciones = versebeam_core::cancion::sin_repetir(canciones);
         let antes = self.estado.canciones.len();
         let trajo = canciones.len();
         canciones.retain(|c| self.estado.cancion(c.titulo()).is_none());
@@ -219,7 +238,28 @@ impl App {
                 aviso
             }
             // Están y no se pudieron leer: `canciones_guardadas` queda en
-            // `None` y nada las pisa.
+            // `None` y nada las pisa hasta que se puedan leer.
+            Err(e) => Some(tf("error.leer_canciones", &[&e])),
+        }
+    }
+
+    /// Hay canciones de hoy y las de antes no se pudieron leer: no se guardan.
+    /// Si el archivo ya se puede leer (lo tenía otro programa), se juntan.
+    pub(crate) fn canciones_sin_leer(&mut self) -> Option<String> {
+        let falta = self.preferencias.is_some() && self.canciones_guardadas.is_none();
+        if !falta || self.estado.canciones.is_empty() {
+            return None;
+        }
+        match sistema::leer_canciones() {
+            Ok((c, _)) => {
+                let mut todas = c.clone();
+                versebeam_core::cancion::sumar(&mut todas, self.estado.canciones.clone());
+                self.canciones_guardadas = Some(c);
+                let aviso = self.estado.aviso.take();
+                self.estado.actualizar(Mensaje::Canciones(todas));
+                self.estado.aviso = aviso;
+                self.guardar_canciones().err().map(|e| tf("error.guardar", &[&e]))
+            }
             Err(e) => Some(tf("error.leer_canciones", &[&e])),
         }
     }

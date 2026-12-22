@@ -37,7 +37,8 @@ impl Estado {
 
     /// Busca la frase escrita en el versículo al aire y la marca.
     pub(super) fn marcar_frase(&mut self) {
-        let buscada = crate::buscar::palabras(&self.consulta);
+        // El título de la canción lista lo puso la app: no es una búsqueda.
+        let buscada = if self.canto_listo.is_some() { Vec::new() } else { crate::buscar::palabras(&self.consulta) };
         let Some(v) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) else {
             self.aviso = Some(t("resaltar.sin_vivo").into());
             return;

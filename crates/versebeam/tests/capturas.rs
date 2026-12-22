@@ -1481,8 +1481,13 @@ fn capturas_canciones() {
     let _ = e.app.update(Msj::SoltarCancion);
     e.enviar(Mensaje::PrepararCancion { titulo: "Almuerzo del domingo".into(), estrofa: 0 });
     r.push(sacar_panel(&mut e, "canciones-minimo"));
+    // Otro ensayo: los mensajes de arriba pasaron por el reloj de verdad, y acá
+    // el fundido tiene que haber terminado.
+    let mut e = ensayo(Fondo::Claro, (1920, 1080));
+    e.enviar(Mensaje::Canciones(cantos()));
     e.app.estado.apariencia = Apariencia { sans: true, centro: true };
-    e.enviar(Mensaje::ElegirFondo(Fondo::Claro));
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::PrepararCancion { titulo: "Almuerzo del domingo".into(), estrofa: 0 });
     e.enviar(Mensaje::Enter);
     e.esperar(1000);
     r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "canto-anuncio-moderna-centro"));

@@ -182,6 +182,8 @@ pub enum Mensaje {
         cancion: Arc<Cancion>,
     },
     BorrarCancion(String),
+    /// Un clic en una fila de la lista: queda listo eso. No se manda.
+    TocarLista(usize),
     /// Ctrl ↓ y Ctrl ↑: queda listo el siguiente o el anterior de la lista.
     DeLaLista(i8),
     /// Ctrl Z: queda listo lo que se mostró antes.
@@ -298,12 +300,22 @@ pub struct Vivo {
 /// panel no cambia lo que la iglesia está cantando.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Canto {
+    /// Como estaba al mandarla.
     pub cancion: Arc<Cancion>,
+    /// Cómo se llama ahora entre las canciones de la iglesia (`cancion::clave`).
+    clave: String,
     pub estrofa: usize,
     pub parte: usize,
     apariencia: Apariencia,
     /// Como en `Vivo`: la primera palabra de lo que se ve.
     palabra: Option<usize>,
+}
+
+impl Mensaje {
+    /// Llega sin que el operador haga nada.
+    pub fn llega_solo(&self) -> bool {
+        matches!(self, Mensaje::Tic(_) | Mensaje::Oido(_) | Mensaje::Pantallas(_) | Mensaje::Novedad(_))
+    }
 }
 
 /// La transición del texto dura 250 ms en total (la columna no se mueve).
@@ -911,6 +923,12 @@ impl Estado {
                 }
                 self.preparar(p);
             }
+            Mensaje::TocarLista(i) => {
+                if let Some(x) = self.lista.get(i).cloned() {
+                    self.en_lista = Some(i);
+                    self.preparar_item(x);
+                }
+            }
             Mensaje::DeLaLista(d) => {
                 let i = match self.en_lista {
                     None => Some(0),
@@ -928,8 +946,10 @@ impl Estado {
             Mensaje::Volver => {
                 // Lo último es lo que está al aire: se vuelve al de antes. Otra
                 // vez, uno más atrás.
-                let ya = self.item_listo().and_then(|l| self.mostrados.iter().rposition(|p| *p == l));
-                let al_aire = self.vivo().is_some() || self.canto().is_some();
+                let ya = self.item_listo().and_then(|l| self.mostrados.iter().rposition(|p| p.es_lo_mismo(&l)));
+                // Una canción borrada sigue al aire, pero ya no está entre lo mostrado.
+                let ultimo = || self.mostrados.last().is_some_and(|i| self.es_lo_de_vivo(i));
+                let al_aire = self.vivo().is_some() || self.canto().is_some() && ultimo();
                 let hasta = ya.unwrap_or(self.mostrados.len().saturating_sub(al_aire.into()));
                 match hasta.checked_sub(1).and_then(|i| self.mostrados.get(i).cloned()) {
                     Some(p) => self.preparar_item(p),
@@ -960,7 +980,10 @@ impl Estado {
             Mensaje::AbrirHoja(h) => self.abrir_hoja(h),
             Mensaje::PrepararCancion { titulo, estrofa } => {
                 let clave = cancion::clave(&titulo);
-                if let Some(i) = self.lista.iter().position(|x| x.es_canto(&clave)) {
+                // La misma canción puede estar dos veces: si ya se está en una,
+                // tocar sus estrofas no vuelve a la primera.
+                let ya = self.en_lista.and_then(|i| self.lista.get(i)).is_some_and(|x| x.es_canto(&clave));
+                if let Some(i) = self.lista.iter().position(|x| x.es_canto(&clave)).filter(|_| !ya) {
                     self.en_lista = Some(i);
                 }
                 self.preparar_canto(&titulo, estrofa);
@@ -1166,7 +1189,7 @@ impl Estado {
 
     /// Lo que se acaba de mandar pasa a ser lo último mostrado.
     fn recordar(&mut self, p: Item) {
-        self.mostrados.retain(|x| *x != p);
+        self.mostrados.retain(|x| !x.es_lo_mismo(&p));
         self.mostrados.push(p);
         if self.mostrados.len() > MAX_MOSTRADOS {
             self.mostrados.remove(0);

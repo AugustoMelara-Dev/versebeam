@@ -797,6 +797,9 @@ pub struct Importado {
     pub paquete: Paquete,
     pub logo: Option<PathBuf>,
     pub foto: Option<Foto>,
+    /// Cuántas canciones de acá cambiaron por las del archivo, y dónde quedó
+    /// la copia de las de antes.
+    pub reemplazadas: Option<(usize, PathBuf)>,
 }
 
 /// Lee un archivo exportado y lo deja guardado en esta computadora: o entra
@@ -812,6 +815,7 @@ pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
     let dir = carpeta_lista()?;
     let mut archivos = Archivos::new();
     let mut logo = None;
+    let mut reemplazadas = None;
     if let Some(i) = &iglesia {
         let elegido = paquete.logo.as_ref().map(|(bytes, _)| (ruta, Some(bytes.as_slice())));
         (archivos, logo) = de_iglesia(&dir, i, elegido)?;
@@ -823,6 +827,18 @@ pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
         // Se suman a las de esta computadora; con el mismo título, queda la
         // del archivo.
         let (mut canciones, _) = leer_canciones()?;
+        let otra = |c: &&Arc<Cancion>| {
+            let nueva = paquete.canciones.binary_search_by(|n| n.clave().cmp(c.clave()));
+            nueva.is_ok_and(|i| paquete.canciones[i] != **c)
+        };
+        let cambian = canciones.iter().filter(otra).count();
+        if cambian > 0 {
+            // Acá podían estar corregidas: quedan en una copia.
+            let copia = (1..1000).map(|n| dir.join(format!("canciones-de-antes-{n}.txt"))).find(|c| !c.exists());
+            let copia = copia.ok_or(t("error.leer"))?;
+            archivos.push((copia.clone(), cancion::a_texto(&canciones).into_bytes()));
+            reemplazadas = Some((cambian, copia));
+        }
         cancion::sumar(&mut canciones, paquete.canciones.clone());
         archivos.push(de_canciones(&dir, &canciones));
     }
@@ -831,7 +847,7 @@ pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
     if iglesia.is_some() {
         quitar_otros_logos(&dir, logo.as_ref());
     }
-    Ok(Importado { paquete, logo, foto })
+    Ok(Importado { paquete, logo, foto, reemplazadas })
 }
 
 pub fn elegir_donde_exportar() -> Task<Msj> {

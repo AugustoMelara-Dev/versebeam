@@ -9,7 +9,7 @@ use std::sync::Arc;
 use versebeam_core::cancion::Estrofa;
 
 /// Cuántas canciones se dibujan de una vez: con miles, el resto se busca.
-const MAX_FILAS: usize = 300;
+pub(super) const MAX_FILAS: usize = 300;
 
 /// El alto de un renglón de la letra en el formulario.
 const RENGLON: f32 = 23.0;
@@ -95,7 +95,7 @@ pub(super) fn todas(app: &App) -> Element<'_, Msj> {
         let dice = container(dice).padding(Padding { top: 14.0, right: 34.0, bottom: 0.0, left: 44.0 });
         return hoja(column![arriba, dice.height(Fill), pie(app)].into());
     }
-    let fila = |c: &Arc<Cancion>| -> Element<'_, Msj> {
+    let fila = |(i, c): (usize, &Arc<Cancion>)| -> Element<'_, Msj> {
         let autor = corto(c.autor(), 40);
         let clic = Mensaje::PrepararCancion { titulo: c.titulo().to_owned(), estrofa: 0 };
         let adentro = row![
@@ -104,14 +104,14 @@ pub(super) fn todas(app: &App) -> Element<'_, Msj> {
         ]
         .spacing(14)
         .align_y(Center);
-        button(adentro)
+        let b = button(adentro)
             .padding(Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 24.0 })
             .width(Fill)
             .on_press(Msj::Estado(clic))
-            .style(fila_estilo(false))
-            .into()
+            .style(fila_estilo(false));
+        container(b).id(fila_id(i as u16 + 1)).into()
     };
-    let mut filas = column(e.canciones.iter().take(MAX_FILAS).map(fila));
+    let mut filas = column(e.canciones.iter().take(MAX_FILAS).enumerate().map(fila));
     if n > MAX_FILAS {
         let mas = text(tf("canciones.buscar_mas", &[&(n - MAX_FILAS)])).size(15).color(p::TENUE);
         filas = filas.push(container(mas).padding([12, 24]));
@@ -124,7 +124,7 @@ pub(super) fn una<'a>(app: &'a App, c: &'a Cancion) -> Element<'a, Msj> {
     let e = &app.estado;
     let lista = e.canto_listo.as_ref().filter(|(x, _)| x.clave() == c.clave()).map(|(_, i)| *i);
     // Como en la Biblia: con la portada al aire no se marca nada en rojo.
-    let viva = e.canto().filter(|x| x.cancion.clave() == c.clave() && e.portada().is_none()).map(|x| x.estrofa);
+    let viva = e.estrofa_en_vivo(c).filter(|_| e.portada().is_none());
     let botones = if app.borrar_cancion {
         row![
             container(text(t("cancion.borrar_seguro")).size(15).color(p::AVISO))

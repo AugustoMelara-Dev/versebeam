@@ -36,6 +36,7 @@ pub fn puede_cambiar(m: &Mensaje, escribiendo: bool) -> bool {
         | Mensaje::VaciarLista
         | Mensaje::DeshacerLista
         | Mensaje::Preparar(_)
+        | Mensaje::TocarLista(_)
         | Mensaje::DeLaLista(_)
         // Las canciones se leen, se preparan y se corrigen sin tocar el
         // proyector: lo que está en vivo es una copia.

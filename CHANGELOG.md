@@ -13,6 +13,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 ### Cambiado
 - La «lista del sermón» se llama «lista del culto».
 
+### Arreglado
+- F1 con Ajustes abierto parecía no hacer nada y se llevaba el Esc siguiente.
+
 ## [0.4.0] - 2026-12-22
 
 Trae también todo lo de la 0.3.0, que no llegó a publicarse: cualquier logo, fondo propio y la guía para empezar.

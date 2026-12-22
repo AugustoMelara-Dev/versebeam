@@ -55,6 +55,23 @@ impl Estado {
         }
     }
 
+    /// Es lo que está en vivo.
+    pub fn es_lo_de_vivo(&self, i: &Item) -> bool {
+        match (self.canto(), self.vivo()) {
+            (Some(c), _) => i.es_canto(&c.clave),
+            (None, v) => v.is_some_and(|v| *i == v.pasaje),
+        }
+    }
+
+    /// Qué estrofa de esta canción está en el proyector. En vivo hay una copia:
+    /// si la canción se corrigió, se busca la que dice lo mismo.
+    pub fn estrofa_en_vivo(&self, c: &Cancion) -> Option<usize> {
+        let v = self.canto().filter(|v| v.clave == c.clave())?;
+        let dice = &v.cancion.estrofas().get(v.estrofa)?.renglones;
+        let iguales = c.estrofas().iter().enumerate().filter(|(_, e)| e.renglones == *dice);
+        iguales.map(|(i, _)| i).min_by_key(|i| i.abs_diff(v.estrofa))
+    }
+
     /// Una cita es una cita: las canciones se buscan solo si lo escrito no lo es.
     pub(super) fn buscar_canciones(&mut self) {
         self.halladas = match self.lectura {
@@ -100,6 +117,10 @@ impl Estado {
     /// Deja lista una estrofa. No se manda.
     pub(super) fn preparar_canto(&mut self, titulo: &str, estrofa: usize) {
         let Some(c) = self.cancion(titulo).cloned() else {
+            // Lo que estaba listo ya no es lo que sigue: Enter no lo manda.
+            self.consulta.clear();
+            self.puesta = false;
+            self.releer();
             self.aviso = Some(tf("cancion.no_esta", &[&titulo]));
             return;
         };
@@ -126,7 +147,8 @@ impl Estado {
         let Some((cancion, estrofa)) = self.canto_listo.take() else { return };
         let titulo = cancion.titulo().to_owned();
         s.vivo = None;
-        s.canto = Some(Canto { cancion, estrofa, parte: 0, apariencia: self.apariencia, palabra: None });
+        let clave = cancion.clave().to_owned();
+        s.canto = Some(Canto { cancion, clave, estrofa, parte: 0, apariencia: self.apariencia, palabra: None });
         s.negro = false;
         s.portada = None;
         if s.superpuesta {
@@ -192,6 +214,7 @@ impl Estado {
     /// Guarda una canción nueva o corregida. El título es su nombre: no puede
     /// haber dos iguales, y la lista del culto lo sigue si cambia.
     pub(super) fn guardar_cancion(&mut self, antes: Option<&str>, nueva: Arc<Cancion>) {
+        let nueva_clave = nueva.clave().to_owned();
         let vieja = antes.map(cancion::clave).filter(|k| self.canciones.iter().any(|c| c.clave() == k));
         if vieja.as_deref() != Some(nueva.clave()) && self.cancion(nueva.titulo()).is_some() {
             self.aviso = Some(tf("cancion.repetida", &[&nueva.titulo()]));
@@ -218,7 +241,14 @@ impl Estado {
         self.editar_cancion = false;
         self.releer_canciones();
         // Lo que está al aire no cambia solo: se dice, para que no espere verlo.
-        let al_aire = self.canto().is_some_and(|c| Some(c.cancion.clave()) == vieja.as_deref() && c.cancion != nueva);
+        let al_aire = match self.sesion.as_mut().and_then(|s| s.canto.as_mut()) {
+            Some(c) if Some(&c.clave) == vieja.as_ref() => {
+                // Con otro título sigue siendo la misma.
+                c.clave = nueva_clave;
+                c.cancion != nueva
+            }
+            _ => false,
+        };
         let clave = if al_aire { "cancion.guardada_en_vivo" } else { "cancion.guardada" };
         self.aviso = Some(tf(clave, &[&nueva.titulo()]));
     }

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use versebeam_core::{
     Biblia,
+    cancion::Cancion,
     cita::{self, Lectura},
     estado::{Cuadro, Estado, Fondo, Mensaje, Pantalla, Pantallas},
 };
@@ -584,4 +585,118 @@ fn en_4k_el_cambio_va_directo() {
         e.actualizar(Mensaje::Tic(e.ahora + 50));
         assert_eq!(e.proyeccion().1.is_some(), fluida, "{ancho}×{alto}");
     }
+}
+
+fn canto(titulo: &str, letra: &str) -> Arc<Cancion> {
+    Arc::new(Cancion::new(titulo, "", letra, true).unwrap())
+}
+
+fn con_canciones(c: &[(&str, &str)]) -> Estado {
+    let mut e = estado();
+    e.actualizar(Mensaje::Canciones(c.iter().map(|(t, l)| canto(t, l)).collect()));
+    e
+}
+
+fn tocar(e: &mut Estado, titulo: &str, estrofa: usize) {
+    e.actualizar(Mensaje::PrepararCancion { titulo: titulo.into(), estrofa });
+}
+
+fn que_sigue(e: &Estado) -> String {
+    e.canto_listo.as_ref().map_or_else(|| listo(e), |(c, i)| format!("{} {i}", c.titulo()))
+}
+
+/// La lista nombra una canción que ya no está: lo anterior no queda listo,
+/// así Enter no manda otra cosa que la que se ve elegida.
+#[test]
+fn una_cancion_que_no_esta_no_deja_listo_lo_anterior() {
+    let mut e = con_canciones(&[("Perdida", "uno")]);
+    e.actualizar(Mensaje::PegarLista("Juan 3:16\nPerdida".into()));
+    e.canciones.clear();
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert_eq!(que_sigue(&e), "Juan 3:16");
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert!(e.aviso.as_deref().is_some_and(|a| a.contains("Perdida")), "{:?}", e.aviso);
+    assert_eq!((que_sigue(&e).as_str(), e.consulta.as_str()), ("-", ""));
+    let antes = e.visible().cloned();
+    e.actualizar(Mensaje::Enter);
+    assert_eq!(e.visible().cloned(), antes, "Enter mandó lo anterior");
+}
+
+#[test]
+fn volver_no_saltea_ni_se_traba_con_las_canciones() {
+    let hasta_santo = || {
+        let mut e = con_canciones(&[("Santo", "uno")]);
+        mandar(&mut e, "jn316");
+        mandar(&mut e, "salmos 23");
+        tocar(&mut e, "Santo", 0);
+        e.actualizar(Mensaje::Enter);
+        e
+    };
+    // La que está al aire se borró: se vuelve a lo último que queda.
+    let mut e = hasta_santo();
+    e.actualizar(Mensaje::BorrarCancion("Santo".into()));
+    e.actualizar(Mensaje::Volver);
+    assert_eq!(que_sigue(&e), "Salmos 23");
+    // La misma canción escrita con otras mayúsculas sigue siendo la misma.
+    let mut e = hasta_santo();
+    e.actualizar(Mensaje::Canciones(vec![canto("SANTO", "uno")]));
+    let mut vistos = Vec::new();
+    for _ in 0..2 {
+        e.actualizar(Mensaje::Volver);
+        vistos.push(que_sigue(&e));
+    }
+    assert_eq!(vistos, ["Salmos 23", "Juan 3:16"]);
+    let mut e = hasta_santo();
+    e.actualizar(Mensaje::Presentar);
+    e.actualizar(Mensaje::Confirmar);
+    e.actualizar(Mensaje::Canciones(vec![canto("SANTO", "uno")]));
+    vistos.clear();
+    for _ in 0..3 {
+        e.actualizar(Mensaje::Volver);
+        vistos.push(que_sigue(&e));
+    }
+    assert_eq!(vistos, ["SANTO 0", "Salmos 23", "Juan 3:16"]);
+}
+
+#[test]
+fn una_cancion_repetida_en_la_lista_no_pierde_el_lugar() {
+    let mut e = con_canciones(&[("Santo", "uno\n\ndos")]);
+    e.actualizar(Mensaje::PegarLista("Santo\nJuan 3:16\nSanto\nJudas 24".into()));
+    e.actualizar(Mensaje::TocarLista(2));
+    assert_eq!((e.en_lista, que_sigue(&e).as_str()), (Some(2), "Santo 0"));
+    tocar(&mut e, "Santo", 1);
+    assert_eq!((e.en_lista, que_sigue(&e).as_str()), (Some(2), "Santo 1"));
+    e.actualizar(Mensaje::DeLaLista(1));
+    assert_eq!(que_sigue(&e), "Judas 24");
+    e.actualizar(Mensaje::TocarLista(0));
+    assert_eq!(e.en_lista, Some(0));
+    e.actualizar(Mensaje::TocarLista(9));
+    assert_eq!(e.en_lista, Some(0));
+}
+
+#[test]
+fn el_titulo_que_puso_la_app_no_se_marca_en_el_versiculo() {
+    let mut e = con_canciones(&[("Dios", "uno")]);
+    mandar(&mut e, "jn316");
+    tocar(&mut e, "Dios", 0);
+    e.actualizar(Mensaje::MarcarFrase);
+    assert_eq!(e.vivo().and_then(|v| v.resalte), None);
+    assert_eq!(que_sigue(&e), "Dios 0");
+}
+
+/// Con otro título sigue siendo la que está al aire: corregirla avisa siempre,
+/// y la marca roja va en la estrofa que de verdad ve la iglesia.
+#[test]
+fn la_que_esta_en_vivo_se_reconoce_aunque_se_corrija() {
+    let mut e = con_canciones(&[("Santo", "uno\n\ndos")]);
+    tocar(&mut e, "Santo", 0);
+    e.actualizar(Mensaje::Enter);
+    let mut guardar = |antes: &str, titulo: &str, letra: &str| {
+        e.actualizar(Mensaje::GuardarCancion { antes: Some(antes.into()), cancion: canto(titulo, letra) });
+        let c = e.cancion(titulo).unwrap().clone();
+        (e.aviso.as_deref().is_some_and(|a| a.contains("En el proyector sigue la de antes")), e.estrofa_en_vivo(&c))
+    };
+    assert_eq!(guardar("Santo", "Santo eres", "uno\n\ndos"), (true, Some(0)));
+    assert_eq!(guardar("Santo eres", "Santo eres", "nueva\n\nuno\n\ndos"), (true, Some(1)));
+    assert_eq!(guardar("Santo eres", "Santo eres", "otra\n\ndos"), (true, None));
 }

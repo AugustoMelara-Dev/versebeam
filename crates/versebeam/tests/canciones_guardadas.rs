@@ -175,6 +175,124 @@ fn lo_que_se_escribe_no_se_pierde(_: &Path) {
     assert!(a.estado.aviso.is_none());
 }
 
+fn cerrar(a: &mut App) -> bool {
+    let id = window::Id::unique();
+    a.panel = Some(id);
+    a.update(Msj::CerrarVentana(id)).units() > 0
+}
+
+/// «Está guardada» solo si está en el disco; y cerrar avisa lo que se perdería.
+fn no_dice_guardada_si_no_lo_esta(dir: &Path) {
+    let ruta = dir.join("canciones.txt");
+    std::fs::write(&ruta, "otra cosa").expect("escribir");
+    let mut a = abrir();
+    for n in ["Una", "Dos"] {
+        nueva(&mut a, n, "Uno");
+        assert!(aviso(&a).contains("no se guardan"), "{n}: {:?}", a.estado.aviso);
+    }
+    assert!(!cerrar(&mut a) && aviso(&a).contains("no se pudieron guardar"), "{:?}", a.estado.aviso);
+    // Se siguió trabajando: la próxima X avisa de nuevo. Dos seguidas cierran.
+    let _ = a.update(Msj::Estado(Mensaje::Escribir("sal".into())));
+    assert!(!cerrar(&mut a));
+    assert!(cerrar(&mut a), "la segunda X seguida no cerró");
+    // El archivo se arregló: se juntan las de antes y las de hoy.
+    std::fs::write(&ruta, "versebeam-canciones 1\ntitulo\tDe antes\n\tA\n").expect("escribir");
+    nueva(&mut a, "Tres", "Uno");
+    assert!(aviso(&a).contains("está guardada"), "{:?}", a.estado.aviso);
+    assert_eq!(titulos(&abrir()), ["De antes", "Dos", "Tres", "Una"]);
+
+    // Falla la escritura: cada canción lo dice, no solo la primera.
+    std::fs::remove_file(&ruta).expect("quitar");
+    let mut a = abrir();
+    std::fs::create_dir_all(ruta.join("x")).expect("carpeta");
+    for n in ["Una", "Dos"] {
+        nueva(&mut a, n, "Uno");
+        assert!(aviso(&a).contains("No se pudo guardar"), "{n}: {:?}", a.estado.aviso);
+    }
+    assert!(!cerrar(&mut a), "cerró sin avisar");
+}
+
+fn la_x_avisa_cada_vez_que_se_perderia_algo(_: &Path) {
+    let mut a = abrir();
+    escribir(&mut a, "A medias", "Uno");
+    esc(&mut a);
+    for _ in 0..2 {
+        assert!(!cerrar(&mut a) && a.estado.editar_cancion, "cerró con la canción a medias");
+        esc(&mut a);
+        let _ = a.update(Msj::Pegado(Some("Juan 3:16".into())));
+    }
+    assert!(!cerrar(&mut a));
+    assert!(cerrar(&mut a), "la segunda X seguida no cerró");
+    // Lo escrito en Ajustes tampoco se pierde.
+    esc(&mut a);
+    let _ = a.update(Msj::Estado(Mensaje::EditarIglesia));
+    let _ = a.update(Msj::BorradorNombre("Iglesia Nueva".into()));
+    assert!(!cerrar(&mut a));
+    let _ = a.update(Msj::SoltarCancion);
+    let _ = a.update(Msj::Estado(Mensaje::EditarIglesia));
+    assert_eq!(a.borrador.nombre, "Iglesia Nueva");
+}
+
+fn con_la_guia_abierta_la_x_muestra_la_cancion(_: &Path) {
+    let mut a = abrir();
+    escribir(&mut a, "A medias", "Uno");
+    esc(&mut a);
+    a.abrir_guia();
+    assert!(!cerrar(&mut a));
+    assert!(a.guia.is_none() && a.estado.editar_cancion, "la guía tapa la canción");
+}
+
+fn lo_muy_largo_no_se_corta_en_silencio(_: &Path) {
+    let mut a = abrir();
+    escribir(&mut a, "Largo", &"Letra de himno ".repeat(4200));
+    assert!(aviso(&a).contains("20000"), "{:?}", a.estado.aviso);
+    let _ = a.update(Msj::GuardarCancion);
+    assert!(titulos(&a).is_empty(), "guardó una parte");
+}
+
+fn dos_archivos_con_el_mismo_titulo_entran_los_dos(dir: &Path) {
+    let mut a = abrir();
+    let rutas = [("Santo.txt", "Letra A"), ("¡Santo!.txt", "Letra B")].map(|(n, x)| {
+        std::fs::write(dir.join(n), x).expect("escribir");
+        dir.join(n)
+    });
+    let _ = a.update(Msj::CancionesTraidas(sistema::traer_canciones(&rutas)));
+    assert_eq!(titulos(&a), ["Santo", "¡Santo! (2)"]);
+    assert!(aviso(&a).contains("Se sumaron 2"), "{:?}", a.estado.aviso);
+}
+
+fn importar_la_configuracion_deja_copia_de_las_que_cambia(dir: &Path) {
+    let mut a = abrir();
+    nueva(&mut a, "Sublime gracia", "De afuera");
+    nueva(&mut a, "Igual", "Uno");
+    let config = dir.join("iglesia.config");
+    sistema::exportar(&config, &a.estado, None, None).expect("exportar");
+    let _ = a.update(Msj::EditarCancion(Some("Sublime gracia".into())));
+    let _ = a.update(Msj::EscribirCancion(Escrito::Letra(Action::SelectAll)));
+    let _ = a.update(letra("Corregida"));
+    let _ = a.update(Msj::GuardarCancion);
+    let _ = a.update(Msj::Importado(Some(config.clone())));
+    assert_eq!(a.estado.canciones[1].letra(), "De afuera");
+    assert!(aviso(&a).contains("1 canci") && aviso(&a).contains("canciones-de-antes-1.txt"), "{:?}", a.estado.aviso);
+    let copia = std::fs::read_to_string(dir.join("canciones-de-antes-1.txt")).expect("copia");
+    assert!(copia.contains("Corregida"));
+    // Si no cambia ninguna, no hay copia ni aviso.
+    let _ = a.update(Msj::Importado(Some(config)));
+    assert!(!aviso(&a).contains("copia") && !dir.join("canciones-de-antes-2.txt").exists(), "{:?}", a.estado.aviso);
+}
+
+fn cancelar_no_habla_de_otra_cancion(_: &Path) {
+    let mut a = abrir();
+    nueva(&mut a, "Una", "Uno");
+    escribir(&mut a, "A medias", "hola");
+    esc(&mut a);
+    let _ = a.update(Msj::EditarCancion(Some("Una".into())));
+    let _ = a.update(Msj::SoltarCancion);
+    assert_eq!(a.estado.aviso, None);
+    let _ = a.update(Msj::EditarCancion(None));
+    assert_eq!(a.borrador_cancion().map(|b| b.titulo.as_str()), Some("A medias"), "se perdió la otra");
+}
+
 fn borrar_pregunta_y_no_en_el_mismo_lugar(_: &Path) {
     let mut a = abrir();
     nueva(&mut a, "Una", "Uno");
@@ -195,7 +313,7 @@ fn borrar_pregunta_y_no_en_el_mismo_lugar(_: &Path) {
 fn las_canciones_no_se_pierden() {
     let base = std::env::temp_dir().join(format!("versebeam-canciones-{}", std::process::id()));
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 8] = [
+    let casos: [Caso; 15] = [
         ("siguen al volver a abrir y en la lista", siguen_al_volver_a_abrir_y_en_la_lista),
         ("si no se leen no se pisan", si_no_se_leen_no_se_pisan),
         ("las que no se entienden quedan en una copia", las_que_no_se_entienden_quedan_en_una_copia),
@@ -203,6 +321,13 @@ fn las_canciones_no_se_pierden() {
         ("importar no pisa lo corregido", importar_no_pisa_lo_corregido),
         ("la configuración lleva las canciones y la letra", la_configuracion_lleva_las_canciones_y_la_letra),
         ("lo que se escribe no se pierde", lo_que_se_escribe_no_se_pierde),
+        ("no dice guardada si no lo está", no_dice_guardada_si_no_lo_esta),
+        ("la X avisa cada vez que se perdería algo", la_x_avisa_cada_vez_que_se_perderia_algo),
+        ("con la guía abierta la X muestra la canción", con_la_guia_abierta_la_x_muestra_la_cancion),
+        ("lo muy largo no se corta en silencio", lo_muy_largo_no_se_corta_en_silencio),
+        ("dos archivos con el mismo título entran los dos", dos_archivos_con_el_mismo_titulo_entran_los_dos),
+        ("importar la configuración deja copia", importar_la_configuracion_deja_copia_de_las_que_cambia),
+        ("cancelar no habla de otra canción", cancelar_no_habla_de_otra_cancion),
         ("borrar pregunta y no en el mismo lugar", borrar_pregunta_y_no_en_el_mismo_lugar),
     ];
     let mut mal = Vec::new();

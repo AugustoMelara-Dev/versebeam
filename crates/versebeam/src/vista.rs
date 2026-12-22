@@ -921,7 +921,7 @@ fn como_sigue_la_lista(app: &App) -> Option<Element<'_, Msj>> {
             Some(&corto(&item.titulo(), 24)),
             tecla,
             Tipo::Plano,
-            Some(Msj::Estado(canciones::preparar(item))),
+            Some(Msj::Estado(Mensaje::TocarLista(i))),
         ));
     }
     Some(container(fila).height(38).width(Fill).clip(true).into())
@@ -953,23 +953,19 @@ fn desplazable(contenido: Element<'_, Msj>) -> Element<'_, Msj> {
 fn lista(app: &App) -> Option<Element<'_, Msj>> {
     let e = &app.estado;
     // El que está al aire no es «ya mostrado» (tampoco debajo de la portada).
-    let ahora = match (e.canto(), e.vivo()) {
-        (Some(c), _) => Some(Item::Canto(c.cancion.titulo().to_owned())),
-        (None, v) => v.map(|v| Item::Pasaje(v.pasaje)),
-    };
-    let mostrados: Vec<_> = e.mostrados.iter().rev().filter(|p| Some(*p) != ahora.as_ref()).collect();
+    let mostrados: Vec<_> = e.mostrados.iter().rev().filter(|p| !e.es_lo_de_vivo(p)).collect();
     if e.lista.is_empty() && mostrados.is_empty() {
         return None;
     }
     let titulo = |t: &'static str| text(t).size(15).color(p::TENUE).width(Fill);
-    let fila = |item: &Item, elegida: bool, tinta: Color| {
+    let fila = |item: &Item, clic: Mensaje, elegida: bool, tinta: Color| {
         let nota = matches!(item, Item::Canto(_)).then(|| icono("music", 15.0, p::TENUE));
         let dice = text(corto(&item.titulo(), 48)).size(16).color(tinta);
         button(container(row![].push(nota).push(dice).spacing(8).align_y(Center)).center_y(Fill))
             .height(34)
             .width(Fill)
             .padding([0, 10])
-            .on_press(Msj::Estado(canciones::preparar(item)))
+            .on_press(Msj::Estado(clic))
             .style(fila_estilo(elegida))
     };
     let mut col = column![].spacing(0);
@@ -988,14 +984,15 @@ fn lista(app: &App) -> Option<Element<'_, Msj>> {
             let tinta = if e.mostrados.contains(pa) { p::TENUE } else { p::TINTA };
             let quitar =
                 boton_solo("x", t("lista.quitar"), None, Tipo::Tenue, Some(Msj::Estado(Mensaje::QuitarDeLista(i))));
-            col = col.push(row![fila(pa, e.en_lista == Some(i), tinta), quitar].align_y(Center));
+            col =
+                col.push(row![fila(pa, Mensaje::TocarLista(i), e.en_lista == Some(i), tinta), quitar].align_y(Center));
         }
     }
     // Sin lista, lo mostrado ocupa su lugar; lo último, arriba.
     if e.lista.is_empty() {
         col = col.push(container(titulo(t("lista.mostrados"))).height(38).center_y(38));
         for pa in mostrados {
-            col = col.push(fila(pa, false, p::TINTA));
+            col = col.push(fila(pa, canciones::preparar(pa), false, p::TINTA));
         }
     }
     Some(desplazable(col.into()))
@@ -1033,17 +1030,18 @@ pub fn fila_id(n: u16) -> iced::widget::Id {
 /// Versículo desde el que se ve la página: dos antes de lo que sigue, así
 /// queda a la vista con algo de contexto. Sin nada que siga, lo que está en vivo.
 ///
-/// En una canción, lo mismo con sus estrofas.
+/// En una canción, lo mismo con sus estrofas; en la lista de canciones, la que
+/// se acaba de ver. Si no, desde arriba.
 pub fn arriba_de_la_lista(e: &Estado) -> Option<u16> {
     if let (Hoja::Cancion, Some(abierta)) = (e.hoja(), e.abierta()) {
         let suya = |c: &Cancion| c.clave() == abierta.clave();
         let lista = e.canto_listo.as_ref().filter(|(c, _)| suya(c)).map(|(_, i)| *i);
-        let viva = || e.canto().filter(|c| suya(&c.cancion)).map(|c| c.estrofa);
         // Una antes: se ve de dónde se viene.
-        return lista.or_else(viva).map(|i| i.max(1) as u16);
+        return Some(lista.or_else(|| e.estrofa_en_vivo(abierta)).map_or(1, |i| i.max(1) as u16));
     }
     if e.hoja() != Hoja::Biblia {
-        return None;
+        let i = e.abierta().and_then(|a| e.canciones.iter().position(|c| c.clave() == a.clave()));
+        return Some(i.filter(|&i| i < canciones::MAX_FILAS).map_or(1, |i| i.saturating_sub(2).max(1) as u16));
     }
     let en_capitulo = |l, c| e.capitulo == Some((l, c));
     let objetivo = match (e.listo, e.vivo()) {
