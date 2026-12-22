@@ -1285,31 +1285,28 @@ impl App {
             || self.borrador_novedades != self.estado.buscar_novedades
             || self.borrador_apariencia != self.estado.apariencia
             || self.borrador_fondo.as_ref().map(BorradorFondo::propio) != self.estado.propio
+            // Uno corto («#abc») se toma recién al guardar.
+            || !self.borrador_color.trim().is_empty()
+                && color::de_hex(&self.borrador_color).map(Propio::Color) != self.estado.propio
     }
 
-    /// Lo escrito en Ajustes o en la guía se perdería: se muestra y se dice.
-    pub(crate) fn frenar_por_ajustes(&mut self) -> bool {
-        let abierto = self.estado.editar_iglesia || self.guia.is_some();
-        if !(abierto || self.borrador_pendiente) || !self.borrador_cambiado() {
-            return false;
-        }
-        if !abierto {
+    /// Hay algo escrito en Ajustes o en la guía que se perdería al cerrar.
+    pub(crate) fn ajustes_sin_guardar(&self) -> bool {
+        (self.estado.editar_iglesia || self.guia.is_some() || self.borrador_pendiente) && self.borrador_cambiado()
+    }
+
+    /// Abre Ajustes con lo que quedó escrito, si no se está viendo ya.
+    pub(crate) fn mostrar_ajustes(&mut self) {
+        if !self.estado.editar_iglesia && self.guia.is_none() {
             self.borrador_pendiente = false;
             self.estado.actualizar(Mensaje::EditarIglesia);
         }
-        self.teclas = false;
-        self.estado.aviso = Some(t("ajustes.sin_guardar").to_owned());
-        true
     }
 
-    /// La lista del culto que no se pudo escribir también se perdería.
-    pub(crate) fn frenar_por_la_lista(&mut self) -> bool {
+    /// La lista del culto no se pudo escribir en el disco.
+    pub(crate) fn lista_sin_guardar(&mut self) -> bool {
         let sin_leer = self.lista_guardada.is_none() && !self.estado.lista.is_empty();
-        let falta = self.preferencias.is_some() && (sin_leer || self.guardar_lista().is_err());
-        if falta {
-            self.estado.aviso = Some(t("lista.sin_guardar").to_owned());
-        }
-        falta
+        self.preferencias.is_some() && (sin_leer || self.guardar_lista().is_err())
     }
 
     /// Algo cierra Ajustes o la guía sin que el operador lo pida: lo escrito

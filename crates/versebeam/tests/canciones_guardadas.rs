@@ -306,6 +306,38 @@ fn la_x_avisa_por_ajustes_la_guia_y_la_lista(dir: &Path) {
     assert!(!cerrar(&mut a) && aviso(&a).contains("lista"), "{:?}", a.estado.aviso);
 }
 
+/// Con varias cosas sin guardar, la X las nombra todas.
+fn la_x_nombra_todo_lo_que_falta_guardar(dir: &Path) {
+    let mut a = abrir();
+    nueva(&mut a, "Una", "Uno");
+    let _ = a.update(Msj::EditarCancion(Some("Una".into())));
+    let _ = a.update(letra("corregida"));
+    esc(&mut a);
+    escribir(&mut a, "Nueva", "Dos");
+    esc(&mut a);
+    let _ = a.update(Msj::Estado(Mensaje::EditarIglesia));
+    // Un color corto también cuenta.
+    let _ = a.update(Msj::EscribirColor("#abc".into()));
+    esc(&mut a);
+    std::fs::create_dir_all(dir.join("lista.txt/x")).expect("carpeta");
+    let _ = a.update(Msj::Pegado(Some("Juan 3:16".into())));
+    // Un reinicio frenado no cuenta como la primera X.
+    let _ = a.update(Msj::Estado(Mensaje::NovedadBajada));
+    assert!(!cerrar(&mut a));
+    for dice in ["«Una»", "«Nueva»", "Ajustes", "lista"] {
+        assert!(aviso(&a).contains(dice), "no nombra «{dice}»: {}", aviso(&a));
+    }
+    assert!(a.estado.editar_cancion && cerrar(&mut a), "la segunda X seguida no cerró");
+    // Al cerrar se juntaron las de antes: el cambio de nombre se dice.
+    let ruta = dir.join("canciones.txt");
+    std::fs::write(&ruta, "otra cosa").expect("escribir");
+    let mut a = abrir();
+    nueva(&mut a, "Santo", "De hoy");
+    std::fs::write(&ruta, "versebeam-canciones 1\ntitulo\tSanto\n\tDe antes\n").expect("escribir");
+    assert!(!cerrar(&mut a) && aviso(&a).contains("Santo (2)"), "{:?}", a.estado.aviso);
+    assert!(cerrar(&mut a));
+}
+
 fn la_x_avisa_cada_vez_que_se_perderia_algo(_: &Path) {
     let mut a = abrir();
     escribir(&mut a, "A medias", "Uno");
@@ -407,7 +439,7 @@ fn borrar_pregunta_y_no_en_el_mismo_lugar(_: &Path) {
 fn las_canciones_no_se_pierden() {
     let base = std::env::temp_dir().join(format!("versebeam-canciones-{}", std::process::id()));
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 18] = [
+    let casos: [Caso; 19] = [
         ("siguen al volver a abrir y en la lista", siguen_al_volver_a_abrir_y_en_la_lista),
         ("si no se leen no se pisan", si_no_se_leen_no_se_pisan),
         ("las que no se entienden quedan en una copia", las_que_no_se_entienden_quedan_en_una_copia),
@@ -419,6 +451,7 @@ fn las_canciones_no_se_pierden() {
         ("juntar no pierde ninguna", juntar_las_de_antes_y_las_de_hoy_no_pierde_ninguna),
         ("solo dos X seguidas cierran", solo_dos_x_seguidas_cierran),
         ("la X avisa por Ajustes, la guía y la lista", la_x_avisa_por_ajustes_la_guia_y_la_lista),
+        ("la X nombra todo lo que falta guardar", la_x_nombra_todo_lo_que_falta_guardar),
         ("la X avisa cada vez que se perdería algo", la_x_avisa_cada_vez_que_se_perderia_algo),
         ("con la guía abierta la X muestra la canción", con_la_guia_abierta_la_x_muestra_la_cancion),
         ("lo muy largo no se corta en silencio", lo_muy_largo_no_se_corta_en_silencio),

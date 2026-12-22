@@ -95,39 +95,60 @@ impl App {
         operation::focus(if antes.is_some() { LETRA } else { TITULO })
     }
 
-    /// Las canciones a medio escribir que se perderían al cerrar.
-    fn sin_guardar(&self) -> Option<usize> {
-        self.canciones_a_medias.iter().rposition(Borrador::cambiado)
-    }
-
-    /// Antes de cerrar o reiniciar: la primera vez muestra lo que se perdería.
-    /// Un reinicio que no pidió el operador (`siempre`) espera las veces que haga falta.
+    /// Antes de cerrar o reiniciar: la primera vez nombra todo lo que se
+    /// perdería y lo muestra. Un reinicio que no pidió el operador (`siempre`)
+    /// espera las veces que haga falta, y no cuenta como una X.
     pub(crate) fn frenar_el_cierre(&mut self, siempre: bool) -> bool {
         if self.aviso_cerrar && !siempre {
             return false;
         }
-        let Some(i) = self.sin_guardar() else {
-            // Lo que no se pudo escribir en el disco también se perdería.
-            let guardadas =
-                self.preferencias.is_none() || self.guardar_canciones().is_ok() && self.canciones_sin_leer().is_ok();
-            if !guardadas {
-                self.estado.aviso = Some(t("canciones.sin_guardar").to_owned());
-            }
-            let frena = !guardadas || self.frenar_por_ajustes() || self.frenar_por_la_lista();
-            self.aviso_cerrar |= frena;
-            return frena;
+        // Lo que no se pudo escribir en el disco también se perdería.
+        let en_disco = match self.preferencias {
+            Some(_) => self.guardar_canciones().and_then(|()| self.canciones_sin_leer()),
+            None => Ok(None),
         };
-        // El formulario de la canción va adelante; lo escrito en Ajustes queda
-        // para la próxima vez que se abra.
-        self.guardar_lo_de_ajustes();
-        self.guia = None;
+        let a_medias = self.canciones_a_medias.iter().filter(|b| b.cambiado());
+        let mut faltan: Vec<(&str, String)> = a_medias
+            .map(|b| {
+                let titulo = Some(b.titulo.trim()).filter(|t| !t.is_empty()).or(b.antes.as_deref());
+                let titulo: String = titulo.unwrap_or(t("cancion.nueva")).chars().take(40).collect();
+                ("cancion.sin_guardar", format!("«{titulo}»"))
+            })
+            .collect();
+        let ajustes = self.ajustes_sin_guardar();
+        if en_disco.is_err() {
+            faltan.push(("canciones.sin_guardar", t("cierre.canciones").to_owned()));
+        }
+        if ajustes {
+            faltan.push(("ajustes.sin_guardar", t("cierre.ajustes").to_owned()));
+        }
+        if self.lista_sin_guardar() {
+            faltan.push(("lista.sin_guardar", t("cierre.lista").to_owned()));
+        }
+        let pierde = match &faltan[..] {
+            [] => None,
+            [(sola, _)] => Some(t(sola).to_owned()),
+            v => Some(tf("cierre.varias", &[&v.iter().map(|(_, x)| x.as_str()).collect::<Vec<_>>().join(", ")])),
+        };
+        let aviso: Vec<String> = [pierde, en_disco.unwrap_or_default()].into_iter().flatten().collect();
+        if aviso.is_empty() {
+            return false;
+        }
+        if let Some(i) = self.canciones_a_medias.iter().rposition(Borrador::cambiado) {
+            // El formulario de la canción va adelante; lo escrito en Ajustes
+            // queda para la próxima vez que se abra.
+            self.guardar_lo_de_ajustes();
+            self.guia = None;
+            let b = self.canciones_a_medias.remove(i);
+            self.canciones_a_medias.push(b);
+            self.contar_pantallas();
+            self.estado.actualizar(Mensaje::EditarCancion(true));
+        } else if ajustes {
+            self.mostrar_ajustes();
+        }
         self.teclas = false;
-        let b = self.canciones_a_medias.remove(i);
-        self.canciones_a_medias.push(b);
-        self.contar_pantallas();
-        self.estado.actualizar(Mensaje::EditarCancion(true));
-        self.estado.aviso = Some(t("cancion.sin_guardar").to_owned());
-        self.aviso_cerrar = true;
+        self.estado.aviso = Some(aviso.join(" "));
+        self.aviso_cerrar |= !siempre;
         true
     }
 

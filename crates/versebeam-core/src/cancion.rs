@@ -121,21 +121,42 @@ fn veces(p: &str) -> bool {
     p == "bis" || p.contains('x') && p.chars().all(|c| c == 'x' || c.is_ascii_digit())
 }
 
-/// Con qué se busca la estrofa que repite un rótulo: «[Chorus x2]», «Coro (2)»
-/// y «[Coro: todos]» son el coro. Primero con su número y después sin él.
+/// Con qué se busca la estrofa que repite un rótulo, primero justo y después
+/// más suelto: «[Chorus x2]», «(Coro)», «[Coro: todos]» y «Coro final» son el
+/// coro. Una estrofa no: «Verso: Ana» y «Estrofa (2)» son solo esas.
 fn llamada(rotulo: &str) -> (String, String) {
-    let nombre = rotulo.split([':', '(']).next().unwrap_or_default();
-    let mut ps = palabras(nombre);
+    // «(Coro) x2»: los paréntesis que envuelven el nombre no dicen nada.
+    let pelado = match rotulo.trim().strip_prefix('(') {
+        Some(r) => r.replacen(')', " ", 1),
+        None => rotulo.to_owned(),
+    };
+    let mut todas = palabras(&pelado);
+    if let Some(i) = todas.iter().skip(1).position(|p| veces(p)) {
+        todas.truncate(i + 1);
+    }
+    let entera = todas.join(" ");
+    if todas.first().is_some_and(|p| nombra_a_cualquiera(p)) {
+        let con_numero = todas.get(1).filter(|p| es_numero(p)).map(|n| format!("{} {n}", todas[0]));
+        return (entera.clone(), con_numero.unwrap_or(entera));
+    }
+    let mut ps = palabras(pelado.split([':', '(']).next().unwrap_or_default());
+    if ps.is_empty() {
+        return (entera.clone(), entera);
+    }
     if let Some(i) = ps.iter().skip(1).position(|p| veces(p)) {
         ps.truncate(i + 1);
     }
     let con = ps.join(" ");
+    const COROS: [&str; 5] = ["coro", "chorus", "estribillo", "refran", "refrain"];
+    const OTRA_VEZ: [&str; 7] = ["repetir", "repite", "repeat", "final", "last", "ultimo", "otra"];
+    let coro = ps.iter().find(|p| COROS.contains(&p.as_str()));
+    if let Some(coro) = coro.filter(|_| ps.iter().any(|p| OTRA_VEZ.contains(&p.as_str()))) {
+        return (con, coro.clone());
+    }
     while ps.len() > 1 && ps.last().is_some_and(|p| es_numero(p)) {
         ps.pop();
     }
-    let sin = ps.join(" ");
-    // «Estrofa 2» no es «Estrofa 1».
-    if nombra_a_cualquiera(&sin) { (con.clone(), con) } else { (con, sin) }
+    (con, ps.join(" "))
 }
 
 /// Las dos se llaman igual, para saber si un rótulo repite.
@@ -227,8 +248,9 @@ fn partir(letra: &str) -> Vec<Estrofa> {
     let mut i = 0;
     while i + 1 < hay.len() {
         let mut suyas = hay.iter().filter(|e| !e.renglones.is_empty() && se_llama(e, &hay[i].rotulo)).peekable();
-        let suya =
-            suyas.peek().is_none() || nombra_a_cualquiera(&hay[i].rotulo) || suyas.any(|e| misma_letra(e, &hay[i + 1]));
+        let suya = suyas.peek().is_none()
+            || nombra_a_cualquiera(&llamada(&hay[i].rotulo).0)
+            || suyas.any(|e| misma_letra(e, &hay[i + 1]));
         if hay[i].renglones.is_empty() && hay[i + 1].rotulo.is_empty() && suya {
             // Se va el rótulo suelto: si quedara, repetiría otra estrofa.
             let r = hay.remove(i).rotulo;
@@ -831,11 +853,29 @@ mod pruebas {
             ("Coro 1", "Coro"),
             ("[Chorus: Ana]", "[Chorus]"),
             ("Refrain", "REFRAIN"),
+            ("(Coro)", "(Coro x2)"),
+            ("(Coro)", "(Coro) x2"),
+            ("Coro", "(Coro x2)"),
+            ("[Chorus]", "[Repeat Chorus]"),
+            ("[Chorus]", "[Final Chorus]"),
+            ("[Coro]", "[Coro final]"),
         ] {
             let v = ver(&format!("[Verse 1]\nuno\n\n{con_letra}\ncanta\n\n[Verse 2]\ndos\n\n{solo}\n\n[Bridge]\np"));
             let letra: Vec<_> = v.iter().filter_map(|x| x.rsplit(':').next()).collect();
             assert_eq!(letra, ["uno", "canta", "dos", "canta", "p"], "{solo}");
         }
+        // Cada estrofa con su letra, con un renglón en blanco abajo del rótulo.
+        for (r1, r2) in [
+            ("(Verso 1)", "(Verso 2)"),
+            ("[Verso: Ana]", "[Verso: Juan]"),
+            ("Estrofa (1)", "Estrofa (2)"),
+            ("Verso x2", "Verso x2"),
+        ] {
+            let v = ver(&format!("{r1}\n\nuno\n\n(Coro)\n\ncanta\n\n{r2}\n\ndos\n\n(Coro)"));
+            let letra: Vec<_> = v.iter().filter_map(|x| x.rsplit(':').next()).collect();
+            assert_eq!(letra, ["uno", "canta", "dos", "canta"], "{r1}");
+        }
+        assert_eq!(ver("[Verse 1: Ana]\nuno\n\n[Verse 1]"), ["Verse 1: Ana:uno", "Verse 1:uno"]);
         assert_eq!(ver("Coro 1\nA\n\nuno\n\nCoro 2\n\nB"), ["Coro 1:A", ":uno", "Coro 2:B"]);
         assert_eq!(ver("Estrofa 1\nuno\n\nEstrofa 2"), ["Estrofa 1:uno"]);
         assert_eq!(ver("Estrofa I\nuno\n\nEstrofa II\ndos"), ["Estrofa I:uno", "Estrofa II:dos"]);
