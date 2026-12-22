@@ -4,6 +4,7 @@ use crate::app::{App, BUSCAR, BorradorFondo, CIUDAD, LISTA, Logo, Msj, NOMBRE};
 use crate::guia::Toque;
 use crate::imagen::Foto;
 use crate::laminas::Laminas;
+use crate::sistema::oido::Voz;
 use iced::advanced::text::{Alignment as Alinear, LineHeight, Shaping};
 use iced::alignment::{Horizontal, Vertical};
 use iced::font::Weight;
@@ -134,7 +135,8 @@ fn icono_svg(nombre: &str) -> &'static [u8] {
         "x",
         "list",
         "columns",
-        "swap"
+        "swap",
+        "mic"
     )
 }
 
@@ -750,6 +752,31 @@ fn pie(app: &App) -> Element<'_, Msj> {
                 .push(boton(Some("x"), None, None, Tipo::Tenue, m(Mensaje::QuitarSegunda)))
         }
     };
+    let tenue = |s: String| {
+        container(text(s).size(15).color(p::TENUE).wrapping(iced::widget::text::Wrapping::None)).width(Fill).clip(true)
+    };
+    let fila = match &app.voz {
+        Voz::Apagada => fila.push(boton(Some("mic"), Some(t("voz.escuchar")), None, Tipo::Tenue, Some(Msj::Microfono))),
+        // Antes de bajar nada, pregunta.
+        Voz::Pregunta => row![
+            tenue(t("voz.pregunta").to_owned()),
+            boton(None, Some(t("voz.bajar")), None, Tipo::Primario, Some(Msj::BajarVoz(true))),
+            boton(None, Some(t("cancelar")), None, Tipo::Tenue, Some(Msj::BajarVoz(false))),
+        ]
+        .spacing(4),
+        Voz::Bajando(p) => fila.push(tenue(tf("voz.bajando", &[p]))).spacing(12),
+        // Lo que se va oyendo, a la vista: el operador sabe si la app
+        // entiende. Se ve el final, que es lo que se acaba de decir.
+        Voz::Escuchando(oido) => {
+            let n = oido.chars().count().saturating_sub(30);
+            let dice: String = oido.chars().skip(n).collect();
+            let dice = if dice.is_empty() { t("voz.escuchando").to_owned() } else { dice };
+            fila.push(boton(Some("mic"), None, None, Tipo::Primario, Some(Msj::Microfono)))
+                .push(Space::new().width(8))
+                .push(tenue(dice))
+        }
+    };
+    let fila = fila.align_y(Center);
     column![linea(true), container(fila).padding(Padding { top: 8.0, right: 24.0, bottom: 8.0, left: 33.0 })].into()
 }
 

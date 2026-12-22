@@ -1,5 +1,7 @@
 //! Todo lo que depende del sistema operativo: pantallas, ventanas, archivos.
 
+pub mod oido;
+
 use crate::app::Msj;
 use crate::imagen::{Foto, Logo};
 use iced::futures::{SinkExt, Stream, channel::mpsc};
@@ -673,4 +675,112 @@ pub fn elegir_foto() -> Task<Msj> {
         let ruta = a.path().to_path_buf();
         Msj::FotoElegida(en_otro_hilo(move || Foto::leer(&ruta).map_err(str::to_owned)).await)
     })
+}
+
+/// `libvosk.dll`, con solo las funciones que se usan (`vosk_api.h`, 0.3.45).
+mod vosk {
+    use std::ffi::{CStr, CString, c_char, c_float, c_int, c_void};
+    use std::path::Path;
+    use versebeam_core::textos::t;
+
+    type Puntero = *mut c_void;
+    type Texto = unsafe extern "C" fn(Puntero) -> *const c_char;
+    type Soltar = unsafe extern "C" fn(Puntero);
+
+    pub struct Vosk {
+        modelo: Puntero,
+        reconocedor: Puntero,
+        aceptar: unsafe extern "C" fn(Puntero, *const c_char, c_int) -> c_int,
+        resultado: Texto,
+        a_medias: Texto,
+        ultimo: Texto,
+        soltar: Soltar,
+        soltar_modelo: Soltar,
+        // Se cierra después de soltar lo demás.
+        _dll: libloading::Library,
+    }
+
+    impl Vosk {
+        /// Abre la biblioteca y el modelo de la carpeta que armó `oido`.
+        pub fn nuevo(dir: &Path, frecuencia: u32) -> Result<Self, String> {
+            let ruta = CString::new(dir.join("modelo").to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+            let malo = || t("voz.archivo_cambiado").to_owned();
+            // SAFETY: la biblioteca salió del paquete con la huella esperada, y
+            // las firmas son las de su `vosk_api.h`.
+            unsafe {
+                let dll = abrir(&dir.join("libvosk.dll")).map_err(|e| e.to_string())?;
+                let falta = |e: libloading::Error| e.to_string();
+                let nivel: unsafe extern "C" fn(c_int) = *dll.get(b"vosk_set_log_level").map_err(falta)?;
+                let modelo_nuevo: unsafe extern "C" fn(*const c_char) -> Puntero =
+                    *dll.get(b"vosk_model_new").map_err(falta)?;
+                let nuevo: unsafe extern "C" fn(Puntero, c_float) -> Puntero =
+                    *dll.get(b"vosk_recognizer_new").map_err(falta)?;
+                let mut v = Self {
+                    modelo: std::ptr::null_mut(),
+                    reconocedor: std::ptr::null_mut(),
+                    aceptar: *dll.get(b"vosk_recognizer_accept_waveform").map_err(falta)?,
+                    resultado: *dll.get(b"vosk_recognizer_result").map_err(falta)?,
+                    a_medias: *dll.get(b"vosk_recognizer_partial_result").map_err(falta)?,
+                    ultimo: *dll.get(b"vosk_recognizer_final_result").map_err(falta)?,
+                    soltar: *dll.get(b"vosk_recognizer_free").map_err(falta)?,
+                    soltar_modelo: *dll.get(b"vosk_model_free").map_err(falta)?,
+                    _dll: dll,
+                };
+                nivel(-1);
+                v.modelo = modelo_nuevo(ruta.as_ptr());
+                if v.modelo.is_null() {
+                    return Err(malo());
+                }
+                v.reconocedor = nuevo(v.modelo, frecuencia as c_float);
+                if v.reconocedor.is_null() { Err(malo()) } else { Ok(v) }
+            }
+        }
+
+        /// Un trozo de sonido: si terminó una frase, y lo oído (JSON).
+        pub fn oir(&mut self, sonido: &[i16]) -> (bool, String) {
+            let bytes = c_int::try_from(size_of_val(sonido)).unwrap_or(0);
+            // SAFETY: el reconocedor vive lo que vive `self`, y `bytes` es el
+            // tamaño de `sonido`, que Vosk copia antes de volver.
+            let termino = unsafe { (self.aceptar)(self.reconocedor, sonido.as_ptr().cast(), bytes) } == 1;
+            (termino, self.leer(if termino { self.resultado } else { self.a_medias }))
+        }
+
+        pub fn terminar(&mut self) -> String {
+            self.leer(self.ultimo)
+        }
+
+        fn leer(&mut self, f: Texto) -> String {
+            // SAFETY: Vosk devuelve un texto suyo que vale hasta la próxima
+            // llamada: se copia acá mismo.
+            unsafe { CStr::from_ptr(f(self.reconocedor)) }.to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for Vosk {
+        fn drop(&mut self) {
+            // SAFETY: se crearon en `nuevo` y se sueltan una sola vez.
+            unsafe {
+                if !self.reconocedor.is_null() {
+                    (self.soltar)(self.reconocedor);
+                }
+                if !self.modelo.is_null() {
+                    (self.soltar_modelo)(self.modelo);
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    unsafe fn abrir(ruta: &Path) -> Result<libloading::Library, libloading::Error> {
+        use libloading::os::windows::{LOAD_WITH_ALTERED_SEARCH_PATH, Library};
+        // SAFETY: lo asegura quien llama. Con la ruta entera, las otras DLL se
+        // buscan en esa misma carpeta.
+        unsafe { Library::load_with_flags(ruta, LOAD_WITH_ALTERED_SEARCH_PATH).map(Into::into) }
+    }
+
+    #[cfg(not(windows))]
+    unsafe fn abrir(ruta: &Path) -> Result<libloading::Library, libloading::Error> {
+        // SAFETY: lo asegura quien llama.
+        unsafe { libloading::Library::new(ruta) }
+    }
 }

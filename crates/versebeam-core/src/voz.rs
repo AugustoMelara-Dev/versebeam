@@ -12,8 +12,9 @@ use crate::{
 /// Una frase citada de memoria tiene que parecerse al menos esto (1 es que
 /// están todas las palabras; el resto, que están seguidas).
 const SEGURO: f32 = 1.12;
-/// Con menos palabras, muchas frases comunes parecen un versículo.
-const MIN_FRASE: usize = 5;
+/// Con menos palabras, contar una historia parece citarla: «Dios le dijo a
+/// Josué», «Jesús les dijo a sus discípulos».
+const MIN_FRASE: usize = 7;
 const VENTANA: usize = 9;
 
 /// El último versículo del que se habló en `texto`. `tema` guarda el libro y
@@ -27,11 +28,67 @@ pub fn entender(texto: &str, tema: &mut Option<(usize, u16)>, b: &Biblia) -> Opt
             i += 1;
             continue;
         };
-        *tema = Some((p.libro, p.capitulo));
-        ultimo = Some(p);
+        if libro_dicho(&ps[i..]).is_none() && !sigue_el_tema(&ps[..i]) {
+            // Se nombró un libro que no se entendió: ni este versículo ni los
+            // que vengan son del libro de antes.
+            *tema = None;
+            ultimo = None;
+        } else {
+            *tema = Some((p.libro, p.capitulo));
+            ultimo = Some(p);
+        }
         i += n;
     }
     ultimo.or_else(|| frase_dicha(&ps, b))
+}
+
+/// Un capítulo o versículo sin libro es del libro de antes solo si lo que se
+/// dijo justo antes no parece un libro mal oído («en a un capítulo uno»).
+fn sigue_el_tema(antes: &[String]) -> bool {
+    const LIBRO: [&str; 6] = ["libro", "profeta", "carta", "epistola", "evangelio", "biblia"];
+    const NEUTRAS: [&str; 27] = [
+        "en",
+        "el",
+        "al",
+        "del",
+        "los",
+        "y",
+        "ahora",
+        "leamos",
+        "leemos",
+        "lean",
+        "leer",
+        "este",
+        "ese",
+        "mismo",
+        "siguiente",
+        "tambien",
+        "luego",
+        "despues",
+        "aqui",
+        "vamos",
+        "hermanos",
+        "dice",
+        "veamos",
+        "vean",
+        "ver",
+        "su",
+        "otro",
+    ];
+    let cerca = &antes[antes.len().saturating_sub(5)..];
+    antes.last().is_none_or(|p| NEUTRAS.contains(&p.as_str())) && !cerca.iter().any(|p| LIBRO.contains(&p.as_str()))
+}
+
+/// La parte de una frase a medio decir que ya no va a cambiar: sin las dos
+/// últimas palabras, y nada si justo ahí se está diciendo un número («ocho
+/// treinta… y ocho»).
+pub fn parte_firme(a_medias: &str) -> Option<String> {
+    let ps: Vec<&str> = a_medias.split_whitespace().collect();
+    let firmes = ps.len().checked_sub(2)?;
+    let sigue = palabras(ps[firmes]).concat();
+    let en_medio = numero(std::slice::from_ref(&sigue)).is_some()
+        || matches!(sigue.as_str(), "y" | "al" | "del" | "hasta" | "capitulo" | "versiculo" | "versiculos" | "verso");
+    (firmes >= 2 && !en_medio).then(|| ps[firmes.saturating_sub(14)..firmes].join(" "))
 }
 
 /// Una cita que empieza justo acá, y cuántas palabras ocupa.
@@ -273,6 +330,53 @@ mod pruebas {
             ]),
             ["Juan 14:1", "Éxodo 20:8"]
         );
+    }
+
+    #[test]
+    fn un_libro_que_no_se_entendio_corta_el_tema() {
+        assert_eq!(
+            oir(&["juan catorce tres", "leamos emitidas capítulo siete versículo diecinueve", "el versículo veinte"]),
+            ["Juan 14:3", "-", "-"]
+        );
+    }
+
+    #[test]
+    fn a_medio_decir_no_se_adelanta() {
+        assert_eq!(parte_firme("juan catorce tres dice que").as_deref(), Some("juan catorce tres"));
+        for f in ["", "juan", "juan catorce", "juan catorce tres dieciséis", "romanos ocho treinta y ocho"] {
+            assert_eq!(parte_firme(f), None, "{f}");
+        }
+    }
+
+    /// Contar una historia bíblica con palabras propias no es citarla.
+    #[test]
+    fn contar_no_es_citar() {
+        let mal: Vec<_> = [
+            "dios le dijo a josué",
+            "jesús les dijo a sus discípulos",
+            "entonces moisés le dijo al pueblo",
+            "y dios creó los cielos y la tierra en seis días hermanos",
+            "el pueblo de israel cruzó el mar rojo con moisés",
+            "pablo y silas estaban en la cárcel cantando",
+            "david mató a goliat con una piedra",
+            "daniel estuvo en el foso de los leones toda la noche",
+            "los discípulos estaban en la barca y vino una tormenta",
+            "el señor jesús murió por nosotros en la cruz",
+            "la hija de jairo estaba enferma y jesús fue a su casa",
+            "abraham salió de su tierra sin saber a dónde iba",
+            "el espíritu santo nos guía cada día de la semana",
+            "la gracia de dios es para todos los que creen en él",
+            "pedro caminó sobre el agua hasta que tuvo miedo",
+            "jesús sanó a los enfermos y dio de comer a los pobres",
+            "la iglesia tiene que ser la luz de este barrio",
+            "nosotros creemos que jesús viene pronto",
+            "el rey salomón construyó el templo en jerusalén",
+            "que la paz de dios esté con todos ustedes",
+        ]
+        .into_iter()
+        .filter_map(|f| Some((f, oir(&[f]).pop().filter(|p| p != "-")?)))
+        .collect();
+        assert!(mal.is_empty(), "{mal:#?}");
     }
 
     /// Lo que se dice en un sermón sin citar nada no prepara nada.

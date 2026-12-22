@@ -95,6 +95,8 @@ El proyector solo cambia con Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, Ctr
 
 **Dos versiones a la vez.** **Segunda versión** abre otro archivo de Biblia y el versículo sale en las dos, lado a lado. Con dos versiones no hay grabado: el texto usa todo el ancho.
 
+**Escuchar al predicador.** Con **Escuchar**, la app oye el micrófono y deja listo el versículo que se nombra: «Juan catorce, tres», «primera de Corintios trece», «y el versículo cinco». Nunca lo manda: hace falta tu Enter. Todo pasa en esa computadora. La primera vez pregunta y baja el reconocedor ([Vosk](https://alphacephei.com/vosk/), 55 MB); después funciona sin internet. No conoce los nombres Miqueas, Nahúm, Sofonías ni Hageo: esos se escriben. Funciona solo en español.
+
 **Resaltar.** Hacé clic en una palabra del monitor «En vivo», o arrastrá hasta otra, y se marca en amarillo en el proyector. La marca se va al cambiar de versículo.
 
 **Tu iglesia.** El nombre, la ciudad y el logo salen en la portada (F6) y, si querés, el logo va chico en una esquina de cada versículo. Todo queda en esa computadora (`%APPDATA%\Versebeam`). Con Exportar e Importar lo pasás a otra en un solo archivo. La app no trae ningún logo.
@@ -131,7 +133,7 @@ Al abrir, y solo si no se está presentando, Versebeam pregunta a las [Releases]
 
 ## Privacidad
 
-Versebeam no manda datos a ningún lado y no tiene telemetría. La consulta de versiones nuevas es su única conexión a internet.
+Versebeam no manda datos a ningún lado y no tiene telemetría. Se conecta a internet para dos cosas: la consulta de versiones nuevas y, si lo pedís, bajar una vez el reconocedor de voz. El micrófono está apagado hasta que tocás «Escuchar», y el audio no se guarda ni sale de la computadora.
 
 ## Compilar desde el código
 

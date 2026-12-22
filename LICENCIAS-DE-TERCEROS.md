@@ -23,6 +23,10 @@ Gustave Doré, de *La Sainte Bible* (1866) y de ediciones posteriores con sus gr
 
 **Reina-Valera 1909**, de dominio público. La fuente es la edición USFX del proyecto open-bibles. La división de capítulos y versículos se corrigió contra Wikisource en once capítulos (ver `docs/adr/0003-biblia-y-citas.md`), sin tocar las palabras. No se incluye ninguna otra versión.
 
+## Reconocedor de voz (no va en el programa)
+
+Si el operador lo pide, la app baja [Vosk](https://github.com/alphacep/vosk-api) 0.3.45 y el modelo `vosk-model-small-es-0.42`, de Alpha Cephei, los dos con licencia Apache 2.0, sin modificar y desde los sitios de sus autores.
+
 ## Bibliotecas de Rust
 
 El programa usa unas 320 bibliotecas (las de `Cargo.lock` que entran en el `.exe` de Windows; las de pruebas no se cuentan). `cargo deny check` (parte de `cargo xtask check` y del CI) falla si alguna trae una licencia fuera de la lista de `deny.toml`: MIT, Apache-2.0, Zlib, BSD-2-Clause, BSD-3-Clause, ISC, BSL-1.0, Unicode-3.0, CC0-1.0, 0BSD, Unlicense o CDLA-Permissive-2.0 (los certificados raíz de `webpki-roots`). Cuando una permite elegir GPL o LGPL, se toma la opción MIT o Apache-2.0.

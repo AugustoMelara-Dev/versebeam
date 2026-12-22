@@ -16,4 +16,4 @@ El mantenedor responde en un plazo de 14 días. Si el problema se confirma, el a
 - Que un archivo de Biblia, de configuración o un logo puedan hacer que la app ejecute algo o escriba fuera de su carpeta.
 - El instalador, el desinstalador y las actualizaciones.
 
-La única conexión de la app es la consulta de versiones nuevas a las Releases de este repositorio (ver «Privacidad» en el README).
+La app se conecta para consultar versiones nuevas en las Releases de este repositorio y, si el operador lo pide, para bajar una vez el reconocedor de voz. Ese paquete se usa solo si su huella SHA-256 es la que trae escrita el programa (ver «Privacidad» en el README).

@@ -3,6 +3,7 @@
 use crate::guia::{Guia, Paso, Toque};
 use crate::imagen::Foto;
 pub use crate::imagen::Logo;
+use crate::sistema::oido::{self, Voz};
 use crate::{laminas::Laminas, sistema, vista};
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use iced::widget::image;
@@ -106,6 +107,11 @@ pub enum Msj {
     SegundaElegida(PathBuf, Result<Arc<Biblia>, String>),
     /// La segunda versión de la última vez, ya leída.
     SegundaGuardada(sistema::SegundaGuardada, Arc<Biblia>),
+    /// El botón del micrófono: pregunta, enciende o apaga.
+    Microfono,
+    /// Bajar el reconocedor, o no.
+    BajarVoz(bool),
+    Voz(oido::Aviso),
     Nada,
 }
 
@@ -175,6 +181,7 @@ pub struct App {
     pub logo_borrador: Option<PathBuf>,
     /// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
     medir_arranque: Option<PathBuf>,
+    pub voz: Voz,
     /// La palabra del monitor donde se apretó el botón.
     tocada: Option<usize>,
     /// La lista del sermón como está guardada; `None` hasta leerla.
@@ -241,6 +248,7 @@ impl App {
             borrador: Iglesia::default(),
             logo_borrador: None,
             medir_arranque: std::env::var_os("VERSEBEAM_ARRANQUE").map(Into::into),
+            voz: Voz::Apagada,
             tocada: None,
             lista_guardada: None,
             archivo_segunda: None,
@@ -553,6 +561,48 @@ impl App {
                 self.estado.aviso = aviso.or(self.estado.aviso.take());
                 Some(Mensaje::Tic(ms))
             }
+            Msj::Microfono => {
+                self.voz = match &self.voz {
+                    Voz::Apagada if oido::instalada() => Voz::Escuchando(String::new()),
+                    Voz::Apagada => Voz::Pregunta,
+                    Voz::Bajando(p) => Voz::Bajando(*p),
+                    Voz::Pregunta | Voz::Escuchando(_) => Voz::Apagada,
+                };
+                return Task::none();
+            }
+            Msj::BajarVoz(si) if self.voz == Voz::Pregunta => {
+                self.voz = if si { Voz::Bajando(0) } else { Voz::Apagada };
+                return if si { oido::bajar() } else { Task::none() };
+            }
+            Msj::BajarVoz(_) => return Task::none(),
+            Msj::Voz(a) => match (a, &self.voz) {
+                (oido::Aviso::Bajado(p), Voz::Bajando(_)) => {
+                    self.voz = Voz::Bajando(p);
+                    return Task::none();
+                }
+                // Recién bajado, el micrófono espera otro clic: se enciende
+                // solo cuando el operador lo pide.
+                (oido::Aviso::Listo, _) => {
+                    self.voz = Voz::Apagada;
+                    self.estado.aviso = Some(t("voz.lista").into());
+                    return Task::none();
+                }
+                (oido::Aviso::Oido(texto, firme), Voz::Escuchando(_)) => {
+                    self.voz = Voz::Escuchando(texto);
+                    firme.map(Mensaje::Oido)
+                }
+                (oido::Aviso::SinSonido, Voz::Escuchando(_)) => {
+                    self.estado.aviso = Some(t("voz.sin_sonido").into());
+                    return Task::none();
+                }
+                (oido::Aviso::Fallo(e), _) => {
+                    self.voz = Voz::Apagada;
+                    self.estado.aviso = Some(e);
+                    return Task::none();
+                }
+                // Llegó tarde: ya se apagó.
+                _ => return Task::none(),
+            },
             Msj::Pegar => return iced::clipboard::read().map(Msj::Pegado),
             Msj::Pegado(t) => Some(Mensaje::PegarLista(t.unwrap_or_default().chars().take(100_000).collect())),
             Msj::Tocar(x, y, true) => {
@@ -1096,6 +1146,9 @@ impl App {
         let practica = self.guia.as_ref().is_some_and(|g| g.practica.estado.proyeccion().1.is_some());
         if practica || self.estado.proyeccion().1.is_some() {
             s.push(window::frames().map(|_| Msj::Cuadro));
+        }
+        if matches!(self.voz, Voz::Escuchando(_)) {
+            s.push(Subscription::run(oido::escuchar));
         }
         Subscription::batch(s)
     }

@@ -90,13 +90,17 @@ The projector only changes with Enter, ↓ ↑, Esc, F5, F6, Ctrl − / Ctrl +, 
 
 Almost any logo works: PNG, JPG, SVG, WebP, GIF, BMP, ICO or TIFF. The app straightens it, trims the empty margin and, if it blends into the background, puts a plate behind it. For the background, pick a color or an image in Settings; the app darkens it when needed so the text stays readable.
 
+## Listening to the preacher
+
+**Listen** hears the microphone and gets ready the verse that is mentioned, in Spanish only. It never shows it: you still press Enter. Everything runs on that computer. The first time, it asks before downloading the recognizer ([Vosk](https://alphacephei.com/vosk/), 55 MB). It does not know the names Miqueas, Nahúm, Sofonías or Hageo: type those.
+
 ## Next to other programs
 
 [`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) (in Spanish) puts Versebeam beside FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter and VideoPsalm, with a source for every fact. In short: Versebeam comes with a Spanish Bible and understands `jn316`; the others show songs and videos, and Versebeam does not.
 
 ## Updates and privacy
 
-When the app opens, and only if it is not presenting, it asks this repository's [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) whether there is a newer version. If there is, the panel says so in one line and one click installs it. It never shows on the projector, and it can be turned off in Settings. That check is the only network request: no telemetry, no data sent anywhere.
+When the app opens, and only if it is not presenting, it asks this repository's [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) whether there is a newer version. If there is, the panel says so in one line and one click installs it. It never shows on the projector, and it can be turned off in Settings. The only other network request is the speech recognizer, once, if you ask for it. The microphone stays off until you press «Listen», and audio is never stored or sent. No telemetry.
 
 ## Build and contribute
 

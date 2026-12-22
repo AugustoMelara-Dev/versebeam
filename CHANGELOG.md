@@ -10,6 +10,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - Ctrl Z deja listo el versículo que se mostró antes.
 - Dos versiones de la Biblia lado a lado (Ctrl D) y cambio de versión al instante (Ctrl B).
 - Resaltar palabras en el proyector: con un clic en el monitor o con Ctrl M.
+- Escuchar al predicador: la app deja listo el versículo que se nombra y el operador lo manda con Enter. Corre en la computadora; el reconocedor (55 MB) se baja una vez, si se pide.
 
 ## [0.3.0] - 2026-12-21
 

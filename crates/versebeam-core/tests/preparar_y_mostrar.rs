@@ -261,6 +261,9 @@ fn la_voz_prepara_y_nunca_manda() {
     e.actualizar(Mensaje::Tic(11_000));
     e.actualizar(Mensaje::Enter);
     assert_eq!(al_aire(&e), "Romanos 8:28");
+    // La frase sigue y vuelve a llegar: lo que ya salió no se prepara otra vez.
+    e.actualizar(Mensaje::Oido("y también romanos ocho veintiocho dice que".into()));
+    assert_eq!(listo(&e), "-");
     // Lo que escribe el operador manda sobre lo que se oye.
     e.actualizar(Mensaje::Escribir("gn 1:1".into()));
     e.actualizar(Mensaje::Oido("juan tres dieciséis".into()));

@@ -43,7 +43,7 @@ foto! {
     anterior: Option<(Cuadro, u64)>, clave_cuadro: Option<ClaveCuadro>, mandados: u64, destapada: bool,
     ciudad_avisada: Option<(u32, u32)>, marcado: usize, lista: Vec<Pasaje>, en_lista: Option<usize>,
     mostrados: Vec<Pasaje>, segunda: Option<Arc<Biblia>>, doble: bool, por_voz: Option<u64>,
-    hablando_de: Option<(usize, u16)>,
+    hablando_de: Option<(usize, u16)>, ultimo_oido: Option<(Pasaje, u64)>,
 }
 
 impl Foto {
@@ -83,7 +83,7 @@ impl Foto {
                 self.segunda.as_ref().map(|b| &b.nombre),
                 self.doble,
                 self.por_voz.map(|t| self.ahora < t),
-                self.hablando_de
+                (self.hablando_de, self.ultimo_oido.map(|(p, t)| (p, self.ahora < t + MS_MISMA_FRASE)))
             )
         )
     }

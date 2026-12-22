@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Once};
 use versebeam::app::Msj;
 use versebeam::guia::Toque;
+use versebeam::sistema::oido::Voz;
 use versebeam::{captura::Ensayo, vista};
 use versebeam_core::{
     Biblia,
@@ -1277,4 +1278,25 @@ fn capturas_la_marca_se_ve_con_cualquier_fondo() {
             assert!((hay as f32 - debe).abs() <= 3.0, "{fondo:?}: la marca está corrida: {hay} y va en {debe}");
         }
     }
+}
+
+/// El pie del panel con la voz: la pregunta, la descarga y lo que se oye.
+#[test]
+fn capturas_voz() {
+    let _t = turno();
+    let mut r = Vec::new();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.app.voz = Voz::Pregunta;
+    r.push(sacar_panel(&mut e, "voz-pregunta"));
+    e.app.voz = Voz::Bajando(42);
+    r.push(sacar_panel(&mut e, "voz-bajando"));
+    e.enviar(Mensaje::Presentar);
+    mandar(&mut e, "ex 20:8");
+    let mut otra = Biblia::rv1909();
+    otra.nombre = "Segunda versión larga de prueba".into();
+    e.enviar(Mensaje::SegundaLeida(Ok(Arc::new(otra))));
+    e.app.voz = Voz::Escuchando("abramos la biblia en juan catorce tres".into());
+    e.enviar(Mensaje::Oido("abramos la biblia en juan catorce tres".into()));
+    r.push(sacar_panel(&mut e, "voz-escuchando"));
+    revisar_todo(r);
 }

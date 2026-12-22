@@ -268,6 +268,8 @@ const MAX_LISTA: usize = 200;
 /// Un Enter que llega antes de esto después de que la voz cambió lo que
 /// estaba listo no manda: el operador todavía miraba lo anterior.
 const MS_PARA_MIRAR: u64 = 600;
+/// Lo que puede durar una frase dicha de corrido.
+const MS_MISMA_FRASE: u64 = 15_000;
 const MAX_CONSULTA: usize = 120;
 /// Letras como máximo del nombre y de la ciudad de la portada: con más, tapaban la séptima columna.
 pub const MAX_IGLESIA: usize = 80;
@@ -363,6 +365,8 @@ pub struct Estado {
     pub por_voz: Option<u64>,
     /// Libro y capítulo de los que se viene hablando («versículo cinco»).
     hablando_de: Option<(usize, u16)>,
+    /// Lo último que preparó la voz, y cuándo.
+    ultimo_oido: Option<(Pasaje, u64)>,
     /// Capítulo que se ve a la izquierda.
     pub capitulo: Option<(usize, u16)>,
     /// `Some` mientras se presenta.
@@ -447,6 +451,7 @@ impl Estado {
             doble: false,
             por_voz: None,
             hablando_de: None,
+            ultimo_oido: None,
             // Sin nada escrito, la página muestra Juan 3 (la app pone el último usado).
             capitulo: Some((JUAN, 3)),
             sesion: None,
@@ -1029,6 +1034,13 @@ impl Estado {
         if self.editar_iglesia || self.listo == Some(p) || !(libre || self.por_voz.is_some()) {
             return;
         }
+        // La misma frase llega varias veces mientras se dice: lo que ya se
+        // mandó o se descartó no vuelve a aparecer.
+        let repetido = self.ultimo_oido.is_some_and(|(q, t)| q == p && self.ahora < t + MS_MISMA_FRASE);
+        if repetido || self.vivo().is_some_and(|v| v.pasaje == p) {
+            return;
+        }
+        self.ultimo_oido = Some((p, self.ahora));
         self.preparar(p);
         // Lo primero que se oye no reemplaza nada: el Enter vale ya mismo.
         self.por_voz = Some(if libre { 0 } else { self.ahora + MS_PARA_MIRAR });
