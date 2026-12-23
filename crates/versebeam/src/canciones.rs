@@ -21,6 +21,8 @@ pub struct Borrador {
     pub pie: bool,
     /// En cuántas pantallas sale; `None` si todavía no se puede saber.
     pub pantallas: Option<usize>,
+    /// Los rótulos que no tienen letra ni repiten otra.
+    pub sueltos: Vec<String>,
     /// Título, autor, letra y pie como estaban al abrirla.
     era: (String, String, String, bool),
 }
@@ -38,6 +40,7 @@ impl Borrador {
             letra: text_editor::Content::with_text(&era.2),
             pie: era.3,
             pantallas: None,
+            sueltos: Vec::new(),
             era,
         }
     }
@@ -125,6 +128,9 @@ impl App {
         if self.lista_sin_guardar() {
             faltan.push(("lista.sin_guardar", t("cierre.lista").to_owned()));
         }
+        if self.guardar_preferencias().is_err() {
+            faltan.push(("preferencias.sin_guardar", t("cierre.preferencias").to_owned()));
+        }
         let pierde = match &faltan[..] {
             [] => None,
             [(sola, _)] => Some(t(sola).to_owned()),
@@ -133,6 +139,13 @@ impl App {
         let aviso: Vec<String> = [pierde, en_disco.unwrap_or_default()].into_iter().flatten().collect();
         if aviso.is_empty() {
             return false;
+        }
+        // La proyección tapa el panel: una X no se corre sin que se vea por qué,
+        // y un formulario escondido recibiría lo que se escriba a ciegas.
+        let se_ve = !self.estado.superpuesta_visible() || !siempre && self.estado.correr_proyeccion();
+        if !se_ve {
+            self.estado.aviso = Some(aviso.join(" "));
+            return true;
         }
         if let Some(i) = self.canciones_a_medias.iter().rposition(Borrador::cambiado) {
             // El formulario de la canción va adelante; lo escrito en Ajustes
@@ -144,7 +157,7 @@ impl App {
             self.contar_pantallas();
             self.estado.actualizar(Mensaje::EditarCancion(true));
         } else if ajustes {
-            self.mostrar_ajustes();
+            self.mostrar_ajustes(siempre);
         }
         self.teclas = false;
         self.estado.aviso = Some(aviso.join(" "));
@@ -185,9 +198,12 @@ impl App {
         let Some(b) = self.canciones_a_medias.last() else { return };
         // El título puede faltar todavía: no cambia cómo se reparte la letra.
         let titulo = if b.titulo.trim().is_empty() { "Título" } else { &b.titulo };
-        let n = Cancion::new(titulo, &b.autor, &b.letra.text(), b.pie).ok().map(|c| self.estado.pantallas_de(&c));
+        let n = Cancion::new(titulo, &b.autor, &b.letra.text(), b.pie).ok();
+        let sueltos = n.as_ref().map_or_else(Vec::new, |c| c.sueltos().to_vec());
+        let n = n.map(|c| self.estado.pantallas_de(&c));
         if let Some(b) = self.canciones_a_medias.last_mut() {
             b.pantallas = n;
+            b.sueltos = sueltos;
         }
     }
 

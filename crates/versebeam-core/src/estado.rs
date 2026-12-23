@@ -1438,6 +1438,16 @@ impl Estado {
         }
     }
 
+    /// Corre la proyección que tapa el panel, para que se vea lo que hay que
+    /// decir. Con las pantallas duplicadas no se puede: la iglesia vería el panel.
+    pub fn correr_proyeccion(&mut self) -> bool {
+        let duplicadas = self.pantallas.duplicadas;
+        if let Some(s) = self.sesion.as_mut().filter(|_| !duplicadas) {
+            s.superpuesta_visible = false;
+        }
+        !self.superpuesta_visible()
+    }
+
     fn cancelar_pregunta(&mut self) {
         self.confirmar = None;
         if std::mem::take(&mut self.destapada)

@@ -571,7 +571,7 @@ impl App {
 
     /// Guarda las preferencias cuando cambian (y la Biblia ya está leída, para
     /// no pisar el capítulo recordado con el de arranque).
-    fn guardar_preferencias(&mut self) -> Result<(), String> {
+    pub(crate) fn guardar_preferencias(&mut self) -> Result<(), String> {
         let Some(antes) = &self.preferencias else { return Ok(()) };
         if self.estado.biblia.libros.is_empty() {
             return Ok(());
@@ -1295,10 +1295,11 @@ impl App {
         (self.estado.editar_iglesia || self.guia.is_some() || self.borrador_pendiente) && self.borrador_cambiado()
     }
 
-    /// Abre Ajustes con lo que quedó escrito, si no se está viendo ya.
-    pub(crate) fn mostrar_ajustes(&mut self) {
+    /// Abre Ajustes con lo que quedó escrito, si no se está viendo ya. En medio
+    /// de `atender`, lo escrito sigue pendiente: el final no lo tiene que pisar.
+    pub(crate) fn mostrar_ajustes(&mut self, atendiendo: bool) {
         if !self.estado.editar_iglesia && self.guia.is_none() {
-            self.borrador_pendiente = false;
+            self.borrador_pendiente = atendiendo;
             self.estado.actualizar(Mensaje::EditarIglesia);
         }
     }
@@ -1387,6 +1388,8 @@ impl App {
             self.estado.aviso = Some(t("aviso.fondo_con_ctrl_t").to_owned());
         }
         self.guardado = true;
+        // Si no queda en el disco, «Listo» sería mentira.
+        self.aviso_guardar = false;
     }
 
     /// Abre la guía. Presentando no se puede: taparía el panel.
@@ -1450,6 +1453,10 @@ impl App {
                         return Task::none();
                     }
                     self.estado.aviso = None;
+                    // Lo guardado puede no ser igual a lo escrito (un espacio de
+                    // más, la copia del logo): ya no falta guardar nada.
+                    self.borrador = self.estado.iglesia.clone().unwrap_or_default();
+                    self.logo_borrador = self.logo.as_ref().map(|l| l.ruta.clone());
                     if let Some(g) = self.guia.as_ref().filter(|_| paso == Paso::Fondo) {
                         self.estado.actualizar(Mensaje::ElegirFondo(g.fondo));
                     }

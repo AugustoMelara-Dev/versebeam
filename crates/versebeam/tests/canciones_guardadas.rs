@@ -338,6 +338,50 @@ fn la_x_nombra_todo_lo_que_falta_guardar(dir: &Path) {
     assert!(cerrar(&mut a));
 }
 
+/// El reinicio frenado muestra lo escrito, no lo guardado; lo que ya guardó la
+/// guía no falta; y las preferencias que no entran en el disco se nombran.
+fn el_cierre_no_pisa_ajustes_ni_inventa(dir: &Path) {
+    let nombre = |x: &str| Msj::BorradorNombre(x.into());
+    let mut a = abrir();
+    let _ = a.update(Msj::Estado(Mensaje::EditarIglesia));
+    let _ = a.update(nombre("Iglesia Nueva"));
+    esc(&mut a);
+    let _ = a.update(Msj::Estado(Mensaje::NovedadBajada));
+    assert!(a.estado.editar_iglesia && a.borrador.nombre == "Iglesia Nueva", "{:?}", a.borrador.nombre);
+    assert!(!cerrar(&mut a) && cerrar(&mut a));
+
+    let mut a = abrir();
+    a.abrir_guia();
+    let _ = a.update(nombre("Iglesia Nueva "));
+    let _ = a.update(Msj::Guia(versebeam::guia::Toque::Siguiente));
+    assert!(cerrar(&mut a), "ya estaba guardado: {:?}", a.estado.aviso);
+
+    let mut a = abrir();
+    let _ = std::fs::remove_file(dir.join("preferencias.txt"));
+    std::fs::create_dir_all(dir.join("preferencias.txt/x")).expect("carpeta");
+    // La segunda vez también: «Listo» sería mentira.
+    for otra in [false, true] {
+        let _ = a.update(Msj::Estado(Mensaje::EditarIglesia));
+        a.borrador_apariencia.sans = true;
+        a.borrador_apariencia.centro = otra;
+        let _ = a.update(Msj::GuardarPortada);
+        assert!(aviso(&a).contains("No se pudo guardar"), "{:?}", a.estado.aviso);
+    }
+    let _ = a.update(Msj::Estado(Mensaje::Escape));
+    assert!(!cerrar(&mut a) && cerrar(&mut a));
+}
+
+/// Con una sola pantalla, la proyección se corre para que el aviso se vea.
+fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
+    let mut a = abrir();
+    escribir(&mut a, "Nueva", "Dos");
+    esc(&mut a);
+    let _ = a.update(Msj::Estado(Mensaje::Presentar));
+    assert!(a.estado.superpuesta_visible(), "la prueba necesita la proyección encima");
+    assert!(!cerrar(&mut a) && a.estado.editar_cancion);
+    assert!(!a.estado.superpuesta_visible(), "el aviso quedó tapado");
+}
+
 fn la_x_avisa_cada_vez_que_se_perderia_algo(_: &Path) {
     let mut a = abrir();
     escribir(&mut a, "A medias", "Uno");
@@ -439,7 +483,7 @@ fn borrar_pregunta_y_no_en_el_mismo_lugar(_: &Path) {
 fn las_canciones_no_se_pierden() {
     let base = std::env::temp_dir().join(format!("versebeam-canciones-{}", std::process::id()));
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 19] = [
+    let casos: [Caso; 21] = [
         ("siguen al volver a abrir y en la lista", siguen_al_volver_a_abrir_y_en_la_lista),
         ("si no se leen no se pisan", si_no_se_leen_no_se_pisan),
         ("las que no se entienden quedan en una copia", las_que_no_se_entienden_quedan_en_una_copia),
@@ -452,6 +496,8 @@ fn las_canciones_no_se_pierden() {
         ("solo dos X seguidas cierran", solo_dos_x_seguidas_cierran),
         ("la X avisa por Ajustes, la guía y la lista", la_x_avisa_por_ajustes_la_guia_y_la_lista),
         ("la X nombra todo lo que falta guardar", la_x_nombra_todo_lo_que_falta_guardar),
+        ("el cierre no pisa Ajustes ni inventa", el_cierre_no_pisa_ajustes_ni_inventa),
+        ("la X se ve con una sola pantalla", la_x_se_ve_con_una_sola_pantalla),
         ("la X avisa cada vez que se perdería algo", la_x_avisa_cada_vez_que_se_perderia_algo),
         ("con la guía abierta la X muestra la canción", con_la_guia_abierta_la_x_muestra_la_cancion),
         ("lo muy largo no se corta en silencio", lo_muy_largo_no_se_corta_en_silencio),

@@ -4,7 +4,7 @@ Fecha: 2026-12-22
 
 ## Decisión
 
-- Una canción es título, autor y letra en texto común. Un renglón en blanco separa las pantallas; un renglón solo como «Coro» o «Estrofa 2» le pone nombre a la que sigue, y si no tiene letra abajo repite la que ya se escribió con ese nombre. Un número solo nombra una estrofa si sigue la serie (1, 2, 3…); si no, es letra. No hay un formato que aprender: sirve pegar una letra de cualquier lado.
+- Una canción es título, autor y letra en texto común. Un renglón en blanco separa las pantallas; un renglón solo como «Coro» o «Estrofa 2» le pone nombre a la que sigue, y si no tiene letra abajo repite la que ya se escribió con ese nombre («Coro x2», «Repetir coro» y «Coro final» también); si no encuentra cuál, el formulario lo dice. Un número solo nombra una estrofa si sigue la serie (1, 2, 3…); si no, es letra. No hay un formato que aprender: sirve pegar una letra de cualquier lado.
 - Un anuncio es una canción sin pie. No hay un segundo tipo de cosa para guardar, buscar y mandar.
 - Pasan por el mismo camino que un versículo: se buscan en el mismo campo, quedan en «Sigue» y salen con Enter. Lo que dice la decisión 0002 vale igual, y la prueba de las 100.000 secuencias las incluye.
 - Corregir la canción que está al aire no cambia lo que ve la iglesia hasta el próximo Enter, ↓ o ↑.

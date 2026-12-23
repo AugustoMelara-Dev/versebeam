@@ -247,6 +247,10 @@ pub(super) fn formulario<'a>(app: &'a App, b: &'a Borrador) -> Element<'a, Msj> 
         boton(None, Some(t("cancelar")), None, Tipo::Borde, Some(Msj::SoltarCancion))
     ]
     .spacing(8);
+    let sueltos = (!b.sueltos.is_empty()).then(|| {
+        let nombres = b.sueltos.iter().map(|r| format!("«{r}»")).collect::<Vec<_>>().join(", ");
+        text(tf("cancion.sueltos", &[&nombres])).size(14).line_height(1.35).color(p::TENUE)
+    });
     let aviso = aviso.map(|a| {
         text(a.clone())
             .size(15)
@@ -258,6 +262,7 @@ pub(super) fn formulario<'a>(app: &'a App, b: &'a Borrador) -> Element<'a, Msj> 
         text(t(if b.antes.is_some() { "cancion.corregir" } else { "cancion.nueva" })).size(26).font(SERIF_SEMI),
         datos,
         column![row![etiqueta(t("cancion.letra")).width(Fill), text(pantallas).size(14).color(p::TENUE)], letra, ayuda]
+            .push(sueltos)
             .spacing(6),
         casilla(b.pie, t("cancion.con_pie"), |v| Msj::EscribirCancion(Escrito::Pie(v))),
     ]
