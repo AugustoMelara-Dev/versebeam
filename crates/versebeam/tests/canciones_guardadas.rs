@@ -371,15 +371,33 @@ fn el_cierre_no_pisa_ajustes_ni_inventa(dir: &Path) {
     assert!(!cerrar(&mut a) && cerrar(&mut a));
 }
 
-/// Con una sola pantalla, la proyección se corre para que el aviso se vea.
+/// La proyección encima del panel se va para que el aviso se vea.
 fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
+    let p = |id, x| Pantalla { id, x, y: 0, ancho: 1366, alto: 768, escala: 1.0 };
+    for duplicadas in [false, true] {
+        let mut a = abrir();
+        escribir(&mut a, "Nueva", "Dos");
+        esc(&mut a);
+        let lista = if duplicadas { vec![p(1, 0), p(2, 0)] } else { vec![p(1, 0)] };
+        let _ = a.update(Msj::Estado(Mensaje::Pantallas(Pantallas { lista, duplicadas, panel: Some(1) })));
+        let _ = a.update(Msj::Estado(Mensaje::Presentar));
+        if duplicadas {
+            let _ = a.update(Msj::Estado(Mensaje::Confirmar));
+        }
+        assert!(a.estado.superpuesta_visible() && a.proyeccion.is_some(), "falta la proyección encima");
+        let _ = cerrar(&mut a);
+        assert!(a.proyeccion.is_none(), "la ventana de la proyección tapa el aviso");
+        assert!(a.estado.editar_cancion && aviso(&a).contains("sin guardar"));
+        assert!(cerrar(&mut a), "la segunda X no cerró");
+    }
+    // Esc a la pregunta de borrar es seguir trabajando.
     let mut a = abrir();
     escribir(&mut a, "Nueva", "Dos");
     esc(&mut a);
-    let _ = a.update(Msj::Estado(Mensaje::Presentar));
-    assert!(a.estado.superpuesta_visible(), "la prueba necesita la proyección encima");
-    assert!(!cerrar(&mut a) && a.estado.editar_cancion);
-    assert!(!a.estado.superpuesta_visible(), "el aviso quedó tapado");
+    a.borrar_cancion = true;
+    assert!(!cerrar(&mut a) && !a.borrar_cancion);
+    esc(&mut a);
+    assert!(!a.estado.editar_cancion && !cerrar(&mut a));
 }
 
 fn la_x_avisa_cada_vez_que_se_perderia_algo(_: &Path) {

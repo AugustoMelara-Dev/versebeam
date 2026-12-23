@@ -142,7 +142,7 @@ impl App {
         }
         // La proyección tapa el panel: una X no se corre sin que se vea por qué,
         // y un formulario escondido recibiría lo que se escriba a ciegas.
-        let se_ve = !self.estado.superpuesta_visible() || !siempre && self.estado.correr_proyeccion();
+        let se_ve = !self.estado.superpuesta_visible() || !siempre && self.estado.destapar_panel();
         if !se_ve {
             self.estado.aviso = Some(aviso.join(" "));
             return true;
@@ -160,6 +160,7 @@ impl App {
             self.mostrar_ajustes(siempre);
         }
         self.teclas = false;
+        self.borrar_cancion = false;
         self.estado.aviso = Some(aviso.join(" "));
         self.aviso_cerrar |= !siempre;
         true

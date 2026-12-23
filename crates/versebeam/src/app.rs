@@ -227,7 +227,7 @@ pub struct App {
     /// duplicaron): al abrirlo otra vez sigue ahí.
     borrador_pendiente: bool,
     pub panel: Option<window::Id>,
-    proyeccion: Option<(window::Id, Pantalla)>,
+    pub proyeccion: Option<(window::Id, Pantalla)>,
     inicio: Instant,
     shift: bool,
     /// El ícono, para la barra de búsqueda.
@@ -687,6 +687,9 @@ impl App {
         if let Some(g) = &mut self.guia {
             g.practica.actualizar(Mensaje::Tic(ms));
         }
+        // Solo una segunda X seguida cierra igual: si se siguió trabajando,
+        // la próxima vuelve a avisar.
+        self.aviso_cerrar &= !m.es_del_operador();
         // Esc y Enter contestan la pregunta de borrar: no siguen hasta el
         // proyector.
         if let Msj::Tecla(Key::Named(Named::Escape | Named::Enter), _, id) = &m
@@ -695,9 +698,6 @@ impl App {
         {
             return operation::focus(BUSCAR);
         }
-        // Solo una segunda X seguida cierra igual: si se siguió trabajando,
-        // la próxima vuelve a avisar.
-        self.aviso_cerrar &= !m.es_del_operador();
         let soltada = matches!(m, Msj::SoltarCancion);
         // La pregunta de borrar dura hasta que el operador hace otra cosa.
         if matches!(m, Msj::Estado(_) | Msj::Clic(..) | Msj::Tecla(..) | Msj::EditarCancion(_)) {
@@ -756,7 +756,11 @@ impl App {
                 self.shift = mods.shift();
                 None
             }
-            Msj::CerrarVentana(id) if Some(id) == self.panel && self.frenar_el_cierre(false) => return Task::none(),
+            Msj::CerrarVentana(id) if Some(id) == self.panel && self.frenar_el_cierre(false) => {
+                // La ventana de la proyección taparía el aviso.
+                self.preparar();
+                return self.sincronizar();
+            }
             Msj::CerrarVentana(id) => (Some(id) == self.panel).then_some(Mensaje::Cerrar),
             Msj::PanelAbierto(raw) => {
                 sistema::recordar_panel(raw);
