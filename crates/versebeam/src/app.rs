@@ -597,7 +597,7 @@ impl App {
         Ok(())
     }
 
-    fn guardar_segunda(&mut self) -> Result<(), String> {
+    pub(crate) fn guardar_segunda(&mut self) -> Result<(), String> {
         let Some((nombre, ruta)) = self.archivo_segunda.as_ref().filter(|_| self.preferencias.is_some()) else {
             return Ok(());
         };

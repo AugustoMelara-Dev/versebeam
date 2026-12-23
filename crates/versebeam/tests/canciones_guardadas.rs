@@ -300,6 +300,15 @@ fn la_x_avisa_por_ajustes_la_guia_y_la_lista(dir: &Path) {
     let _ = a.update(lista("Juan 3:16"));
     assert!(!cerrar(&mut a) && aviso(&a).contains("lista"), "{:?}", a.estado.aviso);
     assert!(cerrar(&mut a));
+    // La segunda versión también.
+    std::fs::remove_dir_all(dir.join("lista.txt")).expect("carpeta");
+    let mut b = abrir();
+    std::fs::create_dir_all(dir.join("segunda.txt/x")).expect("carpeta");
+    let _ = b.update(Msj::SegundaElegida("/x.xml".into(), Ok(Arc::new(Biblia::vacia("Otra")))));
+    assert!(!cerrar(&mut b) && aviso(&b).contains("segunda"), "{:?}", b.estado.aviso);
+    assert!(cerrar(&mut b));
+    std::fs::remove_dir_all(dir.join("segunda.txt")).expect("carpeta");
+    std::fs::create_dir_all(dir.join("lista.txt/x")).expect("carpeta");
     // Y si no se pudo leer al abrir.
     let mut a = abrir();
     let _ = a.update(lista("Juan 3:17"));

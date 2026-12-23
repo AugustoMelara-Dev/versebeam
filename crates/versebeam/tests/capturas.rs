@@ -1478,6 +1478,14 @@ fn capturas_canciones() {
     e.pantallas(&[(960, 600), (1920, 1080)], false);
     e.app.estado.aviso = Some("La canción tiene «☺»: las fuentes de Versebeam no tienen ese signo. Sacalo.".into());
     r.push(sacar_panel(&mut e, "canciones-minimo-formulario"));
+    // Una larga, con un rótulo que no repite nada: los botones siguen a la vista.
+    let _ = e.app.update(Msj::EditarCancion(None));
+    let larga = (1..15).map(|n| format!("Estrofa {n}\nEsta es la letra número {n}\n\nCoro\n\n")).collect::<String>();
+    let larga = format!("Coro\nCanta con gozo\n\n[Solo]\n\n{larga}");
+    let pegar = iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Paste(Arc::new(larga)));
+    let _ = e.app.update(Msj::EscribirCancion(versebeam::canciones::Escrito::Letra(pegar)));
+    e.app.estado.aviso = Some("Ponele un título a la canción.".into());
+    r.push(sacar_panel(&mut e, "canciones-larga-formulario"));
     let _ = e.app.update(Msj::SoltarCancion);
     e.enviar(Mensaje::PrepararCancion { titulo: "Almuerzo del domingo".into(), estrofa: 0 });
     r.push(sacar_panel(&mut e, "canciones-minimo"));

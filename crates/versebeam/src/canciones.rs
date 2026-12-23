@@ -23,6 +23,8 @@ pub struct Borrador {
     pub pantallas: Option<usize>,
     /// Los rótulos que no tienen letra ni repiten otra.
     pub sueltos: Vec<String>,
+    /// En qué orden salen las estrofas.
+    pub orden: String,
     /// Título, autor, letra y pie como estaban al abrirla.
     era: (String, String, String, bool),
 }
@@ -41,6 +43,7 @@ impl Borrador {
             pie: era.3,
             pantallas: None,
             sueltos: Vec::new(),
+            orden: String::new(),
             era,
         }
     }
@@ -128,6 +131,9 @@ impl App {
         if self.lista_sin_guardar() {
             faltan.push(("lista.sin_guardar", t("cierre.lista").to_owned()));
         }
+        if self.guardar_segunda().is_err() {
+            faltan.push(("segunda.sin_guardar", t("cierre.segunda").to_owned()));
+        }
         if self.guardar_preferencias().is_err() {
             faltan.push(("preferencias.sin_guardar", t("cierre.preferencias").to_owned()));
         }
@@ -202,10 +208,12 @@ impl App {
         let titulo = if b.titulo.trim().is_empty() { "Título" } else { &b.titulo };
         let n = Cancion::new(titulo, &b.autor, &b.letra.text(), b.pie).ok();
         let sueltos = n.as_ref().map_or_else(Vec::new, |c| c.sueltos().to_vec());
+        let orden = n.as_ref().filter(|c| c.estrofas().len() > 1).map_or_else(String::new, Cancion::orden);
         let n = n.map(|c| self.estado.pantallas_de(&c));
         if let Some(b) = self.canciones_a_medias.last_mut() {
             b.pantallas = n;
             b.sueltos = sueltos;
+            b.orden = orden;
         }
     }
 

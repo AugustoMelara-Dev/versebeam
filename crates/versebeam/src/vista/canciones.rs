@@ -214,9 +214,29 @@ pub(super) fn formulario<'a>(app: &'a App, b: &'a Borrador) -> Element<'a, Msj> 
     let aviso = app.estado.aviso.as_ref();
     let renglones = aviso.map_or(0.0, |a| (a.chars().count() / 80 + 1) as f32);
     let de_aviso = if renglones > 0.0 { renglones * 21.0 + 16.0 } else { 0.0 };
+    // Lo que no sale y en qué orden sale lo demás. Una canción larga no empuja
+    // los botones: se desplaza.
+    let mut notas = Vec::new();
+    if !b.sueltos.is_empty() {
+        let nombres = b.sueltos.iter().map(|r| format!("«{r}»")).collect::<Vec<_>>().join(", ");
+        notas.push(tf("cancion.sueltos", &[&nombres]));
+    }
+    if !b.orden.is_empty() {
+        notas.push(tf("cancion.orden", &[&b.orden]));
+    }
+    let hay: usize = notas.iter().map(|n| n.chars().count() / 90 + 1).sum();
+    let de_notas = hay.min(if app.tam_panel.height < 700.0 { 2 } else { 4 }) as f32 * 19.0;
+    let notas = (hay > 0).then(|| {
+        let una = |n| {
+            let n = text(n).size(14).line_height(LineHeight::Absolute(19.0.into())).color(p::TENUE).width(Fill);
+            n.wrapping(iced::widget::text::Wrapping::WordOrGlyph).into()
+        };
+        container(super::desplazable(column(notas.into_iter().map(una)).into())).max_height(de_notas)
+    });
+    let de_notas = if hay > 0 { de_notas + 6.0 } else { 0.0 };
     // La letra ocupa lo que haya; lo demás queda siempre a la vista.
     // Renglones enteros: el último no queda cortado.
-    let entran = ((app.tam_panel.height - 418.0 - de_aviso) / RENGLON).floor().clamp(4.0, 19.0);
+    let entran = ((app.tam_panel.height - 418.0 - de_aviso - de_notas) / RENGLON).floor().clamp(4.0, 19.0);
     let letra = text_editor(&b.letra)
         .id(LETRA)
         .placeholder(t("cancion.letra_ejemplo"))
@@ -247,10 +267,6 @@ pub(super) fn formulario<'a>(app: &'a App, b: &'a Borrador) -> Element<'a, Msj> 
         boton(None, Some(t("cancelar")), None, Tipo::Borde, Some(Msj::SoltarCancion))
     ]
     .spacing(8);
-    let sueltos = (!b.sueltos.is_empty()).then(|| {
-        let nombres = b.sueltos.iter().map(|r| format!("«{r}»")).collect::<Vec<_>>().join(", ");
-        text(tf("cancion.sueltos", &[&nombres])).size(14).line_height(1.35).color(p::TENUE)
-    });
     let aviso = aviso.map(|a| {
         text(a.clone())
             .size(15)
@@ -262,7 +278,7 @@ pub(super) fn formulario<'a>(app: &'a App, b: &'a Borrador) -> Element<'a, Msj> 
         text(t(if b.antes.is_some() { "cancion.corregir" } else { "cancion.nueva" })).size(26).font(SERIF_SEMI),
         datos,
         column![row![etiqueta(t("cancion.letra")).width(Fill), text(pantallas).size(14).color(p::TENUE)], letra, ayuda]
-            .push(sueltos)
+            .push(notas)
             .spacing(6),
         casilla(b.pie, t("cancion.con_pie"), |v| Msj::EscribirCancion(Escrito::Pie(v))),
     ]

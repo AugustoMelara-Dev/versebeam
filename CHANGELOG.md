@@ -5,7 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 ## [0.5.0] - Sin publicar
 
 ### Nuevo
-- Canciones y anuncios: se escriben o se importan de archivos de texto, se buscan junto con los versículos y salen estrofa por estrofa. F7 pasa de la Biblia a las canciones. «Coro» solo, sin letra abajo, repite el coro.
+- Canciones y anuncios: se escriben o se importan de archivos de texto, se buscan junto con los versículos y salen estrofa por estrofa. F7 pasa de la Biblia a las canciones. «Coro» solo, sin letra abajo, repite el coro. Mientras la escribís, el formulario muestra en qué orden sale todo.
 - La lista del culto lleva citas y canciones, en el orden en que se pegan.
 - En Ajustes, la letra de la proyección: clásica o moderna, a la izquierda o al centro, con una muestra de cómo queda.
 - Exportar e Importar llevan también las canciones y la letra elegida. Las canciones importadas se suman a las que ya estaban.
