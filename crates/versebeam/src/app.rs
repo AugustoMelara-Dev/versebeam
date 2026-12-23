@@ -532,6 +532,14 @@ impl App {
         }
     }
 
+    /// El formulario a la vista: su primer campo y qué canción es.
+    fn formulario(&self) -> Option<(&'static str, Option<String>)> {
+        match self.borrador_cancion() {
+            Some(b) => Some((if b.antes.is_some() { LETRA } else { TITULO }, b.antes.clone())),
+            None => (self.estado.editar_iglesia && self.guia.is_none()).then_some((NOMBRE, None)),
+        }
+    }
+
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
         // Lo que no se pudo guardar se vuelve a intentar con cada cosa que
         // haga el operador, no con cada cuadro ni con cada palabra oída.
@@ -541,7 +549,13 @@ impl App {
             Msj::GuardarCancion | Msj::BorrarCancion(true) | Msj::CancionesTraidas(_) | Msj::Importado(Some(_))
         )
         .then(|| self.estado.canciones.clone());
-        let tarea = self.atender(m);
+        let abierto = self.formulario();
+        let mut tarea = self.atender(m);
+        // Un formulario que aparece, lo haya abierto quien lo haya abierto,
+        // recibe lo que se escribe: el buscador de atrás no.
+        if let Some((campo, _)) = self.formulario().filter(|f| Some(f) != abierto.as_ref()) {
+            tarea = tarea.chain(operation::focus(campo));
+        }
         if guardar {
             let de_canciones = self.guardar_canciones();
             // «Está guardada» sería mentira, aunque ya se haya avisado antes.
@@ -1272,7 +1286,6 @@ impl App {
         if self.estado.editar_iglesia {
             if !editando && !std::mem::take(&mut self.borrador_pendiente) {
                 self.abrir_formulario();
-                tareas.push(operation::focus(NOMBRE));
             }
         } else if self.guia.is_none() && !self.estado.editar_cancion {
             tareas.push(operation::focus(BUSCAR));

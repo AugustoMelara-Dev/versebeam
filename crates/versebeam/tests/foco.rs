@@ -8,7 +8,7 @@ use iced::keyboard::{self, Key, Location, Modifiers, key::Code, key::Named, key:
 use iced::{Event, Pixels, Rectangle, Renderer, Size, Vector, widget::Id, window};
 use iced_test::runtime::user_interface::{Cache, UserInterface};
 use std::sync::Arc;
-use versebeam::{app::Msj, captura::Ensayo, vista};
+use versebeam::{app::Msj, canciones::Escrito, captura::Ensayo, vista};
 use versebeam_core::{Biblia, estado::Mensaje};
 
 /// Dónde está el foco y cuánto bajó la página.
@@ -120,6 +120,31 @@ fn despues_de_f1_o_ctrl_t_lo_que_se_escribe_entra() {
         let vivo = p.e.app.estado.vivo().map(|v| v.pasaje.titulo());
         assert_eq!(vivo.as_deref(), Some("Salmos 23:1"));
     }
+}
+
+#[test]
+fn un_formulario_que_vuelve_recibe_lo_que_se_escribe() {
+    let esc = |p: &mut Panel| p.tecla(Key::Named(Named::Escape), Modifiers::empty(), None);
+    // Ajustes con algo escrito, cerrado con Esc y vuelto a abrir.
+    let mut p = Panel::new();
+    let _ = p.e.app.update(Msj::Estado(Mensaje::EditarIglesia));
+    p.cuadro(Some(Box::new(focusable::focus::<()>(Id::new(versebeam::app::NOMBRE)))), None);
+    p.tecla(Key::Character("x".into()), Modifiers::empty(), Some("x"));
+    assert_eq!(p.e.app.borrador.nombre, "x");
+    esc(&mut p);
+    let con_borrador = p.e.app.update(Msj::Estado(Mensaje::EditarIglesia)).units();
+    let mut p = Panel::new();
+    let sin_borrador = p.e.app.update(Msj::Estado(Mensaje::EditarIglesia)).units();
+    assert!(con_borrador > 0 && con_borrador == sin_borrador, "{con_borrador} {sin_borrador}");
+    // Una canción a medias que la X trae adelante.
+    let mut p = Panel::new();
+    p.e.app.panel = Some(p.id);
+    let _ = p.e.app.update(Msj::EditarCancion(None));
+    let _ = p.e.app.update(Msj::EscribirCancion(Escrito::Titulo("Una".into())));
+    esc(&mut p);
+    assert!(!p.e.app.estado.editar_cancion);
+    let tareas = p.e.app.update(Msj::CerrarVentana(p.id)).units();
+    assert!(p.e.app.estado.editar_cancion && tareas > 0, "{tareas}");
 }
 
 #[test]

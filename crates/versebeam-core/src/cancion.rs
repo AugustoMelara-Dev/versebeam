@@ -333,22 +333,42 @@ fn rotulo_con_letra(r: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// Qué renglones empiezan una estrofa numerada: «1. …», «2. …», desde la 1 y
-/// en orden, aunque falte alguna; arriba puede estar el número del himno. Sin
-/// signo («2 letra») tiene que ser la que toca: «10 mil razones» no es la 10.
+/// en orden, aunque falte alguna. Otra «1.» empieza de nuevo (el himno en otro
+/// idioma). Un número sin signo puede ser letra («10 mil razones», «2 manos en
+/// alto»): solo vale si va después de un renglón en blanco, o si la letra no
+/// tiene ninguno, y si es el que toca.
 fn en_serie(renglones: &[&str]) -> Vec<bool> {
+    let numeros: Vec<_> = renglones.iter().map(|r| numero_escrito(r)).collect();
+    let escrito = |n: u32| numeros.iter().flatten().any(|x| *x == (n, true));
+    let con_signo = escrito(1);
+    // Con «Verso 1», «Verso 2», los números no son de estrofas.
+    let nombrada = |r: &&str| rotulo(r).is_some_and(|x| palabras(&x).first().is_some_and(|p| nombra_a_cualquiera(p)));
+    let pegada = !renglones.iter().any(|r| r.is_empty()) && !renglones.iter().any(nombrada);
     let mut si = vec![false; renglones.len()];
-    let (mut ultimo, mut con_signo) = (0, false);
-    for (i, r) in renglones.iter().enumerate() {
-        let Some((n, signo)) = numero_escrito(r) else { continue };
+    let (mut ultimo, mut hay_otra) = (0, false);
+    // Entre «2 dos» y «3. tres» vuelve a ir «Coro»; entre «2 manos» y «3.», no.
+    let con_rotulo_abajo = |i: usize, n: u32| {
+        let hasta = numeros[i..].iter().position(|x| *x == Some((n + 1, true)));
+        hasta.is_some_and(|j| renglones[i + 1..i + j].iter().any(|r| rotulo(r).is_some()))
+    };
+    for (i, numero) in numeros.iter().enumerate() {
+        let Some((n, signo)) = *numero else { continue };
         let despegada = i == 0 || renglones[i - 1].is_empty();
-        let toca = n == ultimo + 1 || ultimo > 0 && (signo && n > ultimo || !con_signo && despegada && n == ultimo + 2);
+        let toca = if signo {
+            n == 1 || ultimo > 0 && n > ultimo
+        } else if con_signo {
+            // «2 dos» entre «1. uno» y «3. tres».
+            (despegada || pegada && !escrito(n) && con_rotulo_abajo(i, n)) && ultimo > 0 && n == ultimo + 1
+        } else {
+            (despegada || pegada) && (n == 1 || ultimo > 0 && (n == ultimo + 1 || n == ultimo + 2))
+        };
         if toca {
             si[i] = true;
-            con_signo |= signo;
+            hay_otra |= n > 1;
             ultimo = n;
         }
     }
-    if si.iter().filter(|x| **x).count() < 2 {
+    if !hay_otra {
         si.fill(false);
     }
     si
@@ -379,19 +399,27 @@ fn numero_suelto(r: &str) -> Option<u32> {
 fn numeradas(renglones: &[&str]) -> Vec<bool> {
     let mut si = vec![false; renglones.len()];
     let mut usados: Vec<u32> = Vec::new();
+    let mut ultimo = 0;
+    // Pegado y con «Coro» escrito, el «1» de la serie no tiene un renglón en
+    // blanco arriba; hace falta que después venga el «2» (o el «3», si falta).
+    let pegada = !renglones.iter().any(|r| r.is_empty())
+        && renglones.iter().any(|r| rotulo(r).is_some() && numero_suelto(r).is_none());
     for (i, r) in renglones.iter().enumerate() {
         let Some(n) = numero_suelto(r) else { continue };
-        let empieza = i == 0 || renglones[i - 1].is_empty();
+        let sigue_otra = || renglones[i + 1..].iter().any(|r| matches!(numero_suelto(r), Some(2 | 3)));
+        let empieza = i == 0 || renglones[i - 1].is_empty() || pegada && n == 1 && sigue_otra();
         let letra_abajo = renglones[i + 1..].iter().find(|r| !r.is_empty()).is_some_and(|r| numero_suelto(r).is_none());
         let mayor = usados.iter().copied().max().unwrap_or(0);
         // La primera puede no llevar número: la serie empieza en 1 o en 2.
         let toca = match mayor {
             0 => empieza && (n == 1 || n == 2 && i > 0),
-            m => n == m + 1 || empieza && n > m,
+            // Después de otra «1» (el himno en otro idioma) sigue otra «2».
+            m => n == m + 1 || n == ultimo + 1 || pegada && n == ultimo + 2 || empieza && n > m,
         };
         si[i] = letra_abajo && toca || empieza && usados.contains(&n);
         if si[i] {
             usados.push(n);
+            ultimo = n;
         }
     }
     si
@@ -467,6 +495,8 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
     let numeros: Vec<&str> = renglones.iter().zip(&seguidos).filter(|(_, si)| **si).map(|(r, _)| *r).collect();
     let numerada =
         |e: &Estrofa| e.rotulo.is_empty() && e.renglones.first().is_some_and(|r| numeros.contains(&r.as_str()));
+    // Algún rótulo va pegado a su letra: el que no, no tiene.
+    let pegan = hay.iter().any(|e| !e.rotulo.is_empty() && !e.renglones.is_empty());
     let es_coro = |rotulo: &str| {
         let l = llamada(rotulo);
         COROS.contains(&l.nombre.as_str()) && l.entero == l.nombre
@@ -488,9 +518,9 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
             && hay[i + 1].rotulo.is_empty()
             && !numerada(&hay[i + 1])
             && !sin_canto(&hay[i].rotulo)
-            // La introducción se toca, salvo que las estrofas también lleven el
-            // rótulo despegado.
-            && (despegados || !k.starts_with("intro"))
+            // La introducción se toca, salvo que los demás rótulos también vayan
+            // despegados de su letra.
+            && (despegados || !pegan || !k.starts_with("intro"))
             && suya
         {
             // Se va el rótulo suelto: si quedara, repetiría otra estrofa.
@@ -998,6 +1028,84 @@ mod pruebas {
         assert_eq!(Cancion::new(c.titulo(), c.autor(), c.letra(), c.pie()).unwrap(), c);
     }
 
+    /// Los himnos como se encuentran por ahí, en todas las combinaciones: cada
+    /// estrofa sale una vez y el coro, entero, después de cada una.
+    #[test]
+    fn el_coro_vuelve_entero_se_escriba_como_se_escriba() {
+        let numeros: [fn(usize) -> String; 9] = [
+            |n| format!("{n}. "),
+            |n| format!("{n}.- "),
+            |n| format!("{n}) "),
+            |n| format!("{n} "),
+            |n| if n == 2 { "2.".into() } else { format!("{n}. ") },
+            |n| if n == 2 { "2 ".into() } else { format!("{n}. ") },
+            |n| ["I. ", "II. ", "III. "][n - 1].into(),
+            |n| format!("{n}\n"),
+            |n| format!("[Verso {n}]\n"),
+        ];
+        let coros = [
+            "Canta",
+            "Canta\n10 mil razones\nsin fin",
+            "Son\n2 manos\nen alto",
+            "Somos\n3 en uno",
+            "Solo hay\n1 Dios\n2 veces",
+            "7 veces\ncanta",
+        ];
+        let letras = [["uno", "dos", "tres"], ["one", "two", "three"]];
+        let (mut probadas, mut mal) = (0, Vec::new());
+        for (forma, numero) in numeros.iter().enumerate() {
+            for (coro, con_numero) in coros.iter().enumerate().map(|(i, c)| (*c, i > 0)) {
+                for caso in 0..96_usize {
+                    let bit = |b: usize| caso >> b & 1 == 1;
+                    let (cuantas, blanco, titulo) = (2 + usize::from(bit(0)), !bit(1), bit(2));
+                    let (coro_antes, idiomas, falta) = (bit(3), 1 + usize::from(bit(4)), caso >= 64);
+                    // Sin renglones en blanco, «2 manos» puede ser una estrofa; un
+                    // número en su propio renglón, también.
+                    let dudosa = !blanco && (con_numero && matches!(forma, 3 | 5 | 7) || forma == 5 && cuantas == 2);
+                    if dudosa || falta && cuantas < 3 || titulo && !blanco && forma == 7 {
+                        continue;
+                    }
+                    let (mut partes, mut sale) = (Vec::new(), Vec::new());
+                    for (i, estrofas) in letras[..idiomas].iter().enumerate() {
+                        let rotulo = ["Coro", "Chorus"][i];
+                        let coro = if i == 0 { coro.to_owned() } else { coro.replace("Canta", "Sing") };
+                        let mut escrito = false;
+                        let mut pedir = |partes: &mut Vec<String>, sale: &mut Vec<String>| {
+                            let con_letra = !std::mem::replace(&mut escrito, true);
+                            partes.push(if con_letra { format!("{rotulo}\n{coro}") } else { rotulo.to_owned() });
+                            sale.push(coro.replace('\n', "/"));
+                        };
+                        if coro_antes {
+                            pedir(&mut partes, &mut sale);
+                        }
+                        for (n, letra) in estrofas[..cuantas].iter().enumerate() {
+                            if falta && n == 1 {
+                                continue;
+                            }
+                            let n = numero(n + 1);
+                            partes.push(format!("{n}{letra}\nsigue"));
+                            sale.push(format!("{}{letra}/sigue", if n.ends_with('\n') { "" } else { &n }));
+                            pedir(&mut partes, &mut sale);
+                        }
+                    }
+                    if titulo && blanco {
+                        partes.insert(0, "Himno de gozo".into());
+                        sale.insert(0, "Himno de gozo".into());
+                    }
+                    let texto = partes.join(if blanco { "\n\n" } else { "\n" });
+                    let c = Cancion::new("T", "", &texto, true).expect("vale");
+                    let da: Vec<_> = c.estrofas().iter().map(|e| e.renglones.join("/")).collect();
+                    probadas += 1;
+                    if da != sale || !c.sueltos().is_empty() {
+                        mal.push(format!("{texto:?}\n   da {da:?}\n  era {sale:?}"));
+                    }
+                }
+            }
+        }
+        assert!(mal.is_empty(), "{} de {probadas} mal:\n{}", mal.len(), mal[..mal.len().min(12)].join("\n"));
+        assert!(probadas > 2000, "{probadas}");
+    }
+
     #[test]
     fn un_rotulo_no_se_come_la_letra() {
         for (r, es) in [
@@ -1213,6 +1321,20 @@ mod pruebas {
             ("1. uno\n\nCoro\nCanta\n\n2.dos\n\nCoro\n\n3. tres\n\nCoro", "1. uno|Canta|2.dos|Canta|3. tres|Canta"),
             ("1. uno\n\nCoro\nCanta\n\n2 dos\n\nCoro\n\n3. tres\n\nCoro", "1. uno|Canta|2 dos|Canta|3. tres|Canta"),
             ("[Intro]\n\nuno\n\n[Coro]\nA\n\n[Intro]\n\ndos\n\n[Coro]", "uno|A|dos|A"),
+            // En dos idiomas, y letra del coro que empieza con el número que toca.
+            (
+                "1. uno\n\nCoro\nA\n\n2. dos\n\nCoro\n\n1. one\n\nChorus\nB\n\n2. two\n\nChorus",
+                "1. uno|A|2. dos|A|1. one|B|2. two|B",
+            ),
+            (
+                "1. uno\n\nCoro\nSon\n2 manos\nen alto\n\n2. dos\n\nCoro\n\n3. tres\n\nCoro",
+                "1. uno|Son/2 manos/en alto|2. dos|Son/2 manos/en alto|3. tres|Son/2 manos/en alto",
+            ),
+            (
+                "Coro\nSolo hay\n1 Dios\n2 veces\n\n[Verso 1]\nuno\n\nCoro",
+                "Solo hay/1 Dios/2 veces|uno|Solo hay/1 Dios/2 veces",
+            ),
+            ("[Intro]\n\nOh\n\n[Coro]\n\nA\n\n[Puente]\n\nP\n\n[Intro]\n\n[Coro]", "Oh|A|P|Oh|A"),
             // Una lista numerada en un anuncio sigue en una sola pantalla.
             ("Programa\n1. Canto\n2. Oración", "Programa/1. Canto/2. Oración"),
         ] {

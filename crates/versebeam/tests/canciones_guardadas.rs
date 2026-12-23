@@ -1,9 +1,11 @@
 //! Las canciones de la iglesia no se pierden: ni al cerrar, ni al importar, ni
 //! a medio escribir, ni si el archivo está dañado.
 
+use iced::futures::{FutureExt, StreamExt};
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::widget::text_editor::{Action, Edit};
 use iced::window;
+use iced_test::runtime::{Action as Pedido, task};
 use std::path::Path;
 use std::sync::Arc;
 use versebeam::{
@@ -178,7 +180,15 @@ fn lo_que_se_escribe_no_se_pierde(_: &Path) {
 fn cerrar(a: &mut App) -> bool {
     let id = window::Id::unique();
     a.panel = Some(id);
-    a.update(Msj::CerrarVentana(id)).units() > 0
+    let tarea = a.update(Msj::CerrarVentana(id));
+    // Cerrar es pedir la salida: abrir un formulario también deja tareas (el foco).
+    let Some(mut pedidos) = task::into_stream(tarea) else { return false };
+    while let Some(Some(x)) = pedidos.next().now_or_never() {
+        if matches!(x, Pedido::Exit) {
+            return true;
+        }
+    }
+    false
 }
 
 /// «Está guardada» solo si está en el disco; y cerrar avisa lo que se perdería.
