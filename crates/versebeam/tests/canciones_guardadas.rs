@@ -373,6 +373,7 @@ fn el_cierre_no_pisa_ajustes_ni_inventa(dir: &Path) {
 
 /// La proyección encima del panel se va para que el aviso se vea.
 fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
+    let tecla = |k, m| Msj::Tecla(Key::Named(k), m, window::Id::unique());
     let p = |id, x| Pantalla { id, x, y: 0, ancho: 1366, alto: 768, escala: 1.0 };
     for duplicadas in [false, true] {
         let mut a = abrir();
@@ -390,10 +391,14 @@ fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
         assert!(a.estado.editar_cancion && aviso(&a).contains("sin guardar"));
         assert!(cerrar(&mut a), "la segunda X no cerró");
     }
-    // Con un versículo al aire, la pregunta se ve; con las pantallas duplicadas
-    // no hay pregunta escondida que trabe el teclado.
-    for duplicadas in [false, true] {
+    // Con un versículo al aire, la X no cambia lo que ve la iglesia ni deja una
+    // pregunta escondida que trabe el teclado; F5 pregunta a la vista y cierra.
+    for (duplicadas, a_medias) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut a = abrir();
+        if a_medias {
+            escribir(&mut a, "Nueva", "Dos");
+            esc(&mut a);
+        }
         let lista = if duplicadas { vec![p(1, 0), p(2, 0)] } else { vec![p(1, 0)] };
         let _ = a.update(Msj::Estado(Mensaje::Pantallas(Pantallas { lista, duplicadas, panel: Some(1) })));
         let _ = a.update(Msj::Estado(Mensaje::Presentar));
@@ -402,14 +407,28 @@ fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
         }
         let _ = a.update(Msj::Estado(Mensaje::Escribir("juan 3 16".into())));
         let _ = a.update(Msj::Estado(Mensaje::Enter));
-        assert!(a.estado.vivo().is_some());
-        let _ = cerrar(&mut a);
-        assert_eq!(a.estado.superpuesta_visible(), duplicadas);
-        assert_eq!(a.estado.confirmar.is_some(), !duplicadas);
-        assert!(a.estado.vivo().is_some() && !a.estado.negro(), "la X no cambia lo que ve la iglesia");
-        assert!(!duplicadas || aviso(&a).contains("F5"));
-        esc(&mut a);
-        assert!(duplicadas || a.estado.superpuesta_visible(), "Esc no volvió a tapar");
+        for _ in 0..2 {
+            let _ = cerrar(&mut a);
+            assert!(a.estado.superpuesta_visible() && a.estado.vivo().is_some() && !a.estado.negro());
+            assert!(a.estado.confirmar.is_none() && !a.estado.editar_cancion && aviso(&a).contains("F5"));
+        }
+        let antes = a.estado.vivo().cloned();
+        let _ = a.update(tecla(Named::ArrowDown, Modifiers::empty()));
+        assert_ne!(a.estado.vivo().cloned(), antes, "la flecha quedó trabada");
+        // Terminar y cerrar.
+        for _ in 0..3 {
+            let _ = a.update(tecla(Named::F5, Modifiers::empty()));
+            if a.estado.confirmar.is_some() {
+                assert!(!a.estado.superpuesta_visible(), "la pregunta de F5 no se ve");
+                let _ = a.update(Msj::Estado(Mensaje::Confirmar));
+            }
+            if !a.estado.presentando() {
+                break;
+            }
+        }
+        assert!(!a.estado.presentando());
+        assert_eq!(cerrar(&mut a), !a_medias);
+        assert!(cerrar(&mut a));
     }
     // Otro capítulo empieza desde arriba: desplazar y foco.
     let mut a = abrir();

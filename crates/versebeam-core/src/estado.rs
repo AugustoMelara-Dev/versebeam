@@ -1113,14 +1113,13 @@ impl Estado {
             }
             Mensaje::Cerrar => {
                 if self.en_vivo_visible() {
-                    // Una pregunta tapada por la proyección trabaría el
-                    // teclado sin que se vea por qué. Con las pantallas
-                    // duplicadas no se puede mostrar sin cambiar lo que ve la
-                    // iglesia (ADR 0002): primero hay que terminar.
-                    if self.superpuesta_visible() && self.pantallas.duplicadas {
+                    // Cerrar no cambia lo que se ve (ADR 0002). Una pregunta
+                    // tapada por la proyección trabaría el teclado sin que se
+                    // vea por qué: no se hace, y al terminar se lee el aviso.
+                    if self.superpuesta_visible() {
                         self.aviso = Some(t("aviso.cerrar_con_f5").into());
                     } else {
-                        self.preguntar(Confirmacion::Cerrar);
+                        self.confirmar = Some(Confirmacion::Cerrar);
                     }
                 } else {
                     efectos.push(Efecto::Salir);
@@ -1445,19 +1444,13 @@ impl Estado {
     }
 
     /// Saca la proyección que tapa el panel, para que se vea lo que hay que
-    /// decir. Con las pantallas duplicadas y algo al aire no: la iglesia vería
-    /// el panel. Devuelve si el panel queda a la vista.
+    /// decir. Con algo al aire no: cerrar no cambia lo que ve la iglesia.
+    /// Devuelve si el panel queda a la vista.
     pub fn destapar_panel(&mut self) -> bool {
-        if !self.superpuesta_visible() {
-            return true;
-        }
-        if !self.pantallas.duplicadas {
-            if let Some(s) = self.sesion.as_mut() {
-                s.superpuesta_visible = false;
+        if self.superpuesta_visible() {
+            if self.en_vivo_visible() {
+                return false;
             }
-        } else if self.en_vivo_visible() {
-            return false;
-        } else {
             self.terminar();
         }
         true
