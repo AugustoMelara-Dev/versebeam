@@ -144,7 +144,8 @@ impl App {
         // y un formulario escondido recibiría lo que se escriba a ciegas.
         let se_ve = !self.estado.superpuesta_visible() || !siempre && self.estado.destapar_panel();
         if !se_ve {
-            self.estado.aviso = Some(aviso.join(" "));
+            // Se lee al terminar; una X no alcanza para cerrar.
+            self.estado.aviso = Some(if siempre { aviso.join(" ") } else { t("aviso.cerrar_con_f5").to_owned() });
             return true;
         }
         if let Some(i) = self.canciones_a_medias.iter().rposition(Borrador::cambiado) {

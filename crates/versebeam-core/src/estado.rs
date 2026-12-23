@@ -1113,9 +1113,15 @@ impl Estado {
             }
             Mensaje::Cerrar => {
                 if self.en_vivo_visible() {
-                    // Cerrar no cambia lo que se ve (ADR 0002): pregunta sin
-                    // correr la proyección.
-                    self.confirmar = Some(Confirmacion::Cerrar);
+                    // Una pregunta tapada por la proyección trabaría el
+                    // teclado sin que se vea por qué. Con las pantallas
+                    // duplicadas no se puede mostrar sin cambiar lo que ve la
+                    // iglesia (ADR 0002): primero hay que terminar.
+                    if self.superpuesta_visible() && self.pantallas.duplicadas {
+                        self.aviso = Some(t("aviso.cerrar_con_f5").into());
+                    } else {
+                        self.preguntar(Confirmacion::Cerrar);
+                    }
                 } else {
                     efectos.push(Efecto::Salir);
                 }
@@ -1439,20 +1445,22 @@ impl Estado {
     }
 
     /// Saca la proyección que tapa el panel, para que se vea lo que hay que
-    /// decir. Con las pantallas duplicadas la iglesia vería el panel: primero
-    /// negro (y devuelve `false`), otra vez termina.
+    /// decir. Con las pantallas duplicadas y algo al aire no: la iglesia vería
+    /// el panel. Devuelve si el panel queda a la vista.
     pub fn destapar_panel(&mut self) -> bool {
         if !self.superpuesta_visible() {
             return true;
         }
-        let (duplicadas, en_vivo) = (self.pantallas.duplicadas, self.en_vivo_visible());
-        if duplicadas && !en_vivo {
+        if !self.pantallas.duplicadas {
+            if let Some(s) = self.sesion.as_mut() {
+                s.superpuesta_visible = false;
+            }
+        } else if self.en_vivo_visible() {
+            return false;
+        } else {
             self.terminar();
-        } else if let Some(s) = self.sesion.as_mut() {
-            s.negro |= duplicadas;
-            s.superpuesta_visible = duplicadas;
         }
-        !self.superpuesta_visible()
+        true
     }
 
     fn cancelar_pregunta(&mut self) {

@@ -102,6 +102,15 @@ fn rotulo(renglon: &str) -> Option<String> {
         let nombre = quedan.first().is_some_and(|p| NOMBRES.contains(&p.as_str()));
         nombre && quedan.len() < ps.len() && quedan[1..].iter().all(|p| numero(p)) && quedan.len() < 3
     };
+    // «Coro y Puente» y «Coro (Todos)».
+    let es = es || {
+        let v = partes(sin);
+        v.len() > 1 && v.iter().all(|p| rotulo(p).is_some())
+    };
+    let es = es || {
+        let antes = sin.split_once('(').filter(|_| sin.ends_with(')')).map_or("", |(a, _)| a.trim());
+        antes.starts_with(char::is_alphabetic) && rotulo(antes).is_some()
+    };
     es.then(|| sin.to_owned())
 }
 
@@ -231,12 +240,38 @@ fn cual(rotulo: &str, hay: &[Estrofa], cerca: &[usize]) -> Option<usize> {
         })
 }
 
-/// «Coro y Puente», «Verso 1 / Coro»: cada parte repite lo suyo.
+/// «Coro y Puente», «VERSO 1 / CORO», «Chorus 1 & 2»: cada parte repite lo suyo.
 fn partes(rotulo: &str) -> Vec<String> {
-    let parejo = [" y ", " and ", " & ", " + ", ","].iter().fold(rotulo.to_owned(), |r, s| r.replace(s, "/"));
-    let v: Vec<String> = parejo.split('/').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect();
-    let con_nombre = |p: &String| sin_pedido(p).first().is_some_and(|n| NOMBRES.contains(&n.as_str()));
-    if v.len() > 1 && v.iter().all(con_nombre) { v } else { vec![rotulo.to_owned()] }
+    let parejo = rotulo.replace([',', '&', '+', '/'], " / ");
+    let mut v: Vec<String> = vec![String::new()];
+    for p in parejo.split_whitespace() {
+        if p == "/" || p.eq_ignore_ascii_case("y") || p.eq_ignore_ascii_case("and") {
+            v.push(String::new());
+        } else if let Some(u) = v.last_mut() {
+            u.push_str(if u.is_empty() { "" } else { " " });
+            u.push_str(p);
+        }
+    }
+    v.retain(|p| !p.is_empty());
+    // En «Coro 1 y 2», el 2 también es un coro.
+    let mut nombre = String::new();
+    for p in &mut v {
+        if es_numero(p) {
+            *p = format!("{nombre} {p}");
+        } else {
+            nombre = p.split_whitespace().next().unwrap_or_default().to_owned();
+        }
+    }
+    let con_nombre = |p: &&String| sin_pedido(p).first().is_some_and(|n| NOMBRES.contains(&n.as_str()));
+    if v.iter().filter(con_nombre).count() > 1 { v } else { vec![rotulo.to_owned()] }
+}
+
+/// «1. letra», «2) letra»: el número de la estrofa va pegado a la letra.
+fn numero_pegado(e: &Estrofa) -> Option<u32> {
+    let r = e.renglones.first().filter(|_| e.rotulo.is_empty())?;
+    let (n, resto) = r.split_once(['.', ')'])?;
+    let va = !n.is_empty() && n.len() < 3 && es_numero(n) && resto.starts_with(' ');
+    va.then(|| n.parse().ok()).flatten()
 }
 
 fn es_numero(rotulo: &str) -> bool {
@@ -351,9 +386,12 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
     // Con las estrofas nombradas, lo que sigue a un coro sin nombre es del coro:
     // un coro de dos pantallas se repite entero. Con una sola nombrada, lo que
     // está entre dos coros puede ser otra estrofa.
-    let nombradas = hay.iter().filter(|e| !e.renglones.is_empty() && es_estrofa(e)).count();
+    let pegados: Vec<u32> = hay.iter().filter_map(numero_pegado).collect();
+    let en_serie = pegados.len() > 1 && pegados.iter().zip(1..).all(|(n, i)| *n == i);
+    let numerada = |e: &Estrofa| en_serie && numero_pegado(e).is_some();
+    let nombradas = hay.iter().filter(|e| !e.renglones.is_empty() && (es_estrofa(e) || numerada(e))).count();
     let bloque = |i: usize| {
-        let sigue = hay[i + 1..].iter().take_while(|e| e.rotulo.is_empty()).count();
+        let sigue = hay[i + 1..].iter().take_while(|e| e.rotulo.is_empty() && !numerada(e)).count();
         let otra = hay.get(i + sigue + 1).is_none_or(|e| !se_llama(&hay[i], &e.rotulo));
         let enteras = nombradas > 1 || nombradas == 1 && otra;
         &hay[i..=i + if enteras { sigue } else { 0 }]
@@ -990,6 +1028,13 @@ mod pruebas {
             ("[Verso 1]\nuno\n\n[Coro]\nA\n\n[Repetir Verso 1 y Coro]", "uno A"),
             ("Coro 1\nA\n\nCoro 2\nB\n\nCoro 1 (x 2)", "A"),
             ("Puente\nP\n\nCoro\nA\n\n(Repetir puente)", "P"),
+            ("[CORO]\nA\n\n[PUENTE]\nP\n\n[CORO Y PUENTE]", "A P"),
+            ("[Chorus 1]\nA\n\n[Chorus 2]\nB\n\n[Chorus 1 & 2]", "A B"),
+            ("Coro\nA\n\nPuente\nP\n\nCoro y Puente", "A P"),
+            ("Verso 1\nuno\n\nCoro\nA\n\nVerso 1 / Coro", "uno A"),
+            ("[Coro]\nA\n\n[Coro: Ana y Juan]", "A"),
+            ("Coro\nA\n\nCoro (Todos)", "A"),
+            ("1. uno\n\nCoro\nA\n\nB\n\n2. dos\n\nCoro", "A B"),
         ] {
             let c = Cancion::new("T", "", letra, true).expect("vale");
             let escritas = letra.split("\n\n").count() - 1;

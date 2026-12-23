@@ -390,6 +390,32 @@ fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
         assert!(a.estado.editar_cancion && aviso(&a).contains("sin guardar"));
         assert!(cerrar(&mut a), "la segunda X no cerró");
     }
+    // Con un versículo al aire, la pregunta se ve; con las pantallas duplicadas
+    // no hay pregunta escondida que trabe el teclado.
+    for duplicadas in [false, true] {
+        let mut a = abrir();
+        let lista = if duplicadas { vec![p(1, 0), p(2, 0)] } else { vec![p(1, 0)] };
+        let _ = a.update(Msj::Estado(Mensaje::Pantallas(Pantallas { lista, duplicadas, panel: Some(1) })));
+        let _ = a.update(Msj::Estado(Mensaje::Presentar));
+        if duplicadas {
+            let _ = a.update(Msj::Estado(Mensaje::Confirmar));
+        }
+        let _ = a.update(Msj::Estado(Mensaje::Escribir("juan 3 16".into())));
+        let _ = a.update(Msj::Estado(Mensaje::Enter));
+        assert!(a.estado.vivo().is_some());
+        let _ = cerrar(&mut a);
+        assert_eq!(a.estado.superpuesta_visible(), duplicadas);
+        assert_eq!(a.estado.confirmar.is_some(), !duplicadas);
+        assert!(a.estado.vivo().is_some() && !a.estado.negro(), "la X no cambia lo que ve la iglesia");
+        assert!(!duplicadas || aviso(&a).contains("F5"));
+        esc(&mut a);
+        assert!(duplicadas || a.estado.superpuesta_visible(), "Esc no volvió a tapar");
+    }
+    // Otro capítulo empieza desde arriba: desplazar y foco.
+    let mut a = abrir();
+    let _ = a.update(Msj::Estado(Mensaje::Escribir("juan 3 36".into())));
+    let tareas = a.update(Msj::Estado(Mensaje::Capitulo(1))).units();
+    assert_eq!(tareas, 2, "el capítulo nuevo se abrió por la mitad");
     // Esc a la pregunta de borrar es seguir trabajando.
     let mut a = abrir();
     escribir(&mut a, "Nueva", "Dos");

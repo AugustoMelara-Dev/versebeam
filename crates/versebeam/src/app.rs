@@ -1245,8 +1245,8 @@ impl App {
         self.listo = self.estado.vista_listo().map(Cuadro::Diapositiva);
         self.preparar();
         let lista = lugar(&self.estado);
-        // Otra hoja empieza desde arriba: el lugar de la anterior no es el suyo.
-        let desde = lista.3.or((lista.0 != lista_antes.0).then_some(1));
+        // Otra hoja u otro capítulo empieza desde arriba: el lugar de la anterior no es el suyo.
+        let desde = lista.3.or((lista.0 != lista_antes.0 || lista.2 != lista_antes.2).then_some(1));
         if lista != lista_antes
             && let Some(desde) = desde
         {
