@@ -454,6 +454,10 @@ fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
     let tareas = a.update(Msj::Estado(Mensaje::Siguiente)).units();
     assert_ne!(a.estado.capitulo, antes);
     assert_eq!(tareas, 1, "la lista de canciones saltó");
+    // El orden se muestra aunque el título todavía no valga.
+    let mut a = abrir();
+    escribir(&mut a, &"x".repeat(90), "uno\n\nCoro\nA\n\ndos\n\nCoro");
+    assert_eq!(a.borrador_cancion().map(|b| b.orden.as_str()), Some("uno · Coro (A) · dos · Coro (A)"));
     // Esc a la pregunta de borrar es seguir trabajando.
     let mut a = abrir();
     escribir(&mut a, "Nueva", "Dos");

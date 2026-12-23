@@ -204,9 +204,10 @@ impl App {
 
     fn contar_pantallas(&mut self) {
         let Some(b) = self.canciones_a_medias.last() else { return };
-        // El título puede faltar todavía: no cambia cómo se reparte la letra.
-        let titulo = if b.titulo.trim().is_empty() { "Título" } else { &b.titulo };
-        let n = Cancion::new(titulo, &b.autor, &b.letra.text(), b.pie).ok();
+        // El título puede faltar todavía o estar mal: no cambia cómo se reparte
+        // la letra.
+        let con = |titulo: &str| Cancion::new(titulo, &b.autor, &b.letra.text(), b.pie);
+        let n = con(&b.titulo).or_else(|_| con("Título")).ok();
         let sueltos = n.as_ref().map_or_else(Vec::new, |c| c.sueltos().to_vec());
         let orden = n.as_ref().filter(|c| c.estrofas().len() > 1).map_or_else(String::new, Cancion::orden);
         let n = n.map(|c| self.estado.pantallas_de(&c));
