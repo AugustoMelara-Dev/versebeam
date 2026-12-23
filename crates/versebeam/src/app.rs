@@ -704,6 +704,8 @@ impl App {
             self.borrar_cancion = false;
         }
         let mensaje = match m {
+            // Con un formulario abierto, el buscador de atrás no escribe.
+            Msj::Estado(Mensaje::Escribir(_)) if self.estado.editar_iglesia || self.estado.editar_cancion => None,
             Msj::Estado(m) => Some(m),
             // La página cambió entre que se dibujó y el clic.
             Msj::Clic(donde, _) if self.estado.capitulo != Some(donde) => None,
@@ -727,11 +729,12 @@ impl App {
                     && self.estado.confirmar.is_none() =>
             {
                 self.teclas = !self.teclas;
-                return Task::none();
+                return operation::focus(BUSCAR);
             }
             Msj::Tecla(Key::Named(Named::Escape), _, id) if self.teclas && !self.es_la_proyeccion(id) => {
                 self.teclas = false;
-                return Task::none();
+                // Esc también le saca el foco al buscador.
+                return operation::focus(BUSCAR);
             }
             Msj::Teclas => {
                 self.teclas = !self.teclas;
@@ -744,7 +747,14 @@ impl App {
                     None => Task::none(),
                 };
             }
-            Msj::Tecla(k, mods, id) => self.tecla_en_el_panel(&k, mods, id),
+            Msj::Tecla(k, mods, id) => {
+                let fondos = self.menu_fondo;
+                let m = self.tecla_en_el_panel(&k, mods, id);
+                if m.is_none() && self.menu_fondo != fondos {
+                    return operation::focus(BUSCAR);
+                }
+                m
+            }
             Msj::MenuFondo => {
                 if self.menu_fondo.take().is_none() {
                     self.abrir_fondos();

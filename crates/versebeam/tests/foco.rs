@@ -1,0 +1,145 @@
+//! Abrir y cerrar algo encima del panel no le saca el foco al buscador ni mueve
+//! la página. Se arma la interfaz como en la app, cuadro a cuadro, sin ventana.
+
+use iced::advanced::renderer::Headless;
+use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable, focusable};
+use iced::advanced::{clipboard, mouse, widget::Operation};
+use iced::keyboard::{self, Key, Location, Modifiers, key::Code, key::Named, key::Physical};
+use iced::{Event, Pixels, Rectangle, Renderer, Size, Vector, widget::Id, window};
+use iced_test::runtime::user_interface::{Cache, UserInterface};
+use std::sync::Arc;
+use versebeam::{app::Msj, captura::Ensayo, vista};
+use versebeam_core::{Biblia, estado::Mensaje};
+
+/// Dónde está el foco y cuánto bajó la página.
+#[derive(Default)]
+struct Mirar {
+    foco: Option<Id>,
+    bajada: Option<f32>,
+}
+
+impl Operation for Mirar {
+    fn traverse(&mut self, o: &mut dyn FnMut(&mut dyn Operation)) {
+        o(self);
+    }
+    fn focusable(&mut self, id: Option<&Id>, _: Rectangle, s: &mut dyn Focusable) {
+        if s.is_focused() {
+            self.foco = id.cloned();
+        }
+    }
+    fn scrollable(&mut self, id: Option<&Id>, _: Rectangle, _: Rectangle, t: Vector, _: &mut dyn Scrollable) {
+        if id.is_some() {
+            self.bajada = self.bajada.or(Some(t.y));
+        }
+    }
+}
+
+struct Panel {
+    e: Ensayo,
+    r: Renderer,
+    cache: Option<Cache>,
+    id: window::Id,
+}
+
+impl Panel {
+    fn new() -> Self {
+        let mut e = Ensayo::new(Arc::new(Biblia::rv1909())).expect("ensayo");
+        e.pantallas(&[(1366, 768), (1920, 1080)], false);
+        let r = Renderer::new(vista::SANS, Pixels(16.0), Some("tiny-skia"));
+        let r = iced::futures::executor::block_on(r).expect("sin placa");
+        Self { e, r, cache: Some(Cache::default()), id: window::Id::unique() }
+    }
+
+    /// Un cuadro: lo que pide `op` y lo que hace `evento`.
+    fn cuadro(&mut self, op: Option<Box<dyn Operation>>, evento: Option<Event>) -> (Mirar, Vec<Msj>) {
+        let cache = self.cache.take().unwrap_or_default();
+        let mut ui = UserInterface::build(vista::panel(&self.e.app), Size::new(1366.0, 768.0), cache, &mut self.r);
+        let mut op = op;
+        while let Some(mut o) = op.take() {
+            ui.operate(&self.r, o.as_mut());
+            if let Outcome::Chain(s) = o.finish() {
+                op = Some(s);
+            }
+        }
+        let mut ms = Vec::new();
+        let evento = evento.as_slice();
+        let _ = ui.update(evento, mouse::Cursor::Unavailable, &mut self.r, &mut clipboard::Null, &mut ms);
+        let mut m = Mirar::default();
+        ui.operate(&self.r, &mut m);
+        self.cache = Some(ui.into_cache());
+        (m, ms)
+    }
+
+    /// Una tecla de verdad: primero la recibe la interfaz y después la app.
+    /// Devuelve si la app pidió algo (el foco).
+    fn tecla(&mut self, k: Key, mods: Modifiers, texto: Option<&str>) -> bool {
+        let evento = Event::Keyboard(keyboard::Event::KeyPressed {
+            key: k.clone(),
+            modified_key: k.clone(),
+            physical_key: Physical::Code(Code::KeyA),
+            location: Location::Standard,
+            modifiers: mods,
+            text: texto.map(Into::into),
+            repeat: false,
+        });
+        let (_, ms) = self.cuadro(None, Some(evento));
+        for m in ms {
+            let _ = self.e.app.update(m);
+        }
+        let pide = self.e.app.update(Msj::Tecla(k, mods, self.id)).units() > 0;
+        self.cuadro(None, None);
+        pide
+    }
+}
+
+fn enfocar() -> Box<dyn Operation> {
+    Box::new(focusable::focus::<()>(Id::new("buscar")))
+}
+
+#[test]
+fn despues_de_f1_o_ctrl_t_lo_que_se_escribe_entra() {
+    let f1 = || (Key::Named(Named::F1), Modifiers::empty());
+    let ctrl_t = || (Key::Character("t".into()), Modifiers::CTRL);
+    for (abrir, cerrar) in [(f1(), Named::Escape), (f1(), Named::F1), (ctrl_t(), Named::Escape)] {
+        let mut p = Panel::new();
+        p.e.enviar(Mensaje::Presentar);
+        p.e.enviar(Mensaje::Escribir("juan 3 16".into()));
+        p.e.enviar(Mensaje::Enter);
+        p.cuadro(Some(enfocar()), None);
+        let (k, mods) = abrir;
+        assert!(p.tecla(k, mods, None), "al abrir no pide el foco");
+        assert!(p.cuadro(None, None).0.foco.is_some(), "al abrir se perdió el foco");
+        // Esc le saca el foco al campo: la app lo tiene que devolver.
+        assert!(p.tecla(Key::Named(cerrar), Modifiers::empty(), None), "al cerrar no pide el foco");
+        p.cuadro(Some(enfocar()), None);
+        for x in "salmos 23 1".chars() {
+            let x = x.to_string();
+            p.tecla(Key::Character(x.as_str().into()), Modifiers::empty(), Some(&x));
+        }
+        p.tecla(Key::Named(Named::Enter), Modifiers::empty(), None);
+        let vivo = p.e.app.estado.vivo().map(|v| v.pasaje.titulo());
+        assert_eq!(vivo.as_deref(), Some("Salmos 23:1"));
+    }
+}
+
+#[test]
+fn abrir_algo_encima_no_mueve_la_pagina() {
+    let mut p = Panel::new();
+    p.e.enviar(Mensaje::Escribir("salmos 119 90".into()));
+    let bajar = vista::arriba_de_la_lista(&p.e.app.estado).map(|d| Box::new(vista::AlVersiculo::new(d)) as _);
+    p.cuadro(bajar, None);
+    let antes = p.cuadro(None, None).0.bajada;
+    assert!(antes.is_some_and(|y| y > 1000.0), "{antes:?}");
+    let ajustes = [Msj::Estado(Mensaje::EditarIglesia), Msj::Estado(Mensaje::Cancelar)];
+    let cancion = [Msj::EditarCancion(None), Msj::SoltarCancion];
+    for [abrir, cerrar] in [[Msj::Teclas, Msj::Teclas], [Msj::MenuFondo, Msj::MenuFondo], ajustes, cancion] {
+        let _ = p.e.app.update(abrir.clone());
+        assert_eq!(p.cuadro(None, None).0.bajada, antes, "al abrir con {abrir:?}");
+        // Con un formulario abierto, el buscador de atrás no escribe.
+        if p.e.app.estado.editar_iglesia || p.e.app.estado.editar_cancion {
+            let _ = p.e.app.update(Msj::Estado(Mensaje::Escribir("x".into())));
+        }
+        let _ = p.e.app.update(cerrar);
+        assert_eq!(p.cuadro(None, None).0.bajada, antes, "al cerrar {abrir:?}");
+    }
+}

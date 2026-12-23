@@ -274,20 +274,20 @@ fn partes(rotulo: &str) -> Vec<String> {
 }
 
 /// «1. letra», «2) letra», «3.- letra», «4 letra»: el número de la estrofa va
-/// pegado a la letra, y cómo está escrito («. », «.- »). También «II. letra».
-fn numero_escrito(r: &str) -> Option<(u32, &str)> {
+/// pegado a la letra, y si lleva signo o es solo un número. También «II. letra».
+fn numero_escrito(r: &str) -> Option<(u32, bool)> {
     const ROMANOS: [&str; 10] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
     if let Some((n, letra)) = r.split_once(['.', ')'])
         && !letra.trim().is_empty()
         && let Some(i) = ROMANOS.iter().position(|x| *x == n)
     {
-        return Some((u32::try_from(i + 1).ok()?, "I"));
+        return Some((u32::try_from(i + 1).ok()?, true));
     }
     let resto = r.trim_start_matches(|c: char| c.is_ascii_digit());
     let n = &r[..r.len() - resto.len()];
     let letra = resto.trim_start_matches(['.', ')', '-', '–', ' ']);
     let va = n.len() < 3 && letra.len() < resto.len() && letra.starts_with(|c: char| !c.is_ascii_digit());
-    Some((n.parse().ok().filter(|_| va)?, &resto[..resto.len() - letra.len()]))
+    Some((n.parse().ok().filter(|_| va)?, !resto.starts_with(' ')))
 }
 
 fn numero_pegado(r: &str) -> Option<u32> {
@@ -332,14 +332,26 @@ fn rotulo_con_letra(r: &str) -> Option<(String, Vec<String>)> {
     Some((nombre, vec![letra.to_owned()]))
 }
 
-/// La serie «1. …», «2. …» de los números pegados: empieza en 1, puede faltar
-/// alguno, y arriba puede estar el número del himno con su título. Devuelve
-/// cómo están escritos: «10 mil razones» no es la estrofa 10 de «1.» y «2.».
-fn serie<'a>(numeros: &[(u32, &'a str)]) -> Option<&'a str> {
-    let desde = numeros.iter().position(|(n, _)| *n == 1)?;
-    let como = numeros[desde].1;
-    let v: Vec<u32> = numeros[desde..].iter().filter(|(_, c)| *c == como).map(|(n, _)| *n).collect();
-    (v.len() > 1 && v.windows(2).all(|v| v[0] < v[1])).then_some(como)
+/// Qué renglones empiezan una estrofa numerada: «1. …», «2. …», desde la 1 y
+/// en orden, aunque falte alguna; arriba puede estar el número del himno. Sin
+/// signo («2 letra») tiene que ser la que toca: «10 mil razones» no es la 10.
+fn en_serie(renglones: &[&str]) -> Vec<bool> {
+    let mut si = vec![false; renglones.len()];
+    let (mut ultimo, mut con_signo) = (0, false);
+    for (i, r) in renglones.iter().enumerate() {
+        let Some((n, signo)) = numero_escrito(r) else { continue };
+        let despegada = i == 0 || renglones[i - 1].is_empty();
+        let toca = n == ultimo + 1 || ultimo > 0 && (signo && n > ultimo || !con_signo && despegada && n == ultimo + 2);
+        if toca {
+            si[i] = true;
+            con_signo |= signo;
+            ultimo = n;
+        }
+    }
+    if si.iter().filter(|x| **x).count() < 2 {
+        si.fill(false);
+    }
+    si
 }
 
 /// «[Instrumental]», «[x2]»: no nombran una letra.
@@ -421,9 +433,7 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
     let renglones: Vec<&str> = letra.lines().collect();
     let renglones = &renglones[usize::from(numero_del_himno(&renglones))..];
     let nombra = numeradas(renglones);
-    let seguidos: Vec<_> = renglones.iter().filter_map(|r| numero_escrito(r)).collect();
-    let seguidos = serie(&seguidos);
-    let mut ultimo = 0;
+    let seguidos = en_serie(renglones);
     for (i, r) in renglones.iter().copied().enumerate() {
         if r.is_empty() {
             cerrada = true;
@@ -435,12 +445,7 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
             cerrada = false;
         } else {
             // Un himno pegado sin renglones en blanco: «2. …» no es del coro.
-            if let Some((n, _)) = numero_escrito(r).filter(|(_, como)| Some(*como) == seguidos) {
-                cerrada |= n == ultimo + 1 && hay.last().is_some_and(|e| !e.rotulo.is_empty());
-                if cerrada {
-                    ultimo = n;
-                }
-            }
+            cerrada |= seguidos[i] && hay.last().is_some_and(|e| !e.rotulo.is_empty());
             match hay.last_mut().filter(|_| !cerrada) {
                 Some(e) => e.renglones.push(r.to_owned()),
                 None => hay.push(Estrofa { rotulo: String::new(), renglones: vec![r.to_owned()] }),
@@ -459,15 +464,9 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
     let despegados = hay.windows(2).any(|v| es_estrofa(&v[0]) && v[0].renglones.is_empty() && v[1].rotulo.is_empty())
         && !hay.iter().any(|e| es_estrofa(e) && !e.renglones.is_empty());
     // «1. …», «2. …»: las estrofas llevan el número pegado (puede faltar alguna).
-    let pegado = |e: &Estrofa| -> Option<(u32, String)> {
-        let r = e.renglones.first().filter(|_| e.rotulo.is_empty())?;
-        numero_escrito(r).map(|(n, como)| (n, como.to_owned()))
-    };
-    let pegados: Vec<(u32, String)> = hay.iter().filter_map(pegado).collect();
-    let pegados: Vec<(u32, &str)> = pegados.iter().map(|(n, como)| (*n, como.as_str())).collect();
-    let en_serie = serie(&pegados);
+    let numeros: Vec<&str> = renglones.iter().zip(&seguidos).filter(|(_, si)| **si).map(|(r, _)| *r).collect();
     let numerada =
-        |e: &Estrofa| en_serie.is_some() && pegado(e).is_some_and(|(_, como)| Some(como.as_str()) == en_serie);
+        |e: &Estrofa| e.rotulo.is_empty() && e.renglones.first().is_some_and(|r| numeros.contains(&r.as_str()));
     let es_coro = |rotulo: &str| {
         let l = llamada(rotulo);
         COROS.contains(&l.nombre.as_str()) && l.entero == l.nombre
@@ -489,6 +488,9 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
             && hay[i + 1].rotulo.is_empty()
             && !numerada(&hay[i + 1])
             && !sin_canto(&hay[i].rotulo)
+            // La introducción se toca, salvo que las estrofas también lleven el
+            // rótulo despegado.
+            && (despegados || !k.starts_with("intro"))
             && suya
         {
             // Se va el rótulo suelto: si quedara, repetiría otra estrofa.
@@ -1201,6 +1203,16 @@ mod pruebas {
                 "Bendice/10 mil razones|1. uno|Bendice/10 mil razones|2. dos|Bendice/10 mil razones",
             ),
             ("[Verse 1]\n\nuno\n\n[Chorus]\n\nA\n\n[Outro]\n\nO\n\n[Chorus]\n\n[Outro]", "uno|A|O|A|O"),
+            // Pegado, con el título arriba, y con números apenas distintos.
+            (
+                "Himno de gozo\n1. uno\nCoro\nCanta\n2. dos\nCoro\n3. tres\nCoro",
+                "Himno de gozo/1. uno|Canta|2. dos|Canta|3. tres|Canta",
+            ),
+            ("1. uno\n2. dos\nCoro\nCanta\n3. tres\nCoro", "1. uno/2. dos|Canta|3. tres|Canta"),
+            ("1. uno\nCoro\nCanta\n3. tres\nCoro\n4. cuatro\nCoro", "1. uno|Canta|3. tres|Canta|4. cuatro|Canta"),
+            ("1. uno\n\nCoro\nCanta\n\n2.dos\n\nCoro\n\n3. tres\n\nCoro", "1. uno|Canta|2.dos|Canta|3. tres|Canta"),
+            ("1. uno\n\nCoro\nCanta\n\n2 dos\n\nCoro\n\n3. tres\n\nCoro", "1. uno|Canta|2 dos|Canta|3. tres|Canta"),
+            ("[Intro]\n\nuno\n\n[Coro]\nA\n\n[Intro]\n\ndos\n\n[Coro]", "uno|A|dos|A"),
             // Una lista numerada en un anuncio sigue en una sola pantalla.
             ("Programa\n1. Canto\n2. Oración", "Programa/1. Canto/2. Oración"),
         ] {

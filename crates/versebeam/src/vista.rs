@@ -204,10 +204,12 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
     };
     // La letra de una canción se lee mejor con lugar.
     let ancho = if e.confirmar.is_none() && e.editar_cancion { 760 } else { 580 };
+    // Siempre la misma raíz: si cambiara al abrir algo encima, el buscador
+    // perdería el foco y la página volvería al comienzo.
     match modal {
         None => match app.menu_fondo {
             Some(i) => stack![base, fondos(app, i)].into(),
-            None => base.into(),
+            None => stack![base].into(),
         },
         Some(m) => {
             // En Ajustes, parte del margen derecho es de la barra de desplazamiento.
