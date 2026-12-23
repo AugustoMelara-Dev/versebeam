@@ -1160,7 +1160,13 @@ impl App {
         }
         let lugar = |e: &Estado| {
             let abierta = e.abierta().map(|c| c.clave().to_owned());
-            (e.hoja(), abierta, e.capitulo, vista::arriba_de_la_lista(e))
+            // Detrás de las canciones, el capítulo puede cambiar solo.
+            (
+                e.hoja(),
+                abierta,
+                e.capitulo.filter(|_| e.hoja() == versebeam_core::estado::Hoja::Biblia),
+                vista::arriba_de_la_lista(e),
+            )
         };
         let lista_antes = lugar(&self.estado);
         let editando = self.estado.editar_iglesia;

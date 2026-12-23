@@ -435,6 +435,16 @@ fn la_x_se_ve_con_una_sola_pantalla(_: &Path) {
     let _ = a.update(Msj::Estado(Mensaje::Escribir("juan 3 36".into())));
     let tareas = a.update(Msj::Estado(Mensaje::Capitulo(1))).units();
     assert_eq!(tareas, 2, "el capítulo nuevo se abrió por la mitad");
+    // Con la hoja de las canciones a la vista, su lista se queda donde estaba.
+    let mut a = abrir();
+    let _ = a.update(Msj::Estado(Mensaje::Escribir("salmos 23 6".into())));
+    let _ = a.update(Msj::Estado(Mensaje::Presentar));
+    let _ = a.update(Msj::Estado(Mensaje::Enter));
+    let _ = a.update(Msj::Estado(Mensaje::AbrirHoja(versebeam_core::estado::Hoja::Canciones)));
+    let antes = a.estado.capitulo;
+    let tareas = a.update(Msj::Estado(Mensaje::Siguiente)).units();
+    assert_ne!(a.estado.capitulo, antes);
+    assert_eq!(tareas, 1, "la lista de canciones saltó");
     // Esc a la pregunta de borrar es seguir trabajando.
     let mut a = abrir();
     escribir(&mut a, "Nueva", "Dos");

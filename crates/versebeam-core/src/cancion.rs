@@ -238,6 +238,13 @@ fn cual(rotulo: &str, hay: &[Estrofa], cerca: &[usize]) -> Option<usize> {
             let una = parecidas.next()?;
             parecidas.all(|j| misma_letra(&hay[una], &hay[j])).then_some(una)
         })
+        .or_else(|| {
+            // «Estribillo» arriba y «Coro» después, si no hay ningún otro coro.
+            let coro = |n: &str| COROS.contains(&n);
+            let mut coros = suyas.iter().filter(|(_, l)| coro(&l.nombre)).map(|(j, _)| *j);
+            let uno = coros.next().filter(|_| coro(&pide.nombre) && pide.numerado.is_none())?;
+            coros.next().is_none().then_some(uno)
+        })
 }
 
 /// «Coro y Puente», «VERSO 1 / CORO», «Chorus 1 & 2»: cada parte repite lo suyo.
@@ -266,12 +273,21 @@ fn partes(rotulo: &str) -> Vec<String> {
     if v.iter().filter(con_nombre).count() > 1 { v } else { vec![rotulo.to_owned()] }
 }
 
-/// «1. letra», «2) letra»: el número de la estrofa va pegado a la letra.
-fn numero_pegado(e: &Estrofa) -> Option<u32> {
-    let r = e.renglones.first().filter(|_| e.rotulo.is_empty())?;
-    let (n, resto) = r.split_once(['.', ')'])?;
-    let va = !n.is_empty() && n.len() < 3 && es_numero(n) && resto.starts_with(' ');
+/// «1. letra», «2) letra», «3.- letra», «4 letra»: el número de la estrofa va
+/// pegado a la letra.
+fn numero_pegado(r: &str) -> Option<u32> {
+    let resto = r.trim_start_matches(|c: char| c.is_ascii_digit());
+    let n = &r[..r.len() - resto.len()];
+    let letra = resto.trim_start_matches(['.', ')', '-', '–', ' ']);
+    let va = n.len() < 3 && letra.len() < resto.len() && letra.starts_with(|c: char| !c.is_ascii_digit());
     va.then(|| n.parse().ok()).flatten()
+}
+
+/// «CORO: Canta»: el rótulo y el primer renglón de su letra.
+fn rotulo_con_letra(r: &str) -> Option<(String, String)> {
+    let (nombre, letra) = r.split_once(':')?;
+    let va = nombre.starts_with(char::is_alphabetic) && !letra.trim().is_empty();
+    Some((rotulo(nombre.trim()).filter(|_| va)?, letra.trim().to_owned()))
 }
 
 fn es_numero(rotulo: &str) -> bool {
@@ -316,13 +332,14 @@ fn numero_del_himno(renglones: &[&str]) -> bool {
         return false;
     }
     let hay: Vec<&str> = renglones.iter().skip(1).filter(|r| !r.is_empty()).copied().collect();
-    let uno = |i: usize| hay.get(i).is_some_and(|r| numero_suelto(r) == Some(1) || *r == "I" || r.starts_with("1. "));
+    let uno =
+        |i: usize| hay.get(i).is_some_and(|r| numero_suelto(r) == Some(1) || *r == "I" || numero_pegado(r) == Some(1));
     let letra = |i: usize| hay.get(i).is_some_and(|r| numero_suelto(r).is_none());
     let despegado = renglones.get(1).is_some_and(|r| r.is_empty());
     let desde = if uno(0) { 0 } else { 1 };
-    let empieza = uno(desde) && (letra(desde + 1) || hay[desde].starts_with("1. ")) && (desde == 0 || letra(0));
+    let empieza = uno(desde) && (letra(desde + 1) || numero_pegado(hay[desde]) == Some(1)) && (desde == 0 || letra(0));
     // «2», «1», «Ya» pegados son una cuenta, no un himno.
-    empieza && (despegado || hay.iter().any(|r| numero_suelto(r) == Some(2) || r.starts_with("2. ")))
+    empieza && (despegado || hay.iter().any(|r| numero_suelto(r) == Some(2) || numero_pegado(r) == Some(2)))
 }
 
 /// Estos nombres solos no repiten nada si abajo hay letra: «Verso», otra letra
@@ -349,6 +366,9 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
         } else if let Some(rotulo) = rotulo(r).filter(|_| nombra[i] || numero_suelto(r).is_none()) {
             hay.push(Estrofa { rotulo, renglones: Vec::new() });
             cerrada = false;
+        } else if let Some((rotulo, letra)) = rotulo_con_letra(r) {
+            hay.push(Estrofa { rotulo, renglones: vec![letra] });
+            cerrada = false;
         } else {
             match hay.last_mut().filter(|_| !cerrada) {
                 Some(e) => e.renglones.push(r.to_owned()),
@@ -367,6 +387,11 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
     // parezca a otro. Uno que ya tiene letra repite.
     let despegados = hay.windows(2).any(|v| es_estrofa(&v[0]) && v[0].renglones.is_empty() && v[1].rotulo.is_empty())
         && !hay.iter().any(|e| es_estrofa(e) && !e.renglones.is_empty());
+    // «1. …», «2. …»: las estrofas llevan el número pegado (puede faltar alguna).
+    let pegado = |e: &Estrofa| e.renglones.first().filter(|_| e.rotulo.is_empty()).and_then(|r| numero_pegado(r));
+    let pegados: Vec<u32> = hay.iter().filter_map(pegado).collect();
+    let en_serie = pegados.len() > 1 && pegados[0] == 1 && pegados.windows(2).all(|v| v[0] < v[1]);
+    let numerada = |e: &Estrofa| en_serie && pegado(e).is_some();
     let mut i = 0;
     while i + 1 < hay.len() {
         let mut suyas = hay.iter().filter(|e| !e.renglones.is_empty() && se_llama(e, &hay[i].rotulo)).peekable();
@@ -376,7 +401,7 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
             || suyas.peek().is_none()
             || nombra_a_cualquiera(&llamada(&hay[i].rotulo).entero)
             || suyas.any(|e| misma_letra(e, &hay[i + 1]));
-        if hay[i].renglones.is_empty() && hay[i + 1].rotulo.is_empty() && suya {
+        if hay[i].renglones.is_empty() && hay[i + 1].rotulo.is_empty() && !numerada(&hay[i + 1]) && suya {
             // Se va el rótulo suelto: si quedara, repetiría otra estrofa.
             let r = hay.remove(i).rotulo;
             hay[i].rotulo = r;
@@ -386,9 +411,6 @@ fn partir(letra: &str) -> (Vec<Estrofa>, Vec<String>) {
     // Con las estrofas nombradas, lo que sigue a un coro sin nombre es del coro:
     // un coro de dos pantallas se repite entero. Con una sola nombrada, lo que
     // está entre dos coros puede ser otra estrofa.
-    let pegados: Vec<u32> = hay.iter().filter_map(numero_pegado).collect();
-    let en_serie = pegados.len() > 1 && pegados.iter().zip(1..).all(|(n, i)| *n == i);
-    let numerada = |e: &Estrofa| en_serie && numero_pegado(e).is_some();
     let nombradas = hay.iter().filter(|e| !e.renglones.is_empty() && (es_estrofa(e) || numerada(e))).count();
     let bloque = |i: usize| {
         let sigue = hay[i + 1..].iter().take_while(|e| e.rotulo.is_empty() && !numerada(e)).count();
@@ -1035,6 +1057,11 @@ mod pruebas {
             ("[Coro]\nA\n\n[Coro: Ana y Juan]", "A"),
             ("Coro\nA\n\nCoro (Todos)", "A"),
             ("1. uno\n\nCoro\nA\n\nB\n\n2. dos\n\nCoro", "A B"),
+            ("1.- uno\n\nCoro\nA\n\nB\n\n2.- dos\n\nCoro", "A B"),
+            ("1 uno\n\nCoro\nA\n\nB\n\n2 dos\n\nCoro", "A B"),
+            ("1.uno\n\nCoro\nA\n\nB\n\n2.dos\n\nCoro", "A B"),
+            ("1. uno\n\nCoro\nA\n\nB\n\n2. dos\n\n4. cuatro\n\nCoro", "A B"),
+            ("Estribillo\nA\n\nVerso 1\nuno\n\nCoro", "A"),
         ] {
             let c = Cancion::new("T", "", letra, true).expect("vale");
             let escritas = letra.split("\n\n").count() - 1;
@@ -1042,6 +1069,15 @@ mod pruebas {
             assert_eq!(ultimas.join(" "), sale, "{letra}");
             assert_eq!(c.sueltos().is_empty(), !sale.is_empty(), "{letra}");
         }
+        // Un «Coro» suelto no se queda con la estrofa que sigue.
+        for coro in ["CORO: Canta", "Coro\nCanta", "Estribillo\nCanta"] {
+            let v = ver(&format!("1. uno\n\n{coro}\n\n2. dos\n\nCoro\n\n3. tres\n\nCoro"));
+            let letra: Vec<_> = v.iter().filter_map(|x| x.rsplit(':').next()).collect();
+            assert_eq!(letra, ["1. uno", "Canta", "2. dos", "Canta", "3. tres", "Canta"], "{coro}");
+        }
+        assert_eq!(ver("uno\n\nCoro: Canta\nmás\n\ndos\n\nCoro"), [":uno", "Coro:Canta/más", ":dos", "Coro:Canta/más"]);
+        let c = Cancion::new("T", "", "1. uno\n\nCanta\n\n2. dos\n\n(Coro)\n\n3. tres\n\n(Coro)", true).expect("vale");
+        assert_eq!((c.estrofas().len(), c.sueltos().len()), (4, 2));
         // Con los rótulos despegados, «Coro» repite aunque abajo haya otra cosa.
         for resto in ["Amén", "Instrumental"] {
             let v = ver(&format!("1\n\nuno\n\nCoro\n\nA\n\n2\n\ndos\n\nCoro\n\n{resto}"));
