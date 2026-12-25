@@ -9,6 +9,11 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
   blanco y letra `#12171c`.
 - Versículo en Source Serif 4 Subhead; cita y nombre de la Biblia en Source Sans 3,
   la cita en seminegrita. Sin cursiva, sin mayúsculas sostenidas.
+- Cada iglesia elige la letra: la serifa de arriba o Source Sans 3 seminegrita, a la
+  izquierda o al centro. Son esas dos y no una lista de fuentes: las dos están
+  medidas en los 31.102 versículos, y así ninguna combinación queda mal.
+- Una canción se reparte como la escribieron: cada estrofa es una pantalla y cada
+  renglón, un renglón. Va sin lámina; el título y el autor, chicos, donde va la cita.
 - Letra: 7,8 % del alto en el tamaño 0; cada paso de «Letra» multiplica por 1,12
   (de −3 a +3). Interlineado 1,3.
 - Columna: margen de 6,2 % a la izquierda; 60 % del ancho con lámina y 78 % sin
@@ -50,6 +55,9 @@ Los grises son los zinc del ícono: el panel y el ícono son de la misma familia
   seguir, esa zona no está.
 - Un botón de solo ícono dice qué hace al pasar el mouse. F1 abre todas las teclas.
 - Lo que salió bien se dice en el color del texto; el ámbar queda para problemas.
+- Las canciones usan la misma página que el capítulo: la lista por título y, adentro,
+  las estrofas. Un clic deja lista una estrofa, igual que un versículo. Borrar
+  pregunta en el mismo renglón, con «Cancelar» donde estaba «Borrar».
 - Todo tiene que entrar en 960×600: con la página angosta, los botones de abajo
   quedan en ícono.
 - Cada versículo aparece una vez por zona. Los estados se dicen con una palabra en

@@ -135,6 +135,8 @@ mod pruebas {
         let fuentes = [
             include_str!("estado.rs"),
             include_str!("estado/preparar.rs"),
+            include_str!("estado/cantos.rs"),
+            include_str!("cancion.rs"),
             include_str!("cita.rs"),
             include_str!("../../versebeam/src/vista.rs"),
             include_str!("../../versebeam/src/vista/botones.rs"),

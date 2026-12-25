@@ -44,7 +44,9 @@ The interface follows the Windows language: Spanish, or English for any other (`
 
 | The operator panel | Searching while presenting |
 |---|---|
-| ![The panel: Exodus 20 on the left; on the right, what the church sees, with a highlighted phrase, and the sermon list](docs/panel.png) | ![Searching "no se turbe vuestro corazon": the panel offers John 14:1 and other verses, without touching the projector](docs/capturas/buscar.png) |
+| ![The panel: Exodus 20 on the left; on the right, what the church sees, with a highlighted phrase, and the service list](docs/panel.png) | ![Searching "no se turbe vuestro corazon": the panel offers John 14:1 and other verses, without touching the projector](docs/capturas/buscar.png) |
+| **A song, live** | **What the church sees** |
+| ![The hymn "Firmes y adelante": the stanzas on the left; on the right, the live one and the chorus ready to send](docs/capturas/canciones.png) | ![The first stanza of "Firmes y adelante" in large type, with title and author below](docs/capturas/estrofa.png) |
 | **Engraving background** | **Dark background** |
 | ![Revelation 21:4 over the engraving of the New Jerusalem](docs/capturas/grabado.jpg) | ![Revelation 14:12 on a dark background](docs/capturas/fondo-oscuro.png) |
 | **Light background** | **Your color or photo** |
@@ -71,33 +73,38 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | <kbd>F5</kbd> | Start or stop presenting |
 | Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7` |
 | <kbd>Enter</kbd> | Send what comes next to the projector |
-| <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse |
+| <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse or stanza |
 | <kbd>Esc</kbd> | Clears what you typed; if you typed nothing, black screen, and Esc again brings it back |
 | <kbd>F8</kbd> | Always black, even with text in the search box or Settings open |
 | <kbd>B</kbd> or <kbd>.</kbd> (the remote's black-screen button) | Black screen and back, with the projection in front |
+| <kbd>F7</kbd> | From the Bible to the songs, and back |
 | <kbd>F6</kbd> | Title screen: church name, city and logo |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Smaller or larger text |
 | <kbd>Ctrl</kbd> <kbd>T</kbd> | Background: engraving, dark, light or your own |
 | <kbd>Tab</kbd> | When searching by words, moves to the next match; Enter gets it ready |
-| <kbd>Ctrl</kbd> <kbd>L</kbd> | Adds what is ready to the sermon list |
+| <kbd>Ctrl</kbd> <kbd>L</kbd> | Adds what is ready to the service list |
 | <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Gets the next or previous item on the list ready |
-| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Gets the previously shown verse ready |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Gets what was shown before ready |
 | <kbd>Ctrl</kbd> <kbd>M</kbd> | Highlights the words you typed on the projector; again, removes it |
 | <kbd>Ctrl</kbd> <kbd>D</kbd> | One or two versions at once, from the next verse on |
 | <kbd>Ctrl</kbd> <kbd>B</kbd> | Swaps the first and second version |
 
 The projector only changes with Enter, ↓ ↑, Esc, F5, F6, F8, Ctrl − / Ctrl +, Ctrl T, Ctrl M (or a click on the live monitor, to highlight) and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
 
-## Preparing the sermon
+## Songs and announcements
+
+F7 (or **Songs**) opens your church's songs. **New** asks for the title and the lyrics: a blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several text files at once, one per song. They are found in the same search box as the verses, by title or by a piece of the lyrics, and ↓ ↑ move between stanzas. Announcements work the same way. The app ships no lyrics: use the ones you have the right to project.
+
+## Preparing the service
 
 - **Search by words.** If you don't remember the reference, type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
-- **Sermon list.** Copy the outline or the references and press **Paste references**: the app picks them out of the text and keeps them in order.
+- **Service list.** Copy the outline or the references and press **Paste references**: the app picks them out of the text and keeps them in order. A line with the title of one of your songs adds it too.
 - **Two versions.** Open a second Bible file and each verse shows in both, side by side.
 - **Highlight.** Click a word on the live monitor, or drag to another, and it is marked in yellow on the projector.
 
-## Your logo and background
+## Your logo, type and background
 
-Almost any logo works: PNG, JPG, SVG, WebP, GIF, BMP, ICO or TIFF. The app straightens it, trims the empty margin and, if it blends into the background, puts a plate behind it. For the background, pick a color or an image in Settings; the app darkens it when needed so the text stays readable.
+Almost any logo works: PNG, JPG, SVG, WebP, GIF, BMP, ICO or TIFF. The app straightens it, trims the empty margin and, if it blends into the background, puts a plate behind it. The projected type is classic (serif) or modern (sans serif), aligned left or centered. For the background, pick a color or an image in Settings; the app darkens it when needed so the text stays readable.
 
 ## Listening to the preacher
 
@@ -105,7 +112,7 @@ Almost any logo works: PNG, JPG, SVG, WebP, GIF, BMP, ICO or TIFF. The app strai
 
 ## Next to other programs
 
-[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) (in Spanish) puts Versebeam beside FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter and VideoPsalm, with a source for every fact. In short: Versebeam comes with a Spanish Bible and understands `jn316`; the others show songs and videos, and Versebeam does not.
+[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) (in Spanish) puts Versebeam beside FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter and VideoPsalm, with a source for every fact. In short: Versebeam comes with a Spanish Bible and understands `jn316`; the others have video backgrounds, and several can be controlled from a phone; Versebeam does neither.
 
 ## Updates and privacy
 

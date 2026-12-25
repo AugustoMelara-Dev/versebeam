@@ -44,11 +44,12 @@ pub(super) fn confirmacion<'a>(c: Confirmacion) -> Element<'a, Msj> {
 
 /// Todas las teclas, para el que no las sabe (F1).
 pub(super) fn teclas<'a>() -> Element<'a, Msj> {
-    const TECLAS: [(&str, &str); 15] = [
+    const TECLAS: [(&str, &str); 16] = [
         ("F5", "teclas.f5"),
         ("Enter", "teclas.enter"),
         ("↓  ↑", "teclas.flechas"),
         ("F6", "teclas.f6"),
+        ("F7", "teclas.f7"),
         ("F8", "teclas.f8"),
         ("Esc", "teclas.esc"),
         ("Tab", "teclas.tab"),
@@ -75,11 +76,16 @@ pub(super) fn teclas<'a>() -> Element<'a, Msj> {
 
 /// Los avisos de algo que salió bien no van del color de los problemas.
 pub(crate) fn color_aviso(aviso: &str) -> Color {
-    const BIEN: [&str; 11] = [
+    const BIEN: [&str; 16] = [
         "aviso.portada_guardada",
         "aviso.fondo_con_ctrl_t",
         "aviso.biblia_nueva",
         "aviso.biblia_nueva_uno",
+        "cancion.borrada",
+        "cancion.guardada",
+        "cancion.guardada_en_vivo",
+        "canciones.sumada",
+        "canciones.sumadas",
         "config.exportada",
         "config.importada",
         "lista.sumado",
@@ -191,13 +197,72 @@ pub(crate) fn previa<'a>(app: &'a App, c: &'a Cuadro, f: Fondo, ancho: f32) -> E
     pantalla(&app.estado, Some(lienzo), ancho, 1.0)
 }
 
-fn fondo_propio(app: &App) -> Element<'_, Msj> {
-    let mut c = column![text(t("ajustes.fondo_propio")).size(15).color(p::TENUE)].spacing(8);
-    let muestra = app.borrador_fondo.as_ref().zip(app.muestra.as_ref());
-    if let Some((b, m)) = muestra {
-        c = c.push(previa(app, m, Fondo::Propio(b.propio()), 260.0));
-    }
-    c.push(elegir_propio(app)).into()
+/// Una de dos: la elegida lleva el borde celeste.
+fn opcion<'a>(dice: &'static str, letra: Font, elegida: bool, m: Msj) -> Element<'a, Msj> {
+    button(container(text(dice).size(16).font(letra)).center_y(Fill))
+        .height(38)
+        .padding([0, 14])
+        .on_press(m)
+        .style(move |t, s| {
+            let e = estilo(Tipo::Borde, true)(t, s);
+            let borde = Border { color: p::CELESTE, width: 2.0, ..e.border };
+            if elegida { button::Style { border: borde, ..e } } else { e }
+        })
+        .into()
+}
+
+/// Cómo se ve la proyección: la muestra, la letra, la alineación y el fondo.
+fn apariencia(app: &App) -> Element<'_, Msj> {
+    let a = app.borrador_apariencia;
+    let tipo = |sans| Msj::BorradorApariencia(Apariencia { sans, ..a });
+    let lado = |centro| Msj::BorradorApariencia(Apariencia { centro, ..a });
+    let etiqueta = |t: &'static str| text(t).size(15).color(p::TENUE);
+    let muestra = app.muestra.as_ref().map(|m| previa(app, m, app.fondo_de_muestra(), 320.0));
+    column![]
+        .push(etiqueta(t("ajustes.apariencia")))
+        .push(muestra)
+        .push(
+            row![
+                opcion(t("ajustes.letra_clasica"), SERIF, !a.sans, tipo(false)),
+                opcion(t("ajustes.letra_moderna"), SANS_SEMI, a.sans, tipo(true)),
+                Space::new().width(12),
+                opcion(t("ajustes.a_la_izquierda"), SANS, !a.centro, lado(false)),
+                opcion(t("ajustes.al_centro"), SANS, a.centro, lado(true)),
+            ]
+            .spacing(8),
+        )
+        .push(Space::new().height(4))
+        .push(etiqueta(t("ajustes.fondo_propio")))
+        .push(elegir_propio(app))
+        .spacing(8)
+        .into()
+}
+
+/// Una casilla con su texto.
+pub(super) fn casilla<'a>(valor: bool, t: &'static str, f: impl Fn(bool) -> Msj + 'a) -> Element<'a, Msj> {
+    checkbox(valor)
+        .label(t)
+        .on_toggle(f)
+        .size(18)
+        .text_size(16)
+        .spacing(10)
+        .style(|_, s| {
+            let marcada = matches!(
+                s,
+                checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true }
+            );
+            checkbox::Style {
+                background: Background::Color(if marcada { p::CELESTE } else { p::CAMPO }),
+                icon_color: p::CAMPO,
+                border: Border {
+                    color: if marcada { p::CELESTE } else { p::CAMPO_BORDE },
+                    width: 1.0,
+                    radius: 4.0.into(),
+                },
+                text_color: Some(p::TINTA),
+            }
+        })
+        .into()
 }
 
 /// Ajustes: los datos de la iglesia y la Biblia.
@@ -239,26 +304,8 @@ pub(super) fn ajustes(app: &App) -> Element<'_, Msj> {
         .spacing(8),
     ]
     .spacing(18);
-    let casilla = |valor: bool, t: &'static str, f: fn(bool) -> Msj| {
-        checkbox(valor).label(t).on_toggle(f).size(18).text_size(16).spacing(10).style(|_, s| {
-            let marcada = matches!(
-                s,
-                checkbox::Status::Active { is_checked: true } | checkbox::Status::Hovered { is_checked: true }
-            );
-            checkbox::Style {
-                background: Background::Color(if marcada { p::CELESTE } else { p::CAMPO }),
-                icon_color: p::CAMPO,
-                border: Border {
-                    color: if marcada { p::CELESTE } else { p::CAMPO_BORDE },
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                text_color: Some(p::TINTA),
-            }
-        })
-    };
     cuerpo = cuerpo
-        .push(fondo_propio(app))
+        .push(apariencia(app))
         .push(casilla(app.borrador_esquina, t("ajustes.logo_esquina"), Msj::BorradorEsquina))
         .push(casilla(app.borrador_novedades, t("ajustes.novedades"), Msj::BorradorNovedades))
         .push(

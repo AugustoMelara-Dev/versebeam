@@ -18,24 +18,26 @@ use iced::{
 };
 use versebeam_core::textos::{t, tf};
 use versebeam_core::{
+    cancion::{Cancion, Item},
     cita::Lectura,
     color::{self, Rgb},
-    estado::{Confirmacion, Cuadro, Estado, Fondo, Mensaje, Propio, lamina_de},
-    maqueta::{Estilo, Linea, Portada},
+    estado::{Confirmacion, Cuadro, Estado, Fondo, Hallazgo, Hoja, Mensaje, Propio, lamina_de},
+    maqueta::{Apariencia, Estilo, Linea, Portada},
 };
 
 mod botones;
+mod canciones;
 mod formularios;
 mod lienzo;
 mod operaciones;
 
 pub(crate) use botones::{Tipo, boton, estilo, fondo};
 use botones::{boton_ancho, boton_solo, colores_boton, con_ayuda, linea};
-use formularios::{MARGEN_BARRA, ajustes, confirmacion, teclas};
+use formularios::{MARGEN_BARRA, ajustes, casilla, confirmacion, teclas};
 pub(crate) use formularios::{campo, color_aviso, elegir_propio, previa};
 use lienzo::con;
 pub use lienzo::{Lienzo, Opacidades, franja, mismo_fondo, opacidades, proyeccion};
-pub use operaciones::{AlVersiculo, PasarCampo};
+pub use operaciones::{AlVersiculo, PasarCampo, SiNadie};
 
 pub const SANS: Font = Font::with_name("Source Sans 3");
 pub(crate) const SANS_SEMI: Font = Font { weight: Weight::Semibold, ..SANS };
@@ -155,7 +157,11 @@ fn icono_svg(nombre: &str) -> &'static [u8] {
         "list",
         "columns",
         "swap",
-        "mic"
+        "mic",
+        "music",
+        "book-open",
+        "pencil",
+        "trash"
     )
 }
 
@@ -178,9 +184,10 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
     let derecha = e.presentando()
         || e.pantallas.duplicadas
         || e.listo.is_some()
+        || e.canto_listo.is_some()
         || !e.lista.is_empty()
         || !e.mostrados.is_empty()
-        || matches!(e.lectura, Lectura::Opciones(_) | Lectura::Frases(_));
+        || !e.hallazgos().is_empty();
     let cuerpo = if derecha {
         row![pagina(app), linea(false), monitor(app)].height(Fill)
     } else {
@@ -190,18 +197,25 @@ pub fn panel(app: &App) -> Element<'_, Msj> {
     let modal: Option<Element<Msj>> = match e.confirmar {
         Some(c) => Some(confirmacion(c)),
         None if e.editar_iglesia => Some(ajustes(app)),
-        None => app.teclas.then(teclas),
+        None => match app.borrador_cancion() {
+            Some(b) => Some(canciones::formulario(app, b)),
+            None => app.teclas.then(teclas),
+        },
     };
+    // La letra de una canción se lee mejor con lugar.
+    let ancho = if e.confirmar.is_none() && e.editar_cancion { 760 } else { 580 };
+    // Siempre la misma raíz: si cambiara al abrir algo encima, el buscador
+    // perdería el foco y la página volvería al comienzo.
     match modal {
         None => match app.menu_fondo {
             Some(i) => stack![base, fondos(app, i)].into(),
-            None => base.into(),
+            None => stack![base].into(),
         },
         Some(m) => {
             // En Ajustes, parte del margen derecho es de la barra de desplazamiento.
             let derecha = if e.editar_iglesia { 28.0 - MARGEN_BARRA } else { 28.0 };
             let hoja = container(m).padding(iced::Padding { top: 28.0, right: derecha, bottom: 28.0, left: 28.0 });
-            let hoja = hoja.max_width(580).style(|_| container::Style {
+            let hoja = hoja.max_width(ancho).style(|_| container::Style {
                 background: Some(Background::Color(p::PAGINA)),
                 border: Border { color: p::LINEA, width: 1.0, radius: 10.0.into() },
                 ..container::Style::default()
@@ -254,9 +268,10 @@ fn barra(app: &App) -> Element<'_, Msj> {
     // Lo que no se pudo hacer, al lado del buscador. Con el formulario de la
     // portada abierto el aviso va dentro de él: acá quedaría detrás del velo.
     let problema = match (&e.aviso, &e.lectura) {
-        (Some(_), _) if e.editar_iglesia => String::new(),
+        (Some(_), _) if e.editar_iglesia || e.editar_cancion => String::new(),
         (Some(a), _) => a.clone(),
-        (_, Lectura::Problema(t)) => t.clone(),
+        // No es una cita, pero sí una canción: no hay ningún problema.
+        (_, Lectura::Problema(t)) if e.hallazgos().is_empty() => t.clone(),
         _ => String::new(),
     };
     let color_problema = color_aviso(&problema);
@@ -368,9 +383,14 @@ fn fondos(app: &App, marcado: usize) -> Element<'_, Msj> {
     opaque(mouse_area(lugar.height(Fill)).on_press(Msj::MenuFondo))
 }
 
-/// La izquierda: el capítulo como una página de Biblia.
+/// La izquierda: el capítulo como una página de Biblia, o las canciones.
 fn pagina(app: &App) -> Element<'_, Msj> {
     let e = &app.estado;
+    match (e.hoja(), e.abierta()) {
+        (Hoja::Biblia, _) => {}
+        (Hoja::Cancion, Some(c)) => return canciones::una(app, c),
+        _ => return canciones::todas(app),
+    }
     let m = |m: Mensaje| Some(Msj::Estado(m));
     // El botón muestra el comienzo de un nombre largo: entero empujaba el
     // título y las flechas fuera de la página. Entero se lee en la
@@ -535,7 +555,12 @@ fn pie(app: &App) -> Element<'_, Msj> {
         };
         con_ayuda(boton, dice, tooltip::Position::Top)
     };
-    let mut fila = row![b("list", t("lista.pegar"), None, Tipo::Tenue, Some(Msj::Pegar))].spacing(4).align_y(Center);
+    let (icono, nombre) = match e.hoja() {
+        Hoja::Biblia => ("music", t("canciones")),
+        _ => ("book-open", t("canciones.biblia")),
+    };
+    let mut fila = row![b(icono, nombre, Some("F7"), Tipo::Tenue, m(Mensaje::VerCanciones))].spacing(4).align_y(Center);
+    fila = fila.push(b("list", t("lista.pegar"), None, Tipo::Tenue, Some(Msj::Pegar)));
     fila = match &e.segunda {
         None => fila.push(b("columns", t("segunda.abrir"), None, Tipo::Tenue, m(Mensaje::AbrirSegunda))),
         Some(v) => {
@@ -646,11 +671,12 @@ fn monitor(app: &App) -> Element<'_, Msj> {
             ..Default::default()
         }));
         let (rotulo, que) = match cuadro {
-            Cuadro::Diapositiva(d) => (t("monitor.en_vivo"), d.cita.texto.clone()),
+            Cuadro::Diapositiva(d) if e.canto().is_none() => (t("monitor.en_vivo"), d.cita.texto.clone()),
+            Cuadro::Diapositiva(_) => (t("monitor.en_vivo"), canto_en_vivo(e).unwrap_or_default()),
             Cuadro::Portada(_) => (t("monitor.en_vivo"), t("portada").to_owned()),
             // A qué vuelve «Mostrar»: la portada, si es lo que estaba.
             Cuadro::Negro if e.portada().is_some() => (t("negro"), t("portada").to_owned()),
-            Cuadro::Negro => (t("negro"), cita_en_vivo(e).unwrap_or_default()),
+            Cuadro::Negro => (t("negro"), canto_en_vivo(e).or_else(|| cita_en_vivo(e)).unwrap_or_default()),
         };
         cabeza = cabeza.push(text(rotulo).size(15).font(SANS_SEMI));
         cabeza = cabeza.push(detalle(que));
@@ -693,7 +719,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
         _ => (cuadro, anterior),
     };
     if e.presentando() {
-        let tocable = ve_algo && !atenuado && matches!(cuadro, Cuadro::Diapositiva(_));
+        let tocable = ve_algo && e.vivo().is_some() && !atenuado && matches!(cuadro, Cuadro::Diapositiva(_));
         let vista = pantalla(
             e,
             Some(Lienzo {
@@ -723,7 +749,7 @@ fn monitor(app: &App) -> Element<'_, Msj> {
     }
 
     if ve_algo {
-        let hay_vivo = e.vivo().is_some();
+        let hay_vivo = e.vivo().is_some() || e.canto().is_some();
         let negro = if e.negro() {
             boton_ancho(Some("eye"), Some(t("negro.mostrar")), Some("F8"), Tipo::Primario, m(Mensaje::Negro), Fill)
         } else {
@@ -775,8 +801,9 @@ fn monitor(app: &App) -> Element<'_, Msj> {
 fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
     let e = &app.estado;
     let chico = ancho_sigue(interior) * escala_monitor(app);
-    if let Lectura::Opciones(v) | Lectura::Frases(v) = &e.lectura {
-        let frases = matches!(e.lectura, Lectura::Frases(_));
+    let hallazgos = e.hallazgos();
+    if !hallazgos.is_empty() {
+        let frases = !matches!(e.lectura, Lectura::Opciones(_));
         // Una fila por lectura: la cita y cómo empieza el versículo.
         let mut filas = column![].spacing(0);
         if frases {
@@ -786,35 +813,54 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
                 ..Padding::ZERO
             }));
         }
-        for (i, pa) in v.iter().enumerate() {
+        let de_pasaje = |pa: &versebeam_core::cita::Pasaje| -> Element<Msj> {
             // Las palabras enteras que entran al lado de la cita.
             let titulo = pa.titulo();
             let queda = interior - 60.0 - titulo.chars().count() as f32 * 9.0;
             let versiculo = e.biblia.versiculo(pa.libro, pa.capitulo, pa.desde).unwrap_or_default();
             let comienzo = primeras(versiculo, (queda / 7.2) as usize);
-            let fila = button(
-                container(
-                    row![
-                        text(titulo).size(17).font(SANS_SEMI),
-                        container(text(comienzo).size(15).color(p::TENUE).wrapping(iced::widget::text::Wrapping::None))
-                            .width(Fill)
-                            .clip(true),
-                    ]
-                    .spacing(14)
-                    .align_y(Center),
-                )
-                .center_y(Fill),
-            )
-            .height(if frases { 44 } else { 56 })
-            .width(Fill)
-            .padding([0, 10])
-            .on_press(Msj::Estado(Mensaje::ElegirOpcion(i)))
-            .style(fila_estilo(frases && i == e.marcado));
+            row![
+                text(titulo).size(17).font(SANS_SEMI),
+                container(text(comienzo).size(15).color(p::TENUE).wrapping(iced::widget::text::Wrapping::None))
+                    .width(Fill)
+                    .clip(true),
+            ]
+            .spacing(14)
+            .align_y(Center)
+            .into()
+        };
+        for (i, h) in hallazgos.iter().enumerate() {
+            let adentro = match h {
+                Hallazgo::Pasaje(pa) => de_pasaje(pa),
+                Hallazgo::Canto(c, estrofa) => canciones::hallada(c, *estrofa, interior),
+            };
+            let fila = button(container(adentro).center_y(Fill))
+                .height(if frases { 44 } else { 56 })
+                .width(Fill)
+                .padding([0, 10])
+                .on_press(Msj::Estado(Mensaje::ElegirOpcion(i)))
+                .style(fila_estilo(frases && i == e.marcado));
             filas = filas.push(fila);
         }
         return Some(desplazable(filas.into()));
     }
-    let Some(pa) = e.listo else { return lista(app) };
+    // El rótulo, y el título con su tamaño: «Sigue», o «Sigue: Coro».
+    let alto = chico * 9.0 / 16.0;
+    let (rotulo, titulo, tam) = match (&e.canto_listo, e.listo) {
+        (Some((c, i)), _) => {
+            let rotulo = match canciones::nombre_estrofa(c, *i) {
+                Some(n) => format!("{}: {}", t("sigue"), corto(&n, 20)),
+                None => t("sigue").to_owned(),
+            };
+            // Un título largo no empuja «Mandar» fuera del panel.
+            let (ancho, tam) = (interior - chico - 16.0, 20.0);
+            let renglones = ((alto - 76.0) / (tam * 1.2)).floor().max(1.0);
+            let entran = if e.presentando() { (ancho / (tam * 0.52)).floor() * renglones - 4.0 } else { 44.0 };
+            (rotulo, corto(c.titulo(), entran.max(8.0) as usize), tam)
+        }
+        (None, Some(pa)) => (t("sigue").to_owned(), pa.titulo(), 24.0),
+        (None, None) => return lista(app),
+    };
     let lienzo = app.listo.as_ref().map(|c| Lienzo {
         cuadro: c,
         anterior: None,
@@ -830,12 +876,13 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         atenuado: false,
         tocable: false,
     });
-    let titulo = text(pa.titulo()).size(24).font(SERIF_SEMI).line_height(1.2);
+    let rotulo = text(rotulo).size(15).color(p::TENUE);
+    let titulo = text(titulo).size(tam).font(SERIF_SEMI).line_height(1.2);
     let anotar =
         || boton(Some("plus"), Some(t("lista.sumar")), Some("Ctrl L"), Tipo::Borde, Some(Msj::Estado(Mensaje::Anotar)));
     if !e.presentando() {
         // Sin presentar, lo que sigue se ve grande; «Presentar» está arriba.
-        let arriba = row![column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2).width(Fill), anotar()];
+        let arriba = row![column![rotulo, titulo].spacing(2).width(Fill), anotar()];
         return Some(
             column![arriba.align_y(Vertical::Bottom), pantalla(e, lienzo, interior, 1.0)]
                 .push(como_sigue_la_lista(app))
@@ -851,12 +898,8 @@ fn sigue(app: &App, interior: f32) -> Option<Element<'_, Msj>> {
         Some(Msj::Estado(Mensaje::Enter)),
         Fill,
     );
-    let alto = chico * 9.0 / 16.0;
     let acciones = row![accion, anotar()].spacing(8);
-    let info = column![column![text(t("sigue")).size(15).color(p::TENUE), titulo].spacing(2), acciones]
-        .spacing(14)
-        .height(alto)
-        .width(Fill);
+    let info = column![column![rotulo, titulo].spacing(2), acciones].spacing(14).height(alto).width(Fill);
     let abajo = row![pantalla(e, lienzo, chico, 1.0), info].spacing(16);
     Some(column![abajo].push(como_sigue_la_lista(app)).spacing(12).into())
 }
@@ -873,10 +916,15 @@ fn como_sigue_la_lista(app: &App) -> Option<Element<'_, Msj>> {
     };
     let desde = e.en_lista.map_or(0, |i| i + 1);
     let mut fila = row![text(va).size(15).color(p::TENUE), Space::new().width(6)].spacing(2).align_y(Center);
-    for (i, pa) in e.lista.iter().enumerate().skip(desde).take(2) {
+    for (i, item) in e.lista.iter().enumerate().skip(desde).take(2) {
         let tecla = (i == desde).then_some("Ctrl ↓");
-        fila =
-            fila.push(boton(None, Some(&pa.titulo()), tecla, Tipo::Plano, Some(Msj::Estado(Mensaje::Preparar(*pa)))));
+        fila = fila.push(boton(
+            None,
+            Some(&corto(&item.titulo(), 24)),
+            tecla,
+            Tipo::Plano,
+            Some(Msj::Estado(Mensaje::TocarLista(i))),
+        ));
     }
     Some(container(fila).height(38).width(Fill).clip(true).into())
 }
@@ -902,23 +950,24 @@ fn desplazable(contenido: Element<'_, Msj>) -> Element<'_, Msj> {
         .into()
 }
 
-/// Sin nada listo: los versículos del sermón y los que ya se mostraron. Un
-/// clic deja el versículo listo; sale con Enter.
+/// Sin nada listo: lo que va en el culto y lo que ya se mostró. Un
+/// clic lo deja listo; sale con Enter.
 fn lista(app: &App) -> Option<Element<'_, Msj>> {
     let e = &app.estado;
     // El que está al aire no es «ya mostrado» (tampoco debajo de la portada).
-    let ahora = e.vivo().map(|v| v.pasaje);
-    let mostrados: Vec<_> = e.mostrados.iter().rev().filter(|p| Some(**p) != ahora).collect();
+    let mostrados: Vec<_> = e.mostrados.iter().rev().filter(|p| !e.es_lo_de_vivo(p)).collect();
     if e.lista.is_empty() && mostrados.is_empty() {
         return None;
     }
     let titulo = |t: &'static str| text(t).size(15).color(p::TENUE).width(Fill);
-    let fila = |pa: versebeam_core::cita::Pasaje, elegida: bool, tinta: Color| {
-        button(container(text(pa.titulo()).size(16).color(tinta)).center_y(Fill))
+    let fila = |item: &Item, clic: Mensaje, elegida: bool, tinta: Color| {
+        let nota = matches!(item, Item::Canto(_)).then(|| icono("music", 15.0, p::TENUE));
+        let dice = text(corto(&item.titulo(), 48)).size(16).color(tinta);
+        button(container(row![].push(nota).push(dice).spacing(8).align_y(Center)).center_y(Fill))
             .height(34)
             .width(Fill)
             .padding([0, 10])
-            .on_press(Msj::Estado(Mensaje::Preparar(pa)))
+            .on_press(Msj::Estado(clic))
             .style(fila_estilo(elegida))
     };
     let mut col = column![].spacing(0);
@@ -937,14 +986,15 @@ fn lista(app: &App) -> Option<Element<'_, Msj>> {
             let tinta = if e.mostrados.contains(pa) { p::TENUE } else { p::TINTA };
             let quitar =
                 boton_solo("x", t("lista.quitar"), None, Tipo::Tenue, Some(Msj::Estado(Mensaje::QuitarDeLista(i))));
-            col = col.push(row![fila(*pa, e.en_lista == Some(i), tinta), quitar].align_y(Center));
+            col =
+                col.push(row![fila(pa, Mensaje::TocarLista(i), e.en_lista == Some(i), tinta), quitar].align_y(Center));
         }
     }
     // Sin lista, lo mostrado ocupa su lugar; lo último, arriba.
     if e.lista.is_empty() {
         col = col.push(container(titulo(t("lista.mostrados"))).height(38).center_y(38));
         for pa in mostrados {
-            col = col.push(fila(*pa, false, p::TINTA));
+            col = col.push(fila(pa, canciones::preparar(pa), false, p::TINTA));
         }
     }
     Some(desplazable(col.into()))
@@ -981,7 +1031,20 @@ pub fn fila_id(n: u16) -> iced::widget::Id {
 
 /// Versículo desde el que se ve la página: dos antes de lo que sigue, así
 /// queda a la vista con algo de contexto. Sin nada que siga, lo que está en vivo.
+///
+/// En una canción, lo mismo con sus estrofas; en la lista de canciones, la que
+/// se acaba de ver. Si no, desde arriba.
 pub fn arriba_de_la_lista(e: &Estado) -> Option<u16> {
+    if let (Hoja::Cancion, Some(abierta)) = (e.hoja(), e.abierta()) {
+        let suya = |c: &Cancion| c.clave() == abierta.clave();
+        let lista = e.canto_listo.as_ref().filter(|(c, _)| suya(c)).map(|(_, i)| *i);
+        // Una antes: se ve de dónde se viene.
+        return Some(lista.or_else(|| e.estrofa_en_vivo(abierta)).map_or(1, |i| i.max(1) as u16));
+    }
+    if e.hoja() != Hoja::Biblia {
+        let i = e.abierta().and_then(|a| e.canciones.iter().position(|c| c.clave() == a.clave()));
+        return Some(i.filter(|&i| i < canciones::MAX_FILAS).map_or(1, |i| i.saturating_sub(2).max(1) as u16));
+    }
     let en_capitulo = |l, c| e.capitulo == Some((l, c));
     let objetivo = match (e.listo, e.vivo()) {
         (Some(p), _) if en_capitulo(p.libro, p.capitulo) => p.desde,
@@ -991,8 +1054,22 @@ pub fn arriba_de_la_lista(e: &Estado) -> Option<u16> {
     Some(objetivo.saturating_sub(2).max(1))
 }
 
-/// «Juan 3:16»: el versículo en vivo, para decir a qué se vuelve.
+/// «Sublime gracia: Coro»: la canción en vivo y por dónde va.
+fn canto_en_vivo(e: &Estado) -> Option<String> {
+    let c = e.canto()?;
+    let titulo = corto(c.cancion.titulo(), 32);
+    Some(match canciones::nombre_estrofa(&c.cancion, c.estrofa) {
+        Some(n) => format!("{titulo}: {}", corto(&n, 16)),
+        None => titulo,
+    })
+}
+
+/// «Juan 3:16»: el versículo en vivo, para decir a qué se vuelve. Si es una
+/// canción, su título.
 fn cita_en_vivo(e: &Estado) -> Option<String> {
+    if let Some(c) = e.canto() {
+        return Some(corto(c.cancion.titulo(), 24));
+    }
     let v = e.vivo()?;
     let p = versebeam_core::cita::Pasaje { desde: v.versiculo, hasta: v.versiculo, entero: false, ..v.pasaje };
     Some(p.titulo())
@@ -1005,6 +1082,7 @@ mod pruebas {
     const FUENTE: &str = concat!(
         include_str!("vista.rs"),
         include_str!("vista/botones.rs"),
+        include_str!("vista/canciones.rs"),
         include_str!("vista/formularios.rs"),
         include_str!("vista_guia.rs")
     );

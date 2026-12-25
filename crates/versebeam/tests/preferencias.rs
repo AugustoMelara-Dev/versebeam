@@ -41,6 +41,7 @@ fn preferencias_portada_y_logo_vuelven_igual_y_se_exportan() {
         tamano: 2,
         buscar_novedades: false,
         logo_en_esquina: true,
+        apariencia: versebeam_core::maqueta::Apariencia { sans: true, centro: true },
     };
     sistema::guardar_preferencias(&p).expect("guardar");
     assert_eq!(sistema::leer_preferencias(), p);

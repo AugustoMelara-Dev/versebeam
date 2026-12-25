@@ -283,7 +283,7 @@ fn informe(raiz: &Path) -> Result<String, String> {
          desde la app recién abierta.\n\
          - El tamaño del instalador de Versebeam es el de la versión 0.2.0, la última publicada cuando se midió.\n\
          - Algunas fuentes son la rama principal de un repositorio: pueden cambiar después de la fecha de arriba.\n\
-         - No hay un puntaje total: una iglesia que proyecta canciones necesita otro programa, por bien que nos vaya acá.\n\n\
+         - No hay un puntaje total: una iglesia que usa videos de fondo o maneja todo desde el teléfono necesita otro programa, por bien que nos vaya acá.\n\n\
          ## Fuentes\n",
     );
     for f in &datos.filas {

@@ -4,7 +4,7 @@ Lo arma `cargo xtask comparar`; no se edita a mano. Lo de Versebeam se mide; lo 
 
 Datos de los demás: 2026-12-21.
 
-| | Versebeam 0.4.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
+| | Versebeam 0.5.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
 |---|---|---|---|---|---|---|---|
 | **Costo** | | | | | | | |
 | Precio por año (USD) | **0** | **0** | **0** | **0** | 210 | 289 | **0** |
@@ -20,13 +20,13 @@ Datos de los demás: 2026-12-21.
 | **Qué más hace** | | | | | | | |
 | Fondo de imagen propio | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** |
 | Fondo de video | no | **sí** | **sí**ᶜ | **sí** | **sí** | **sí** | **sí** |
-| Letras de canciones | no | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** |
+| Letras de canciones | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** |
 | Control desde el teléfono | no | **sí** | **sí** | **sí** | **sí** | **sí** | no |
 | Biblias para bajar desde el programa | no | **sí** | **sí** | sin dato | **sí** | **sí** | **sí** |
 | Interfaz en español | **sí** | **sí** | **sí** | **sí**ᶜ | sin dato | **sí** | **sí** |
 
 - **Solo Versebeam, entre los datos que hay:** Instalador para Windows (MB) (sin dato de 3); Trae una Biblia en español ya instaladaᶜ (sin dato de 1); Entiende «jn316»ᶜ (sin dato de 3).
-- **Otros lo tienen y Versebeam no:** Fondo de video; Letras de canciones; Control desde el teléfono; Biblias para bajar desde el programa.
+- **Otros lo tienen y Versebeam no:** Fondo de video; Control desde el teléfono; Biblias para bajar desde el programa.
 
 ## Medido en Versebeam
 
@@ -61,7 +61,7 @@ Quedan entre las opciones: «gn11», «jos19».
 - Los pasos no parten todos del mismo lugar: cada manual empieza donde quiere. Los de Versebeam se cuentan desde la app recién abierta.
 - El tamaño del instalador de Versebeam es el de la versión 0.2.0, la última publicada cuando se midió.
 - Algunas fuentes son la rama principal de un repositorio: pueden cambiar después de la fecha de arriba.
-- No hay un puntaje total: una iglesia que proyecta canciones necesita otro programa, por bien que nos vaya acá.
+- No hay un puntaje total: una iglesia que usa videos de fondo o maneja todo desde el teléfono necesita otro programa, por bien que nos vaya acá.
 
 ## Fuentes
 - Precio por año (USD): [FreeShow](https://freeshow.app/), [OpenLP](https://openlp.org/), [Quelea](https://quelea.org/), [EasyWorship](https://easyworship.com/pricing), [ProPresenter](https://www.renewedvision.com/propresenter), [VideoPsalm](https://myvideopsalm.weebly.com/).

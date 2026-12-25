@@ -6,6 +6,7 @@ use std::sync::Arc;
 use versebeam::app::{App, Msj};
 use versebeam_core::{
     Biblia,
+    cancion::Item,
     estado::{Estado, Mensaje},
     preferencias::Preferencias,
 };
@@ -55,7 +56,7 @@ fn una_cita_de_otra_version_sigue_al_volver(dir: &Path) {
     let mut b = abrir();
     assert_eq!(citas(&b), ["3 Juan 15"]);
     // Prepararla con la RV1909 dice qué pasa, y no la borra.
-    let p = b.estado.lista[0];
+    let Item::Pasaje(p) = b.estado.lista[0].clone() else { panic!("no es una cita") };
     let _ = b.update(Msj::Estado(Mensaje::Preparar(p)));
     assert!(b.estado.listo.is_none());
     assert_eq!(citas(&abrir()), ["3 Juan 15"]);

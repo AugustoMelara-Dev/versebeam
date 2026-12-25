@@ -12,6 +12,7 @@ extern crate self as versebeam_core;
 pub mod biblia;
 pub mod buscar;
 pub mod cambios;
+pub mod cancion;
 pub mod cita;
 pub mod color;
 pub mod estado;

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use versebeam_core::{
     Biblia,
+    cancion::Cancion,
     cita::Lectura,
     color,
     estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantalla, Pantallas, Propio},
@@ -332,6 +333,15 @@ pub fn guion(ruta: &Path, salida: &Path) -> Result<String, String> {
         let m = match orden {
             "f5" => Some(Mensaje::Presentar),
             "f6" => Some(Mensaje::Portada),
+            "f7" => Some(Mensaje::VerCanciones),
+            // «cancion Título|un renglón/otro//Coro/otra estrofa».
+            "cancion" => {
+                let (titulo, letra) = resto.split_once('|').ok_or_else(|| {
+                    error("«cancion» lleva título y letra, por ejemplo: cancion Aleluya|Gloria a Dios/aleluya")
+                })?;
+                let c = Cancion::new(titulo, "", &letra.replace('/', "\n"), true).map_err(|x| error(&x))?;
+                Some(Mensaje::GuardarCancion { antes: None, cancion: Arc::new(c) })
+            }
             "portada-editar" => Some(Mensaje::EditarIglesia),
             "portada-guardar" => {
                 let (nombre, ciudad) = resto.split_once('|').unwrap_or((resto, ""));

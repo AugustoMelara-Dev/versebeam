@@ -41,10 +41,12 @@ foto! {
     novedad: Option<String>, ahora: u64, duracion: u64, aviso: Option<String>, confirmar: Option<Confirmacion>,
     iglesia: Option<Iglesia>, editar_iglesia: bool, cuadro: Cuadro, debajo: Option<Cuadro>,
     anterior: Option<(Cuadro, u64)>, clave_cuadro: Option<ClaveCuadro>, mandados: u64, destapada: bool,
-    ciudad_avisada: Option<(u32, u32)>, marcado: usize, lista: Vec<Pasaje>, en_lista: Option<usize>,
-    puesta: bool, bajada: bool, antes_de_quitar: Vec<(Vec<Pasaje>, Option<usize>)>,
-    mostrados: Vec<Pasaje>, segunda: Option<Arc<Biblia>>, doble: bool, por_voz: Option<u64>,
+    ciudad_avisada: Option<(u32, u32)>, marcado: usize, lista: Vec<Item>, en_lista: Option<usize>,
+    puesta: bool, bajada: bool, antes_de_quitar: Vec<(Vec<Item>, Option<usize>)>,
+    mostrados: Vec<Item>, segunda: Option<Arc<Biblia>>, doble: bool, por_voz: Option<u64>,
     hablando_de: Option<(usize, u16)>, ultimo_oido: Option<(Pasaje, u64)>,
+    canto_listo: Option<(Arc<Cancion>, usize)>, canciones: Vec<Arc<Cancion>>, halladas: (Vec<Hallada>, Vec<Hallada>),
+    hoja: Hoja, abierta: Option<Arc<Cancion>>, editar_cancion: bool, apariencia: Apariencia,
 }
 
 impl Foto {
@@ -85,7 +87,9 @@ impl Foto {
                 self.doble,
                 self.por_voz.map(|t| self.ahora < t),
                 (self.puesta, self.bajada, &self.antes_de_quitar),
-                (self.hablando_de, self.ultimo_oido.map(|(p, t)| (p, self.ahora < t + MS_MISMA_FRASE)))
+                (self.hablando_de, self.ultimo_oido.map(|(p, t)| (p, self.ahora < t + MS_MISMA_FRASE))),
+                (&self.canto_listo, &self.canciones, &self.halladas, self.hoja, &self.abierta),
+                (self.editar_cancion, self.apariencia)
             )
         )
     }
@@ -131,13 +135,17 @@ fn revisar(
     } else if cambio && !permiso::puede_cambiar(m, !antes.consulta.is_empty() && !antes.puesta) {
         return Some("cambió el proyector sin que el operador lo mandara");
     }
-    if *m == Mensaje::Enter && antes.listo.is_none() && cambio {
+    if *m == Mensaje::Enter && antes.listo.is_none() && antes.canto_listo.is_none() && cambio {
         return Some("Enter sin nada listo cambió el proyector");
     }
     if *m == Mensaje::Enter && cambio {
         // Sale justo lo que estaba en «Sigue», y con tiempo de haberlo mirado.
         let cita = ahora.as_ref().and_then(|c| c.as_ref()).map(|(_, cita)| cita.clone());
-        if cita != antes.listo.map(|p| p.cita(p.desde)) {
+        let lista = match &antes.canto_listo {
+            Some((c, _)) => Some(c.titulo().to_owned()),
+            None => antes.listo.map(|p| p.cita(p.desde)),
+        };
+        if cita != lista {
             return Some("Enter mandó otra cosa que la que estaba lista");
         }
         if antes.por_voz.is_some_and(|desde| antes.ahora < desde) {
@@ -171,6 +179,15 @@ fn revisar(
         && !e.editar_iglesia
     {
         return Some("contestar la pregunta cerró también el formulario de abajo");
+    }
+    if e.vivo().is_some() && e.canto().is_some() {
+        return Some("hay un versículo y una canción en vivo a la vez");
+    }
+    if e.listo.is_some() && e.canto_listo.is_some() {
+        return Some("hay un versículo y una canción listos a la vez");
+    }
+    if e.editar_iglesia && e.editar_cancion {
+        return Some("hay dos formularios abiertos a la vez");
     }
     if matches!(m, Mensaje::FondoPropio(_)) && presentaba && e.fondo != antes.fondo {
         return Some("guardar el fondo propio cambió lo que se ve");
@@ -387,6 +404,59 @@ fn explorar_dos_versiones_y_marcas() {
             Mensaje::Doble,
             Mensaje::MarcarFrase,
             Mensaje::Resaltar(Some((0, 1))),
+        ],
+    );
+    assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");
+}
+
+fn canto(titulo: &str, letra: &str) -> Arc<Cancion> {
+    Arc::new(Cancion::new(titulo, "", letra, true).unwrap())
+}
+
+/// Las canciones: buscarlas, prepararlas, corregirlas y borrarlas en medio del
+/// culto. Nada de eso llega al proyector sin Enter, y lo que está en vivo no
+/// cambia aunque se corrija.
+#[test]
+fn explorar_las_canciones() {
+    let santo = canto("Santo", "uno\ndos\n\ntres");
+    let (n, _) = recorrer(
+        "canciones",
+        &[pantallas(2, false), Mensaje::Canciones(vec![santo.clone(), canto("Aleluya", "gloria")]), Mensaje::Presentar],
+        &[
+            escribir("santo"),
+            escribir("jn316"),
+            Mensaje::Enter,
+            Mensaje::Siguiente,
+            Mensaje::Anterior,
+            Mensaje::Escape,
+            Mensaje::Portada,
+            Mensaje::PrepararCancion { titulo: "Santo".into(), estrofa: 1 },
+            Mensaje::EditarCancion(true),
+            Mensaje::GuardarCancion { antes: Some("Santo".into()), cancion: canto("Santo", "otra") },
+            Mensaje::BorrarCancion("Santo".into()),
+        ],
+    );
+    assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");
+}
+
+/// La lista del culto con canciones, y la hoja de la izquierda.
+#[test]
+fn explorar_la_lista_con_canciones() {
+    let (n, _) = recorrer(
+        "lista con canciones",
+        &[pantallas(2, false), Mensaje::Canciones(vec![canto("Santo", "uno\n\ndos")])],
+        &[
+            Mensaje::PegarLista("Santo\nJuan 3:16".into()),
+            Mensaje::DeLaLista(1),
+            Mensaje::QuitarDeLista(0),
+            Mensaje::DeshacerLista,
+            Mensaje::Volver,
+            Mensaje::VerCanciones,
+            Mensaje::Enter,
+            Mensaje::Presentar,
+            Mensaje::Confirmar,
+            Mensaje::GuardarCancion { antes: Some("Santo".into()), cancion: canto("Santísimo", "uno") },
+            Mensaje::BorrarCancion("Santísimo".into()),
         ],
     );
     assert!(n > 100, "recorrió solo {n} estados: algo dejó de responder");
