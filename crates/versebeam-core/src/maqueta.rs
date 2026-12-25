@@ -19,6 +19,23 @@ pub mod fuentes {
     pub const TODAS: [&[u8]; 4] = [SERIF_REGULAR, SERIF_SEMIBOLD, SANS_REGULAR, SANS_SEMIBOLD];
 }
 
+/// Cómo quiere la iglesia el texto de la proyección (se elige en Ajustes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub struct Apariencia {
+    /// Letra sin remates (Source Sans 3) en vez de la de libro.
+    pub sans: bool,
+    /// Los renglones al centro en vez de a la izquierda.
+    pub centro: bool,
+}
+
+impl Apariencia {
+    /// Familia y peso del versículo. La letra sin remates va seminegra: la
+    /// normal es fina y de lejos se pierde.
+    fn letra(self, peso: u16) -> (&'static str, u16) {
+        if self.sans { (fuentes::PANEL, 600) } else { (fuentes::PROYECCION, peso) }
+    }
+}
+
 /// Tamaños de letra que el operador puede elegir: de -3 a +3.
 pub const TAMANOS: std::ops::RangeInclusive<i8> = -3..=3;
 
@@ -42,6 +59,9 @@ pub struct Estilo {
     /// Ancho del texto como fracción del ancho: con lámina y sin ella.
     pub columna_lamina: f32,
     pub columna_sola: f32,
+    /// Lo mismo con el texto al centro y sin lámina: más angosta, para no
+    /// llegar al logo de la esquina.
+    pub columna_centro: f32,
     /// Tamaño de la cita, como fracción del alto de pantalla…
     pub cita: f32,
     /// …o del ancho, lo que dé menos: en una pantalla vertical la cita no
@@ -63,6 +83,7 @@ impl Default for Estilo {
             margen_y: 0.07,
             columna_lamina: 0.6,
             columna_sola: 0.78,
+            columna_centro: 0.7,
             cita: 0.037,
             cita_ancho: 0.03,
             separacion: 0.05,
@@ -121,6 +142,17 @@ impl Estilo {
         (mx, mx + ancho, h * self.margen_y, h * (1.0 - self.margen_y))
     }
 
+    /// La caja con el texto al centro. Con lámina es la misma, a su lado; sin
+    /// lámina, queda en el medio de la pantalla.
+    fn caja_de(&self, w: f32, h: f32, lamina: bool, centro: bool) -> (f32, f32, f32, f32) {
+        let (izq, der, arriba, abajo) = self.caja(w, h, lamina);
+        if centro && !(lamina && lamina_cabe(w, h)) {
+            let mx = w * (1.0 - self.columna_centro) / 2.0;
+            return (mx, w - mx, arriba, abajo);
+        }
+        (izq, der, arriba, abajo)
+    }
+
     /// Las proporciones de media pantalla, para dos versiones lado a lado.
     fn de_mitad(self) -> Self {
         Self {
@@ -128,6 +160,7 @@ impl Estilo {
             letra_ancho: 0.068,
             margen_x: 0.09,
             columna_sola: 0.84,
+            columna_centro: 0.84,
             cita: 0.032,
             cita_ancho: 0.05,
             ..self
@@ -158,6 +191,8 @@ pub struct Diapositiva {
     pub tam: f32,
     pub alto_linea: f32,
     pub peso: u16,
+    /// La letra del texto es Source Sans 3, no la de libro.
+    pub sans: bool,
     pub lineas: Vec<Linea>,
     /// La cita (Source Sans 3 Semibold) y el nombre de la Biblia (Source Sans 3 Regular).
     pub cita: Linea,
@@ -195,6 +230,25 @@ impl Diapositiva {
     pub fn texto(&self) -> String {
         self.lineas.iter().map(|l| l.texto.as_str()).collect::<Vec<_>>().join(" ")
     }
+
+    /// Lleva los renglones al medio de la caja. La cita y lo que va a su lado
+    /// se mueven juntos.
+    fn centrar(&mut self, izq: f32, der: f32) {
+        let medio = |l: &mut Linea| l.x = (izq + (der - izq - l.ancho) / 2.0).max(izq).round();
+        self.lineas.iter_mut().for_each(medio);
+        let al_lado = self.biblia.first().filter(|b| b.y == self.cita.y).map(|b| b.x + b.ancho);
+        match al_lado {
+            Some(fin) => {
+                let dx = ((der - izq - (fin - self.cita.x)) / 2.0).max(0.0).round();
+                self.cita.x += dx;
+                self.biblia.iter_mut().for_each(|b| b.x += dx);
+            }
+            None => {
+                medio(&mut self.cita);
+                self.biblia.iter_mut().for_each(medio);
+            }
+        }
+    }
 }
 
 const REF: f32 = 100.0;
@@ -202,8 +256,8 @@ const REF: f32 = 100.0;
 /// se reserva este margen y la prueba `todo_cabe` lo verifica con la línea entera.
 const SEGURIDAD: f32 = 0.985;
 
-/// Texto, cita, Biblia, ancho, alto, tamaño de letra y si hay lámina.
-type Clave = (String, String, String, u32, u32, i8, Lugar);
+/// Texto, cita, Biblia, ancho, alto, tamaño de letra, si hay lámina y qué letra.
+type Clave = (String, String, String, u32, u32, i8, Lugar, Apariencia);
 
 /// Cuánto de la pantalla usa el versículo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -217,12 +271,14 @@ enum Lugar {
 /// Mide texto con las fuentes de la proyección.
 pub struct Medidor {
     fuentes: FontSystem,
-    /// Ancho de cada palabra del versículo en `REF`, por peso de letra.
-    palabras: HashMap<u16, HashMap<String, f32>>,
+    /// Ancho de cada palabra del versículo en `REF`, por letra y peso.
+    palabras: HashMap<(&'static str, u16), HashMap<String, f32>>,
     /// Ancho de la cita y de los rótulos: se repiten en cada diapositiva.
     rotulos: HashMap<(u32, u16), HashMap<String, f32>>,
     cache: HashMap<Clave, Vec<Diapositiva>>,
     pub estilo: Estilo,
+    /// La letra y la alineación de lo próximo que se reparta.
+    pub apariencia: Apariencia,
 }
 
 impl Default for Medidor {
@@ -243,6 +299,7 @@ impl Medidor {
             rotulos: HashMap::new(),
             cache: HashMap::new(),
             estilo,
+            apariencia: Apariencia::default(),
         }
     }
 
@@ -310,12 +367,19 @@ impl Medidor {
         texto.chars().all(|c| c.is_whitespace() || charmap.map(c) != 0)
     }
 
+    /// Ancho de un pedazo del texto de esta diapositiva.
+    pub fn ancho_en(&mut self, d: &Diapositiva, texto: &str) -> f32 {
+        let familia = if d.sans { fuentes::PANEL } else { fuentes::PROYECCION };
+        self.ancho(texto, d.tam, familia, d.peso)
+    }
+
     fn palabra(&mut self, p: &str, peso: u16) -> f32 {
-        if let Some(&w) = self.palabras.get(&peso).and_then(|m| m.get(p)) {
+        let (familia, peso) = self.apariencia.letra(peso);
+        if let Some(&w) = self.palabras.get(&(familia, peso)).and_then(|m| m.get(p)) {
             return w;
         }
-        let w = self.ancho_linea(p, REF, peso);
-        self.palabras.entry(peso).or_default().insert(p.to_owned(), w);
+        let w = self.ancho(p, REF, familia, peso);
+        self.palabras.entry((familia, peso)).or_default().insert(p.to_owned(), w);
         w
     }
 
@@ -404,8 +468,7 @@ impl Medidor {
                     if k == 0 {
                         return 0.0;
                     }
-                    self.ancho_linea(&format!("{}{espacio}a", ps[..k].join(" ")), d.tam, d.peso)
-                        - self.ancho_linea("a", d.tam, d.peso)
+                    self.ancho_en(d, &format!("{}{espacio}a", ps[..k].join(" "))) - self.ancho_en(d, "a")
                 };
                 let (x0, x1, x2) = (hasta_aca(a, " "), hasta_aca(b, ""), hasta_aca(b, " "));
                 let pedazo = |ps: &[&str], x: f32, ancho: f32| Linea { texto: ps.join(" "), x: l.x + x, y: l.y, ancho };
@@ -430,8 +493,7 @@ impl Medidor {
                 if x < l.x - d.tam || x > l.x + l.ancho + d.tam {
                     return None;
                 }
-                let k = (1..ps.len())
-                    .find(|&k| l.x + self.ancho_linea(&ps[..k].join(" "), d.tam, d.peso) + d.tam * 0.12 > x);
+                let k = (1..ps.len()).find(|&k| l.x + self.ancho_en(d, &ps[..k].join(" ")) + d.tam * 0.12 > x);
                 return Some(n + k.map_or(ps.len() - 1, |k| k - 1));
             }
             n += ps.len();
@@ -450,7 +512,7 @@ impl Medidor {
         tamano: i8,
         lugar: Lugar,
     ) -> Vec<Diapositiva> {
-        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lugar);
+        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lugar, self.apariencia);
         if let Some(d) = self.cache.get(&clave) {
             return d.clone();
         }
@@ -475,7 +537,7 @@ impl Medidor {
     ) -> Vec<Diapositiva> {
         let e = if lugar == Lugar::Mitad { self.estilo.de_mitad() } else { self.estilo };
         let (w, h) = (ancho.max(64) as f32, alto.max(48) as f32);
-        let (izq, der, arriba_caja, abajo_caja) = e.caja(w, h, lugar == Lugar::ConLamina);
+        let (izq, der, arriba_caja, abajo_caja) = e.caja_de(w, h, lugar == Lugar::ConLamina, self.apariencia.centro);
         let util_x = der - izq;
         let paso = e.paso.powi(i32::from(tamano.clamp(*TAMANOS.start(), *TAMANOS.end())));
         let tam_normal = (e.letra_normal(w, h) * paso).round();
@@ -558,6 +620,8 @@ impl Medidor {
                 }
             })
             .collect();
+        let Apariencia { sans, centro } = self.apariencia;
+        let (_, peso) = self.apariencia.letra(e.peso);
         (0..partes)
             .map(|k| {
                 let (i, j) = (cortes[k], cortes[k + 1]);
@@ -578,12 +642,13 @@ impl Medidor {
                 let cita = Linea { texto: cita.to_owned(), x: izq.round(), y: cita_y, ancho: cita_ancho };
                 // Los renglones del rótulo, relativos a la cita.
                 let biblia = biblias[k].iter().map(|l| Linea { y: cita_y + l.y, ..l.clone() }).collect();
-                Diapositiva {
+                let mut d = Diapositiva {
                     ancho,
                     alto,
                     tam,
                     alto_linea,
-                    peso: e.peso,
+                    peso,
+                    sans,
                     lineas,
                     cita,
                     cita_tam,
@@ -596,7 +661,11 @@ impl Medidor {
                     otra: None,
                     primera: 0,
                     marcas: Vec::new(),
+                };
+                if centro {
+                    d.centrar(izq, der);
                 }
+                d
             })
             .collect()
     }
@@ -689,6 +758,8 @@ impl Medidor {
         out
     }
 }
+
+mod canto;
 
 /// Las palabras de una letra («á», «y», «o») van pegadas a la siguiente: así
 /// ninguna línea termina en una de ellas. Al unir con espacios sale el texto.

@@ -30,7 +30,7 @@ target/release/versebeam --guion guiones/culto.txt --salida salida/guion
 
 El panel se dibuja como la ventana de la app, que no se achica de 960×600: con `--vista panel --tam 800x600` (o un guion con esa pantalla para el panel) la captura sale de 960×600.
 
-Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1080` (agregar `duplicadas` para ese caso), `f5`, `f6`, `escribir jn316`, `enter`, `siguiente`, `anterior`, `negro`, `esc`, `opcion 1`, `clic 17`, `shift-clic 18`, `capitulo 1`, `letra 1`, `fondo`, `elegir-pantalla 1`, `extender`, `confirmar`, `cancelar`, `esperar 400`, `portada-editar`, `portada-guardar Nombre|Ciudad`, `cambiar-biblia`, `biblia archivo` (lee una Biblia, USFX o texto plano, que está junto al guion), `cerrar`, `ver nota` (anota en `ver.txt` qué está en el proyector) y `captura nombre` (guarda la proyección y el panel). `guiones/culto.txt` es un ejemplo completo.
+Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1080` (agregar `duplicadas` para ese caso), `f5`, `f6`, `f7`, `escribir jn316`, `enter`, `siguiente`, `anterior`, `negro`, `esc`, `opcion 1`, `clic 17`, `shift-clic 18`, `capitulo 1`, `letra 1`, `fondo`, `elegir-pantalla 1`, `extender`, `confirmar`, `cancelar`, `esperar 400`, `portada-editar`, `portada-guardar Nombre|Ciudad`, `cancion Título|un renglón/otro//Coro/otra estrofa`, `cambiar-biblia`, `biblia archivo` (lee una Biblia, USFX o texto plano, que está junto al guion), `cerrar`, `ver nota` (anota en `ver.txt` qué está en el proyector) y `captura nombre` (guarda la proyección y el panel). `guiones/culto.txt` es un ejemplo completo.
 
 ## Cómo está armado
 

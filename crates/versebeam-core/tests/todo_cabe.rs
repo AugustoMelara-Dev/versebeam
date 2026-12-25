@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use versebeam_core::{
     Biblia,
     libros::LIBROS,
-    maqueta::{Diapositiva, LAMINA_MAX, Medidor, SIN_CARAS, TAMANOS, fuentes, lamina_cabe},
+    maqueta::{Apariencia, Diapositiva, LAMINA_MAX, Medidor, SIN_CARAS, TAMANOS, fuentes, lamina_cabe},
 };
 
 // Las tres de siempre, un monitor 5:4 (el más angosto con lámina), un
@@ -149,4 +149,62 @@ let real_biblia = *medidas
     let _ = std::fs::write("../../target/informes/caben.txt", &informe);
     let _ = std::fs::write("../../target/informes/caben-fallas.txt", fallas.join("\n"));
     assert!(fallas.is_empty(), "primeras fallas:\n{}", fallas[..fallas.len().min(20)].join("\n"));
+}
+
+/// Con la otra letra o el texto al centro también cabe todo. Se prueba con los
+/// versículos más largos y uno de cada veinte de los demás.
+#[test]
+fn todo_cabe_con_cualquier_apariencia() {
+    let b = Biblia::rv1909();
+    let mut todos: Vec<&str> = b.libros.iter().flatten().flatten().map(|t| &**t).collect();
+    todos.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let elegidos: Vec<&str> =
+        todos.iter().enumerate().filter(|(i, _)| *i < 60 || i % 20 == 0).map(|(_, t)| *t).collect();
+    let formas = [(true, false), (false, true), (true, true)];
+    let mal: Vec<String> = std::thread::scope(|s| {
+        let hilos = formas.map(|(sans, centro)| {
+            let elegidos = &elegidos;
+            s.spawn(move || {
+                let mut m = Medidor::default();
+                m.apariencia = Apariencia { sans, centro };
+                let mut mal = Vec::new();
+                for texto in elegidos {
+                    for ((w, h), tam, lamina) in
+                        RESOLUCIONES.into_iter().flat_map(|r| [(r, 0, true), (r, 3, false), (r, -3, true)])
+                    {
+                        let (wf, hf) = (w as f32, h as f32);
+                        let d = m.maquetar(texto, "Juan 3:16", "Reina-Valera 1909", w, h, tam, lamina);
+                        let unido = d.iter().map(Diapositiva::texto).collect::<Vec<_>>().join(" ");
+                        let borde =
+                            if lamina && lamina_cabe(wf, hf) { wf - LAMINA_MAX * hf * (1.0 - SIN_CARAS) } else { wf };
+                        let (_, _, arriba, abajo) = m.estilo.caja(wf, hf, lamina);
+                        let bien = unido == **texto
+                            && d.iter().all(|x| {
+                                let pie = x.biblia.iter().map(|b| b.y).fold(x.cita.y, f32::max) + x.cita_alto_linea;
+                                let logo = !centro || lamina && lamina_cabe(wf, hf) || {
+                                    // Al centro, el texto no llega al logo de la esquina.
+                                    x.lineas.iter().all(|l| l.x + l.ancho <= wf * 0.851)
+                                };
+                                logo && x.lineas[0].y >= arriba - 0.5
+                                    && pie <= abajo + 0.5
+                                    && x.lineas.iter().all(|l| {
+                                        let real = m.ancho_en(x, &l.texto);
+                                        l.x >= 0.0 && l.x + real < borde && (real - l.ancho).abs() < wf * 0.02
+                                    })
+                                    && [&x.cita]
+                                        .into_iter()
+                                        .chain(&x.biblia)
+                                        .all(|l| l.x >= 0.0 && l.x + l.ancho < borde)
+                            });
+                        if !bien {
+                            mal.push(format!("{w}x{h} t{tam} lámina {lamina} sans {sans} centro {centro}: {texto}"));
+                        }
+                    }
+                }
+                mal
+            })
+        });
+        hilos.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    assert!(mal.is_empty(), "{} casos: {:#?}", mal.len(), &mal[..mal.len().min(5)]);
 }

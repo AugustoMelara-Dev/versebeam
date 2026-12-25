@@ -15,8 +15,9 @@ use versebeam::sistema::oido::Voz;
 use versebeam::{captura::Ensayo, vista};
 use versebeam_core::{
     Biblia,
+    cancion::Cancion,
     estado::{Cuadro, Fondo, Iglesia, Mensaje, Propio},
-    maqueta::fuentes,
+    maqueta::{Apariencia, fuentes},
 };
 
 /// Píxeles que pueden diferir (bordes suavizados entre procesadores).
@@ -619,6 +620,11 @@ fn capturas_el_formulario_no_corta_el_nombre_en_silencio() {
     assert_eq!(e.app.estado.iglesia.as_ref().map(|i| i.nombre.as_str()), Some(nfd));
     let largo =
         "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes y Señor de Señores";
+    // Con un color escrito a mano, el aviso también queda.
+    let _ = e.app.update(Msj::BorradorNombre(largo.into()));
+    let _ = e.app.update(Msj::EscribirColor("#1a2b3c".into()));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(e.app.estado.aviso.as_deref().is_some_and(|a| a.contains("80 letras")), "{:?}", e.app.estado.aviso);
     let _ = e.app.update(Msj::BorradorNombre(largo.into()));
     let _ = e.app.update(Msj::GuardarPortada);
     let nombre = e.app.estado.iglesia.as_ref().map(|i| i.nombre.clone()).unwrap_or_default();
@@ -1420,5 +1426,88 @@ fn capturas_teclas_pregunta_y_lista_con_algo_listo() {
     e.app.voz = Voz::Escuchando("abramos la biblia en juan catorce tres".into());
     e.pantallas(&[(960, 600), (1920, 1080)], false);
     r.push(sacar_panel(&mut e, "panel-minimo-lista"));
+    revisar_todo(r);
+}
+
+/// Himnos de dominio público (letra de Juan Bautista Cabrera, 1837-1916, y
+/// Federico Fliedner, 1845-1901) y un anuncio.
+fn cantos() -> Vec<Arc<Cancion>> {
+    let firmes = "Firmes y adelante, huestes de la fe,\nsin temor alguno, que Jesús nos ve.\n\
+                  Jefe soberano, Cristo al frente va,\ny la regia enseña tremolando está.\n\n\
+                  Coro\nFirmes y adelante, huestes de la fe,\nsin temor alguno, que Jesús nos ve.\n\n\
+                  Al sagrado nombre de nuestro Adalid\ntiembla el enemigo y huye de la lid.\n\n\
+                  Coro";
+    let santo = "¡Santo! ¡Santo! ¡Santo! Señor omnipotente,\nsiempre el labio mío loores te dará.\n\
+                 ¡Santo! ¡Santo! ¡Santo! te adoro reverente,\nDios en tres personas, bendita Trinidad.";
+    let noche = "Noche de paz, noche de amor,\ntodo duerme en derredor.";
+    let castillo =
+        "Castillo fuerte es nuestro Dios,\ndefensa y buen escudo;\ncon su poder nos librará\nen este trance agudo.";
+    [
+        ("Firmes y adelante", "Sabine Baring-Gould; trad. J. B. Cabrera", firmes, true),
+        ("Santo, santo, santo", "Reginald Heber; trad. J. B. Cabrera", santo, true),
+        ("Noche de paz", "Joseph Mohr; trad. F. Fliedner", noche, true),
+        ("Castillo fuerte", "Martín Lutero; trad. J. B. Cabrera", castillo, true),
+        ("Almuerzo del domingo", "", "Almuerzo de la iglesia\nel domingo a las 13", false),
+    ]
+    .map(|(t, a, l, p)| Arc::new(Cancion::new(t, a, l, p).expect("canción")))
+    .to_vec()
+}
+
+/// Las canciones: la lista, una abierta con una estrofa al aire y otra lista,
+/// el formulario, y cómo las ve la iglesia con cada letra.
+#[test]
+fn capturas_canciones() {
+    let _t = turno();
+    let mut r = Vec::new();
+    let mut e = ensayo(Fondo::Lamina, (1920, 1080));
+    e.enviar(Mensaje::VerCanciones);
+    r.push(sacar_panel(&mut e, "canciones-vacia"));
+    e.enviar(Mensaje::Canciones(cantos()));
+    r.push(sacar_panel(&mut e, "canciones-todas"));
+    e.enviar(Mensaje::PegarLista("Noche de paz\nJuan 3:16\nSublime gracia".into()));
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::Escribir("firmes".into()));
+    e.enviar(Mensaje::Enter);
+    e.enviar(Mensaje::Enter);
+    e.esperar(1000);
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "canto-lamina"));
+    e.enviar(Mensaje::PrepararCancion { titulo: "Firmes y adelante".into(), estrofa: 1 });
+    r.push(sacar_panel(&mut e, "canciones-en-vivo"));
+    e.enviar(Mensaje::Escribir("santo".into()));
+    r.push(sacar_panel(&mut e, "canciones-buscar"));
+    let _ = e.app.update(Msj::BorrarCancion(false));
+    e.enviar(Mensaje::Escribir(String::new()));
+    r.push(sacar_panel(&mut e, "canciones-borrar"));
+    let _ = e.app.update(Msj::EditarCancion(Some("Firmes y adelante".into())));
+    r.push(sacar_panel(&mut e, "canciones-formulario"));
+    e.pantallas(&[(960, 600), (1920, 1080)], false);
+    e.app.estado.aviso = Some("La canción tiene «☺»: las fuentes de Versebeam no tienen ese signo. Sacalo.".into());
+    r.push(sacar_panel(&mut e, "canciones-minimo-formulario"));
+    // Una larga, con un rótulo que no repite nada: los botones siguen a la vista.
+    let _ = e.app.update(Msj::EditarCancion(None));
+    let larga = (1..15).map(|n| format!("Estrofa {n}\nEsta es la letra número {n}\n\nCoro\n\n")).collect::<String>();
+    let larga = format!("Coro\nCanta con gozo\n\n[Solo]\n\n{larga}");
+    let pegar = iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Paste(Arc::new(larga)));
+    let _ = e.app.update(Msj::EscribirCancion(versebeam::canciones::Escrito::Letra(pegar)));
+    e.app.estado.aviso = Some("Ponele un título a la canción.".into());
+    r.push(sacar_panel(&mut e, "canciones-larga-formulario"));
+    let _ = e.app.update(Msj::SoltarCancion);
+    e.enviar(Mensaje::PrepararCancion { titulo: "Almuerzo del domingo".into(), estrofa: 0 });
+    r.push(sacar_panel(&mut e, "canciones-minimo"));
+    // Otro ensayo: los mensajes de arriba pasaron por el reloj de verdad, y acá
+    // el fundido tiene que haber terminado.
+    let mut e = ensayo(Fondo::Claro, (1920, 1080));
+    e.enviar(Mensaje::Canciones(cantos()));
+    e.app.estado.apariencia = Apariencia { sans: true, centro: true };
+    e.enviar(Mensaje::Presentar);
+    e.enviar(Mensaje::PrepararCancion { titulo: "Almuerzo del domingo".into(), estrofa: 0 });
+    e.enviar(Mensaje::Enter);
+    e.esperar(1000);
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "canto-anuncio-moderna-centro"));
+    mandar(&mut e, "jn 3:16");
+    e.enviar(Mensaje::ElegirFondo(Fondo::Lamina));
+    e.enviar(Mensaje::Resaltar(Some((2, 5))));
+    e.esperar(1000);
+    r.push(sacar(vista::proyeccion(&e.app), 1920, 1080, "moderna-centro-lamina"));
     revisar_todo(r);
 }

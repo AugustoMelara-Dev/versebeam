@@ -4,14 +4,14 @@
 use super::*;
 
 impl Estado {
-    pub(super) fn sumar_a_la_lista(&mut self, pasajes: &[Pasaje]) {
+    pub(super) fn sumar_a_la_lista(&mut self, pasajes: &[Item]) {
         // Pegar o anotar dos veces seguidas no repite.
         if self.lista.ends_with(pasajes) {
             self.aviso = Some(t("lista.ya_estaba").into());
             return;
         }
         let entran = pasajes.len().min(MAX_LISTA.saturating_sub(self.lista.len()));
-        self.lista.extend(&pasajes[..entran]);
+        self.lista.extend_from_slice(&pasajes[..entran]);
         self.antes_de_quitar.clear();
         self.aviso = Some(match (entran, pasajes) {
             (n, _) if n < pasajes.len() => tf("lista.llena", &[&MAX_LISTA]),
@@ -37,7 +37,8 @@ impl Estado {
 
     /// Busca la frase escrita en el versículo al aire y la marca.
     pub(super) fn marcar_frase(&mut self) {
-        let buscada = crate::buscar::palabras(&self.consulta);
+        // El título de la canción lista lo puso la app: no es una búsqueda.
+        let buscada = if self.canto_listo.is_some() { Vec::new() } else { crate::buscar::palabras(&self.consulta) };
         let Some(v) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) else {
             self.aviso = Some(t("resaltar.sin_vivo").into());
             return;
@@ -66,8 +67,8 @@ impl Estado {
     /// escribió o preparó no se toca.
     pub(super) fn oir(&mut self, texto: &str) {
         let Some(p) = crate::voz::entender(texto, &mut self.hablando_de, &self.biblia) else { return };
-        let libre = self.consulta.is_empty() && self.listo.is_none();
-        if self.editar_iglesia || self.listo == Some(p) || !(libre || self.por_voz.is_some()) {
+        let libre = self.consulta.is_empty() && self.listo.is_none() && self.canto_listo.is_none();
+        if self.editar_iglesia || self.editar_cancion || self.listo == Some(p) || !(libre || self.por_voz.is_some()) {
             return;
         }
         // La misma frase llega varias veces mientras se dice: lo que ya se

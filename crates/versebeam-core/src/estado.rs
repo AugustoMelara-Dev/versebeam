@@ -1,16 +1,17 @@
 //! El estado de Versebeam y los mensajes que lo cambian.
 //!
 //! La promesa: al proyector solo llega lo que el operador mandó. Lo que se
-//! proyecta sale de `vivo`, y `vivo` solo cambia con Enter, avanzar y
-//! retroceder. Negro, letra, tema y F5 cambian cómo se ve. Nada más lo toca.
+//! proyecta sale de `vivo` (un versículo) o de `canto` (una canción), y esos
+//! dos solo cambian con Enter, avanzar y retroceder. Negro, letra, tema y F5 cambian cómo se ve. Nada más lo toca.
 
 use crate::textos::{t, tf};
 use crate::{
     Biblia,
+    cancion::{self, Cancion, Hallada, Item},
     cita::{self, Lectura, Pasaje},
     color::Rgb,
     libros::LIBROS,
-    maqueta::{Diapositiva, Medidor, TAMANOS},
+    maqueta::{Apariencia, Diapositiva, Medidor, TAMANOS},
 };
 use std::sync::Arc;
 
@@ -107,6 +108,17 @@ pub struct Iglesia {
     pub ciudad: String,
 }
 
+/// Qué se ve en la página de la izquierda.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Hoja {
+    #[default]
+    Biblia,
+    /// La lista de las canciones de la iglesia.
+    Canciones,
+    /// Las estrofas de la canción abierta.
+    Cancion,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mensaje {
     /// Nuevo texto del buscador.
@@ -140,7 +152,7 @@ pub enum Mensaje {
     ElegirOpcion(usize),
     /// Tab: marca otro de los versículos encontrados por sus palabras.
     Marcar(i8),
-    /// Ctrl L: lo que está listo se suma a la lista del sermón.
+    /// Ctrl L: lo que está listo se suma a la lista del culto.
     Anotar,
     /// Las citas que haya en un texto pegado van al final de la lista.
     PegarLista(String),
@@ -150,6 +162,28 @@ pub enum Mensaje {
     DeshacerLista,
     /// Clic en la lista o en lo ya mostrado: queda listo, no se manda.
     Preparar(Pasaje),
+    /// Canciones leídas del disco o importadas. Se suman a las que hay; la que
+    /// tiene el mismo título la reemplaza.
+    Canciones(Vec<Arc<Cancion>>),
+    /// F7 o el botón Canciones: de la Biblia a las canciones y al revés.
+    VerCanciones,
+    /// Abre una hoja en particular.
+    AbrirHoja(Hoja),
+    /// Clic en una canción o en una de sus estrofas: queda lista, no se manda.
+    PrepararCancion {
+        titulo: String,
+        estrofa: usize,
+    },
+    /// Abre (o cierra) el formulario de una canción.
+    EditarCancion(bool),
+    /// El operador guardó una canción; `antes` es el título que tenía.
+    GuardarCancion {
+        antes: Option<String>,
+        cancion: Arc<Cancion>,
+    },
+    BorrarCancion(String),
+    /// Un clic en una fila de la lista: queda listo eso. No se manda.
+    TocarLista(usize),
     /// Ctrl ↓ y Ctrl ↑: queda listo el siguiente o el anterior de la lista.
     DeLaLista(i8),
     /// Ctrl Z: queda listo lo que se mostró antes.
@@ -250,6 +284,9 @@ pub struct Vivo {
     /// Nombre de la Biblia de la que salió el texto: no cambia si después se
     /// carga otra.
     biblia: String,
+    /// La letra y la alineación con que se mandó: cambiarlas en Ajustes no
+    /// toca lo que la iglesia está viendo.
+    apariencia: Apariencia,
     /// El mismo versículo en la segunda versión, y cómo se llama.
     segundo: Option<(String, String)>,
     /// Las palabras marcadas, de la primera a la última.
@@ -257,6 +294,28 @@ pub struct Vivo {
     /// Primera palabra de la parte que se ve. Al cambiar la letra o la pantalla
     /// se busca la parte que la contiene, así la iglesia no salta de lugar.
     palabra: Option<usize>,
+}
+
+/// La canción que está en vivo. Es una copia: corregirla o borrarla en el
+/// panel no cambia lo que la iglesia está cantando.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Canto {
+    /// Como estaba al mandarla.
+    pub cancion: Arc<Cancion>,
+    /// Cómo se llama ahora entre las canciones de la iglesia (`cancion::clave`).
+    clave: String,
+    pub estrofa: usize,
+    pub parte: usize,
+    apariencia: Apariencia,
+    /// Como en `Vivo`: la primera palabra de lo que se ve.
+    palabra: Option<usize>,
+}
+
+impl Mensaje {
+    /// Llega sin que el operador haga nada.
+    pub fn llega_solo(&self) -> bool {
+        matches!(self, Mensaje::Tic(_) | Mensaje::Oido(_) | Mensaje::Pantallas(_) | Mensaje::Novedad(_))
+    }
 }
 
 /// La transición del texto dura 250 ms en total (la columna no se mueve).
@@ -268,11 +327,12 @@ const PIXELES_CON_TRANSICION: u32 = 2560 * 1600;
 /// Qué está en vivo, si hay negro, la resolución y el tamaño de letra.
 /// Lo que define el cuadro: el texto entra también, porque el mismo pasaje en
 /// otra Biblia es otro cuadro.
-type ClaveCuadro = (Option<ClaveVivo>, Option<Iglesia>, bool, (u32, u32), i8, Fondo);
-type ClaveVivo = (Pasaje, u16, usize, String, Option<(String, String)>, Option<(usize, usize)>);
+type ClaveCuadro = (Option<ClaveVivo>, Option<ClaveCanto>, Option<Iglesia>, bool, (u32, u32), i8, Fondo);
+type ClaveVivo = (Pasaje, u16, usize, String, Option<(String, String)>, Option<(usize, usize)>, Apariencia);
+type ClaveCanto = (Arc<Cancion>, usize, usize, Apariencia);
 /// Cuántos versículos ya mostrados se recuerdan.
 const MAX_MOSTRADOS: usize = 40;
-/// Cuántos entran en la lista del sermón.
+/// Cuántos entran en la lista del culto.
 pub const MAX_LISTA: usize = 200;
 /// Cuántas veces se puede deshacer.
 const MAX_DESHACER: usize = 20;
@@ -345,6 +405,8 @@ pub fn revisar_iglesia(i: &Iglesia) -> Result<(Iglesia, bool), String> {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Sesion {
     pub vivo: Option<Vivo>,
+    /// La canción en vivo. Nunca a la vez que `vivo`.
+    pub canto: Option<Canto>,
     pub negro: bool,
     /// La portada que está en el proyector (se copió al apretar F6).
     pub portada: Option<Iglesia>,
@@ -362,17 +424,29 @@ pub struct Estado {
     pub lectura: Lectura,
     /// Lo que saldría con Enter.
     pub listo: Option<Pasaje>,
+    /// La canción y la estrofa que saldrían con Enter. Nunca a la vez que `listo`.
+    pub canto_listo: Option<(Arc<Cancion>, usize)>,
+    /// Las canciones de la iglesia, por orden de título.
+    pub canciones: Vec<Arc<Cancion>>,
+    /// Lo buscado: las que lo dicen en el título y las que lo dicen en la letra.
+    halladas: (Vec<Hallada>, Vec<Hallada>),
+    /// Qué se ve a la izquierda.
+    hoja: Hoja,
+    /// La canción abierta a la izquierda.
+    abierta: Option<Arc<Cancion>>,
+    /// El panel muestra el formulario de una canción.
+    pub editar_cancion: bool,
     ancla: Option<u16>,
     /// Cuál de los versículos encontrados está marcado (Tab).
     pub marcado: usize,
-    /// Los versículos del sermón, en orden.
-    pub lista: Vec<Pasaje>,
+    /// Los versículos y las canciones del culto, en orden.
+    pub lista: Vec<Item>,
     /// El último de la lista que se preparó.
     pub en_lista: Option<usize>,
     /// La lista antes de cada cosa que se quitó, lo último al final.
-    antes_de_quitar: Vec<(Vec<Pasaje>, Option<usize>)>,
+    antes_de_quitar: Vec<(Vec<Item>, Option<usize>)>,
     /// Lo ya mostrado, lo último al final. Dura hasta cerrar la app.
-    pub mostrados: Vec<Pasaje>,
+    pub mostrados: Vec<Item>,
     /// La segunda versión, si se abrió una.
     pub segunda: Option<Arc<Biblia>>,
     /// Lo próximo que se mande sale en las dos versiones.
@@ -396,6 +470,8 @@ pub struct Estado {
     /// Ver al abrir si hay una versión nueva (se apaga en Ajustes).
     pub buscar_novedades: bool,
     pub logo_en_esquina: bool,
+    /// La letra y la alineación de lo próximo que se mande.
+    pub apariencia: Apariencia,
     /// Una versión nueva que se puede instalar.
     novedad: Option<String>,
     /// Ya está bajada: instalarla no espera nada.
@@ -434,6 +510,7 @@ impl Estado {
             tamano: self.tamano,
             buscar_novedades: self.buscar_novedades,
             logo_en_esquina: self.logo_en_esquina,
+            apariencia: self.apariencia,
         }
     }
 
@@ -448,6 +525,7 @@ impl Estado {
         self.tamano = p.tamano.clamp(*TAMANOS.start(), *TAMANOS.end());
         self.buscar_novedades = p.buscar_novedades;
         self.logo_en_esquina = p.logo_en_esquina;
+        self.apariencia = p.apariencia;
     }
 
     pub fn new(biblia: Arc<Biblia>) -> Self {
@@ -461,6 +539,12 @@ impl Estado {
             puesta: false,
             lectura: Lectura::Vacia,
             listo: None,
+            canto_listo: None,
+            canciones: Vec::new(),
+            halladas: Default::default(),
+            hoja: Hoja::Biblia,
+            abierta: None,
+            editar_cancion: false,
             ancla: None,
             marcado: 0,
             lista: Vec::new(),
@@ -484,6 +568,7 @@ impl Estado {
             novedad: None,
             bajada: false,
             logo_en_esquina: false,
+            apariencia: Apariencia::default(),
             ahora: 0,
             duracion: DURACION_MS,
             aviso: None,
@@ -536,6 +621,11 @@ impl Estado {
 
     pub fn vivo(&self) -> Option<&Vivo> {
         self.sesion.as_ref()?.vivo.as_ref()
+    }
+
+    /// La canción que está en vivo.
+    pub fn canto(&self) -> Option<&Canto> {
+        self.sesion.as_ref()?.canto.as_ref()
     }
 
     /// Cuántas veces el operador mandó algo al aire en esta sesión.
@@ -637,6 +727,9 @@ impl Estado {
 
     /// Cómo se vería «Listo» en el proyector.
     pub fn vista_listo(&mut self) -> Option<Diapositiva> {
+        if let Some((cancion, estrofa)) = self.canto_listo.clone() {
+            return self.maquetar_canto(&cancion, estrofa, self.apariencia).into_iter().next();
+        }
         let p = self.listo?;
         let v = Vivo {
             pasaje: p,
@@ -644,6 +737,7 @@ impl Estado {
             parte: 0,
             texto: self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned(),
             biblia: self.biblia.nombre.clone(),
+            apariencia: self.apariencia,
             segundo: self.en_la_segunda(p.libro, p.capitulo, p.desde),
             resalte: None,
             palabra: None,
@@ -672,8 +766,9 @@ impl Estado {
             Mensaje::Escribir(s) => {
                 // Escribir sobre la cita que puso la app empieza de nuevo. Un
                 // guion la extiende: «Juan 14:1» y «-3».
-                let nuevo =
-                    s.strip_prefix(self.consulta.as_str()).filter(|r| self.puesta && !r.starts_with(['-', '–']));
+                let nuevo = s
+                    .strip_prefix(self.consulta.as_str())
+                    .filter(|r| self.puesta && (self.canto_listo.is_some() || !r.starts_with(['-', '–'])));
                 let s = nuevo.filter(|r| !r.is_empty()).unwrap_or(&s);
                 self.consulta = s.chars().take(MAX_CONSULTA).collect();
                 self.puesta = false;
@@ -682,14 +777,14 @@ impl Estado {
             // Enter nunca confirma un aviso: quien escribe la próxima cita y da
             // Enter no puede terminar la presentación por accidente.
             // Con el formulario de la portada abierto, Enter es de ese formulario.
-            Mensaje::Enter if self.editar_iglesia => {}
+            Mensaje::Enter if self.editar_iglesia || self.editar_cancion => {}
             // La voz acaba de cambiar lo que estaba listo: primero se mira.
             Mensaje::Enter if self.por_voz.is_some_and(|desde| self.ahora < desde) => {
                 self.aviso = Some(t("voz.recien_cambio").into());
             }
             // Lo encontrado por sus palabras se ve primero en «Sigue»; el
             // segundo Enter lo manda.
-            Mensaje::Enter if matches!(self.lectura, Lectura::Frases(_)) => self.elegir(self.marcado),
+            Mensaje::Enter if self.hay_hallazgos() => self.elegir(self.marcado),
             Mensaje::Enter => self.mandar(),
             // Lo mismo con un clic: la página se acaba de mover debajo del mouse.
             Mensaje::Clic { .. } if self.por_voz.is_some_and(|desde| self.ahora < desde) => {
@@ -705,11 +800,11 @@ impl Estado {
             }
             // La pregunta va encima del formulario: se contesta primero. La
             // proyección no vuelve a tapar: el formulario sigue abierto.
-            Mensaje::Escape if self.editar_iglesia && self.confirmar.is_some() => {
+            Mensaje::Escape if (self.editar_iglesia || self.editar_cancion) && self.confirmar.is_some() => {
                 self.confirmar = None;
                 self.destapada = false;
             }
-            Mensaje::Escape if self.editar_iglesia => self.editar_iglesia = false,
+            Mensaje::Escape if self.editar_iglesia || self.editar_cancion => self.cerrar_formularios(),
             Mensaje::Escape => {
                 // Con las pantallas duplicadas la iglesia ve lo mismo que el
                 // operador: la proyección nunca se corre, Esc pone negro.
@@ -782,17 +877,17 @@ impl Estado {
             Mensaje::Clic { versiculo, extender } => self.clic(versiculo, extender),
             Mensaje::ElegirOpcion(i) => self.elegir(i),
             Mensaje::Marcar(d) => {
-                if let Lectura::Frases(v) = &self.lectura {
-                    let n = v.len().max(1);
+                if self.hay_hallazgos() {
+                    let n = self.hallazgos().len().max(1);
                     self.marcado = (self.marcado + n).saturating_add_signed(d.signum().into()) % n;
                 }
             }
-            Mensaje::Anotar => match self.listo {
+            Mensaje::Anotar => match self.item_listo() {
                 Some(p) => self.sumar_a_la_lista(&[p]),
                 None => self.aviso = Some(t("lista.nada_listo").into()),
             },
             Mensaje::PegarLista(texto) => {
-                let hay = cita::citas_en(&texto, &self.biblia);
+                let hay = cancion::items_en(&texto, &self.canciones, &self.biblia);
                 if hay.is_empty() {
                     self.aviso = Some(t("lista.sin_citas").into());
                 } else {
@@ -828,15 +923,21 @@ impl Estado {
                 }
                 self.preparar(p);
             }
+            Mensaje::TocarLista(i) => {
+                if let Some(x) = self.lista.get(i).cloned() {
+                    self.en_lista = Some(i);
+                    self.preparar_item(x);
+                }
+            }
             Mensaje::DeLaLista(d) => {
                 let i = match self.en_lista {
                     None => Some(0),
                     Some(i) => i.checked_add_signed(d.signum().into()),
                 };
-                match i.and_then(|i| Some((i, *self.lista.get(i)?))) {
+                match i.and_then(|i| Some((i, self.lista.get(i)?.clone()))) {
                     Some((i, p)) => {
                         self.en_lista = Some(i);
-                        self.preparar(p);
+                        self.preparar_item(p);
                     }
                     None if self.lista.is_empty() => self.aviso = Some(t("lista.vacia").into()),
                     None => self.aviso = Some(t("lista.no_hay_mas").into()),
@@ -845,13 +946,13 @@ impl Estado {
             Mensaje::Volver => {
                 // Lo último es lo que está al aire: se vuelve al de antes. Otra
                 // vez, uno más atrás.
-                let ya = self.listo.and_then(|l| self.mostrados.iter().rposition(|p| *p == l));
-                let hasta = ya.unwrap_or(match self.vivo() {
-                    Some(_) => self.mostrados.len().saturating_sub(1),
-                    None => self.mostrados.len(),
-                });
-                match hasta.checked_sub(1).and_then(|i| self.mostrados.get(i).copied()) {
-                    Some(p) => self.preparar(p),
+                let ya = self.item_listo().and_then(|l| self.mostrados.iter().rposition(|p| p.es_lo_mismo(&l)));
+                // Una canción borrada sigue al aire, pero ya no está entre lo mostrado.
+                let ultimo = || self.mostrados.last().is_some_and(|i| self.es_lo_de_vivo(i));
+                let al_aire = self.vivo().is_some() || self.canto().is_some() && ultimo();
+                let hasta = ya.unwrap_or(self.mostrados.len().saturating_sub(al_aire.into()));
+                match hasta.checked_sub(1).and_then(|i| self.mostrados.get(i).cloned()) {
+                    Some(p) => self.preparar_item(p),
                     None => self.aviso = Some(t("lista.nada_antes").into()),
                 }
             }
@@ -864,6 +965,39 @@ impl Estado {
                 }
             }
             Mensaje::MarcarFrase => self.marcar_frase(),
+            Mensaje::Canciones(nuevas) => {
+                let afuera = cancion::sumar(&mut self.canciones, nuevas);
+                if afuera > 0 {
+                    self.aviso = Some(tf("cancion.llena", &[&cancion::MAX_CANCIONES]));
+                }
+                self.releer_canciones();
+            }
+            Mensaje::VerCanciones => self.abrir_hoja(match (self.hoja, &self.abierta) {
+                (Hoja::Biblia, Some(_)) => Hoja::Cancion,
+                (Hoja::Biblia, None) => Hoja::Canciones,
+                _ => Hoja::Biblia,
+            }),
+            Mensaje::AbrirHoja(h) => self.abrir_hoja(h),
+            Mensaje::PrepararCancion { titulo, estrofa } => {
+                let clave = cancion::clave(&titulo);
+                // La misma canción puede estar dos veces: si ya se está en una,
+                // tocar sus estrofas no vuelve a la primera.
+                let ya = self.en_lista.and_then(|i| self.lista.get(i)).is_some_and(|x| x.es_canto(&clave));
+                if let Some(i) = self.lista.iter().position(|x| x.es_canto(&clave)).filter(|_| !ya) {
+                    self.en_lista = Some(i);
+                }
+                self.preparar_canto(&titulo, estrofa);
+            }
+            Mensaje::EditarCancion(true) => {
+                self.cerrar_formularios();
+                self.editar_cancion = true;
+                self.confirmar = None;
+                self.destapada = false;
+                self.aviso = None;
+            }
+            Mensaje::EditarCancion(false) => self.editar_cancion = false,
+            Mensaje::GuardarCancion { antes, cancion } => self.guardar_cancion(antes.as_deref(), cancion),
+            Mensaje::BorrarCancion(titulo) => self.borrar_cancion(&titulo),
             Mensaje::AbrirSegunda => efectos.push(Efecto::ElegirSegunda),
             Mensaje::SegundaLeida(Ok(b)) => {
                 self.aviso = Some(tf("segunda.lista", &[&b.nombre]));
@@ -944,7 +1078,7 @@ impl Estado {
                     s.superpuesta_visible = true;
                     self.confirmar = None;
                     self.destapada = false;
-                    self.editar_iglesia = false;
+                    self.cerrar_formularios();
                 }
                 // Apareció un proyector: la proyección deja de tapar el panel.
                 let hay = self.hay_proyector();
@@ -974,14 +1108,19 @@ impl Estado {
                 // la vista y Esc vuelve a tapar.
                 self.destapada = false;
                 if self.confirmar.take().is_none() {
-                    self.editar_iglesia = false;
+                    self.cerrar_formularios();
                 }
             }
             Mensaje::Cerrar => {
                 if self.en_vivo_visible() {
-                    // Cerrar no cambia lo que se ve (ADR 0002): pregunta sin
-                    // correr la proyección.
-                    self.confirmar = Some(Confirmacion::Cerrar);
+                    // Cerrar no cambia lo que se ve (ADR 0002). Una pregunta
+                    // tapada por la proyección trabaría el teclado sin que se
+                    // vea por qué: no se hace, y al terminar se lee el aviso.
+                    if self.superpuesta_visible() {
+                        self.aviso = Some(t("aviso.cerrar_con_f5").into());
+                    } else {
+                        self.confirmar = Some(Confirmacion::Cerrar);
+                    }
                 } else {
                     efectos.push(Efecto::Salir);
                 }
@@ -1015,9 +1154,14 @@ impl Estado {
         efectos
     }
 
-    /// La iglesia está viendo algo: un versículo o la portada.
+    /// La iglesia está viendo algo: un versículo, una canción o la portada.
     fn en_vivo_visible(&self) -> bool {
-        (self.vivo().is_some() || self.portada().is_some()) && !self.negro()
+        (self.vivo().is_some() || self.canto().is_some() || self.portada().is_some()) && !self.negro()
+    }
+
+    fn cerrar_formularios(&mut self) {
+        self.editar_iglesia = false;
+        self.editar_cancion = false;
     }
 
     fn alternar_negro(&mut self) {
@@ -1028,15 +1172,16 @@ impl Estado {
 
     /// Elige una de las lecturas o de los versículos encontrados: queda listo.
     fn elegir(&mut self, i: usize) {
-        if let Lectura::Opciones(o) | Lectura::Frases(o) = &self.lectura
-            && let Some(p) = o.get(i).copied()
-        {
-            self.preparar(p);
+        match self.hallazgos().into_iter().nth(i) {
+            Some(Hallazgo::Pasaje(p)) => self.preparar(p),
+            Some(Hallazgo::Canto(c, estrofa)) => self.preparar_canto(c.titulo(), estrofa),
+            None => {}
         }
     }
 
     /// Deja listo un pasaje, como si se hubiera escrito su cita.
     fn preparar(&mut self, p: Pasaje) {
+        self.canto_listo = None;
         self.consulta = p.titulo();
         self.puesta = true;
         self.releer();
@@ -1044,12 +1189,12 @@ impl Estado {
 
     /// Nadie presenta ni tiene Ajustes a medio llenar.
     fn se_puede_instalar(&self) -> bool {
-        !self.presentando() && !self.editar_iglesia
+        !self.presentando() && !self.editar_iglesia && !self.editar_cancion
     }
 
     /// Lo que se acaba de mandar pasa a ser lo último mostrado.
-    fn recordar(&mut self, p: Pasaje) {
-        self.mostrados.retain(|x| *x != p);
+    fn recordar(&mut self, p: Item) {
+        self.mostrados.retain(|x| !x.es_lo_mismo(&p));
         self.mostrados.push(p);
         if self.mostrados.len() > MAX_MOSTRADOS {
             self.mostrados.remove(0);
@@ -1064,6 +1209,11 @@ impl Estado {
 
     /// También al cambiar de Biblia: si lo listo lo puso la voz, la espera sigue.
     fn releer_sin_aviso(&mut self) {
+        // Una canción lista no se lee como una cita: sigue lista.
+        if self.puesta && self.canto_listo.is_some() {
+            return;
+        }
+        self.canto_listo = None;
         self.lectura = cita::leer(&self.consulta, &self.biblia);
         self.marcado = 0;
         self.listo = match &self.lectura {
@@ -1078,7 +1228,9 @@ impl Estado {
         if let Some(p) = primero {
             self.capitulo = Some((p.libro, p.capitulo));
             self.ancla = Some(p.desde);
+            self.hoja = Hoja::Biblia;
         }
+        self.buscar_canciones();
     }
 
     fn mostrar_superpuesta(&mut self) {
@@ -1088,6 +1240,9 @@ impl Estado {
     }
 
     fn mandar(&mut self) {
+        if self.canto_listo.is_some() {
+            return self.mandar_canto();
+        }
         let Some(p) = self.listo else {
             self.aviso = match &self.lectura {
                 Lectura::Opciones(_) => Some(t("aviso.opciones").into()),
@@ -1103,12 +1258,14 @@ impl Estado {
             self.aviso = Some(t("aviso.presionar_f5").into());
             return;
         };
+        s.canto = None;
         s.vivo = Some(Vivo {
             pasaje: p,
             versiculo: p.desde,
             parte: 0,
             texto,
             biblia,
+            apariencia: self.apariencia,
             segundo,
             resalte: None,
             palabra: None,
@@ -1119,7 +1276,7 @@ impl Estado {
         if s.superpuesta {
             s.superpuesta_visible = true;
         }
-        self.recordar(p);
+        self.recordar(p.into());
         self.hablando_de = Some((p.libro, p.capitulo));
         self.por_voz = None;
         self.capitulo = Some((p.libro, p.capitulo));
@@ -1140,6 +1297,7 @@ impl Estado {
     fn maquetar_vivo(&mut self, v: &Vivo) -> Vec<Diapositiva> {
         let (w, h) = self.resolucion();
         let (cita, tam) = (v.pasaje.cita(v.versiculo), self.tamano);
+        self.medidor.apariencia = v.apariencia;
         match &v.segundo {
             Some((texto, biblia)) => {
                 self.medidor.maquetar_doble([(&v.texto, &v.biblia), (texto, biblia)], &cita, w, h, tam)
@@ -1149,6 +1307,9 @@ impl Estado {
     }
 
     fn mover(&mut self, adelante: bool) {
+        if self.canto().is_some() {
+            return self.mover_canto(adelante);
+        }
         let Some(s) = self.sesion.as_mut() else { return };
         let Some(mut v) = s.vivo.clone() else { return };
         if s.negro {
@@ -1185,6 +1346,7 @@ impl Estado {
             v.texto = texto.to_owned();
             v.biblia = self.biblia.nombre.clone();
             v.segundo = self.en_la_segunda(l, nc, nv);
+            v.apariencia = self.apariencia;
             v.resalte = None;
             v.parte = 0;
             if !adelante {
@@ -1194,7 +1356,7 @@ impl Estado {
             // «Volver» lleva a donde se llegó con las flechas.
             if nc != c || !(v.pasaje.desde..=v.pasaje.hasta).contains(&nv) {
                 self.mostrados.pop();
-                self.recordar(Pasaje::versiculo(l, nc, nv));
+                self.recordar(Pasaje::versiculo(l, nc, nv).into());
             }
         }
         // La parte la eligió el operador: manda sobre la palabra guardada.
@@ -1208,6 +1370,7 @@ impl Estado {
     /// Abrir el formulario deja sin efecto la pregunta que hubiera: si no,
     /// volvería a aparecer sola al cerrarlo.
     fn abrir_formulario(&mut self) {
+        self.editar_cancion = false;
         self.editar_iglesia = true;
         self.confirmar = None;
         self.destapada = false;
@@ -1239,8 +1402,8 @@ impl Estado {
             return;
         };
         if let Some(s) = self.sesion.as_mut() {
-            // Con la portada ya a la vista, F6 vuelve al versículo.
-            let volver = s.vivo.is_some() && !s.negro && s.portada.as_ref() == Some(&i);
+            // Con la portada ya a la vista, F6 vuelve al versículo o a la canción.
+            let volver = (s.vivo.is_some() || s.canto.is_some()) && !s.negro && s.portada.as_ref() == Some(&i);
             s.portada = (!volver).then_some(i);
             s.negro = false;
             self.mandados += 1;
@@ -1278,6 +1441,19 @@ impl Estado {
             self.destapada = true;
             self.confirmar = Some(c);
         }
+    }
+
+    /// Saca la proyección que tapa el panel, para que se vea lo que hay que
+    /// decir. Con algo al aire no: cerrar no cambia lo que ve la iglesia.
+    /// Devuelve si el panel queda a la vista.
+    pub fn destapar_panel(&mut self) -> bool {
+        if self.superpuesta_visible() {
+            if self.en_vivo_visible() {
+                return false;
+            }
+            self.terminar();
+        }
+        true
     }
 
     fn cancelar_pregunta(&mut self) {
@@ -1327,6 +1503,8 @@ impl Estado {
         self.puesta = true;
         self.lectura = Lectura::Pasaje(p);
         self.listo = Some(p);
+        self.canto_listo = None;
+        self.halladas = Default::default();
         self.por_voz = None;
         self.aviso = None;
     }
@@ -1334,11 +1512,22 @@ impl Estado {
     /// Recalcula el cuadro del proyector; si cambió, arranca la transición.
     fn refrescar(&mut self) {
         let vivo = self.vivo().cloned();
+        let canto = self.canto().cloned();
         let portada = self.portada().cloned();
         let negro = self.negro();
         let clave = (
-            vivo.as_ref()
-                .map(|v| (v.pasaje, v.versiculo, v.parte, v.texto.clone() + &v.biblia, v.segundo.clone(), v.resalte)),
+            vivo.as_ref().map(|v| {
+                (
+                    v.pasaje,
+                    v.versiculo,
+                    v.parte,
+                    v.texto.clone() + &v.biblia,
+                    v.segundo.clone(),
+                    v.resalte,
+                    v.apariencia,
+                )
+            }),
+            canto.as_ref().map(|c| (c.cancion.clone(), c.estrofa, c.parte, c.apariencia)),
             portada.clone(),
             negro,
             self.resolucion(),
@@ -1351,7 +1540,7 @@ impl Estado {
         self.clave_cuadro = Some(clave);
         // En negro se arma igual lo que «Mostrar» proyectaría: el panel lo
         // muestra tenue, del tamaño del proyector de ahora.
-        let arriba = self.armar(vivo, portada);
+        let arriba = self.armar(vivo, canto, portada);
         let (nuevo, debajo) = if negro { (Cuadro::Negro, Some(arriba)) } else { (arriba, None) };
         self.debajo = debajo.filter(|c| *c != Cuadro::Negro);
         if nuevo != self.cuadro {
@@ -1363,7 +1552,7 @@ impl Estado {
     }
 
     /// El cuadro de lo que está en vivo (o de la portada), sin el negro.
-    fn armar(&mut self, vivo: Option<Vivo>, portada: Option<Iglesia>) -> Cuadro {
+    fn armar(&mut self, vivo: Option<Vivo>, canto: Option<Canto>, portada: Option<Iglesia>) -> Cuadro {
         match vivo {
             _ if portada.is_some() => {
                 let mut i = portada.unwrap_or_default();
@@ -1380,17 +1569,7 @@ impl Estado {
             }
             Some(v) => {
                 let mut d = self.maquetar_vivo(&v);
-                // Dónde empieza cada parte, contando palabras.
-                let mut inicios = Vec::with_capacity(d.len());
-                let mut n = 0;
-                for x in &d {
-                    inicios.push(n);
-                    n += x.texto().split_whitespace().count();
-                }
-                let parte = match v.palabra {
-                    Some(p) => inicios.iter().rposition(|&i| i <= p).unwrap_or(0),
-                    None => v.parte.min(d.len().saturating_sub(1)),
-                };
+                let (inicios, parte) = donde_sigue(&d, v.parte, v.palabra);
                 if let Some(vivo) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) {
                     vivo.parte = parte;
                     // El lugar se guarda una vez, cuando el operador elige la
@@ -1414,7 +1593,7 @@ impl Estado {
                     Cuadro::Diapositiva(d)
                 }
             }
-            None => Cuadro::Negro,
+            None => canto.map_or(Cuadro::Negro, |c| self.armar_canto(&c)),
         }
     }
 
@@ -1435,6 +1614,7 @@ impl Estado {
         };
         if let Some(p) = destino {
             self.capitulo = Some(p);
+            self.hoja = Hoja::Biblia;
         }
     }
 
@@ -1456,6 +1636,22 @@ impl Estado {
         let (l, c) = self.capitulo.unwrap_or_default();
         if crate::libros::un_capitulo(l) { LIBROS[l].nombre.to_owned() } else { format!("{} {c}", LIBROS[l].nombre) }
     }
+}
+
+/// Dónde empieza cada parte, contando palabras, y cuál se ve: la que tiene
+/// `palabra` o, si no se sabe, `parte`.
+fn donde_sigue(d: &[Diapositiva], parte: usize, palabra: Option<usize>) -> (Vec<usize>, usize) {
+    let mut inicios = Vec::with_capacity(d.len());
+    let mut n = 0;
+    for x in d {
+        inicios.push(n);
+        n += x.texto().split_whitespace().count();
+    }
+    let parte = match palabra {
+        Some(p) => inicios.iter().rposition(|&i| i <= p).unwrap_or(0),
+        None => parte.min(d.len().saturating_sub(1)),
+    };
+    (inicios, parte)
 }
 
 /// Índice de Juan en el canon.
@@ -1482,7 +1678,10 @@ fn suave(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+mod cantos;
 mod preparar;
+
+pub use cantos::Hallazgo;
 
 #[cfg(test)]
 mod explorar;

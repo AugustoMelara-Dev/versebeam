@@ -182,6 +182,7 @@ fn capa(
         Cuadro::Diapositiva(d) => {
             let s = w / d.ancho as f32;
             for d in [Some(d), d.otra.as_deref()].into_iter().flatten() {
+                let letra = letra_de(d);
                 for (i, x) in d.lineas.iter().enumerate() {
                     // En un renglón con marcas, lo marcado va en su propia capa.
                     let pedazos = match d.marcas.iter().find(|m| m.renglon == i) {
@@ -189,7 +190,7 @@ fn capa(
                         None => [Some(x), None],
                     };
                     for x in pedazos.into_iter().flatten().filter(|x| !x.texto.is_empty()) {
-                        f.fill_text(texto(x, d.tam, d.alto_linea, SERIF, s, con(tinta, a)));
+                        f.fill_text(texto(x, d.tam, d.alto_linea, letra, s, con(tinta, a)));
                     }
                 }
                 f.fill_text(texto(&d.cita, d.cita_tam, d.cita_alto_linea, SANS_SEMI, s, con(tinta, a)));
@@ -232,6 +233,11 @@ fn capa(
     }
 }
 
+/// La letra que eligió la iglesia.
+fn letra_de(d: &versebeam_core::maqueta::Diapositiva) -> Font {
+    if d.sans { SANS_SEMI } else { SERIF }
+}
+
 /// El amarillo del resaltador, como imagen: iced pinta las imágenes encima de
 /// las formas, y un degradado o una foto taparía un rectángulo.
 /// Del tamaño de un renglón: si se estira mucho, tiny-skia la corre de lugar.
@@ -267,7 +273,7 @@ fn marcas(r: &Renderer, b: Rectangle, c: &Cuadro, fondo: Fondo, alfa: f32) -> Op
             Size::new((x.ancho + 2.0 * aire) * s, alto * s),
         );
         f.draw_image(caja, canvas::Image::new(amarillo.clone()).opacity(alfa));
-        f.fill_text(texto(x, d.tam, d.alto_linea, SERIF, s, con(p::SOBRE_CLARO, alfa)));
+        f.fill_text(texto(x, d.tam, d.alto_linea, letra_de(d), s, con(p::SOBRE_CLARO, alfa)));
     }
     Some(f.into_geometry())
 }
