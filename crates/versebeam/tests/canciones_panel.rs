@@ -126,14 +126,14 @@ fn escribir_una_cancion_no_maneja_la_proyeccion() {
         Named::Tab,
     ];
     for t in nombradas {
-        for m in [Modifiers::empty(), Modifiers::CTRL, Modifiers::SHIFT] {
+        for m in [Modifiers::empty(), Modifiers::COMMAND, Modifiers::SHIFT] {
             let _ = e.app.update(Msj::Tecla(Key::Named(t), m, id));
             assert_eq!(e.app.estado.visible().cloned(), antes, "{t:?} con {m:?} cambió la proyección");
             assert!(e.app.estado.editar_cancion, "{t:?} con {m:?} cerró el formulario");
         }
     }
     for c in ["l", "z", "m", "d", "b", "t", "+", "-"] {
-        let _ = e.app.update(Msj::Tecla(Key::Character(c.into()), Modifiers::CTRL, id));
+        let _ = e.app.update(Msj::Tecla(Key::Character(c.into()), Modifiers::COMMAND, id));
         assert_eq!(e.app.estado.visible().cloned(), antes, "Ctrl {c} cambió la proyección");
     }
     let _ = e.app.update(Msj::Tecla(Key::Named(Named::F8), Modifiers::empty(), id));

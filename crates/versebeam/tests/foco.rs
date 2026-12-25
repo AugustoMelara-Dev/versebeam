@@ -152,7 +152,7 @@ fn enfocar() -> Box<dyn Operation> {
 #[test]
 fn despues_de_f1_o_ctrl_t_lo_que_se_escribe_entra() {
     let f1 = || (Key::Named(Named::F1), Modifiers::empty());
-    let ctrl_t = || (Key::Character("t".into()), Modifiers::CTRL);
+    let ctrl_t = || (Key::Character("t".into()), Modifiers::COMMAND);
     for (abrir, cerrar) in [(f1(), Named::Escape), (f1(), Named::F1), (ctrl_t(), Named::Escape)] {
         let mut p = Panel::new();
         p.e.enviar(Mensaje::Presentar);
