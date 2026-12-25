@@ -534,6 +534,10 @@ impl App {
 
     /// El formulario a la vista: su primer campo y qué canción es.
     fn formulario(&self) -> Option<(&'static str, Option<String>)> {
+        // La pregunta de cerrar lo tapa: al cancelarla vuelve a aparecer.
+        if self.estado.confirmar.is_some() {
+            return None;
+        }
         match self.borrador_cancion() {
             Some(b) => Some((if b.antes.is_some() { LETRA } else { TITULO }, b.antes.clone())),
             None => (self.estado.editar_iglesia && self.guia.is_none()).then_some((NOMBRE, None)),
@@ -1391,7 +1395,10 @@ impl App {
         }
         if !self.borrador_color.trim().is_empty() {
             let c = color::de_hex(&self.borrador_color).ok_or(t("error.color"))?;
+            // Lo que ya se avisó («el nombre se acortó») sigue a la vista.
+            let aviso = self.estado.aviso.take();
             self.elegir_fondo(Some(BorradorFondo::Color(c)));
+            self.estado.aviso = aviso;
         }
         match &self.borrador_fondo {
             Some(BorradorFondo::Foto(f)) if self.fotos.iter().any(|x| x.huella == f.huella) => {}

@@ -136,6 +136,24 @@ fn un_formulario_que_vuelve_recibe_lo_que_se_escribe() {
     let mut p = Panel::new();
     let sin_borrador = p.e.app.update(Msj::Estado(Mensaje::EditarIglesia)).units();
     assert!(con_borrador > 0 && con_borrador == sin_borrador, "{con_borrador} {sin_borrador}");
+    // La pregunta de cerrar encima de un formulario, cancelada.
+    for abrir in [Msj::Estado(Mensaje::EditarIglesia), Msj::EditarCancion(None)] {
+        let mut p = Panel::new();
+        p.e.app.panel = Some(p.id);
+        p.e.enviar(Mensaje::Presentar);
+        p.e.enviar(Mensaje::Escribir("juan 3 16".into()));
+        p.e.enviar(Mensaje::Enter);
+        let _ = p.e.app.update(abrir);
+        let _ = p.e.app.update(Msj::BorradorNombre("a".into()));
+        let _ = p.e.app.update(Msj::EscribirCancion(Escrito::Titulo("a".into())));
+        for _ in 0..2 {
+            let _ = p.e.app.update(Msj::CerrarVentana(p.id));
+        }
+        assert!(p.e.app.estado.confirmar.is_some());
+        let tareas = p.e.app.update(Msj::Estado(Mensaje::Cancelar)).units();
+        let e = &p.e.app.estado;
+        assert!(e.confirmar.is_none() && (e.editar_cancion || e.editar_iglesia) && tareas > 0, "{tareas}");
+    }
     // Una canción a medias que la X trae adelante.
     let mut p = Panel::new();
     p.e.app.panel = Some(p.id);

@@ -620,6 +620,11 @@ fn capturas_el_formulario_no_corta_el_nombre_en_silencio() {
     assert_eq!(e.app.estado.iglesia.as_ref().map(|i| i.nombre.as_str()), Some(nfd));
     let largo =
         "Iglesia Evangélica Bautista de la Gracia Soberana del Señor Jesucristo Rey de Reyes y Señor de Señores";
+    // Con un color escrito a mano, el aviso también queda.
+    let _ = e.app.update(Msj::BorradorNombre(largo.into()));
+    let _ = e.app.update(Msj::EscribirColor("#1a2b3c".into()));
+    let _ = e.app.update(Msj::GuardarPortada);
+    assert!(e.app.estado.aviso.as_deref().is_some_and(|a| a.contains("80 letras")), "{:?}", e.app.estado.aviso);
     let _ = e.app.update(Msj::BorradorNombre(largo.into()));
     let _ = e.app.update(Msj::GuardarPortada);
     let nombre = e.app.estado.iglesia.as_ref().map(|i| i.nombre.clone()).unwrap_or_default();
