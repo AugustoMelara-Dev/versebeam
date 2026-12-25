@@ -72,6 +72,8 @@ pub enum Msj {
     Teclas,
     Tecla(Key, Modifiers, window::Id),
     Modificadores(Modifiers),
+    /// Se soltó el botón del mouse, en un botón o en un lugar vacío.
+    Soltado(window::Id),
     CerrarVentana(window::Id),
     PanelAbierto(u64),
     /// Un cuadro más de la transición.
@@ -151,6 +153,7 @@ impl Msj {
             }
             Msj::CerrarVentana(_)
             | Msj::Modificadores(_)
+            | Msj::Soltado(_)
             | Msj::Tamano(..)
             | Msj::Cuadro
             | Msj::Voz(_)
@@ -544,10 +547,23 @@ impl App {
         }
     }
 
+    /// Dónde entra lo que se escribe sin haber tocado un campo.
+    fn campo_que_toca(&self) -> Option<&'static str> {
+        if self.estado.confirmar.is_some() {
+            return None;
+        }
+        match self.guia.as_ref().map(|g| g.paso) {
+            Some(Paso::Iglesia) => Some(NOMBRE),
+            Some(Paso::Practica) => Some(PRACTICA),
+            Some(_) => None,
+            None => Some(self.formulario().map_or(BUSCAR, |(campo, _)| campo)),
+        }
+    }
+
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
         // Lo que no se pudo guardar se vuelve a intentar con cada cosa que
         // haga el operador, no con cada cuadro ni con cada palabra oída.
-        let guardar = !matches!(m, Msj::Cuadro | Msj::Voz(_) | Msj::Tamano(..) | Msj::Nada);
+        let guardar = !matches!(m, Msj::Cuadro | Msj::Voz(_) | Msj::Tamano(..) | Msj::Soltado(_) | Msj::Nada);
         let canciones = matches!(
             m,
             Msj::GuardarCancion | Msj::BorrarCancion(true) | Msj::CancionesTraidas(_) | Msj::Importado(Some(_))
@@ -1178,6 +1194,12 @@ impl App {
                 }
             }
             Msj::GuardarPortada => Some(Mensaje::GuardarIglesia(self.borrador.clone())),
+            Msj::Soltado(id) => {
+                return match self.campo_que_toca().filter(|_| !self.es_la_proyeccion(id)) {
+                    Some(campo) => iced::advanced::widget::operate(vista::SiNadie::new(campo)).discard(),
+                    None => Task::none(),
+                };
+            }
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };
         let Some(m) = mensaje else { return Task::none() };
@@ -1624,7 +1646,7 @@ impl App {
     }
 }
 
-fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {
+pub fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {
     match e {
         // Un campo de Ajustes ya usó el Enter para guardar: no es para el buscador.
         Event::Keyboard(keyboard::Event::KeyPressed { key: Key::Named(Named::Enter), .. })
@@ -1636,6 +1658,8 @@ fn evento(e: Event, estado: event::Status, id: window::Id) -> Option<Msj> {
         // Esc prendía y apagaba el negro. Tab solo recorre lo encontrado.
         Event::Keyboard(keyboard::Event::KeyPressed { key, repeat: true, .. }) if key != Key::Named(Named::Tab) => None,
         Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => Some(Msj::Tecla(key, modifiers, id)),
+        Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
+        | Event::Touch(iced::touch::Event::FingerLifted { .. }) => Some(Msj::Soltado(id)),
         Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Msj::Modificadores(m)),
         Event::Window(window::Event::CloseRequested) => Some(Msj::CerrarVentana(id)),
         Event::Window(window::Event::Resized(t) | window::Event::Opened { size: t, .. }) => Some(Msj::Tamano(id, t)),

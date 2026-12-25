@@ -4,11 +4,20 @@
 use iced::advanced::renderer::Headless;
 use iced::advanced::widget::operation::{Focusable, Outcome, Scrollable, focusable};
 use iced::advanced::{clipboard, mouse, widget::Operation};
+use iced::futures::{FutureExt, StreamExt};
 use iced::keyboard::{self, Key, Location, Modifiers, key::Code, key::Named, key::Physical};
-use iced::{Event, Pixels, Rectangle, Renderer, Size, Vector, widget::Id, window};
-use iced_test::runtime::user_interface::{Cache, UserInterface};
+use iced::{Event, Pixels, Point, Rectangle, Renderer, Size, Vector, widget::Id, window};
+use iced_test::runtime::{
+    Action, task,
+    user_interface::{Cache, UserInterface},
+};
 use std::sync::Arc;
-use versebeam::{app::Msj, canciones::Escrito, captura::Ensayo, vista};
+use versebeam::{
+    app::{Msj, evento},
+    canciones::Escrito,
+    captura::Ensayo,
+    vista,
+};
 use versebeam_core::{Biblia, estado::Mensaje};
 
 /// Dónde está el foco y cuánto bajó la página.
@@ -70,6 +79,38 @@ impl Panel {
         (m, ms)
     }
 
+    /// Aplica lo que la app le pide a la interfaz, como la app de verdad.
+    fn mandar(&mut self, m: Msj) {
+        let Some(mut pedidos) = task::into_stream(self.e.app.update(m)) else { return };
+        while let Some(Some(x)) = pedidos.next().now_or_never() {
+            if let Action::Widget(op) = x {
+                self.cuadro(Some(op), None);
+            }
+        }
+        self.cuadro(None, None);
+    }
+
+    /// Un clic de verdad en un punto del panel.
+    fn clic(&mut self, x: f32, y: f32) {
+        let izquierdo = mouse::Button::Left;
+        for e in [mouse::Event::ButtonPressed(izquierdo), mouse::Event::ButtonReleased(izquierdo)] {
+            let cache = self.cache.take().unwrap_or_default();
+            let mut ui = UserInterface::build(vista::panel(&self.e.app), Size::new(1366.0, 768.0), cache, &mut self.r);
+            let (e, mut ms) = (Event::Mouse(e), Vec::new());
+            let donde = mouse::Cursor::Available(Point::new(x, y));
+            let (_, estados) = ui.update(std::slice::from_ref(&e), donde, &mut self.r, &mut clipboard::Null, &mut ms);
+            self.cache = Some(ui.into_cache());
+            ms.extend(evento(e, estados[0], self.id));
+            for m in ms {
+                self.mandar(m);
+            }
+        }
+    }
+
+    fn foco(&mut self) -> Option<Id> {
+        self.cuadro(None, None).0.foco
+    }
+
     /// Una tecla de verdad: primero la recibe la interfaz y después la app.
     /// Devuelve si la app pidió algo (el foco).
     fn tecla(&mut self, k: Key, mods: Modifiers, texto: Option<&str>) -> bool {
@@ -119,6 +160,42 @@ fn despues_de_f1_o_ctrl_t_lo_que_se_escribe_entra() {
         p.tecla(Key::Named(Named::Enter), Modifiers::empty(), None);
         let vivo = p.e.app.estado.vivo().map(|v| v.pasaje.titulo());
         assert_eq!(vivo.as_deref(), Some("Salmos 23:1"));
+    }
+}
+
+/// Un clic en un lugar vacío o en un botón le saca el foco al campo: lo que se
+/// escribía se perdía y Enter mandaba lo que estaba listo de antes.
+#[test]
+fn despues_de_un_clic_lo_que_se_escribe_entra() {
+    // Al lado del título, abajo del monitor, en la barra, el micrófono y el buscador.
+    for (x, y) in [(500.0, 90.0), (1100.0, 740.0), (480.0, 10.0), (430.0, 730.0), (200.0, 30.0)] {
+        let mut p = Panel::new();
+        p.e.enviar(Mensaje::Presentar);
+        p.e.enviar(Mensaje::Escribir("juan 3 16".into()));
+        p.e.enviar(Mensaje::Enter);
+        p.cuadro(Some(enfocar()), None);
+        p.clic(x, y);
+        assert_eq!(p.foco(), Some(Id::new("buscar")), "después del clic en {x}, {y}");
+        for c in "salmos 23 1".chars() {
+            let c = c.to_string();
+            p.tecla(Key::Character(c.as_str().into()), Modifiers::empty(), Some(&c));
+        }
+        p.tecla(Key::Named(Named::Enter), Modifiers::empty(), None);
+        let vivo = p.e.app.estado.vivo().map(|v| v.pasaje.titulo());
+        assert_eq!(vivo.as_deref(), Some("Salmos 23:1"), "clic en {x}, {y}");
+    }
+    // Con un formulario abierto vuelve a su campo, no al buscador de atrás; y
+    // un clic en otro campo lo deja donde se tocó.
+    for (abrir, campo) in [(Msj::Estado(Mensaje::EditarIglesia), "nombre"), (Msj::EditarCancion(None), "titulo")] {
+        let mut p = Panel::new();
+        p.mandar(abrir);
+        assert_eq!(p.foco(), Some(Id::new(campo)));
+        p.clic(683.0, 745.0);
+        assert_eq!(p.foco(), Some(Id::new(campo)), "clic afuera de {campo}");
+        if campo == "titulo" {
+            p.clic(683.0, 350.0);
+            assert_eq!(p.foco(), Some(Id::new("letra")));
+        }
     }
 }
 

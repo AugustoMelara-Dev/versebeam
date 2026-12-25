@@ -348,8 +348,8 @@ fn hay_rotulo(renglones: &[&str]) -> bool {
 }
 
 /// Si la canción tiene, además del coro donde está el renglón `i`, estrofas sin
-/// rótulo ni número: entonces los números del coro son letra. Un renglón solo
-/// arriba puede ser el título; lo que va después del último «Coro», un «Amén».
+/// rótulo ni número: entonces los números del coro son letra. Lo primero puede
+/// ser el título y el autor; lo que va después del último «Coro», un «Amén».
 fn hay_sin_numero(renglones: &[&str], i: usize) -> bool {
     let sin_numero = |j: usize| {
         let r = renglones[j];
@@ -357,7 +357,8 @@ fn hay_sin_numero(renglones: &[&str], i: usize) -> bool {
         empieza && rotulo(r).is_none() && rotulo_con_letra(r).is_none() && numero_escrito(r).is_none()
     };
     let dos = |j: usize| renglones.get(j + 1).is_some_and(|r| !r.is_empty() && rotulo(r).is_none());
-    (0..i).any(|j| sin_numero(j) && dos(j))
+    let primero = renglones.iter().position(|r| !r.is_empty()).unwrap_or(0);
+    (primero + 1..i).any(|j| sin_numero(j) && dos(j))
         || (i + 1..renglones.len()).any(|j| sin_numero(j) && hay_rotulo(&renglones[j..]))
 }
 
@@ -483,15 +484,18 @@ fn numero_del_himno(renglones: &[&str]) -> bool {
         |i: usize| hay.get(i).is_some_and(|r| numero_suelto(r) == Some(1) || *r == "I" || numero_pegado(r) == Some(1));
     let letra = |i: usize| hay.get(i).is_some_and(|r| numero_suelto(r).is_none());
     let despegado = renglones.get(1).is_some_and(|r| r.is_empty());
-    // El himno puede empezar por el coro: la estrofa 1 viene después.
-    let de_coro = |r: &str| rotulo(r).is_some() && numero_suelto(r).is_none();
-    // (Un «1» con letra abajo es la estrofa 1.)
-    let del_himno = primero != "1" || de_coro(hay.first().unwrap_or(&""));
-    if del_himno && despegado && hay.iter().take(2).any(|r| de_coro(r)) && (1..hay.len()).any(uno) {
-        return true;
+    // Entre el número y el himno van el título y el autor, hasta tres renglones.
+    let de_coro = |i: usize| hay.get(i).is_some_and(|r| rotulo(r).is_some() && numero_suelto(r).is_none());
+    let Some(desde) = (0..hay.len().min(4)).find(|i| uno(*i) || de_coro(*i)) else { return false };
+    if !(0..desde).all(letra) {
+        return false;
     }
-    let desde = if uno(0) { 0 } else { 1 };
-    let empieza = uno(desde) && (letra(desde + 1) || numero_pegado(hay[desde]) == Some(1)) && (desde == 0 || letra(0));
+    if de_coro(desde) {
+        // El himno puede empezar por el coro: la estrofa 1 viene después. (Un
+        // «1» con letra abajo es la estrofa 1.)
+        return despegado && (primero != "1" || desde == 0) && (desde + 1..hay.len()).any(uno);
+    }
+    let empieza = letra(desde + 1) || numero_pegado(hay[desde]) == Some(1);
     // «2», «1», «Ya» pegados son una cuenta, no un himno.
     empieza && (despegado || hay.iter().any(|r| numero_suelto(r) == Some(2) || numero_pegado(r) == Some(2)))
 }
@@ -1156,8 +1160,10 @@ mod pruebas {
                         }
                     }
                     if titulo {
-                        partes.insert(0, "Himno de gozo".into());
-                        sale.insert(0, "Himno de gozo".into());
+                        // Solo, o con el autor abajo.
+                        let encabezado = ["Himno de gozo", "Himno de gozo\nHeber"][coro.len() % 2];
+                        partes.insert(0, encabezado.into());
+                        sale.insert(0, encabezado.replace('\n', "/"));
                     }
                     let por_idioma = (partes.len() - usize::from(titulo)) / idiomas;
                     let mut texto = String::new();
@@ -1451,6 +1457,8 @@ mod pruebas {
                 "Me ama\n\nCoro\nLo dice\n1 vez\nsin cesar\n3 veces\n\nAsí\n\nCoro",
                 "Me ama|Lo dice/1 vez/sin cesar/3 veces|Así|Lo dice/1 vez/sin cesar/3 veces",
             ),
+            ("Firmes\nGould\n\nCORO\nA\nB\n1\nuno\nsi\n2\ndos\nsi\nCORO", "Firmes/Gould|A/B|uno/si|dos/si|A/B"),
+            ("345\n\nSanto\nHeber\n\n1\nuno\n\nCoro\nA\n\n2\ndos\n\nCoro", "Santo/Heber|uno|A|dos|A"),
             // Una lista numerada en un anuncio sigue en una sola pantalla.
             ("Programa\n1. Canto\n2. Oración", "Programa/1. Canto/2. Oración"),
         ] {

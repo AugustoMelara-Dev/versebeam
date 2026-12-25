@@ -17,7 +17,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 - F1 con Ajustes abierto parecía no hacer nada y se llevaba el Esc siguiente.
 - Cerrar, o actualizar, con algo escrito en Ajustes o en la guía sin guardar lo perdía sin avisar. Lo mismo la lista del culto y las preferencias, si no se habían podido guardar.
 - Con una sola pantalla y algo al aire, cerrar dejaba la pregunta detrás de la proyección y las teclas no respondían. Ahora no pregunta a escondidas: primero se termina con F5.
-- Después de F1 o Ctrl T, lo que se escribía no entraba en el buscador y Enter mandaba lo anterior. Además, la página volvía al comienzo.
+- Después de F1, de Ctrl T o de un clic en el micrófono o en un lugar vacío, lo que se escribía no entraba en el buscador y Enter mandaba lo anterior. Además, la página volvía al comienzo.
 - Al pasar de capítulo, la página empieza desde arriba.
 
 ## [0.4.0] - 2026-12-22

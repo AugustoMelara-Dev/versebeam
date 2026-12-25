@@ -37,7 +37,7 @@ use formularios::{MARGEN_BARRA, ajustes, casilla, confirmacion, teclas};
 pub(crate) use formularios::{campo, color_aviso, elegir_propio, previa};
 use lienzo::con;
 pub use lienzo::{Lienzo, Opacidades, franja, mismo_fondo, opacidades, proyeccion};
-pub use operaciones::{AlVersiculo, PasarCampo};
+pub use operaciones::{AlVersiculo, PasarCampo, SiNadie};
 
 pub const SANS: Font = Font::with_name("Source Sans 3");
 pub(crate) const SANS_SEMI: Font = Font { weight: Weight::Semibold, ..SANS };
