@@ -347,6 +347,20 @@ fn hay_rotulo(renglones: &[&str]) -> bool {
     renglones.iter().any(|r| rotulo(r).is_some() && numero_suelto(r).is_none())
 }
 
+/// Si la canción tiene, además del coro donde está el renglón `i`, estrofas sin
+/// rótulo ni número: entonces los números del coro son letra. Un renglón solo
+/// arriba puede ser el título; lo que va después del último «Coro», un «Amén».
+fn hay_sin_numero(renglones: &[&str], i: usize) -> bool {
+    let sin_numero = |j: usize| {
+        let r = renglones[j];
+        let empieza = !r.is_empty() && (j == 0 || renglones[j - 1].is_empty());
+        empieza && rotulo(r).is_none() && rotulo_con_letra(r).is_none() && numero_escrito(r).is_none()
+    };
+    let dos = |j: usize| renglones.get(j + 1).is_some_and(|r| !r.is_empty() && rotulo(r).is_none());
+    (0..i).any(|j| sin_numero(j) && dos(j))
+        || (i + 1..renglones.len()).any(|j| sin_numero(j) && hay_rotulo(&renglones[j..]))
+}
+
 /// Si el renglón sigue a la letra de un rótulo, sin un renglón en blanco.
 fn bajo_rotulo(renglones: &[&str], i: usize) -> bool {
     let desde = renglones[..i].iter().rposition(|r| r.is_empty()).unwrap_or(0);
@@ -362,7 +376,8 @@ fn en_serie(renglones: &[&str]) -> Vec<bool> {
     let numeros: Vec<_> = renglones.iter().map(|r| numero_escrito(r)).collect();
     let escrito = |n: u32| numeros.iter().flatten().any(|x| *x == (n, true));
     let con_signo = escrito(1);
-    let pegada = van_pegadas(renglones, |r| numero_escrito(r).map(|(n, _)| n));
+    // Con el número de las estrofas solo en su renglón, los demás son letra.
+    let pegada = van_pegadas(renglones, |r| numero_escrito(r).map(|(n, _)| n)) && !numeradas(renglones).contains(&true);
     let mut si = vec![false; renglones.len()];
     let (mut ultimo, mut donde, mut hay_otra) = (0, 0, false);
     // Entre «2 dos» y «3. tres» vuelve a ir «Coro»; entre «2 manos» y «3.», no.
@@ -373,7 +388,7 @@ fn en_serie(renglones: &[&str]) -> Vec<bool> {
     // Hasta la 2 hay letra: en «1 Dios», «2 veces», la cuenta de un coro, no.
     let sigue_lejos = |i: usize| {
         let hasta = numeros[i + 1..].iter().position(|x| matches!(x, Some((2 | 3, _))));
-        hasta.is_some_and(|j| j > 0)
+        hasta.is_some_and(|j| hay_rotulo(&renglones[i + 1..=i + j]) || j > 0 && !hay_sin_numero(renglones, i))
     };
     for (i, numero) in numeros.iter().enumerate() {
         let Some((n, signo)) = *numero else { continue };
@@ -434,7 +449,10 @@ fn numeradas(renglones: &[&str]) -> Vec<bool> {
     let pegada = hay_rotulo(renglones) && van_pegadas(renglones, numero_suelto);
     for (i, r) in renglones.iter().enumerate() {
         let Some(n) = numero_suelto(r) else { continue };
-        let sigue_otra = || renglones[i + 1..].iter().any(|r| matches!(numero_suelto(r), Some(2 | 3)));
+        let sigue_otra = || {
+            let hasta = renglones[i + 1..].iter().position(|r| matches!(numero_suelto(r), Some(2 | 3)));
+            hasta.is_some_and(|j| hay_rotulo(&renglones[i + 1..=i + j]) || !hay_sin_numero(renglones, i))
+        };
         let empieza = i == 0 || renglones[i - 1].is_empty() || pegada && n == 1 && sigue_otra();
         let letra_abajo = renglones[i + 1..].iter().find(|r| !r.is_empty()).is_some_and(|r| numero_suelto(r).is_none());
         let mayor = usados.iter().copied().max().unwrap_or(0);
@@ -467,7 +485,9 @@ fn numero_del_himno(renglones: &[&str]) -> bool {
     let despegado = renglones.get(1).is_some_and(|r| r.is_empty());
     // El himno puede empezar por el coro: la estrofa 1 viene después.
     let de_coro = |r: &str| rotulo(r).is_some() && numero_suelto(r).is_none();
-    if despegado && hay.iter().take(2).any(|r| de_coro(r)) && (1..hay.len()).any(uno) {
+    // (Un «1» con letra abajo es la estrofa 1.)
+    let del_himno = primero != "1" || de_coro(hay.first().unwrap_or(&""));
+    if del_himno && despegado && hay.iter().take(2).any(|r| de_coro(r)) && (1..hay.len()).any(uno) {
         return true;
     }
     let desde = if uno(0) { 0 } else { 1 };
@@ -1065,7 +1085,7 @@ mod pruebas {
     /// estrofa sale una vez y el coro, entero, después de cada una.
     #[test]
     fn el_coro_vuelve_entero_se_escriba_como_se_escriba() {
-        let numeros: [fn(usize) -> String; 9] = [
+        let numeros: [fn(usize) -> String; 10] = [
             |n| format!("{n}. "),
             |n| format!("{n}.- "),
             |n| format!("{n}) "),
@@ -1075,6 +1095,7 @@ mod pruebas {
             |n| ["I. ", "II. ", "III. "][n - 1].into(),
             |n| format!("{n}\n"),
             |n| format!("[Verso {n}]\n"),
+            |_| String::new(),
         ];
         let coros = [
             "Canta",
@@ -1083,6 +1104,8 @@ mod pruebas {
             "Somos\n3 en uno",
             "Solo hay\n1 Dios\n2 veces",
             "7 veces\ncanta",
+            "Lo dice\n1 vez y otra\nsin cesar\n3 veces santo",
+            "1 es Dios\nque da la vida\n2 son los libros\nque enseñan",
         ];
         let letras = [["uno", "dos", "tres"], ["one", "two", "three"]];
         let (mut probadas, mut mal) = (0, Vec::new());
@@ -1099,7 +1122,8 @@ mod pruebas {
                     let seguidas = bit(7);
                     // Sin renglones en blanco, «2 manos» puede ser una estrofa; un
                     // número en su propio renglón, también.
-                    let dudosa = !blanco && (con_numero && matches!(forma, 3 | 5 | 7) || forma == 5 && cuantas == 2);
+                    let dudosa = !blanco
+                        && (con_numero && matches!(forma, 3 | 5 | 7) || forma == 5 && cuantas == 2 || forma == 9);
                     if dudosa || falta && cuantas < 3 || titulo && blancos == 1 || seguidas && !coro_antes {
                         continue;
                     }
@@ -1422,6 +1446,11 @@ mod pruebas {
             ("CORO\nFirmes\nade\n1\nuno\nsi\n2\ndos\nsi\n3\ntres\nsi", "Firmes/ade|uno/si|dos/si|tres/si"),
             ("Coro\nA\n1 uno\nsi\n2 dos\nsi\nCoro", "A|1 uno/si/2 dos/si|A"),
             ("345\n\nCoro\nA\n\n1. uno\n\nCoro\n\n2. dos\n\nCoro", "A|1. uno|A|2. dos|A"),
+            ("1\n\nAlabaré\n\nCoro\nA\n\n2\n\nTodos\n\nCoro\n\n1\n\nCoro", "Alabaré|A|Todos|A|Alabaré|A"),
+            (
+                "Me ama\n\nCoro\nLo dice\n1 vez\nsin cesar\n3 veces\n\nAsí\n\nCoro",
+                "Me ama|Lo dice/1 vez/sin cesar/3 veces|Así|Lo dice/1 vez/sin cesar/3 veces",
+            ),
             // Una lista numerada en un anuncio sigue en una sola pantalla.
             ("Programa\n1. Canto\n2. Oración", "Programa/1. Canto/2. Oración"),
         ] {
