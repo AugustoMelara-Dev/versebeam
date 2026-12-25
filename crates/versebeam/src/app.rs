@@ -7,8 +7,7 @@ pub use crate::imagen::Logo;
 use crate::sistema::oido::{self, Voz};
 use crate::{laminas::Laminas, sistema, vista};
 use iced::keyboard::{self, Key, Modifiers, key::Named};
-use iced::widget::image;
-use iced::widget::operation;
+use iced::widget::{Id, image, operation};
 use iced::{Element, Event, Size, Subscription, Task, event, window};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -74,6 +73,8 @@ pub enum Msj {
     Modificadores(Modifiers),
     /// Se soltó el botón del mouse, en un botón o en un lugar vacío.
     Soltado(window::Id),
+    /// El campo que quedó con el foco.
+    EnCampo(Id),
     CerrarVentana(window::Id),
     PanelAbierto(u64),
     /// Un cuadro más de la transición.
@@ -154,6 +155,7 @@ impl Msj {
             Msj::CerrarVentana(_)
             | Msj::Modificadores(_)
             | Msj::Soltado(_)
+            | Msj::EnCampo(_)
             | Msj::Tamano(..)
             | Msj::Cuadro
             | Msj::Voz(_)
@@ -229,6 +231,8 @@ pub struct App {
     /// Lo escrito en el formulario cuando se cerró solo (las pantallas se
     /// duplicaron): al abrirlo otra vez sigue ahí.
     borrador_pendiente: bool,
+    /// El campo del formulario donde se está escribiendo.
+    en_campo: Option<Id>,
     pub panel: Option<window::Id>,
     pub proyeccion: Option<(window::Id, Pantalla)>,
     inicio: Instant,
@@ -315,6 +319,7 @@ impl App {
             vivo_clave: None,
             visible_clave: None,
             borrador_pendiente: false,
+            en_campo: None,
             panel: None,
             proyeccion: None,
             inicio: Instant::now(),
@@ -535,45 +540,59 @@ impl App {
         }
     }
 
-    /// El formulario a la vista: su primer campo y qué canción es.
+    /// El formulario abierto, aunque la pregunta de cerrar lo tape: su primer
+    /// campo y qué canción es.
     fn formulario(&self) -> Option<(&'static str, Option<String>)> {
-        // La pregunta de cerrar lo tapa: al cancelarla vuelve a aparecer.
-        if self.estado.confirmar.is_some() {
-            return None;
-        }
-        match self.borrador_cancion() {
-            Some(b) => Some((if b.antes.is_some() { LETRA } else { TITULO }, b.antes.clone())),
-            None => (self.estado.editar_iglesia && self.guia.is_none()).then_some((NOMBRE, None)),
+        match (self.guia.as_ref().map(|g| g.paso), self.borrador_cancion()) {
+            (Some(Paso::Iglesia), _) => Some((NOMBRE, None)),
+            (Some(Paso::Practica), _) => Some((PRACTICA, None)),
+            (Some(_), _) => None,
+            (None, Some(b)) => Some((if b.antes.is_some() { LETRA } else { TITULO }, b.antes.clone())),
+            (None, None) => self.estado.editar_iglesia.then_some((NOMBRE, None)),
         }
     }
 
-    /// Dónde entra lo que se escribe sin haber tocado un campo.
-    fn campo_que_toca(&self) -> Option<&'static str> {
-        if self.estado.confirmar.is_some() {
+    /// Dónde entra lo que se escribe después de un clic afuera: en el campo donde
+    /// se estaba, en el primero del formulario o, sin formulario, en el buscador.
+    fn campo_que_toca(&self) -> Option<Id> {
+        let sin_campos = self.guia.is_some() && self.formulario().is_none();
+        if self.estado.confirmar.is_some() || sin_campos {
             return None;
         }
-        match self.guia.as_ref().map(|g| g.paso) {
-            Some(Paso::Iglesia) => Some(NOMBRE),
-            Some(Paso::Practica) => Some(PRACTICA),
-            Some(_) => None,
-            None => Some(self.formulario().map_or(BUSCAR, |(campo, _)| campo)),
-        }
+        let primero = Id::new(self.formulario().map_or(BUSCAR, |(campo, _)| campo));
+        Some(self.en_campo.clone().unwrap_or(primero))
+    }
+
+    /// Anota en qué campo quedó el foco, para volver ahí.
+    fn anotar_campo(&self, despues_de: Task<Msj>) -> Task<Msj> {
+        use iced::advanced::widget::{operate, operation::focusable::find_focused};
+        despues_de.chain(operate(find_focused()).map(Msj::EnCampo))
     }
 
     pub fn update(&mut self, m: Msj) -> Task<Msj> {
         // Lo que no se pudo guardar se vuelve a intentar con cada cosa que
         // haga el operador, no con cada cuadro ni con cada palabra oída.
-        let guardar = !matches!(m, Msj::Cuadro | Msj::Voz(_) | Msj::Tamano(..) | Msj::Soltado(_) | Msj::Nada);
+        let guardar =
+            !matches!(m, Msj::Cuadro | Msj::Voz(_) | Msj::Tamano(..) | Msj::Soltado(_) | Msj::EnCampo(_) | Msj::Nada);
         let canciones = matches!(
             m,
             Msj::GuardarCancion | Msj::BorrarCancion(true) | Msj::CancionesTraidas(_) | Msj::Importado(Some(_))
         )
         .then(|| self.estado.canciones.clone());
-        let abierto = self.formulario();
+        let (abierto, tapado) = (self.formulario(), self.estado.confirmar.is_some());
         let mut tarea = self.atender(m);
         // Un formulario que aparece, lo haya abierto quien lo haya abierto,
         // recibe lo que se escribe: el buscador de atrás no.
-        if let Some((campo, _)) = self.formulario().filter(|f| Some(f) != abierto.as_ref()) {
+        let ahora = self.formulario();
+        let otro = ahora != abierto;
+        if otro {
+            self.en_campo = None;
+        }
+        // Al cancelar la pregunta de cerrar, también.
+        if ahora.is_some()
+            && (otro || tapado)
+            && let Some(campo) = self.campo_que_toca()
+        {
             tarea = tarea.chain(operation::focus(campo));
         }
         if guardar {
@@ -751,7 +770,8 @@ impl App {
                         || self.estado.editar_cancion
                         || self.guia.as_ref().is_some_and(|g| g.paso != Paso::Practica)) =>
             {
-                return iced::advanced::widget::operate(vista::PasarCampo::new(!mods.shift())).discard();
+                let pasar = iced::advanced::widget::operate(vista::PasarCampo::new(!mods.shift())).discard();
+                return self.anotar_campo(pasar);
             }
             // F1, o cualquier tecla con la hoja abierta: Esc solo la cierra.
             // Con algo abierto encima no se vería.
@@ -1196,9 +1216,15 @@ impl App {
             Msj::GuardarPortada => Some(Mensaje::GuardarIglesia(self.borrador.clone())),
             Msj::Soltado(id) => {
                 return match self.campo_que_toca().filter(|_| !self.es_la_proyeccion(id)) {
-                    Some(campo) => iced::advanced::widget::operate(vista::SiNadie::new(campo)).discard(),
+                    Some(campo) => {
+                        self.anotar_campo(iced::advanced::widget::operate(vista::SiNadie::new(campo)).discard())
+                    }
                     None => Task::none(),
                 };
+            }
+            Msj::EnCampo(campo) => {
+                self.en_campo = Some(campo).filter(|c| self.formulario().is_some() && *c != Id::new(BUSCAR));
+                return Task::none();
             }
             Msj::Cuadro | Msj::Nada => return Task::none(),
         };

@@ -157,6 +157,10 @@ fn sin_pedido(texto: &str) -> Vec<String> {
     const CUANTAS: [&str; 6] = ["dos", "tres", "cuatro", "two", "three", "four"];
     let mut ps = palabras(texto);
     juntar(&mut ps);
+    // «Al coro».
+    if ps.len() == 2 && ps[0] == "al" && COROS.contains(&ps[1].as_str()) {
+        return ps.split_off(1);
+    }
     let pide = |p: &String| veces(p) || OTRA_VEZ.contains(&p.as_str());
     if !ps.iter().any(pide) {
         return ps;
@@ -348,9 +352,10 @@ fn hay_rotulo(renglones: &[&str]) -> bool {
 }
 
 /// Si la canción tiene, además del coro donde está el renglón `i`, estrofas sin
-/// rótulo ni número: entonces los números del coro son letra. Lo primero puede
-/// ser el título y el autor; lo que va después del último «Coro», un «Amén».
-fn hay_sin_numero(renglones: &[&str], i: usize) -> bool {
+/// rótulo ni número: entonces los números del coro son letra. Lo primero, hasta
+/// `titulo` renglones, puede ser el título y el autor; lo que va después del último
+/// «Coro», un «Amén».
+fn hay_sin_numero(renglones: &[&str], i: usize, titulo: usize) -> bool {
     let sin_numero = |j: usize| {
         let r = renglones[j];
         let empieza = !r.is_empty() && (j == 0 || renglones[j - 1].is_empty());
@@ -358,7 +363,10 @@ fn hay_sin_numero(renglones: &[&str], i: usize) -> bool {
     };
     let dos = |j: usize| renglones.get(j + 1).is_some_and(|r| !r.is_empty() && rotulo(r).is_none());
     let primero = renglones.iter().position(|r| !r.is_empty()).unwrap_or(0);
-    (primero + 1..i).any(|j| sin_numero(j) && dos(j))
+    let largo = renglones[primero..].iter().take_while(|r| !r.is_empty()).count();
+    // «Letra: Heber», «Música: Dykes».
+    let con_autor = renglones[primero..primero + largo].iter().any(|r| r.contains(": "));
+    (primero + usize::from(largo <= titulo || con_autor)..i).any(|j| sin_numero(j) && dos(j))
         || (i + 1..renglones.len()).any(|j| sin_numero(j) && hay_rotulo(&renglones[j..]))
 }
 
@@ -386,10 +394,15 @@ fn en_serie(renglones: &[&str]) -> Vec<bool> {
         let hasta = numeros[i + 1..].iter().position(|x| *x == Some((n + 1, true)));
         hasta.is_some_and(|j| hay_rotulo(&renglones[i + 1..=i + j]))
     };
-    // Hasta la 2 hay letra: en «1 Dios», «2 veces», la cuenta de un coro, no.
+    // Hasta la 2 hay letra: en «1 Dios», «2 veces», la cuenta de un coro, no. Si
+    // lo que sigue es un 3, dos renglones arriba son una estrofa y no un título.
     let sigue_lejos = |i: usize| {
         let hasta = numeros[i + 1..].iter().position(|x| matches!(x, Some((2 | 3, _))));
-        hasta.is_some_and(|j| hay_rotulo(&renglones[i + 1..=i + j]) || j > 0 && !hay_sin_numero(renglones, i))
+        hasta.is_some_and(|j| {
+            hay_rotulo(&renglones[i + 1..=i + j])
+                || j > 0
+                    && !hay_sin_numero(renglones, i, if matches!(numeros[i + 1 + j], Some((2, _))) { 2 } else { 0 })
+        })
     };
     for (i, numero) in numeros.iter().enumerate() {
         let Some((n, signo)) = *numero else { continue };
@@ -405,7 +418,7 @@ fn en_serie(renglones: &[&str]) -> Vec<bool> {
         } else if !bajo_rotulo(renglones, i) {
             pegada && (n == 1 || sigue)
         } else {
-            pegada && (n == 1 && sigue_lejos(i) || sigue && i > donde + 1)
+            pegada && (n == 1 && ultimo != 1 && sigue_lejos(i) || sigue && i > donde + 1)
         };
         if toca {
             si[i] = true;
@@ -452,7 +465,7 @@ fn numeradas(renglones: &[&str]) -> Vec<bool> {
         let Some(n) = numero_suelto(r) else { continue };
         let sigue_otra = || {
             let hasta = renglones[i + 1..].iter().position(|r| matches!(numero_suelto(r), Some(2 | 3)));
-            hasta.is_some_and(|j| hay_rotulo(&renglones[i + 1..=i + j]) || !hay_sin_numero(renglones, i))
+            hasta.is_some_and(|j| hay_rotulo(&renglones[i + 1..=i + j]) || !hay_sin_numero(renglones, i, usize::MAX))
         };
         let empieza = i == 0 || renglones[i - 1].is_empty() || pegada && n == 1 && sigue_otra();
         let letra_abajo = renglones[i + 1..].iter().find(|r| !r.is_empty()).is_some_and(|r| numero_suelto(r).is_none());
@@ -487,7 +500,9 @@ fn numero_del_himno(renglones: &[&str]) -> bool {
     // Entre el número y el himno van el título y el autor, hasta tres renglones.
     let de_coro = |i: usize| hay.get(i).is_some_and(|r| rotulo(r).is_some() && numero_suelto(r).is_none());
     let Some(desde) = (0..hay.len().min(4)).find(|i| uno(*i) || de_coro(*i)) else { return false };
-    if !(0..desde).all(letra) {
+    // «1» con su letra pegada es la estrofa 1, aunque adentro diga «1 solo Dios».
+    let bloque = renglones[1..].iter().take_while(|r| !r.is_empty()).count();
+    if !(0..desde).all(letra) || primero == "1" && desde > 0 && bloque > desde {
         return false;
     }
     if de_coro(desde) {
@@ -1127,7 +1142,8 @@ mod pruebas {
                     // Sin renglones en blanco, «2 manos» puede ser una estrofa; un
                     // número en su propio renglón, también.
                     let dudosa = !blanco
-                        && (con_numero && matches!(forma, 3 | 5 | 7) || forma == 5 && cuantas == 2 || forma == 9);
+                        && (con_numero && matches!(forma, 3 | 5 | 7) || forma == 5 && cuantas == 2 || forma == 9)
+                        || !blanco && titulo && seguidas && falta && forma == 3;
                     if dudosa || falta && cuantas < 3 || titulo && blancos == 1 || seguidas && !coro_antes {
                         continue;
                     }
@@ -1459,6 +1475,32 @@ mod pruebas {
             ),
             ("Firmes\nGould\n\nCORO\nA\nB\n1\nuno\nsi\n2\ndos\nsi\nCORO", "Firmes/Gould|A/B|uno/si|dos/si|A/B"),
             ("345\n\nSanto\nHeber\n\n1\nuno\n\nCoro\nA\n\n2\ndos\n\nCoro", "Santo/Heber|uno|A|dos|A"),
+            (
+                "Me ama\na mí\nasí\nvoy\n\nCoro\nSolo hay\n1 Dios\nque vive\n3 veces\n\nCoro",
+                "Me ama/a mí/así/voy|Solo hay/1 Dios/que vive/3 veces|Solo hay/1 Dios/que vive/3 veces",
+            ),
+            (
+                "Me ama\na mí\nasí\n\nCoro\n1 Señor\n1 fe\n2 manos\n\nCoro",
+                "Me ama/a mí/así|1 Señor/1 fe/2 manos|1 Señor/1 fe/2 manos",
+            ),
+            (
+                "Me ama\na mí\n\nCoro\nSolo hay\n1 Dios\nque vive\n3 veces\n\nCoro",
+                "Me ama/a mí|Solo hay/1 Dios/que vive/3 veces|Solo hay/1 Dios/que vive/3 veces",
+            ),
+            ("1.\nEs amor\nes uno\n1 solo Dios\nCoro\nca\n2.\ndos\nCoro", "Es amor/es uno/1 solo Dios|ca|dos|ca"),
+            ("1.\nuno\n\n(Coro)\nca\n\n2.\ndos\n\nAl Coro", "uno|ca|dos|ca"),
+            (
+                "1 uno\nsi\nCoro\nSolo hay\n1 Dios\nfiel\n2 dos\nsi\nCoro",
+                "1 uno/si|Solo hay/1 Dios/fiel|2 dos/si|Solo hay/1 Dios/fiel",
+            ),
+            (
+                "Himno 3\nGozo\nLetra: X\nMúsica: Y\n\nCoro\nca\n1\nuno\n2\ndos\nCoro",
+                "Himno 3/Gozo/Letra: X/Música: Y|ca|uno|dos|ca",
+            ),
+            (
+                "Himno 3\nGozo\nLetra: X\nMúsica: Y\n\nCoro\nca\nce\n1 uno\nsi\n2 dos\nsi\nCoro",
+                "Himno 3/Gozo/Letra: X/Música: Y|ca/ce|1 uno/si/2 dos/si|ca/ce",
+            ),
             // Una lista numerada en un anuncio sigue en una sola pantalla.
             ("Programa\n1. Canto\n2. Oración", "Programa/1. Canto/2. Oración"),
         ] {

@@ -58,12 +58,12 @@ impl iced::advanced::widget::Operation for AlVersiculo {
 /// Un clic afuera le saca el foco al campo: si después nadie lo tiene, vuelve
 /// al que corresponde. Con el formulario abierto, el buscador de atrás no cuenta.
 pub struct SiNadie {
-    campo: &'static str,
+    campo: iced::widget::Id,
     alguno: bool,
 }
 
 impl SiNadie {
-    pub fn new(campo: &'static str) -> Self {
+    pub fn new(campo: iced::widget::Id) -> Self {
         Self { campo, alguno: false }
     }
 }
@@ -79,7 +79,8 @@ impl iced::advanced::widget::Operation for SiNadie {
         _: Rectangle,
         campo: &mut dyn iced::advanced::widget::operation::Focusable,
     ) {
-        let de_atras = self.campo != BUSCAR && id == Some(&iced::widget::Id::new(BUSCAR));
+        let buscador = iced::widget::Id::new(BUSCAR);
+        let de_atras = self.campo != buscador && id == Some(&buscador);
         self.alguno |= campo.is_focused() && !de_atras;
     }
 
@@ -88,7 +89,7 @@ impl iced::advanced::widget::Operation for SiNadie {
         if self.alguno {
             return Outcome::None;
         }
-        Outcome::Chain(Box::new(focus(iced::widget::Id::new(self.campo))))
+        Outcome::Chain(Box::new(focus(self.campo.clone())))
     }
 }
 

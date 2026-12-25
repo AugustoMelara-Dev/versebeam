@@ -82,9 +82,21 @@ impl Panel {
     /// Aplica lo que la app le pide a la interfaz, como la app de verdad.
     fn mandar(&mut self, m: Msj) {
         let Some(mut pedidos) = task::into_stream(self.e.app.update(m)) else { return };
-        while let Some(Some(x)) = pedidos.next().now_or_never() {
-            if let Action::Widget(op) = x {
-                self.cuadro(Some(op), None);
+        let mut esperas = 0;
+        // iced hace esperar un turno a cada respuesta: un «todavía no» no es el final.
+        while esperas < 10 {
+            let x = match pedidos.next().now_or_never() {
+                Some(Some(x)) => x,
+                Some(None) => break,
+                None => {
+                    esperas += 1;
+                    continue;
+                }
+            };
+            match x {
+                Action::Widget(op) => drop(self.cuadro(Some(op), None)),
+                Action::Output(m) => self.mandar(m),
+                _ => {}
             }
         }
         self.cuadro(None, None);
@@ -195,6 +207,18 @@ fn despues_de_un_clic_lo_que_se_escribe_entra() {
         if campo == "titulo" {
             p.clic(683.0, 350.0);
             assert_eq!(p.foco(), Some(Id::new("letra")));
+            // Escribiendo la letra, un clic afuera o en la casilla del pie no
+            // manda lo que sigue al título: ahí Enter guardaría.
+            for (x, y) in [(683.0, 745.0), (342.0, 636.0)] {
+                p.clic(x, y);
+                assert_eq!(p.foco(), Some(Id::new("letra")), "clic en {x}, {y}");
+            }
+        } else {
+            // Con Tab también se pasa de campo.
+            p.mandar(Msj::Tecla(Key::Named(Named::Tab), Modifiers::empty(), p.id));
+            assert_eq!(p.foco(), Some(Id::new("ciudad")));
+            p.clic(683.0, 745.0);
+            assert_eq!(p.foco(), Some(Id::new("ciudad")));
         }
     }
 }
