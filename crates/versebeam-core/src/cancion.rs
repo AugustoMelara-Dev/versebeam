@@ -399,7 +399,7 @@ fn en_serie(renglones: &[&str]) -> Vec<bool> {
     let sigue_lejos = |i: usize| {
         let hasta = numeros[i + 1..].iter().position(|x| matches!(x, Some((2 | 3, _))));
         hasta.is_some_and(|j| {
-            hay_rotulo(&renglones[i + 1..=i + j])
+            hay_rotulo(&renglones[i + 1..=i + j]) && !hay_sin_numero(renglones, i, usize::MAX)
                 || j > 0
                     && !hay_sin_numero(renglones, i, if matches!(numeros[i + 1 + j], Some((2, _))) { 2 } else { 0 })
         })
@@ -416,7 +416,7 @@ fn en_serie(renglones: &[&str]) -> Vec<bool> {
         } else if despegada {
             n == 1 || sigue
         } else if !bajo_rotulo(renglones, i) {
-            pegada && (n == 1 || sigue)
+            pegada && (n == 1 && !hay_sin_numero(renglones, i, usize::MAX) || sigue)
         } else {
             pegada && (n == 1 && ultimo != 1 && sigue_lejos(i) || sigue && i > donde + 1)
         };
@@ -1500,6 +1500,14 @@ mod pruebas {
             (
                 "Himno 3\nGozo\nLetra: X\nMúsica: Y\n\nCoro\nca\nce\n1 uno\nsi\n2 dos\nsi\nCoro",
                 "Himno 3/Gozo/Letra: X/Música: Y|ca/ce|1 uno/si/2 dos/si|ca/ce",
+            ),
+            (
+                "Un camino\n1 Señor\n\nCoro\nAlzamos\n2 manos\nal cielo\n\nTe alabo\nsiempre\n\nCoro",
+                "Un camino/1 Señor|Alzamos/2 manos/al cielo|Te alabo/siempre|Alzamos/2 manos/al cielo",
+            ),
+            (
+                "Me ama\nsu voz\n\nCoro\nSolo hay\n1 Dios\n\nTe alabo\nsiempre\n\nCoro\n\nPuente\nAlzamos\n2 manos\n\nCoro",
+                "Me ama/su voz|Solo hay/1 Dios|Te alabo/siempre|Solo hay/1 Dios|Alzamos/2 manos|Solo hay/1 Dios",
             ),
             // Una lista numerada en un anuncio sigue en una sola pantalla.
             ("Programa\n1. Canto\n2. Oración", "Programa/1. Canto/2. Oración"),
