@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
-## [0.5.0] - Sin publicar
+## [0.5.0] - 2026-12-25
 
 ### Nuevo
 - Canciones y anuncios: se escriben o se importan de archivos de texto, se buscan junto con los versículos y salen estrofa por estrofa. F7 pasa de la Biblia a las canciones. «Coro» solo, sin letra abajo, repite el coro. Mientras la escribís, el formulario muestra en qué orden sale todo.
