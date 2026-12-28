@@ -1,0 +1,548 @@
+//! Lo que pide el operador, y lo que contestan los diálogos y las páginas.
+
+use super::*;
+use serde::Deserialize;
+use std::path::PathBuf;
+use versebeam_core::mesa::{Accion, Pedido};
+use versebeam_core::textos::tf;
+use versebeam_sistema::medios;
+use versebeam_sistema::oido::{self, Aviso};
+use versebeam_sistema::{archivos, himnario, programas};
+
+/// Lo que puede pedir el panel, además de lo de la mesa.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "tipo", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Orden {
+    Iglesia {
+        nombre: String,
+        ciudad: String,
+    },
+    ElegirLogo,
+    QuitarLogo,
+    Esquina {
+        si: bool,
+    },
+    Color {
+        hex: String,
+    },
+    ElegirFoto,
+    QuitarFondo,
+    Apariencia {
+        moderna: bool,
+        centro: bool,
+    },
+    Novedades {
+        si: bool,
+    },
+    /// Ajustes está abierto: hace falta la muestra.
+    VerAjustes {
+        si: bool,
+    },
+    Exportar,
+    Importar,
+
+    ImportarCanciones,
+    ElegirSegunda,
+    AgregarArchivos {
+        seccion: Option<usize>,
+    },
+    ElegirHimnario,
+    QuitarHimnario,
+    /// Otra vez la misma carpeta: se copiaron archivos nuevos.
+    LeerHimnario,
+
+    VerGuardados,
+    GuardarPrograma {
+        nombre: String,
+    },
+    AbrirPrograma {
+        nombre: String,
+    },
+    BorrarPrograma {
+        nombre: String,
+    },
+
+    AbrirGuia,
+    Practicar {
+        accion: Accion,
+    },
+    CerrarGuia,
+
+    Microfono,
+    BajarVoz {
+        si: bool,
+    },
+    Actualizar,
+
+    #[serde(untagged)]
+    Mesa(Accion),
+}
+
+/// Lo que cuentan las páginas de lo que están reproduciendo. Nada de esto
+/// puede mostrar algo: a lo sumo deja la pantalla en negro.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "tipo", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Medida {
+    /// La proyección terminó de dibujar ese cuadro.
+    Pintado {
+        cuadro: u64,
+    },
+    Avance {
+        envio: u64,
+        segundos: f64,
+        total: f64,
+    },
+    Termino {
+        envio: u64,
+    },
+    Fallo {
+        envio: u64,
+    },
+    Paginas {
+        id: String,
+        cuantas: usize,
+    },
+    Duracion {
+        id: String,
+        segundos: f64,
+    },
+    /// Una foto chica del video, para el monitor del panel.
+    Fotograma {
+        envio: u64,
+        datos: String,
+    },
+    /// Una tecla con la proyección al frente: el control remoto, o una sola
+    /// pantalla.
+    Tecla {
+        tecla: String,
+    },
+}
+
+/// Lo más grande que se acepta como foto chica del video.
+const MAX_FOTOGRAMA: usize = 200_000;
+
+impl Culto {
+    /// `escritura`: cuántas veces se escribió en el buscador hasta acá.
+    pub fn ordenar(&mut self, o: Orden, escritura: u64) -> Vec<Tarea> {
+        self.escritura = escritura;
+        match o {
+            Orden::Mesa(a) => return self.de_la_mesa(a),
+            Orden::Iglesia { nombre, ciudad } => self.poner_iglesia(nombre, ciudad),
+            Orden::ElegirLogo => return vec![Tarea::Elegir(Que::Logo)],
+            Orden::QuitarLogo => self.quitar_logo(),
+            Orden::Esquina { si } => {
+                self.mesa.logo_en_esquina(si);
+                self.cambio_ajustes();
+            }
+            Orden::Color { hex } => match color::de_hex(&hex) {
+                Some(c) => self.poner_fondo(Some(Propio::Color(c))),
+                None => self.mesa.avisar_problema(t("error.color")),
+            },
+            Orden::ElegirFoto => return vec![Tarea::Elegir(Que::Foto)],
+            Orden::QuitarFondo => self.poner_fondo(None),
+            Orden::Apariencia { moderna, centro } => {
+                self.mesa.apariencia(Apariencia { sans: moderna, centro });
+                self.cambio_ajustes();
+            }
+            Orden::Novedades { si } => {
+                self.mesa.buscar_novedades(si);
+                self.cambio_ajustes();
+                if si {
+                    return self.buscar_novedades();
+                }
+            }
+            Orden::VerAjustes { si } => {
+                self.ajustes.abiertos = si;
+                self.ajustes.cambio();
+            }
+            Orden::Exportar => return vec![Tarea::Elegir(Que::Exportar)],
+            // Con algo en el proyector, lo importado cambiaría lo que ve la
+            // iglesia.
+            Orden::Importar if self.mesa.al_aire() => self.mesa.avisar_problema(t("config.presentando")),
+            Orden::Importar => return vec![Tarea::Elegir(Que::Importar)],
+
+            Orden::ImportarCanciones => return vec![Tarea::Elegir(Que::Canciones)],
+            Orden::ElegirSegunda => return vec![Tarea::Elegir(Que::Segunda)],
+            Orden::AgregarArchivos { seccion } => return vec![Tarea::Elegir(Que::Archivos(seccion))],
+            Orden::ElegirHimnario => return vec![Tarea::Elegir(Que::Himnario)],
+            Orden::QuitarHimnario => {
+                self.opciones.himnario = None;
+                self.poner_himnario(Default::default());
+            }
+            Orden::LeerHimnario => {
+                if let Some(r) = self.opciones.himnario.clone() {
+                    return vec![Self::leer_himnario(r, true)];
+                }
+            }
+
+            Orden::VerGuardados => return vec![Self::listar_guardados()],
+            Orden::GuardarPrograma { nombre } => match programas::guardar_como(&self.mesa.programa, &nombre) {
+                Ok(n) => {
+                    self.mesa.avisar(tf("programa.guardado", &[&n]));
+                    return vec![Self::listar_guardados()];
+                }
+                Err(e) => self.mesa.avisar_problema(tf("programa.no_guardado", &[&e])),
+            },
+            Orden::AbrirPrograma { nombre } => match programas::abrir(&nombre) {
+                Ok((p, roto)) => {
+                    self.mesa.abrir_programa(p, Some(tf("programa.abierto", &[&nombre])));
+                    if let Some(r) = roto {
+                        self.mesa.avisar_problema(r);
+                    }
+                }
+                Err(e) => self.mesa.avisar_problema(tf("programa.no_abre", &[&nombre, &e])),
+            },
+            Orden::BorrarPrograma { nombre } => {
+                if let Err(e) = programas::borrar(&nombre) {
+                    self.mesa.avisar_problema(e);
+                }
+                return vec![Self::listar_guardados()];
+            }
+
+            // La guía explica Presentar: con algo en vivo no es el momento.
+            Orden::AbrirGuia if self.mesa.al_aire() => self.mesa.avisar_problema(t("aviso.guia_presentando")),
+            Orden::AbrirGuia => self.abrir_guia(),
+            Orden::Practicar { accion } => {
+                let ahora = self.mesa.ahora();
+                if let Some(g) = &mut self.guia {
+                    g.practicar(accion, ahora);
+                }
+            }
+            Orden::CerrarGuia => {
+                self.guia = None;
+                // Vista o salteada, no vuelve sola.
+                self.guardado.ya_se_uso();
+            }
+
+            Orden::Microfono => return self.microfono(),
+            Orden::BajarVoz { si } => return self.bajar_voz(si),
+            Orden::Actualizar => return self.actualizar(),
+        }
+        Vec::new()
+    }
+
+    pub fn de_la_mesa(&mut self, a: Accion) -> Vec<Tarea> {
+        // Cerrar dos veces seguidas pierde lo que no se pudo guardar.
+        if a != Accion::Cerrar {
+            self.guardado.insistio = false;
+        }
+        let pantalla = matches!(a, Accion::ElegirPantalla { .. });
+        let pedidos = self.mesa.hacer(a);
+        if pantalla {
+            self.ajustes.cambio();
+        }
+        let mut tareas = Vec::new();
+        for p in pedidos {
+            match p {
+                Pedido::Salir if self.se_puede_cerrar() => tareas.push(Tarea::Salir),
+                Pedido::Salir => {}
+                Pedido::ExtenderPantallas => tareas.push(Tarea::Extender),
+                Pedido::AbrirAjustes => self.ajustes.abrir_en_la_iglesia(),
+            }
+        }
+        tareas
+    }
+
+    /// Lo que cuenta una página. `de`: cuál.
+    pub fn medir(&mut self, m: Medida, de: Para) -> Vec<Tarea> {
+        match m {
+            Medida::Pintado { cuadro } if de == Para::Proyeccion && cuadro == self.cuadros => {
+                if let Some(t) = self.mandado_en.take()
+                    && self.tardanzas.len() < 10_000
+                {
+                    self.tardanzas.push((cuadro, t.elapsed().as_secs_f64() * 1000.0));
+                }
+            }
+            Medida::Pintado { .. } => {}
+            Medida::Avance { envio, segundos, total } => self.mesa.avance(envio, segundos, total),
+            Medida::Termino { envio } => self.mesa.termino(envio),
+            Medida::Fallo { envio } => self.mesa.fallo(envio),
+            Medida::Paginas { id, cuantas } => {
+                if let Some(r) = self.ruta(&id) {
+                    self.mesa.paginas(&r, cuantas);
+                }
+            }
+            Medida::Duracion { id, segundos } => {
+                if let Some(r) = self.ruta(&id)
+                    && let Some(c) = medios::clase(r.as_ref())
+                {
+                    self.mesa.duracion(c, &r, segundos);
+                }
+            }
+            Medida::Fotograma { envio, datos } => {
+                let es_foto = datos.starts_with("data:image/jpeg;base64,") && datos.len() < MAX_FOTOGRAMA;
+                if es_foto && de == Para::Proyeccion {
+                    self.fotograma = Some((envio, datos));
+                }
+            }
+            Medida::Tecla { tecla } if de == Para::Proyeccion => return self.control(&tecla),
+            Medida::Tecla { .. } => {}
+        }
+        Vec::new()
+    }
+
+    /// El control remoto del que predica: pasar, volver y negro. Con una sola
+    /// pantalla, también lo que saca la proyección de encima del panel.
+    fn control(&mut self, tecla: &str) -> Vec<Tarea> {
+        let a = match tecla {
+            "ArrowDown" | "ArrowRight" | "PageDown" | " " | "Enter" => Accion::Paso { paso: 1 },
+            "ArrowUp" | "ArrowLeft" | "PageUp" => Accion::Paso { paso: -1 },
+            "b" | "B" | "." | "F8" if self.mesa.negro() => Accion::Volver,
+            "b" | "B" | "." | "F8" => Accion::Apagar,
+            "Escape" => Accion::Escape,
+            "F5" => Accion::Presentar,
+            _ => return Vec::new(),
+        };
+        self.de_la_mesa(a)
+    }
+
+    fn ruta(&self, id: &str) -> Option<String> {
+        match self.medios.fuente(id)? {
+            Fuente::Archivo(r) => Some(r.to_string_lossy().into_owned()),
+            Fuente::Datos(..) => None,
+        }
+    }
+
+    /// Lo elegido en un diálogo. Vacío: se canceló.
+    pub fn elegido(&mut self, que: Que, rutas: Vec<PathBuf>) -> Vec<Tarea> {
+        let Some(ruta) = rutas.first().cloned() else { return Vec::new() };
+        match que {
+            Que::Logo => vec![Self::leer_logo(ruta)],
+            Que::Foto => vec![Self::leer_foto(ruta)],
+            Que::Canciones => vec![en_hilo(move || {
+                let x = archivos::traer_canciones(&rutas);
+                Box::new(move |c| {
+                    c.sumar_traidas(x);
+                    Vec::new()
+                })
+            })],
+            Que::Segunda => vec![en_hilo(move || {
+                let r = std::fs::read(&ruta).map_err(|_| t("error.leer").to_owned());
+                let b = r.and_then(|d| {
+                    let b = archivos::leer_biblia(&d)?;
+                    archivos::copiar_segunda(&d);
+                    Ok(b)
+                });
+                Box::new(move |c| {
+                    if let Ok(b) = &b {
+                        c.guardado.archivo_segunda = Some((b.nombre.clone(), ruta));
+                    }
+                    c.mesa.segunda_leida(b);
+                    c.vuelta += 1;
+                    Vec::new()
+                })
+            })],
+            Que::Archivos(seccion) => {
+                let hay: Vec<_> = rutas.iter().filter_map(|r| medios::medio(r)).collect();
+                if hay.is_empty() {
+                    self.mesa.avisar_problema(t("medio.que"));
+                } else {
+                    self.mesa.agregar_medios(hay, seccion);
+                }
+                Vec::new()
+            }
+            Que::Himnario => vec![Self::leer_himnario(ruta, true)],
+            Que::Exportar => {
+                self.exportar(&ruta);
+                Vec::new()
+            }
+            Que::Importar => self.importar(&ruta),
+        }
+    }
+
+    // ---- Canciones, himnario y programas ----
+
+    fn sumar_traidas(&mut self, x: archivos::Traidas) {
+        let ya = |c: &Arc<versebeam_core::cancion::Cancion>| self.mesa.estado().cancion(c.titulo()).is_some();
+        let (estaban, nuevas): (Vec<_>, Vec<_>) = x.canciones.into_iter().partition(ya);
+        let mut partes = Vec::new();
+        match versebeam_core::cancion::sin_repetir(nuevas) {
+            n if n.is_empty() => {}
+            n => {
+                let antes = self.mesa.estado().canciones.len();
+                self.mesa.sumar_canciones(n);
+                partes.push(match self.mesa.estado().canciones.len() - antes {
+                    1 => t("canciones.sumada").to_owned(),
+                    n => tf("canciones.sumadas", &[&n]),
+                });
+            }
+        }
+        match estaban.len() {
+            0 => {}
+            1 => partes.push(t("canciones.ya_estaba").to_owned()),
+            n => partes.push(tf("canciones.ya_estaban", &[&n])),
+        }
+        let malas = !x.fallidas.is_empty();
+        match &x.fallidas[..] {
+            [] => {}
+            [(archivo, por)] => partes.push(tf("canciones.no_entro", &[archivo, por])),
+            v => {
+                let nombres: Vec<&str> = v.iter().take(3).map(|(n, _)| n.as_str()).collect();
+                let lista = nombres.join(", ") + if v.len() > 3 { "…" } else { "" };
+                partes.push(tf("canciones.no_entraron", &[&v.len(), &lista]));
+            }
+        }
+        let texto = partes.join(" ");
+        if malas { self.mesa.avisar_problema(texto) } else { self.mesa.avisar(texto) }
+    }
+
+    pub(super) fn leer_himnario(ruta: PathBuf, avisar: bool) -> Tarea {
+        en_hilo(move || {
+            let r = himnario::leer(&ruta);
+            Box::new(move |c| {
+                match r {
+                    Ok((h, informe)) => {
+                        c.opciones.himnario = Some(ruta);
+                        if avisar {
+                            c.mesa.avisar(tf("himnario.listo", &[&informe.letras, &informe.audios]));
+                        }
+                        c.ajustes.informe = Some(informe);
+                        c.poner_himnario(h);
+                    }
+                    // La carpeta puede estar en una memoria USB que hoy no está.
+                    Err(e) => c.mesa.avisar_problema(tf("himnario.no_se_leyo", &[&e])),
+                }
+                Vec::new()
+            })
+        })
+    }
+
+    pub(super) fn poner_himnario(&mut self, h: versebeam_core::himnario::Himnario) {
+        if h.himnos().is_empty() {
+            self.ajustes.informe = None;
+        }
+        self.mesa.poner_himnario(h);
+        self.himnarios += 1;
+        self.vuelta += 1;
+        self.ajustes.cambio();
+    }
+
+    fn listar_guardados() -> Tarea {
+        en_hilo(|| {
+            let hay = programas::guardados();
+            Box::new(move |c| {
+                c.guardados = Some(hay);
+                Vec::new()
+            })
+        })
+    }
+
+    // ---- La voz ----
+
+    fn microfono(&mut self) -> Vec<Tarea> {
+        match self.voz {
+            Voz::Apagada if oido::instalada() => {
+                self.voz = Voz::Escuchando(String::new());
+                vec![Tarea::Escuchar(self.turno())]
+            }
+            Voz::Apagada => {
+                self.voz = Voz::Pregunta;
+                Vec::new()
+            }
+            Voz::Bajando(_) => Vec::new(),
+            Voz::Pregunta | Voz::Escuchando(_) => {
+                self.apagar_voz(Voz::Apagada);
+                Vec::new()
+            }
+        }
+    }
+
+    fn apagar_voz(&mut self, v: Voz) {
+        self.voz = v;
+        self.turno();
+    }
+
+    fn bajar_voz(&mut self, si: bool) -> Vec<Tarea> {
+        match (&self.voz, si) {
+            (Voz::Pregunta, true) => {
+                self.voz = Voz::Bajando(0);
+                vec![Tarea::BajarVoz(self.turno())]
+            }
+            (Voz::Pregunta | Voz::Bajando(_), false) => {
+                self.apagar_voz(Voz::Apagada);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Lo que avisa el micrófono o la bajada. De un turno viejo, nada.
+    pub fn oir(&mut self, a: Aviso, turno: &Turno) -> Vec<Tarea> {
+        if !turno.sigue() {
+            return Vec::new();
+        }
+        match a {
+            Aviso::Bajado(p) => self.voz = Voz::Bajando(p),
+            // Recién bajado espera otro clic: el micrófono se enciende solo
+            // cuando el operador lo pide.
+            Aviso::Listo => {
+                self.apagar_voz(Voz::Apagada);
+                self.mesa.avisar(t("voz.lista"));
+            }
+            Aviso::Oido(texto, firme) => {
+                self.voz = Voz::Escuchando(texto);
+                if let Some(f) = firme {
+                    self.mesa.oido(&f);
+                }
+            }
+            Aviso::SinSonido => self.mesa.avisar_problema(t("voz.sin_sonido")),
+            Aviso::Roto(e) => {
+                self.apagar_voz(Voz::Pregunta);
+                self.mesa.avisar_problema(e);
+            }
+            Aviso::Fallo(e) => {
+                self.apagar_voz(Voz::Apagada);
+                self.mesa.avisar_problema(e);
+            }
+            Aviso::Sigue => {}
+        }
+        Vec::new()
+    }
+
+    // ---- Versiones nuevas ----
+
+    pub(super) fn buscar_novedades(&self) -> Vec<Tarea> {
+        if !self.mesa.estado().buscar_novedades {
+            return Vec::new();
+        }
+        vec![en_hilo(|| {
+            let v = versiones::buscar();
+            Box::new(move |c| {
+                c.mesa.poner_novedad(v);
+                Vec::new()
+            })
+        })]
+    }
+
+    fn actualizar(&mut self) -> Vec<Tarea> {
+        let Some(v) = self.mesa.novedad().map(str::to_owned).filter(|_| !self.bajando_version) else {
+            return Vec::new();
+        };
+        self.bajando_version = true;
+        self.mesa.avisar(tf("version.bajando", &[&v]));
+        vec![en_hilo(|| {
+            let r = versiones::bajar();
+            Box::new(move |c| {
+                c.bajando_version = false;
+                match r {
+                    // Mientras bajaba se mandó algo: instalar cerraría la
+                    // proyección. Queda ofrecida para después.
+                    Ok(_) if !c.mesa.se_puede_instalar() || !c.se_puede_cerrar() => {
+                        c.mesa.avisar(t("version.despues"));
+                        Vec::new()
+                    }
+                    Ok(b) => vec![Tarea::Instalar(b)],
+                    Err(e) => {
+                        c.mesa.avisar_problema(tf("error.actualizar", &[&e]));
+                        Vec::new()
+                    }
+                }
+            })
+        })]
+    }
+}
+
+/// Un trabajo para otro hilo.
+pub(super) fn en_hilo(f: impl FnOnce() -> Luego + Send + 'static) -> Tarea {
+    Tarea::EnHilo(Box::new(f))
+}

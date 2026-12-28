@@ -146,6 +146,14 @@ mod pruebas {
             include_str!("../../versebeam/src/vista/formularios.rs"),
             include_str!("../../versebeam/src/app.rs"),
             include_str!("../../versebeam/src/sistema.rs"),
+            include_str!("../../versebeam-app/src/casa.rs"),
+            include_str!("../../versebeam-app/src/culto.rs"),
+            include_str!("../../versebeam-app/src/culto/ajustes.rs"),
+            include_str!("../../versebeam-app/src/culto/guardar.rs"),
+            include_str!("../../versebeam-app/src/culto/orden.rs"),
+            include_str!("../../versebeam-app/src/vista.rs"),
+            include_str!("../../versebeam-sistema/src/himnario.rs"),
+            include_str!("../../versebeam-sistema/src/programas.rs"),
         ];
         let tablas = tablas();
         let mut usadas = 0;

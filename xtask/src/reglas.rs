@@ -15,22 +15,38 @@ struct Limite {
     motivo: &'static str,
 }
 
+/// Los diálogos de la app de iced.
 const SISTEMA: &str = "crates/versebeam/src/sistema.rs";
 const MAIN: &str = "crates/versebeam/src/main.rs";
+/// Las ventanas y los diálogos de la app de Tauri.
+const CASA: &str = "crates/versebeam-app/src/casa.rs";
+const MAIN_TAURI: &str = "crates/versebeam-app/src/main.rs";
 const NUCLEO: &str = "crates/versebeam-core/src/";
-const APP: &str = "crates/versebeam/src/";
+const COMPARTIDO: &str = "crates/versebeam-sistema/src/";
+const ARCHIVOS: &str = "crates/versebeam-sistema/src/archivos.rs";
+const OIDO: &str = "crates/versebeam-sistema/src/oido.rs";
+const VENTANAS: &str = "crates/versebeam-sistema/src/ventanas.rs";
+const VERSIONES: &str = "crates/versebeam-sistema/src/versiones.rs";
+const VOSK: &str = "crates/versebeam-sistema/src/vosk.rs";
 
-const DEL_SISTEMA: &str = "lo que toca el sistema operativo va en sistema.rs";
+const DEL_SISTEMA: &str = "lo que toca el sistema operativo va en crates/versebeam-sistema (ventanas.rs o vosk.rs)";
+const DEL_IDIOMA: &str = "el idioma se elige en crates/versebeam-sistema/src/archivos.rs";
+const DIALOGOS: &str = "los diálogos van en sistema.rs o casa.rs";
+const SIN_INTERFAZ: &str = "versebeam-sistema lo usan las dos apps: no conoce ninguna interfaz";
 const PURO: &str = "el núcleo es lógica pura: lo mismo de entrada da lo mismo de salida";
 const SIN_RED: &str = "la única conexión de la app es la de versiones nuevas (docs/adr/0006)";
+const RED_DE_LA_VOZ: &str = "solo la voz baja algo, una vez y si se pide (docs/adr/0007)";
 
 const LIMITES: &[Limite] = &[
-    Limite { camino: &["windows"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
-    Limite { camino: &["display_info"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
-    Limite { camino: &["rfd"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
-    Limite { camino: &["sys_locale"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
-    Limite { camino: &["std", "process", "Command"], en: APP, salvo: &[SISTEMA], motivo: DEL_SISTEMA },
-    Limite { camino: &["velopack"], en: APP, salvo: &[SISTEMA, MAIN], motivo: SIN_RED },
+    Limite { camino: &["windows"], en: "crates/", salvo: &[VENTANAS, VOSK], motivo: DEL_SISTEMA },
+    Limite { camino: &["display_info"], en: "crates/", salvo: &[VENTANAS, VOSK], motivo: DEL_SISTEMA },
+    Limite { camino: &["std", "process", "Command"], en: "crates/", salvo: &[VENTANAS, VOSK], motivo: DEL_SISTEMA },
+    Limite { camino: &["sys_locale"], en: "crates/", salvo: &[ARCHIVOS], motivo: DEL_IDIOMA },
+    Limite { camino: &["rfd"], en: "crates/", salvo: &[SISTEMA, CASA], motivo: DIALOGOS },
+    Limite { camino: &["iced"], en: COMPARTIDO, salvo: &[], motivo: SIN_INTERFAZ },
+    Limite { camino: &["tauri"], en: COMPARTIDO, salvo: &[], motivo: SIN_INTERFAZ },
+    Limite { camino: &["velopack"], en: "crates/", salvo: &[VERSIONES, MAIN, MAIN_TAURI], motivo: SIN_RED },
+    Limite { camino: &["ureq"], en: "crates/", salvo: &[OIDO], motivo: RED_DE_LA_VOZ },
     Limite { camino: &["std", "net"], en: "crates/", salvo: &[], motivo: SIN_RED },
     Limite { camino: &["std", "fs"], en: NUCLEO, salvo: &[], motivo: PURO },
     Limite { camino: &["std", "env"], en: NUCLEO, salvo: &[], motivo: PURO },
@@ -101,9 +117,12 @@ impl<'ast> Visit<'ast> for Mirada<'_> {
     }
 
     fn visit_expr_unsafe(&mut self, u: &'ast syn::ExprUnsafe) {
-        if self.archivo.starts_with("crates/") && self.archivo.contains("/src/") && self.archivo != SISTEMA {
+        if self.archivo.starts_with("crates/")
+            && self.archivo.contains("/src/")
+            && ![VENTANAS, VOSK].contains(&self.archivo)
+        {
             self.fallas.push(format!(
-                "{}:{}: `unsafe` fuera de sistema.rs",
+                "{}:{}: `unsafe` fuera de ventanas.rs y vosk.rs",
                 self.archivo,
                 u.unsafe_token.span.start().line
             ));
@@ -207,7 +226,12 @@ fn herramienta_como_autora(historial: &str) -> Vec<&str> {
 pub fn reglas(raiz: &Path) -> Result<(), String> {
     let leer = |r: &str| std::fs::read_to_string(raiz.join(r)).map_err(|e| format!("{r}: {e}"));
     let mut lista = Vec::new();
-    for d in ["crates/versebeam/src", "crates/versebeam-app/src", "crates/versebeam-core/src"] {
+    for d in [
+        "crates/versebeam/src",
+        "crates/versebeam-app/src",
+        "crates/versebeam-core/src",
+        "crates/versebeam-sistema/src",
+    ] {
         archivos_rs(&raiz.join(d), &mut lista);
     }
     if lista.len() < 15 {
@@ -260,6 +284,7 @@ mod pruebas {
     #[test]
     fn cada_regla_cae_al_romperla() {
         let app = "crates/versebeam/src/vista.rs";
+        let tauri = "crates/versebeam-app/src/culto/orden.rs";
         let nucleo = "crates/versebeam-core/src/cita.rs";
         for (archivo, codigo) in [
             (app, "use windows::Win32::Foundation::HWND;"),
@@ -275,11 +300,39 @@ mod pruebas {
             (nucleo, "fn f() { std::thread::spawn(|| {}); }"),
             (nucleo, "#[cfg(windows)] mod a { use std::time::Instant; }"),
             (SISTEMA, "use std::net::TcpStream;"),
+            (SISTEMA, "use windows::Win32::Foundation::HWND;"),
+            (SISTEMA, "fn f() { unsafe { g() } }"),
+            (SISTEMA, "fn f() { std::process::Command::new(\"x\"); }"),
+            (SISTEMA, "fn f() { velopack::VelopackApp::build(); }"),
+            (tauri, "fn f() { unsafe { g() } }"),
+            (tauri, "use windows::core::HSTRING;"),
+            (tauri, "use sys_locale::get_locale;"),
+            (tauri, "use ureq::Agent;"),
+            (tauri, "use rfd::AsyncFileDialog;"),
+            (tauri, "fn f() { velopack::VelopackApp::build(); }"),
+            (CASA, "fn f() { std::process::Command::new(\"x\"); }"),
+            (CASA, "use std::net::TcpListener;"),
+            (ARCHIVOS, "fn f() { std::process::Command::new(\"x\"); }"),
+            (ARCHIVOS, "use rfd::AsyncFileDialog;"),
+            (ARCHIVOS, "fn f() { unsafe { g() } }"),
+            (VENTANAS, "use iced::window;"),
+            (VENTANAS, "fn f(v: tauri::Window) {}"),
+            (VENTANAS, "use velopack::UpdateManager;"),
+            (VERSIONES, "fn f() { ureq::get(\"x\"); }"),
+            (OIDO, "use std::net::TcpStream;"),
         ] {
             assert_eq!(mirar(archivo, codigo).len(), 1, "{archivo}: {codigo}: {:?}", mirar(archivo, codigo));
         }
         for (archivo, codigo) in [
-            (SISTEMA, "use windows::Win32::Foundation::HWND; fn f() { unsafe { g() } }"),
+            (VENTANAS, "use windows::Win32::Foundation::HWND; fn f() { unsafe { g() } }"),
+            (VENTANAS, "fn f() { display_info::DisplayInfo::all(); std::process::Command::new(\"x\"); }"),
+            (VOSK, "fn f() { unsafe { g() } }"),
+            (VERSIONES, "use velopack::UpdateManager;"),
+            (ARCHIVOS, "fn f() { sys_locale::get_locale(); }"),
+            (OIDO, "use ureq::Agent;"),
+            (SISTEMA, "use rfd::AsyncFileDialog;"),
+            (CASA, "use rfd::AsyncFileDialog;"),
+            (MAIN_TAURI, "fn f() { velopack::VelopackApp::build(); }"),
             (MAIN, "fn f() { velopack::VelopackApp::build(); }"),
             (app, "// std::net::TcpStream\nconst A: &str = \"std::process::Command\";"),
             (app, "use std::process::ExitCode;"),

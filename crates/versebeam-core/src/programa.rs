@@ -25,7 +25,7 @@ pub enum Clase {
 
 impl Clase {
     const TODAS: [(Clase, &'static str, &'static [&'static str]); 4] = [
-        (Clase::Video, "video", &["mp4", "m4v", "webm", "mov", "mkv"]),
+        (Clase::Video, "video", &["mp4", "m4v", "webm", "mov"]),
         (Clase::Audio, "audio", &["mp3", "m4a", "wav", "ogg", "flac", "aac"]),
         (Clase::Imagen, "imagen", &["jpg", "jpeg", "png", "webp", "bmp", "gif"]),
         (Clase::Pdf, "pdf", &["pdf"]),
@@ -39,6 +39,11 @@ impl Clase {
 
     pub fn extensiones(self) -> &'static [&'static str] {
         Self::TODAS.iter().find(|(c, ..)| *c == self).map_or(&[], |(_, _, e)| e)
+    }
+
+    /// Todo lo que se puede agregar, para el diálogo.
+    pub fn todas_las_extensiones() -> Vec<&'static str> {
+        Self::TODAS.iter().flat_map(|(_, _, e)| e.iter().copied()).collect()
     }
 
     fn clave(self) -> &'static str {

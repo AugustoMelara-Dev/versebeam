@@ -1,0 +1,300 @@
+//! La promesa, contra la app entera: lo que llega a la ventana de proyección
+//! cambia solo cuando el operador lo manda. Acá se mira el mensaje que recibe
+//! la página, con su fondo, su letra y su logo.
+
+#[path = "../../versebeam-core/tests/comun/mod.rs"]
+mod comun;
+
+use comun::Azar;
+use std::sync::Arc;
+use versebeam_app::culto::{Culto, Medida, Orden, Para};
+use versebeam_core::Biblia;
+use versebeam_core::estado::{Pantalla, Pantallas};
+use versebeam_core::programa::{Clase, Medio};
+
+fn pantallas(n: usize) -> Pantallas {
+    let p = |id, x, ancho, alto| Pantalla { id, x, y: 0, ancho, alto, escala: 1.0 };
+    let lista = [p(1, 0, 1366, 768), p(2, 1366, 1920, 1080)];
+    Pantallas { lista: lista[..n].to_vec(), duplicadas: false, panel: Some(1) }
+}
+
+/// Las dos páginas abiertas, y lo último que recibió cada parte.
+struct Paginas {
+    culto: Culto,
+    proyectado: serde_json::Value,
+    panel: std::collections::HashMap<&'static str, serde_json::Value>,
+}
+
+impl Paginas {
+    fn new(biblia: &Arc<Biblia>, monitores: usize) -> Self {
+        let mut culto = Culto::new(biblia.clone());
+        culto.pantallas(pantallas(monitores));
+        let mut p = Self { culto, proyectado: serde_json::Value::Null, panel: Default::default() };
+        p.recibir();
+        p
+    }
+
+    fn recibir(&mut self) {
+        self.culto.tic();
+        for s in self.culto.novedades() {
+            let v = serde_json::from_str(&s.json).expect(&s.json);
+            match (s.para, s.parte) {
+                (Para::Proyeccion, "cuadro") => {
+                    let serde_json::Value::Array(mut par) = v else { panic!("{v}") };
+                    self.proyectado = par.remove(1);
+                }
+                (Para::Proyeccion, _) => {}
+                (Para::Panel, parte) => {
+                    self.panel.insert(parte, v);
+                }
+            }
+        }
+    }
+
+    fn pedir(&mut self, json: &str) -> &serde_json::Value {
+        let o: Orden = serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+        self.culto.ordenar(o, 0);
+        self.recibir();
+        &self.proyectado
+    }
+
+    fn en_negro(&self) -> bool {
+        self.proyectado["tipo"] == "negro"
+    }
+}
+
+fn biblia() -> Arc<Biblia> {
+    Arc::new(Biblia::rv1909())
+}
+
+/// Escribir, elegir y hacer clic no cambian la proyección; Enter sí.
+#[test]
+fn solo_enter_llega_a_la_proyeccion() {
+    let mut p = Paginas::new(&biblia(), 2);
+    for o in [r#"{"tipo":"escribir","texto":"jn316"}"#, r#"{"tipo":"clic","versiculo":17,"extender":false}"#] {
+        p.pedir(o);
+        assert!(p.en_negro(), "{o}");
+    }
+    let mandado = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    assert!(mandado.to_string().contains("Juan 3:17"), "{mandado}");
+    assert_eq!(*p.pedir(r#"{"tipo":"escribir","texto":"sal 23"}"#), mandado);
+    p.pedir(r#"{"tipo":"apagar"}"#);
+    assert!(p.en_negro());
+    // El monitor del panel dice qué volvería.
+    assert_eq!(p.panel["monitor"], mandado);
+}
+
+/// Los renglones van en partes del ancho y con las palabras enteras.
+#[test]
+fn el_cuadro_lleva_los_renglones_medidos() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"ex208"}"#);
+    let v = p.pedir(r#"{"tipo":"enter"}"#);
+    assert_eq!((v["tipo"].as_str(), v["fondo"]["lamina"].as_str()), (Some("texto"), Some("tablas")));
+    let r = v["renglones"].as_array().expect("renglones");
+    let todo: Vec<_> = r.iter().filter_map(|x| x["texto"].as_str()).collect();
+    assert_eq!(todo.join(" "), "Acordarte has del día del reposo, para santificarlo: Éxodo 20:8 Reina-Valera 1909");
+    for x in r {
+        let (izq, arriba) = (x["x"].as_f64().expect("x"), x["y"].as_f64().expect("y"));
+        assert!((0.0..1.0).contains(&izq) && (0.0..0.5625).contains(&arriba), "{x}");
+    }
+}
+
+/// Se suelta el cable: la ventana queda en negro.
+#[test]
+fn sin_ventana_es_negro() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    assert!(!p.en_negro());
+    p.culto.pantallas(pantallas(1));
+    p.recibir();
+    assert!(p.en_negro());
+}
+
+/// El panel recibe lo encontrado por palabras, y nada queda listo solo.
+#[test]
+fn la_vista_dice_lo_encontrado() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"no se turbe vuestro corazon"}"#);
+    let busca = &p.panel["busca"][1];
+    assert_eq!(busca["hallados"][0]["cosa"]["titulo"], "Juan 14:1");
+    assert_eq!(busca["consulta"], "no se turbe vuestro corazon");
+}
+
+/// Con una sola pantalla no hay dónde proyectar: no se dice «en vivo» de algo
+/// que la iglesia no ve.
+#[test]
+fn con_una_pantalla_no_dice_en_vivo() {
+    let mut p = Paginas::new(&biblia(), 1);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    assert!(p.en_negro());
+    assert_eq!((&p.panel["estado"]["alAire"], &p.panel["estado"]["vivo"]), (&false.into(), &serde_json::Value::Null));
+}
+
+/// Cambiar el logo, el fondo o la letra en Ajustes no toca lo que está en vivo.
+#[test]
+fn ajustes_no_cambia_lo_que_esta_en_vivo() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    for o in [
+        r##"{"tipo":"color","hex":"#1a2b3c"}"##,
+        r#"{"tipo":"esquina","si":true}"#,
+        r#"{"tipo":"apariencia","moderna":true,"centro":true}"#,
+        r#"{"tipo":"iglesia","nombre":"Iglesia de prueba","ciudad":"Acá"}"#,
+        r#"{"tipo":"quitarFondo"}"#,
+        r#"{"tipo":"quitarLogo"}"#,
+        r#"{"tipo":"elegirFondo","fondo":"claro"}"#,
+    ] {
+        assert_eq!(*p.pedir(o), antes, "{o}");
+    }
+}
+
+/// La página que se recarga recibe otra vez lo que tiene que mostrar.
+#[test]
+fn al_recargar_vuelve_lo_mismo() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    p.proyectado = serde_json::Value::Null;
+    p.culto.conectar(Para::Proyeccion);
+    p.recibir();
+    assert_eq!(p.proyectado, antes);
+}
+
+/// Lo que ve la iglesia. Pausar o bajar el volumen no cambia qué es.
+fn visto(v: &serde_json::Value) -> serde_json::Value {
+    if v["tipo"] == "negro" {
+        return "negro".into();
+    }
+    let mut v = v.clone();
+    for c in ["corre", "volumen", "saltos", "desde", "fin", "falta"] {
+        v[c] = serde_json::Value::Null;
+    }
+    v
+}
+
+const ORDENES: [&str; 46] = [
+    r#"{"tipo":"escribir","texto":"jn316"}"#,
+    r#"{"tipo":"escribir","texto":"sal 23"}"#,
+    r#"{"tipo":"escribir","texto":"video"}"#,
+    r#"{"tipo":"escribir","texto":"foto"}"#,
+    r#"{"tipo":"escribir","texto":"est 8:9"}"#,
+    r#"{"tipo":"escribir","texto":""}"#,
+    r#"{"tipo":"marcar","paso":1}"#,
+    r#"{"tipo":"delPrograma","paso":1}"#,
+    r#"{"tipo":"delPrograma","paso":-1}"#,
+    r#"{"tipo":"tocarFila","id":2}"#,
+    r#"{"tipo":"prepararPortada"}"#,
+    r#"{"tipo":"clic","versiculo":4,"extender":true}"#,
+    r#"{"tipo":"agregar","seccion":null}"#,
+    r#"{"tipo":"agregarCuenta","seccion":0,"titulo":"","minutos":3,"hora":null}"#,
+    r#"{"tipo":"agregarAviso","seccion":1,"titulo":"Bienvenida","texto":"Feliz sábado"}"#,
+    r#"{"tipo":"quitar","id":2}"#,
+    r#"{"tipo":"deshacer"}"#,
+    r#"{"tipo":"otroFondo"}"#,
+    r#"{"tipo":"elegirFondo","fondo":"claro"}"#,
+    r#"{"tipo":"pausa"}"#,
+    r#"{"tipo":"ir","segundos":3.5}"#,
+    r#"{"tipo":"volumen","volumen":20}"#,
+    r#"{"tipo":"iglesia","nombre":"Iglesia de prueba","ciudad":"Acá"}"#,
+    r#"{"tipo":"iglesia","nombre":"","ciudad":""}"#,
+    r##"{"tipo":"color","hex":"#8a2b3c"}"##,
+    r#"{"tipo":"color","hex":"zzz"}"#,
+    r#"{"tipo":"quitarFondo"}"#,
+    r#"{"tipo":"esquina","si":true}"#,
+    r#"{"tipo":"quitarLogo"}"#,
+    r#"{"tipo":"apariencia","moderna":true,"centro":false}"#,
+    r#"{"tipo":"apariencia","moderna":false,"centro":true}"#,
+    r#"{"tipo":"verAjustes","si":true}"#,
+    r#"{"tipo":"abrirGuia"}"#,
+    r#"{"tipo":"practicar","accion":{"tipo":"escribir","texto":"jn316"}}"#,
+    r#"{"tipo":"practicar","accion":{"tipo":"enter"}}"#,
+    r#"{"tipo":"practicar","accion":{"tipo":"paso","paso":1}}"#,
+    r#"{"tipo":"cerrarGuia"}"#,
+    r#"{"tipo":"microfono"}"#,
+    r#"{"tipo":"actualizar"}"#,
+    r#"{"tipo":"exportar"}"#,
+    r#"{"tipo":"importar"}"#,
+    r#"{"tipo":"cerrar"}"#,
+    r#"{"tipo":"cancelar"}"#,
+    r#"{"tipo":"loDeAntes"}"#,
+    r#"{"tipo":"empezar","paso":1}"#,
+    r#"{"tipo":"agregarArchivos","seccion":0}"#,
+];
+
+/// Las que pueden mostrar algo: mandar y avanzar.
+const MUESTRAN: [&str; 4] =
+    [r#"{"tipo":"enter"}"#, r#"{"tipo":"mandar"}"#, r#"{"tipo":"paso","paso":1}"#, r#"{"tipo":"paso","paso":-1}"#];
+
+#[test]
+fn nada_sale_por_error_de_la_app() {
+    let biblia = biblia();
+    let medio = |clase, t: &str| Medio { clase, titulo: t.into(), ruta: format!("/{t}"), segundos: Some(30) };
+    let mut salieron = 0;
+    for n in 0..1500_u64 {
+        let mut r = Azar(0x9E37_79B9_7F4A_7C15 ^ (n + 1).wrapping_mul(0x2545_F491));
+        let mut p = Paginas::new(&biblia, 2);
+        p.culto.mesa.agregar_medios(vec![medio(Clase::Video, "video uno"), medio(Clase::Imagen, "foto")], Some(0));
+        p.recibir();
+        let mut historia = Vec::new();
+        for _ in 0..30 {
+            let antes = visto(&p.proyectado);
+            let que = match r.hasta(10) {
+                0 | 1 => {
+                    let o = *r.de(&MUESTRAN);
+                    p.pedir(o);
+                    salieron += usize::from(visto(&p.proyectado) != antes);
+                    historia.push(o.to_owned());
+                    continue;
+                }
+                2 => {
+                    let o = *r.de(&[r#"{"tipo":"apagar"}"#, r#"{"tipo":"escape"}"#, r#"{"tipo":"confirmar"}"#]);
+                    p.pedir(o);
+                    o.to_owned()
+                }
+                // Lo que cuentan las páginas, también mintiendo.
+                3 => {
+                    let envio = r.n() % 4;
+                    let de = *r.de(&[Para::Panel, Para::Proyeccion]);
+                    let m = (r.de(&[
+                        Medida::Pintado { cuadro: envio },
+                        Medida::Avance { envio, segundos: f64::NAN, total: 9.0 },
+                        Medida::Termino { envio },
+                        Medida::Fallo { envio },
+                        Medida::Paginas { id: "a1".into(), cuantas: 0 },
+                        Medida::Duracion { id: "a1".into(), segundos: -1.0 },
+                        Medida::Tecla { tecla: "x".into() },
+                        Medida::Tecla { tecla: "b".into() },
+                    ]))
+                    .clone();
+                    let que = format!("{m:?}");
+                    let vuelve = p.culto.mesa.negro() && que.contains("\"b\"");
+                    p.culto.medir(m, de);
+                    p.recibir();
+                    if vuelve {
+                        historia.push(que);
+                        continue;
+                    }
+                    que
+                }
+                4 if r.hasta(6) == 0 => {
+                    p.culto.pantallas(pantallas(1 + r.hasta(2)));
+                    p.recibir();
+                    "pantallas".to_owned()
+                }
+                _ => {
+                    let o = *r.de(&ORDENES);
+                    p.pedir(o);
+                    o.to_owned()
+                }
+            };
+            historia.push(que);
+            let ahora = visto(&p.proyectado);
+            assert!(ahora == antes || ahora == "negro", "secuencia {n}: {antes}\npasó a {ahora}\n{historia:#?}");
+        }
+    }
+    assert!(salieron > 1000, "salieron {salieron}: la prueba no probaría nada");
+}

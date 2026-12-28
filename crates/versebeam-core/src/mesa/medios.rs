@@ -14,8 +14,9 @@ pub struct Rodando {
     /// Por dónde va, en segundos.
     pub segundos: f64,
     pub total: Option<f64>,
-    /// Cuántas veces el operador lo llevó a otro punto.
+    /// Cuántas veces el operador lo llevó a otro punto, y a cuál la última.
     pub saltos: u32,
+    pub salto_a: f64,
     pub pagina: usize,
     /// Cuándo llega a cero la cuenta, en el reloj de la mesa.
     pub fin: Option<u64>,
@@ -49,6 +50,7 @@ impl Rodando {
         }
         self.segundos = segundos.clamp(0.0, self.total.unwrap_or(f64::MAX));
         self.termino = false;
+        self.salto_a = self.segundos;
         self.saltos += 1;
     }
 
@@ -72,7 +74,7 @@ impl Rodando {
             self.fin = Some(ahora + self.faltaba);
         }
         if self.termino {
-            (self.termino, self.segundos) = (false, 0.0);
+            (self.termino, self.segundos, self.salto_a) = (false, 0.0, 0.0);
             self.saltos += 1;
         }
         self.corre = true;
@@ -95,17 +97,19 @@ pub struct Musica {
     pub segundos: f64,
     pub total: Option<f64>,
     pub saltos: u32,
+    pub salto_a: f64,
 }
 
 impl Musica {
     pub(super) fn nueva(envio: u64, medio: Medio) -> Self {
         let total = medio.segundos.map(f64::from);
-        Self { envio, medio, corre: true, segundos: 0.0, total, saltos: 0 }
+        Self { envio, medio, corre: true, segundos: 0.0, total, saltos: 0, salto_a: 0.0 }
     }
 
     pub(super) fn ir(&mut self, segundos: f64) {
         if segundos.is_finite() {
             self.segundos = segundos.clamp(0.0, self.total.unwrap_or(f64::MAX));
+            self.salto_a = self.segundos;
             self.saltos += 1;
         }
     }
@@ -139,6 +143,7 @@ impl Mesa {
             segundos: 0.0,
             total,
             saltos: 0,
+            salto_a: 0.0,
             pagina: l.i,
             fin,
             termino: false,

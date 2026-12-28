@@ -538,6 +538,17 @@ impl Mesa {
         }
     }
 
+    /// El nombre de la iglesia medido para la portada de este proyector.
+    pub fn portada(&mut self, nombre: &str, fondo: Fondo, con_logo: bool) -> crate::maqueta::Portada {
+        let (w, h) = self.e.resolucion();
+        self.e.medidor().portada(nombre, w, h, fondo.lamina(), con_logo)
+    }
+
+    /// Juan 3:16 con el fondo y la letra elegidos: la muestra de Ajustes.
+    pub fn muestra(&mut self) -> Option<Diapositiva> {
+        self.e.como_pasaje(Pasaje::versiculo(crate::estado::JUAN, 3, 16), self.fondo)
+    }
+
     /// La letra de una canción, un himno o un anuncio.
     pub fn letra_de(&self, c: &Cosa) -> Option<Arc<Cancion>> {
         match c {
@@ -622,6 +633,18 @@ impl Mesa {
 
     pub fn segunda_leida(&mut self, r: Result<Arc<Biblia>, String>) {
         self.al_estado(Mensaje::SegundaLeida(r));
+    }
+
+    /// La segunda versión de la última vez, como había quedado. No avisa nada.
+    pub fn segunda_de_antes(&mut self, b: Arc<Biblia>, primera: bool, doble: bool) {
+        let aviso = self.aviso.take();
+        self.segunda_leida(Ok(b));
+        self.e.doble = doble;
+        if primera {
+            self.al_estado(Mensaje::Intercambiar);
+            self.releer();
+        }
+        self.aviso = aviso;
     }
 
     /// Canciones leídas del disco o traídas de archivos.
@@ -712,6 +735,10 @@ impl Mesa {
 
     pub fn avisar_problema(&mut self, texto: impl Into<String>) {
         self.aviso = Some(Aviso { texto: texto.into(), deshace: false, problema: true });
+    }
+
+    pub fn callar(&mut self) {
+        self.aviso = None;
     }
 
     fn avisar_que_se_deshace(&mut self, texto: String) {

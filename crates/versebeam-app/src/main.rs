@@ -1,141 +1,158 @@
 //! El panel y la proyección de Versebeam sobre Tauri.
-//!
-//! Todavía es un esqueleto: busca y manda versículos con el núcleo de siempre.
-//! La app que se usa es `crates/versebeam` hasta que esta la iguale.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod puente;
+mod casa;
 
-use puente::{Accion, CuadroVista, Vista, proyectado};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, window::Color};
-use versebeam_core::Biblia;
-use versebeam_core::estado::{Estado, Mensaje, Pantalla, Pantallas};
+use casa::{PANEL, PROYECCION, Ventanas};
+use std::io::Write as _;
+use std::process::ExitCode;
+use std::sync::Arc;
+use tauri::http::{Request, Response, StatusCode, header};
+use tauri::{Manager, State, UriSchemeResponder, WebviewWindow};
+use versebeam_app::central::Central;
+use versebeam_app::culto::{Culto, Medida, Orden, Para};
+use versebeam_core::mesa::Accion;
+use versebeam_sistema::{archivos, arranque, ventanas, versiones};
 
-const PANEL: &str = "panel";
-const PROYECCION: &str = "proyeccion";
+const AYUDA: &str = "Versebeam: proyecta el culto entero.
 
-struct Culto {
-    estado: Estado,
-    /// Lo último que se le mandó a la ventana de proyección.
-    proyectado: CuadroVista,
-}
+  versebeam                abre el panel
+  versebeam --version
+  versebeam --help         esta ayuda (-h, /?)
+  versebeam --actualizar   instala la versión nueva sin abrir el panel";
 
-type Compartido = Mutex<Culto>;
-
-/// Un error a mitad de un cambio no deja al operador sin negro.
-fn tomar(c: &Compartido) -> MutexGuard<'_, Culto> {
-    c.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Si cambió lo que ve la iglesia, se lo manda a la proyección. Va antes de
-/// contestarle al panel.
-fn avisar(app: &AppHandle, c: &mut Culto) -> Result<(), String> {
-    let ahora = proyectado(&c.estado);
-    if ahora != c.proyectado {
-        app.emit_to(PROYECCION, "cuadro", &ahora).map_err(|e| e.to_string())?;
-        c.proyectado = ahora;
+/// Solo el panel manda: la página de la proyección no puede pedir nada.
+#[tauri::command]
+fn ordenar(window: WebviewWindow, central: State<'_, Arc<Central>>, orden: Orden, escritura: u64) {
+    if window.label() == PANEL {
+        central.con(move |c| c.ordenar(orden, escritura));
     }
-    Ok(())
 }
 
-/// Solo el panel cambia el estado: la página de la proyección no manda nada.
+/// Lo que cada página cuenta de lo que dibuja o reproduce.
 #[tauri::command]
-fn accion(app: AppHandle, window: WebviewWindow, culto: State<'_, Compartido>, que: Accion) -> Result<Vista, String> {
-    if window.label() != PANEL {
-        return Err("solo el panel manda".into());
+fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida) {
+    let Some(de) = Para::de(window.label()) else { return };
+    if de == Para::Panel && matches!(medida, Medida::Pintado { .. }) {
+        anotar_arranque(&window);
     }
-    let mut c = tomar(&culto);
-    puente::hacer(&mut c.estado, que);
-    avisar(&app, &mut c)?;
-    Ok(Vista::de(&mut c.estado))
+    central.con(move |c| c.medir(medida, de));
 }
 
+/// La página ya escucha: recibe todo.
 #[tauri::command]
-fn vista(culto: State<'_, Compartido>) -> Vista {
-    Vista::de(&mut tomar(&culto).estado)
+fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
+    if let Some(p) = Para::de(window.label()) {
+        central.con(move |c| c.conectar(p));
+    }
 }
 
-#[tauri::command]
-fn cuadro(culto: State<'_, Compartido>) -> CuadroVista {
-    tomar(&culto).proyectado.clone()
+/// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
+fn anotar_arranque(w: &WebviewWindow) {
+    if let Some(r) = std::env::var_os("VERSEBEAM_ARRANQUE") {
+        let _ = std::fs::write(r, format!("{}\n", arranque::desde_el_inicio()));
+        w.app_handle().exit(0);
+    }
 }
 
-/// Las pantallas conectadas, como las entiende el núcleo. La primera es la del panel.
-fn pantallas(app: &AppHandle) -> tauri::Result<Pantallas> {
-    let del_panel = app.primary_monitor()?.map(|m| *m.position());
-    let monitores = app.available_monitors()?;
-    let lista: Vec<Pantalla> = monitores
-        .iter()
-        .zip(0..)
-        .map(|(m, id)| {
-            let (p, t, escala) = (m.position(), m.size(), m.scale_factor());
-            let logica = |v: f64| (v / escala).round();
-            Pantalla {
-                id,
-                x: logica(p.x.into()) as i32,
-                y: logica(p.y.into()) as i32,
-                ancho: logica(t.width.into()) as u32,
-                alto: logica(t.height.into()) as u32,
-                escala: escala as f32,
+/// `medio://localhost/<número>`: los archivos de la iglesia. Las páginas no
+/// conocen las rutas, solo el número de lo que hay que mostrar.
+fn medio(central: &Central, pedido: &Request<Vec<u8>>, contesta: UriSchemeResponder) {
+    let id = pedido.uri().path().trim_start_matches('/').to_owned();
+    let rango = pedido.headers().get(header::RANGE).and_then(|r| r.to_str().ok()).map(str::to_owned);
+    central.mirar(move |c| {
+        let p = c.fuente(&id);
+        std::thread::spawn(move || {
+            let r = p.responder(rango.as_deref());
+            let mut b = Response::builder()
+                .status(r.estado)
+                .header(header::CONTENT_TYPE, r.tipo)
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+            if let Some(x) = r.rango {
+                b = b.header(header::CONTENT_RANGE, x);
+            }
+            contesta.respond(b.body(r.cuerpo).unwrap_or_else(|_| {
+                let mut r = Response::new(Vec::new());
+                *r.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+                r
+            }));
+        });
+    });
+}
+
+fn correr() -> tauri::Result<()> {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![ordenar, medir, conectar])
+        .register_asynchronous_uri_scheme_protocol("medio", |ctx, pedido, contesta| {
+            match ctx.app_handle().try_state::<Arc<Central>>() {
+                Some(c) => medio(&c, &pedido, contesta),
+                None => contesta.respond(Response::new(Vec::new())),
             }
         })
-        .collect();
-    let panel = monitores.iter().zip(0..).find(|(m, _)| Some(*m.position()) == del_panel).map(|(_, id)| id);
-    let panel = panel.or(lista.first().map(|p| p.id));
-    Ok(Pantallas { lista, duplicadas: false, panel })
-}
-
-fn main() {
-    let culto = Culto { estado: Estado::new(Arc::new(Biblia::rv1909())), proyectado: CuadroVista::Negro };
-    let r = tauri::Builder::default()
-        .manage(Mutex::new(culto))
-        .invoke_handler(tauri::generate_handler![accion, vista, cuadro])
         .setup(|app| {
-            let h = app.handle();
-            let p = pantallas(h)?;
-            let proyector = p.lista.iter().find(|x| Some(x.id) != p.panel).map(|x| x.id as usize);
-            let proyector = proyector.and_then(|i| h.available_monitors().ok()?.into_iter().nth(i));
-            let _ = tomar(&app.state::<Compartido>()).estado.actualizar(Mensaje::Pantallas(p));
-
-            // La proyección se crea al abrir y espera en negro: mandar no abre
-            // nada. Sin proyector queda escondida.
-            let v = WebviewWindowBuilder::new(app, PROYECCION, WebviewUrl::App("proyeccion.html".into()))
-                .title("Versebeam: proyección")
-                .background_color(Color(0, 0, 0, 255))
-                .decorations(false)
-                .skip_taskbar(true)
-                .focused(false)
-                .visible(false)
-                .build()?;
-            if let Some(m) = proyector {
-                // En píxeles de verdad: cada pantalla puede tener otra escala.
-                v.set_position(*m.position())?;
-                v.set_size(*m.size())?;
-                v.show()?;
-            }
-
-            WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
-                .title("Versebeam")
-                .background_color(Color(11, 11, 13, 255))
-                .inner_size(1366.0, 768.0)
-                .min_inner_size(960.0, 600.0)
-                .position(0.0, 0.0)
-                .build()?;
+            let (culto, tareas) = Culto::abrir();
+            let central = Central::new(culto, Ventanas::new(app.handle().clone()));
+            central.con(move |_| tareas);
+            app.manage(central.clone());
+            casa::abrir(app)?;
+            casa::vigilar(central.clone());
+            casa::esperar_otra_copia(app.handle().clone());
+            central.latir();
             Ok(())
         })
-        .on_window_event(|w, e| {
-            // Cerrar el panel cierra todo: la proyección no queda huérfana.
-            if w.label() == PANEL && matches!(e, tauri::WindowEvent::Destroyed) {
-                w.app_handle().exit(0);
+        .on_window_event(|w, e| match e {
+            // La X pregunta si hay algo en el proyector. La proyección no se
+            // cierra sola: se apaga desde el panel.
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PANEL) {
+                    c.con(|c| c.de_la_mesa(Accion::Cerrar));
+                }
             }
+            // Si algo cerró una de las dos, no queda la otra huérfana.
+            tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&w.label()) => w.app_handle().exit(0),
+            _ => {}
         })
-        .run(tauri::generate_context!());
-    if let Err(e) = r {
-        eprintln!("Versebeam no pudo abrir: {e}");
-        std::process::exit(1);
-    }
+        .run(tauri::generate_context!())
 }
 
-#[cfg(test)]
-mod pruebas;
+fn main() -> ExitCode {
+    // Lo primero: el instalador llama a la app al instalar, actualizar y
+    // desinstalar; en esos casos hace lo suyo y sale.
+    velopack::VelopackApp::build().run();
+    arranque::empezar_reloj();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let version = env!("CARGO_PKG_VERSION");
+    let resultado = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {
+            archivos::elegir_idioma();
+            if !ventanas::unica() {
+                return ExitCode::SUCCESS;
+            }
+            match correr() {
+                Ok(()) => return ExitCode::SUCCESS,
+                Err(e) => Err(format!("Versebeam no pudo abrir: {e}")),
+            }
+        }
+        ["--help" | "-h" | "/?"] => Ok(AYUDA.to_owned()),
+        ["--version"] => Ok(format!("Versebeam {version}")),
+        ["--actualizar"] => versiones::actualizar_sin_abrir().map(|v| match v {
+            Some(v) => format!("Versebeam {v} instalada: se usa la próxima vez que se abra."),
+            None => format!("Versebeam {version} está al día."),
+        }),
+        [x, ..] => Err(format!("No entiendo «{x}».\n\n{AYUDA}")),
+    };
+    ventanas::consola();
+    // Si quien lo lanzó ya no lee la salida, no importa: el trabajo está hecho.
+    match resultado {
+        Ok(t) => {
+            let _ = writeln!(std::io::stdout(), "{t}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "{e}");
+            ExitCode::FAILURE
+        }
+    }
+}

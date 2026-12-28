@@ -13,15 +13,17 @@ default = ["paginas-adentro"]
 paginas-adentro = ["tauri/custom-protocol"]
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tauri = "2.13"
-versebeam-core = { path = "../versebeam-core" }
+velopack = "1.2.161"
+versebeam-core = { path = "../versebeam-core", features = ["serde"] }
+versebeam-sistema = { path = "../versebeam-sistema" }
 
 [build-dependencies]
 tauri-build = "2.8"
-
-[dev-dependencies]
-serde_json = "1"
 
 [lints]
 workspace = true
