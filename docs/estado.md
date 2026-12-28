@@ -50,7 +50,18 @@ La búsqueda sola tarda menos de 2 ms. Lo demás es el mensaje entre la página 
 
 ## Un sábado de 90 minutos
 
-La primera corrida encontró que un toque en el celular podía sacar del negro. Ya está arreglado, y la segunda está en curso.
+[EJECUTADO] en Linux, con Chrome como panel y proyector: 90 minutos seguidos, 2783 acciones al azar (semilla 2026), 615 cambios en el proyector, ninguna falla. No es la app instalada ni Windows.
+
+| | Minuto 5 | Minuto 90 |
+|---|---|---|
+| Memoria del panel | 8,3 MB | 9,3 MB |
+| Memoria de la proyección | 3,0 MB | 3,4 MB |
+| Memoria del programa (Rust) | 68 MB | 69 MB (entre 53 y 84) |
+| Cambio en el proyector, p95 | 31 ms | 36 ms (entre 22 y 36) |
+
+Una corrida anterior, con la versión de antes de los arreglos, marcó 56 fallas. Casi todas eran de la prueba, que tocaba botones que sí obedecen a un toque; tres eran ciertas: un toque en «Volver», en el celular, sacaba del negro. Se arreglaron las dos cosas y se corrió entera de nuevo.
+
+Para repetirla: `node interfaz/pruebas/sabado.cjs 90 2026`.
 
 ## Lo que encontró quien la usó por primera vez
 
