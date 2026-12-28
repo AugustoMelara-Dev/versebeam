@@ -86,6 +86,17 @@ module.exports = async () => {
   await tecla('Enter');
   ok('y Enter manda lo que estaba listo', await llega(/Salmos? 23:1/), await ve());
 
+  // Cerrar un cuadro y abrir otro antes de que Rust conteste no traba Enter.
+  await tecla('F8'); await llega('negro');
+  await escribir('jn316'); await espera(400);
+  await c.conDemora(100, async () => {
+    await tecla('F1', 'Escape', 'F1'); await espera(700);
+    ok('el cuadro que se abrió enseguida sigue abierto', (await p.getByRole('dialog').count()) === 1);
+    if (await p.getByRole('dialog').count()) await tecla('Escape');
+    await tecla('Enter');
+    ok('y al cerrarlo Enter manda', await llega(/Juan 3:16/), await ve());
+  });
+
   // Tecleando sin esperar a nada, cada cita es la que se escribió.
   for (const [cita, re] of [['jn1', /./], ['jn316', /Juan 3:16/], ['rom828', /Romanos 8:28/], ['sal231', /Salmos? 23:1/]]) {
     await escribir(cita); await tecla(cita === 'jn1' ? 'Escape' : 'Enter');
@@ -124,8 +135,8 @@ module.exports = async () => {
   await p.getByRole('button', { name: 'Quitar marca' }).click();
   await espera(200);
   ok('y se quita', (await marcada()) === '');
-  await escribir('vida eterna'); await tecla('Control+m'); await espera(250);
-  ok('Ctrl M marca la frase escrita', /vida eterna/.test(await marcada()), await marcada());
+  await escribir('vida eterna'); await tecla('Control+m');
+  ok('Ctrl M marca la frase escrita', await c.hasta(async () => /vida eterna/.test(await marcada())), await marcada());
 
   // Lo de antes.
   await tecla('Control+h'); await espera(100);

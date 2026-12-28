@@ -99,7 +99,7 @@ export interface Estado {
   ultimo: number | null;
   seccion: number;
   pregunta: "terminar" | "cerrar" | "duplicadas" | null;
-  formulario: boolean;
+  formulario: number;
   aviso: { texto: string; deshace: boolean; problema: boolean } | null;
   fondo: "lamina" | "oscuro" | "claro" | "propio";
   tienePropio: boolean;
@@ -258,7 +258,7 @@ export type Accion =
   | { tipo: "moverSeccion"; seccion: number; paso: number }
   | { tipo: "abrirCancion" | "borrarCancion"; titulo: string }
   | { tipo: "guardarCancion"; antes: string | null; titulo: string; autor: string; letra: string; pie: boolean }
-  | { tipo: "formulario"; abierto: boolean }
+  | { tipo: "formulario"; cual: number }
   | { tipo: "elegirFondo"; fondo: string }
   | { tipo: "ir" | "irMusica"; segundos: number }
   | { tipo: "volumen" | "volumenMusica"; volumen: number };

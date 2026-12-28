@@ -203,7 +203,7 @@ fn accion(r: &mut Azar) -> Accion {
             pie: true,
         },
         62 => Accion::BorrarCancion { titulo },
-        63 => Accion::Formulario { abierto: r.hasta(4) == 0 },
+        63 => Accion::Formulario { cual: u32::from(r.hasta(4) == 0) },
         64 => Accion::OtroFondo,
         65 => Accion::ElegirFondo { fondo: (*r.de(&["lamina", "oscuro", "claro", "propio", "zzz"])).into() },
         66 => Accion::Letra { paso },

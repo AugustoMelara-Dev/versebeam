@@ -17,27 +17,30 @@ export type Dialogo =
   | { que: "semana" | "celular" | "plataforma" };
 
 let actual: Dialogo | null = null;
-let abierto = false;
+// Cada cuadro lleva un número: una respuesta vieja de Rust, sobre el que se
+// cerró recién, no cierra el que se acaba de abrir.
+let numero = 0;
+let visto = false;
 const oyentes = new Set<() => void>();
 const poner = (d: Dialogo | null) => {
   actual = d;
-  abierto = false;
+  visto = false;
   oyentes.forEach((f) => f());
 };
 
 export function abrir(d: Dialogo) {
-  haz({ tipo: "formulario", abierto: true });
+  haz({ tipo: "formulario", cual: ++numero });
   poner(d);
 }
 export function cerrar() {
-  haz({ tipo: "formulario", abierto: false });
+  haz({ tipo: "formulario", cual: 0 });
   poner(null);
 }
 
 alCambiar("estado", () => {
   const { formulario } = leer("estado");
-  if (actual && abierto && !formulario) poner(null);
-  abierto = formulario;
+  if (formulario === numero) visto = true;
+  else if (actual && visto) poner(null);
 });
 
 export const usarDialogo = () => useSyncExternalStore((f) => (oyentes.add(f), () => void oyentes.delete(f)), () => actual);

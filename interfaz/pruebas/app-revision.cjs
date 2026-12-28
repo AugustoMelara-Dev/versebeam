@@ -99,6 +99,21 @@ module.exports = async () => {
   await p.getByText('3 letras y 3 audios', { exact: true }).waitFor();
   await tecla('Escape');
   await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  // Un aviso de tamaño puede llegar justo cuando la lista se está yendo: lo
+  // mira el control de errores del final.
+  await p.evaluate(() => {
+    const De = window.ResizeObserver;
+    window.ResizeObserver = class extends De {
+      constructor(f) {
+        super(f);
+        this.aviso = f;
+        this.mira = new MutationObserver(() => this.que && !this.que.isConnected && this.aviso([], this));
+        this.mira.observe(document.body, { childList: true, subtree: true });
+      }
+      observe(que, como) { this.que = que; super.observe(que, como); }
+      disconnect() { this.que = null; this.mira.disconnect(); super.disconnect(); }
+    };
+  });
   await tecla('F7');
   await p.getByText('Firmes en la ribera').waitFor();
   await c.elegira(m.cancion);

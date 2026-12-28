@@ -52,7 +52,7 @@ module.exports = async () => {
   ok('después el coro', await llega(/Vendrá, vendrá/), await ve());
   await tecla('ArrowDown', 'ArrowDown');
   ok('y otra vez el coro', await llega(/Vendrá, vendrá/) , await ve());
-  await escribir('corazon en camino'); await espera(120); await tecla('Enter'); await espera(600); await tecla('Enter');
+  await escribir('corazon en camino'); await c.mandarHallado();
   ok('una letra con tildes viejas sale bien', await llega(/Corazón, camina/), await ve());
 
   // Canciones.
@@ -62,7 +62,7 @@ module.exports = async () => {
   await p.getByRole('textbox', { name: 'Letra' }).fill('Primer renglón\nsegundo\n\nOtra estrofa');
   await dialogo.getByRole('button', { name: 'Guardar' }).click(); await espera(250);
   ok('la canción se guarda', (await dialogo.count()) === 0);
-  await escribir('una inventada'); await espera(120); await tecla('Enter'); await espera(600); await tecla('Enter');
+  await escribir('una inventada'); await c.mandarHallado();
   ok('y sale', await llega(/Primer renglón/), await ve());
 
   // Segunda versión.

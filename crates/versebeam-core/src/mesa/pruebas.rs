@@ -465,7 +465,7 @@ fn corregir_una_cancion_la_sigue_en_el_programa() {
 fn con_un_formulario_abierto_enter_no_manda() {
     let mut m = mesa();
     escribir(&mut m, "jn316");
-    m.hacer(Accion::Formulario { abierto: true });
+    m.hacer(Accion::Formulario { cual: 1 });
     enter(&mut m);
     m.hacer(Accion::Mandar);
     assert_eq!(ve(&m), "negro");

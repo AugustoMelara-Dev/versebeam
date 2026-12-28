@@ -1,6 +1,7 @@
 // Usa la app nueva entera en un Chrome, varias pruebas a la vez. Antes hace
 // falta `pnpm navegador` y el ejemplo `navegador` compilado; `cargo xtask check`
 // hace todo. Con nombres, corre solo esas: `node pruebas/todas.cjs culto medios`.
+// Con VERSEBEAM_LENTA=20, cada pedido tarda 20 ms más: como una máquina lenta.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');

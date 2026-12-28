@@ -8,7 +8,8 @@ const { chromium } = require('playwright');
 
 const RAIZ = path.join(__dirname, '../..');
 const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_TARGET_DIR ?? path.join(RAIZ, 'target'), 'release/examples/navegador');
-let puertos = 4200 + (process.pid % 700) * 4;
+// Entre el 20000 y el 30000 Chrome no bloquea ninguno, como hace con el 6000.
+let puertos = 20000 + (process.pid % 2500) * 4;
 
 /** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number, midiendo?: string}} o */
 async function abrir(o = {}) {
@@ -34,8 +35,13 @@ async function abrir(o = {}) {
   // Una falla se sabe enseguida.
   contexto.setDefaultTimeout(4000);
   const errores = [];
+  // Como en una computadora lenta: cada pedido tarda estos milisegundos más.
+  let lenta = Number(process.env.VERSEBEAM_LENTA ?? 0);
+  const DEMORA = /\/(ordenar|medir)\//;
+  const demorar = async (r) => { await new Promise((s) => setTimeout(s, lenta)); await r.continue(); };
   const nueva = async (ruta, tam) => {
     const p = await contexto.newPage();
+    if (lenta) await p.route(DEMORA, demorar);
     if (tam) await p.setViewportSize(tam);
     p.on('console', (m) => m.type() === 'error' && errores.push(`${ruta}: ${m.text()}`));
     p.on('pageerror', (e) => errores.push(`${ruta}: ${e.message}`));
@@ -50,6 +56,34 @@ async function abrir(o = {}) {
     panel, proyeccion, errores, carpeta, descargas, url, nueva, navegador,
     tecla: (...t) => t.reduce((a, x) => a.then(() => panel.keyboard.press(x)), Promise.resolve()),
     escribir: (t) => panel.keyboard.type(t),
+    /** Hace algo con cada pedido del panel demorado `ms`. */
+    async conDemora(ms, hacer) {
+      const antes = lenta;
+      lenta = ms;
+      if (!antes) await panel.route(DEMORA, demorar);
+      await hacer();
+      if (!antes) await panel.unroute(DEMORA);
+      lenta = antes;
+    },
+    /** Espera a que algo sea cierto. Devuelve si pasó. */
+    async hasta(cierto, ms = 3000) {
+      const fin = Date.now() + ms;
+      for (;;) {
+        if (await cierto()) return true;
+        if (Date.now() > fin) return false;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    },
+    /** Enter deja listo lo encontrado, y otro lo manda. El segundo cuenta recién
+     *  medio segundo después de que el programa atendió el primero: se espera
+     *  desde que el campo quedó vacío, no desde la tecla. */
+    async mandarHallado() {
+      await panel.locator('[role=option][aria-selected=true]').waitFor();
+      await panel.keyboard.press('Enter');
+      await panel.waitForFunction(() => document.querySelector('[data-buscador]').value === '');
+      await new Promise((r) => setTimeout(r, 600));
+      await panel.keyboard.press('Enter');
+    },
     /** Lo que ve la iglesia: el texto del proyector, «negro» o el medio. */
     ve: () => proyeccion.evaluate(() => {
       const v = [...document.querySelectorAll('video')].find((x) => getComputedStyle(x).visibility !== 'hidden');

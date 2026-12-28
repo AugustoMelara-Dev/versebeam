@@ -21,6 +21,8 @@ fn main() {
     let manifiesto = "versebeam.manifest";
     println!("cargo::rerun-if-changed={manifiesto}");
     let manifiesto = std::fs::read_to_string(aca.join(manifiesto)).expect("el manifiesto");
-    let windows = tauri_build::WindowsAttributes::new().app_manifest(manifiesto);
+    // El runtime de C entero va adentro por `.cargo/config.toml`. Lo que hace
+    // Tauri por su cuenta deja una parte afuera.
+    let windows = tauri_build::WindowsAttributes::new().app_manifest(manifiesto).static_vc_runtime(false);
     tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows)).expect("tauri-build");
 }

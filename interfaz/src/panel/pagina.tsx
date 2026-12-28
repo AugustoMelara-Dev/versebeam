@@ -189,7 +189,9 @@ function Lista<T>({ de, children }: { de: T[]; children: (x: T) => ReactNode }) 
   const caja = useRef<HTMLDivElement>(null);
   const [[desde, hasta], ver] = useState([0, 40]);
   const mirar = () => {
-    const c = caja.current!;
+    const c = caja.current;
+    // El aviso de tamaño puede llegar cuando la lista ya se fue.
+    if (!c) return;
     const primero = Math.max(0, Math.floor(c.scrollTop / ALTO) - 8);
     ver((v) => {
       const ultimo = primero + Math.ceil(c.clientHeight / ALTO) + 16;

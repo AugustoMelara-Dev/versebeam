@@ -206,9 +206,9 @@ pub enum Accion {
     BorrarCancion {
         titulo: String,
     },
-    /// Hay un formulario abierto: Enter y Esc son suyos.
+    /// Qué formulario está abierto: Enter y Esc son suyos. El 0 es ninguno.
     Formulario {
-        abierto: bool,
+        cual: u32,
     },
 
     /// Ctrl T: el fondo siguiente para lo próximo que se mande.
@@ -370,7 +370,9 @@ pub struct Mesa {
     /// El que está a la vista, y desde cuándo.
     aviso_visto: Option<(Aviso, u64)>,
     pregunta: Option<Pregunta>,
-    formulario: bool,
+    /// El número que le puso el panel, o 0. Con el número, una respuesta vieja
+    /// no se confunde con la del que se abrió después.
+    formulario: u32,
     /// El operador cerró la proyección: no se abre sola.
     suelta: bool,
     novedad: Option<String>,
@@ -420,7 +422,7 @@ impl Mesa {
             aviso: None,
             aviso_visto: None,
             pregunta: None,
-            formulario: false,
+            formulario: 0,
             suelta: false,
             novedad: None,
             ahora: 0,
@@ -596,7 +598,7 @@ impl Mesa {
     }
 
     pub fn se_puede_instalar(&self) -> bool {
-        self.vivo().is_none() && self.musica.is_none() && !self.formulario
+        self.vivo().is_none() && self.musica.is_none() && self.formulario == 0
     }
 
     /// Cómo se vería lo listo, con el fondo elegido.
@@ -836,10 +838,10 @@ impl Mesa {
 
     /// Lo que se estaba escribiendo en un formulario ya se guardó: se cierra.
     pub fn listo_el_formulario(&mut self) {
-        self.formulario = false;
+        self.formulario = 0;
     }
 
-    pub fn con_formulario(&self) -> bool {
+    pub fn formulario(&self) -> u32 {
         self.formulario
     }
 
@@ -871,7 +873,7 @@ impl Mesa {
         let Some(p) = crate::voz::entender(texto, &mut self.hablando_de, &self.e.biblia) else { return };
         let libre = self.consulta.is_empty() && self.listo.is_none();
         let ya = |l: &Option<Listo>| l.as_ref().is_some_and(|l| l.cosa == Cosa::Pasaje(p));
-        if self.formulario || ya(&self.listo) || !(libre || self.por_voz.is_some()) {
+        if self.formulario != 0 || ya(&self.listo) || !(libre || self.por_voz.is_some()) {
             return;
         }
         // La misma frase llega varias veces mientras se dice.
@@ -988,13 +990,13 @@ impl Mesa {
             }
             Accion::AgregarAviso { seccion, titulo, texto } => {
                 if let Some(c) = self.armar_aviso(&titulo, &texto) {
-                    self.formulario = false;
+                    self.formulario = 0;
                     self.agregar(vec![c], Some(seccion));
                 }
             }
             Accion::AgregarCuenta { seccion, titulo, minutos, hora } => {
                 if let Some(c) = armar_cuenta(&titulo, minutos, hora) {
-                    self.formulario = false;
+                    self.formulario = 0;
                     self.agregar(vec![c], Some(seccion));
                 }
             }
@@ -1028,11 +1030,11 @@ impl Mesa {
                 habia
             }),
             Accion::NombrarSeccion { seccion, nombre, hora } => {
-                self.formulario = false;
+                self.formulario = 0;
                 self.cambiar_programa(t("programa.seccion_cambiada").into(), |p| p.nombrar(seccion, &nombre, &hora));
             }
             Accion::AgregarSeccion { nombre } => {
-                self.formulario = false;
+                self.formulario = 0;
                 self.cambiar_programa(tf("programa.seccion_nueva", &[&nombre.trim()]), |p| p.agregar_seccion(&nombre));
             }
             Accion::QuitarSeccion { seccion } => {
@@ -1064,8 +1066,8 @@ impl Mesa {
                 self.guardar_cancion(antes, &titulo, &autor, &letra, pie);
             }
             Accion::BorrarCancion { titulo } => self.borrar_cancion(&titulo),
-            Accion::Formulario { abierto } => {
-                self.formulario = abierto;
+            Accion::Formulario { cual } => {
+                self.formulario = cual;
                 // Un problema viejo no se muestra como si fuera de lo que se escribe.
                 self.aviso = None;
             }
@@ -1125,7 +1127,7 @@ impl Mesa {
     }
 
     fn enter(&mut self, pedidos: &mut Vec<Pedido>) {
-        if self.formulario || self.elegido_en.is_some_and(|t| self.ahora < t + MS_ENTER_REPETIDO) {
+        if self.formulario != 0 || self.elegido_en.is_some_and(|t| self.ahora < t + MS_ENTER_REPETIDO) {
             return;
         }
         if self.consulta.is_empty() || self.exacta {
@@ -1205,7 +1207,7 @@ impl Mesa {
     }
 
     fn mandar(&mut self, pedidos: &mut Vec<Pedido>) {
-        if self.formulario {
+        if self.formulario != 0 {
             return;
         }
         // La voz acaba de cambiar lo que estaba listo: primero se mira.
@@ -1407,7 +1409,7 @@ impl Mesa {
             self.tapar();
             return;
         }
-        if self.formulario {
+        if self.formulario != 0 {
             return;
         }
         if !self.consulta.is_empty() {
@@ -1650,7 +1652,7 @@ impl Mesa {
             _ => None,
         };
         let Some(nueva) = nueva else { return };
-        self.formulario = false;
+        self.formulario = 0;
         // Lo listo de esa fila cambia con ella; lo que está en vivo, no.
         if let Some(l) = self.listo.as_mut().filter(|l| l.fila == Some(id)) {
             l.cosa = nueva.clone();
@@ -1677,7 +1679,7 @@ impl Mesa {
         if !guardada {
             return;
         }
-        self.formulario = false;
+        self.formulario = 0;
         self.cambios.canciones += 1;
         if let Some(k) = antes.map(|a| cancion::clave(&a)) {
             let nombre = nueva.titulo();
@@ -1699,7 +1701,7 @@ impl Mesa {
     fn borrar_cancion(&mut self, titulo: &str) {
         let Some(k) = self.e.cancion(titulo).map(|c| c.clave().to_owned()) else { return };
         self.al_estado(Mensaje::BorrarCancion(titulo.into()));
-        self.formulario = false;
+        self.formulario = 0;
         self.cambios.canciones += 1;
         // «Deshacer» la traería de vuelta sin letra.
         let mut cambio = false;

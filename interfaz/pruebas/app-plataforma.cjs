@@ -15,8 +15,7 @@ const { abrir, cuenta } = require('./casa.cjs');
   const lugares = await d.getByRole('radio').allTextContents();
   ok('ofrece la tercera y ninguna otra', lugares.length === 2 && /Pantalla 3/.test(lugares[1]), lugares.join());
   await d.getByRole('radio', { name: /Pantalla 3/ }).click();
-  await c.espera(150);
-  ok('va a esa', await donde() === 'plataforma Some(3)', await donde());
+  ok('va a esa', await c.hasta(async () => await donde() === 'plataforma Some(3)'), await donde());
 
   await d.getByRole('button', { name: 'Usar un celular' }).click();
   await d.getByText(/\/plataforma$/).waitFor();
