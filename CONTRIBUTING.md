@@ -16,6 +16,16 @@ cargo xtask capturas                  # rehace las capturas en target/capturas p
 
 Otros, para cuando hacen falta: `cargo xtask comparar` rehace `comparacion/RESULTADOS.md` (el check falla si no está al día; con `--medir` vuelve a tomar los tiempos y el tamaño, y con el comando de otro lector de citas le pasa los mismos casos); `cargo xtask guion` corre un culto entero sin pantalla y guarda en `salida/guion` las capturas que pide; `cargo xtask laminas` vuelve a armar los grabados desde `laminas/laminas.toml` (baja los originales de Wikimedia Commons).
 
+La interfaz nueva necesita además [Node](https://nodejs.org) y [pnpm](https://pnpm.io). Desde `interfaz/`:
+
+```
+pnpm install
+pnpm build            # arma las páginas que van dentro de versebeam-app
+pnpm propuestas       # arma dist-propuestas/propuestas.html, que se abre en cualquier navegador
+```
+
+y después, desde la raíz, `cargo run -p versebeam-app`.
+
 ## Probar sin ventanas
 
 Después de `cargo build --release -p versebeam`, el mismo ejecutable dibuja sin abrir ninguna ventana:
@@ -35,7 +45,9 @@ Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1
 ## Cómo está armado
 
 - `crates/versebeam-core`: la lógica, sin interfaz ni sistema operativo: citas, la Biblia, cómo se reparte un versículo en la pantalla, el estado de la app. Una prueba falla si este crate pasa a depender de la interfaz o del sistema.
-- `crates/versebeam`: la app (iced). Todo lo que toca el sistema operativo está en `src/sistema.rs`.
+- `crates/versebeam`: la app que se usa hoy (iced). Todo lo que toca el sistema operativo está en `src/sistema.rs`.
+- `crates/versebeam-app`: la app que la va a reemplazar (Tauri), sobre el mismo núcleo. Abre el panel y la proyección; todavía es un esqueleto. Ver [`docs/adr/0009`](docs/adr/0009-el-culto-entero.md) y [`docs/estado.md`](docs/estado.md).
+- `interfaz`: las páginas de esa app (React, TypeScript, Tailwind). Solo dibujan: la búsqueda y el estado están en Rust.
 - `xtask`: las tareas de arriba.
 - `docs/adr`: las decisiones grandes y por qué.
 
@@ -49,7 +61,9 @@ Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1
 ## Qué no se acepta
 
 - Otras traducciones de la Biblia dentro del programa, salvo de dominio público. Cada iglesia puede abrir la suya con su licencia.
-- Telemetría, cuentas, publicidad o cualquier conexión nueva a internet.
+- Telemetría, cuentas, publicidad o cualquier conexión nueva a internet. La red del celular (decisión 0009) es la wifi del salón, apagada al abrir y con PIN.
+- Letras o audios del himnario, u otro material con dueño. La iglesia carga lo suyo.
+- Descargar videos.
 - Cosas que puedan mostrar algo en el proyector sin que el operador lo mande.
 - Logos o marcas de iglesias o denominaciones.
 - Imágenes que no sean de dominio público o con licencia libre comprobada.
