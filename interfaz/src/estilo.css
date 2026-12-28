@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Las mismas letras que mide el núcleo y que usa la página. */
+@font-face { font-family: "Source Sans 3"; font-weight: 400; src: url("./fuentes/SourceSans3-Regular.ttf"); }
+@font-face { font-family: "Source Sans 3"; font-weight: 600; src: url("./fuentes/SourceSans3-Semibold.ttf"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 400; src: url("./fuentes/SourceSerif4Subhead-Regular.ttf"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 600; src: url("./fuentes/SourceSerif4Subhead-Semibold.ttf"); }
+
+@custom-variant dark (&:is(.dark *));
+
+/* Los valores de web/index.html. El color dice una sola cosa:
+   blanco, la acción; celeste, el foco y lo elegido; verde, listo para mandar;
+   rojo, en vivo; ámbar, un problema. */
+:root {
+  color-scheme: dark;
+  --negro: #0b0b0d;
+  --caja: #121215;
+  --caja2: #18181b;
+  --caja3: #202024;
+  --linea: #27272a;
+  --linea2: #3f3f46;
+  --gris: #71717a;
+  --tenue: #a1a1aa;
+  --tinta: #e4e4e7;
+  --blanco: #fafafa;
+  --celeste: #1ec8f0;
+  --listo: #4ade80;
+  --vivo: #f0584f;
+  --aviso: #f5b13d;
+
+  --radius: 0.5rem;
+  --background: var(--negro);
+  --foreground: var(--tinta);
+  --card: var(--caja);
+  --card-foreground: var(--tinta);
+  --popover: var(--caja2);
+  --popover-foreground: var(--tinta);
+  --primary: var(--blanco);
+  --primary-foreground: var(--negro);
+  --secondary: var(--caja2);
+  --secondary-foreground: var(--tinta);
+  --muted: var(--caja2);
+  --muted-foreground: var(--tenue);
+  --accent: var(--caja3);
+  --accent-foreground: var(--blanco);
+  --destructive: var(--vivo);
+  --border: var(--linea);
+  --input: var(--linea2);
+  --ring: var(--celeste);
+}
+
+@theme inline {
+  --font-sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --color-negro: var(--negro);
+  --color-caja: var(--caja);
+  --color-caja2: var(--caja2);
+  --color-caja3: var(--caja3);
+  --color-linea: var(--linea);
+  --color-linea2: var(--linea2);
+  --color-gris: var(--gris);
+  --color-tenue: var(--tenue);
+  --color-tinta: var(--tinta);
+  --color-blanco: var(--blanco);
+  --color-celeste: var(--celeste);
+  --color-listo: var(--listo);
+  --color-vivo: var(--vivo);
+  --color-aviso: var(--aviso);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 14px;
+}
+
+@layer base {
+  * { @apply border-border; min-width: 0; }
+  html, body, #raiz { height: 100%; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.4;
+    overflow: hidden;
+    user-select: none;
+    cursor: default;
+  }
+  :focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
+  ::selection { background: rgb(30 200 240 / 0.3); }
+  * { scrollbar-width: thin; scrollbar-color: var(--linea2) transparent; }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition: none !important; animation: none !important; }
+  }
+}
