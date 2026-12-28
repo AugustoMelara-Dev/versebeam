@@ -28,6 +28,7 @@
   --celeste: #1ec8f0;
   --listo: #4ade80;
   --vivo: #f0584f;
+  --vivo-letra: #ff8278;
   --aviso: #f5b13d;
 
   --radius: 0.5rem;
@@ -68,6 +69,7 @@
   --color-celeste: var(--celeste);
   --color-listo: var(--listo);
   --color-vivo: var(--vivo);
+  --color-vivo-letra: var(--vivo-letra);
   --color-aviso: var(--aviso);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -105,6 +107,8 @@
     user-select: none;
     cursor: default;
   }
+  /* Sobre una caja más clara, el gris sube para seguir en 7 a 1. */
+  [class~="bg-caja2"], [class~="bg-caja3"], [class~="bg-popover"], [class*="hover:bg-caja2"]:hover { --tenue: #b0b0b8; }
   :focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
   ::selection { background: rgb(30 200 240 / 0.3); }
   * { scrollbar-width: thin; scrollbar-color: var(--linea2) transparent; }

@@ -40,7 +40,7 @@ export function Buscador() {
           onCompositionEnd={() => { armando.current = false; escribir(); }}
           placeholder={escuchando ? oido || t("voz.escuchando") : t("buscar.ejemplos")}
           aria-label={t("buscar.que")} spellCheck={false} autoComplete="off"
-          className="h-full flex-1 bg-transparent font-mono text-[15px] text-blanco outline-none select-text placeholder:text-gris"
+          className="h-full flex-1 bg-transparent font-mono text-[15px] text-blanco outline-none select-text placeholder:text-tenue"
         />
         {escrito && <span className="flex items-center gap-2 text-sm text-tenue"><Kbd>Esc</Kbd> {t("buscar.borra")}</span>}
       </label>

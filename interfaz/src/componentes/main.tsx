@@ -134,7 +134,7 @@ function Coleccion() {
               <div key={n} className={cn("relative flex h-9 items-center gap-2.5 rounded-lg border border-transparent px-2.5", c)}>
                 {raya && <i className={`absolute inset-y-2 left-0 w-[3px] rounded-full ${raya}`} />}
                 <Icono clase="himno" /><span className="flex-1 text-tinta">Himno de ejemplo</span>
-                <span className={`text-[13px] ${n === "lista" ? "font-semibold text-listo" : n === "en vivo" ? "font-semibold text-vivo" : "text-tenue"}`}>{n}</span>
+                <span className={`text-[13px] ${n === "lista" ? "font-semibold text-listo" : n === "en vivo" ? "font-semibold text-vivo-letra" : "text-tenue"}`}>{n}</span>
               </div>
             ))}
             <p className="px-2.5 text-sm text-tenue">Sin nada todavía</p>

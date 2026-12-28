@@ -3,7 +3,7 @@ import { Switch, ToggleGroup } from "radix-ui";
 import { type ComponentProps, type ReactNode, useId } from "react";
 
 const CAJA =
-  "w-full rounded-lg border border-linea2 bg-negro px-3 text-blanco outline-none select-text placeholder:text-gris hover:border-gris focus:border-celeste aria-invalid:border-aviso disabled:border-linea disabled:text-gris";
+  "w-full rounded-lg border border-linea2 bg-negro px-3 text-blanco outline-none select-text placeholder:text-tenue hover:border-gris focus:border-celeste aria-invalid:border-aviso disabled:border-linea disabled:text-gris";
 
 /** Un campo con su nombre arriba y, si algo está mal, qué. */
 function Etiqueta({ nombre, ayuda, error, children }: { nombre: ReactNode; ayuda?: ReactNode; error?: string | null; children: (id: string) => ReactNode }) {
@@ -39,7 +39,7 @@ function Interruptor({ nombre, si, alCambiar, disabled }: { nombre: ReactNode; s
   const id = useId();
   return (
     <div className="flex min-h-9 items-center gap-4">
-      <label htmlFor={id} className={cn("flex-1", disabled ? "text-gris" : "text-tinta")}>{nombre}</label>
+      <label htmlFor={id} aria-disabled={disabled} className={cn("flex-1", disabled ? "text-gris" : "text-tinta")}>{nombre}</label>
       <Switch.Root
         id={id} checked={si} onCheckedChange={alCambiar} disabled={disabled}
         className="h-6 w-10 shrink-0 rounded-full border border-gris bg-caja2 p-[3px] transition-colors duration-100 hover:border-tenue disabled:border-linea data-[state=checked]:border-blanco data-[state=checked]:bg-blanco"

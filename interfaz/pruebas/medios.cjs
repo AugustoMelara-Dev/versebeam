@@ -20,7 +20,9 @@ function wav(segundos, hz = 220) {
 
 /** El ffmpeg que trae Playwright: hace WebM. */
 function ffmpeg() {
-  const dir = process.env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(require('node:os').homedir(), '.cache/ms-playwright');
+  const casa = require('node:os').homedir();
+  const suya = { win32: 'AppData/Local', darwin: 'Library/Caches' }[process.platform] ?? '.cache';
+  const dir = process.env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(casa, suya, 'ms-playwright');
   const d = fs.readdirSync(dir).find((x) => x.startsWith('ffmpeg-'));
   const f = path.join(dir, d, fs.readdirSync(path.join(dir, d)).find((x) => x.startsWith('ffmpeg-') || x === 'ffmpeg'));
   return f;

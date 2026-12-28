@@ -825,6 +825,8 @@ impl Mesa {
 
     fn recoger_aviso(&mut self, problema: bool) {
         if let Some(texto) = self.e.aviso.take() {
+            // En la app de antes F6 la muestra; acá la deja lista.
+            let texto = texto.replace(t("portada.f6_antes"), t("portada.f6_ahora"));
             self.aviso = Some(Aviso { texto, deshace: false, problema });
         }
     }
@@ -1205,7 +1207,7 @@ impl Mesa {
             Cosa::Portada => {
                 if self.e.iglesia.is_none() {
                     pedidos.push(Pedido::AbrirAjustes);
-                    self.avisar(t("aviso.portada_sin_datos"));
+                    self.avisar(t("portada.falta"));
                     return false;
                 }
                 self.e.poner_portada(self.fondo)

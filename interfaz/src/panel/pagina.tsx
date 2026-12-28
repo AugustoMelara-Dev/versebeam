@@ -27,7 +27,7 @@ const Renglon = memo(function Renglon({ rotulo, texto, como, ancho, i, alTocar }
   rotulo: string; texto: string; como: "" | "vivo" | "negro" | "listo"; ancho: string; i: number; alTocar: (i: number, extender: boolean) => void;
 }) {
   const marca = como === "vivo" || como === "listo";
-  const letra = { vivo: "font-semibold text-vivo", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue" }[como];
+  const letra = { vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue" }[como];
   return (
     <div data-i={i} onClick={(ev) => alTocar(i, ev.shiftKey)} className={cn("relative flex gap-4 rounded-lg px-3 py-[7px] hover:bg-caja2", marca && "bg-caja2")}>
       {marca && <i className={cn("absolute inset-y-2 left-0 w-[3px] rounded-full", como === "vivo" ? "bg-vivo" : "bg-listo")} />}

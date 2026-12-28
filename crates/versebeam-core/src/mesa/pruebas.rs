@@ -69,6 +69,17 @@ fn titulos(m: &Mesa) -> Vec<String> {
     m.programa.filas().map(|f| f.cosa.titulo()).collect()
 }
 
+/// En la app de antes F6 mostraba la portada; en la mesa la deja lista.
+#[test]
+fn al_guardar_la_iglesia_dice_como_se_manda() {
+    let mut m = mesa();
+    m.hacer(Accion::PrepararPortada);
+    enter(&mut m);
+    assert!(m.aviso().unwrap().texto.contains("la deja lista"), "{:?}", m.aviso());
+    m.guardar_iglesia(Iglesia { nombre: "Iglesia del Valle".into(), ..Iglesia::default() });
+    assert!(m.aviso().unwrap().texto.ends_with("F6 y después Enter."), "{:?}", m.aviso());
+}
+
 #[test]
 fn con_proyector_espera_en_negro_y_una_cita_sale_con_un_enter() {
     let mut m = mesa();

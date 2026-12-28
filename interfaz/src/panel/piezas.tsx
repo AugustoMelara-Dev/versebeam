@@ -43,7 +43,7 @@ export function duracion(c: Cosa) {
 
 /** Una palabra con su color: nunca el color solo. */
 export function Senal({ tipo, children }: { tipo: "vivo" | "listo" | "nada"; children?: ReactNode }) {
-  const color = { vivo: "text-vivo", listo: "text-listo", nada: "text-tenue" }[tipo];
+  const color = { vivo: "text-vivo-letra", listo: "text-listo", nada: "text-tenue" }[tipo];
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-2 text-sm font-semibold", color)}>
       <i className={cn("size-2 rounded-full", { vivo: "bg-vivo", listo: "bg-listo", nada: "border border-gris" }[tipo])} />

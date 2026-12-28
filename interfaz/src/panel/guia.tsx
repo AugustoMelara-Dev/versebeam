@@ -87,7 +87,7 @@ function Practica() {
       <input
         ref={campo} autoFocus spellCheck={false} autoComplete="off" aria-label={t("buscar.que")} placeholder="jn316" onKeyDown={tecla}
         onChange={(ev) => practicar({ tipo: "escribir", texto: ev.target.value })}
-        className="h-[42px] w-full rounded-xl border border-linea2 bg-negro px-3.5 font-mono text-blanco outline-none select-text placeholder:text-gris focus:border-celeste"
+        className="h-[42px] w-full rounded-xl border border-linea2 bg-negro px-3.5 font-mono text-blanco outline-none select-text placeholder:text-tenue focus:border-celeste"
       />
       <ol className="mt-1 flex flex-col gap-1">
         {TAREAS.map((clave, i) => (

@@ -49,6 +49,13 @@ module.exports = async () => {
   await llega(/Apocalipsis 22:21/);
   ok('en el último versículo de la Biblia también', await boton('Siguiente').isDisabled());
 
+  // Sumar varias seguidas: lo próximo que se escribe no se pega a lo anterior.
+  await escribir('is 40:31'); await espera(80); await tecla('Control+l'); await fila('Isaías 40:31').waitFor();
+  await escribir('is 41:10'); await espera(80);
+  ok('después de Ctrl L se escribe de nuevo', (await p.locator('[data-buscador]').inputValue()) === 'is 41:10', await p.locator('[data-buscador]').inputValue());
+  await tecla('Control+l'); await fila('Isaías 41:10').waitFor();
+  await tecla('Escape');
+
   // Quitar varias seguidas con el teclado.
   await abrirDesde('Pegar');
   await p.getByRole('dialog').getByRole('textbox').fill('Leemos Juan 3:16, Salmo 23 y Romanos 8.28; 8:31.\nMarcos 2:3, 5');
