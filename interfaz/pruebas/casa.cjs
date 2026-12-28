@@ -15,10 +15,13 @@ async function abrir(o = {}) {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
   o.antes?.(carpeta);
   // Sin esto es la primera vez, y sale la guía.
-  if (!o.guia && !fs.readdirSync(carpeta).length) fs.writeFileSync(path.join(carpeta, 'preferencias.txt'), '');
+  if (!o.guia && !fs.readdirSync(carpeta).filter((f) => f !== 'descargas').length) fs.writeFileSync(path.join(carpeta, 'preferencias.txt'), '');
+  // Nunca las descargas de quien prueba.
+  const descargas = path.join(carpeta, 'descargas');
+  fs.mkdirSync(descargas, { recursive: true });
   const puerto = puertos++;
   const servidor = spawn(PROGRAMA, [puerto, path.join(__dirname, '../dist-navegador'), o.pantallas ?? 'dos'].map(String), {
-    env: { ...process.env, VERSEBEAM_CONFIG: carpeta }, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, VERSEBEAM_CONFIG: carpeta, VERSEBEAM_DESCARGAS: descargas }, stdio: ['ignore', 'pipe', 'inherit'],
   });
   process.on('exit', () => servidor.kill());
   await new Promise((si, no) => { servidor.stdout.once('data', si); servidor.once('exit', () => no(new Error('el servidor se cerró'))); });
@@ -43,7 +46,7 @@ async function abrir(o = {}) {
   await panel.locator('[data-buscador]').waitFor();
   const pedir = (ruta, cuerpo) => fetch(`${url}/${ruta}`, { method: 'POST', body: cuerpo === undefined ? '' : JSON.stringify(cuerpo) });
   const casa = {
-    panel, proyeccion, errores, carpeta, url, nueva, navegador,
+    panel, proyeccion, errores, carpeta, descargas, url, nueva, navegador,
     tecla: (...t) => t.reduce((a, x) => a.then(() => panel.keyboard.press(x)), Promise.resolve()),
     escribir: (t) => panel.keyboard.type(t),
     /** Lo que ve la iglesia: el texto del proyector, «negro» o el medio. */

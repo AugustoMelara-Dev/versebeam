@@ -88,7 +88,7 @@ fn solo_enter_llega_a_la_proyeccion() {
     assert_eq!(p.panel["monitor"], mandado);
 }
 
-/// Los renglones van en partes del ancho y con las palabras enteras.
+/// Lo tecleado antes de ver que el buscador se vació empieza de cero.
 #[test]
 fn lo_que_se_escribe_de_apuro_no_se_pega_a_lo_que_ya_se_borro() {
     let mut p = Paginas::new(&biblia(), 2);
@@ -119,6 +119,28 @@ fn lo_que_se_escribe_de_apuro_no_se_pega_a_lo_que_ya_se_borro() {
     assert_eq!(escribir(&mut p, "gn12", vistos), "gn12");
 }
 
+/// Un himno que se buscó y después se agregó también se ve en vivo en el
+/// programa, y lo que sigue no se corre hasta ahí.
+#[test]
+fn lo_agregado_despues_de_buscarlo_se_marca_en_el_programa() {
+    let mut p = Paginas::new(&biblia(), 2);
+    for o in [
+        r#"{"tipo":"pegarCitas","texto":"Romanos 8:28, Mateo 5:3","seccion":0}"#,
+        r#"{"tipo":"escribir","texto":"jn316"}"#,
+        r#"{"tipo":"agregar","seccion":null}"#,
+    ] {
+        p.pedir(o);
+    }
+    let fila = p.panel["programa"][0]["filas"][2]["id"].clone();
+    assert!(fila.is_number());
+    assert_eq!(p.panel["estado"]["listo"]["fila"], fila);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    assert_eq!(p.panel["estado"]["vivo"]["fila"], fila);
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    assert_eq!(p.panel["estado"]["listo"]["cosa"]["titulo"], "Romanos 8:28");
+}
+
+/// Los renglones van en partes del ancho y con las palabras enteras.
 #[test]
 fn el_cuadro_lleva_los_renglones_medidos() {
     let mut p = Paginas::new(&biblia(), 2);

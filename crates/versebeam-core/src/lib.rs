@@ -25,6 +25,7 @@ pub mod maqueta;
 pub mod mesa;
 pub mod preferencias;
 pub mod programa;
+pub mod semana;
 pub mod textos;
 pub mod voz;
 

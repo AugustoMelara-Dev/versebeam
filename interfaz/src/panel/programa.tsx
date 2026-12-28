@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import {
-  AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
+  AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
   Pencil, Plus, RotateCcw, Save, Trash2, X,
 } from "lucide-react";
 import { type KeyboardEvent, memo, useEffect, useRef } from "react";
@@ -10,6 +10,7 @@ import { type Estado, type Fila as LaFila, haz, medir, type Seccion as LaSeccion
 import { t } from "@/textos";
 import { type Arrastre, usarArrastre } from "./arrastre";
 import { abrir } from "./dialogos";
+import { AvisoSemana } from "./semana";
 import { alBuscador, BotonDibujo, duracion, fecha, Icono, nombre, Titulo } from "./piezas";
 
 /** Qué dice una fila de sí misma. */
@@ -171,11 +172,13 @@ export function Programa() {
             <ArrowUpCircle strokeWidth={1.75} /><span className="truncate">{t("version.instalar", novedad)}</span>
           </Button>
         )}
+        <AvisoSemana />
         {vacio && <Repetir />}
         <div className="flex gap-2">
           <Menu align="start" side="top" boton={<Button variant="outline" className="flex-1 justify-start"><ListPlus strokeWidth={1.75} />{t("agregar")}</Button>}>
             <Sumar seccion={seccion} />
             <Raya />
+            <Opcion icono={CalendarCheck} onSelect={() => abrir({ que: "semana" })}>{t("semana")}</Opcion>
             <Opcion icono={ListPlus} onSelect={() => abrir({ que: "seccion", seccion: null })}>{t("agregar.seccion")}</Opcion>
           </Menu>
           <Menu align="end" side="top" boton={<Button variant="outline" size="icon" aria-label={t("programa.opciones")}><EllipsisVertical strokeWidth={1.75} /></Button>}>

@@ -137,6 +137,14 @@ export interface Seccion {
   filas: Fila[];
 }
 
+export interface Propuesta extends Cosa {
+  id: string;
+  que: "informativo" | "repaso" | "probad" | "otro";
+  porque: string;
+  seccion: number;
+  elegida: boolean;
+}
+
 export interface Tiempos {
   video: { corre: boolean; segundos: number; total: number | null; fin: number | null; falta: number | null; termino: boolean } | null;
   musica: {
@@ -182,6 +190,7 @@ export interface Partes {
   guardados: [string, string][] | null;
   guia: { consulta: string; hechas: number; cuadro: Cuadro; previa: Cuadro | null } | null;
   ajustes: Ajustes;
+  semana: { carpeta: string; propia: boolean; nuevas: number; propuestas: Propuesta[] };
   fotograma: string | null;
 }
 
@@ -227,7 +236,7 @@ export type Orden =
   | Simple<
       | "elegirLogo" | "quitarLogo" | "elegirFoto" | "quitarFondo" | "exportar" | "importar" | "importarCanciones"
       | "elegirSegunda" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
-      | "cerrarGuia" | "microfono" | "actualizar"
+      | "cerrarGuia" | "microfono" | "actualizar" | "verSemana" | "noSemana" | "elegirCarpetaSemana" | "semanaEnDescargas"
     >
   | { tipo: "iglesia"; nombre: string; ciudad: string }
   | { tipo: "esquina" | "novedades" | "verAjustes" | "bajarVoz"; si: boolean }
@@ -235,6 +244,7 @@ export type Orden =
   | { tipo: "apariencia"; moderna: boolean; centro: boolean }
   | { tipo: "agregarArchivos"; seccion: number | null }
   | { tipo: "guardarPrograma" | "abrirPrograma" | "borrarPrograma"; nombre: string }
+  | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
   | { tipo: "practicar"; accion: Accion }
   | { tipo: "resaltarEn"; desde: [number, number]; hasta: [number, number] };
 

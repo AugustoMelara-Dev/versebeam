@@ -11,6 +11,7 @@ import { haz, type Orden, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { cerrar, type Dialogo as Abierto, type Letra, usarDialogo } from "./dialogos";
 import { fecha, hora } from "./piezas";
+import { Semana } from "./semana";
 
 /** Un formulario que se guarda con el botón, con Ctrl Enter o, en un campo de
  *  un renglón, con Enter. */
@@ -262,6 +263,7 @@ function ElAbierto() {
     case "seccion": return <SeccionForm seccion={d.seccion} />;
     case "guardar": return <GuardarForm />;
     case "abrir": return <AbrirForm />;
+    case "semana": return <Semana />;
     case "teclas": return <Teclas />;
     default: return null;
   }

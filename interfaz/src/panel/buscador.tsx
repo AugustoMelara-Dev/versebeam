@@ -99,7 +99,7 @@ export function Resultados() {
       </div>
     );
   return (
-    <div className="flex-1 overflow-y-auto p-2" role="listbox" aria-label={t("buscar.encontrados")}>
+    <div className="flex-1 overflow-y-auto px-5 py-2" role="listbox" aria-label={t("buscar.encontrados")}>
       {GRUPOS.map(([titulo, clases]) => {
         const suyos = hallados.map((h, k) => ({ h, k })).filter(({ h }) => clases.includes(h.cosa.clase));
         return suyos.length ? (

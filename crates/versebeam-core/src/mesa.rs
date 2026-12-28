@@ -1472,6 +1472,32 @@ impl Mesa {
         }
     }
 
+    /// Lo elegido del material de la semana, cada cosa en su sección. Se
+    /// deshace de una vez.
+    pub fn agregar_en_secciones(&mut self, hay: Vec<(usize, Medio)>) {
+        let aviso = match &hay[..] {
+            [] => return,
+            [(s, m)] => {
+                let seccion = self.programa.secciones.get(*s).map(|s| s.nombre.clone()).unwrap_or_default();
+                tf("programa.agregado", &[&m.titulo, &seccion])
+            }
+            _ => tf("semana.agregado", &[&hay.len()]),
+        };
+        let ultima = self.programa.secciones.len().saturating_sub(1);
+        let mut afuera = 0;
+        self.cambiar_programa(aviso, |p| {
+            let cuantas = hay.len();
+            afuera = hay
+                .into_iter()
+                .filter_map(|(s, m)| p.agregar(s.min(ultima), Cosa::Medio(m)).is_none().then_some(()))
+                .count();
+            afuera < cuantas
+        });
+        if afuera > 0 {
+            self.avisar_problema(tf("programa.lleno", &[&crate::programa::MAX_FILAS]));
+        }
+    }
+
     /// Agrega archivos ya elegidos por el operador.
     pub fn agregar_medios(&mut self, medios: Vec<Medio>, seccion: Option<usize>) {
         if !medios.is_empty() {

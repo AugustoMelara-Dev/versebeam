@@ -28,4 +28,4 @@ Hasta la 0.5.0, Versebeam proyecta versículos y canciones. Un sábado lleva ade
 
 ## Cómo se prueba
 
-`crates/versebeam-app/src/pruebas.rs`: escribir, buscar y hacer clic no cambian lo que ve la iglesia; sin proyector no se dice «en vivo». `nucleo_sin_interfaz.rs` falla si el núcleo pasa a depender de Tauri.
+`crates/versebeam-app/tests/promesa.rs`: escribir, buscar y hacer clic no cambian lo que ve la iglesia; sin proyector no se dice «en vivo». `nucleo_sin_interfaz.rs` falla si el núcleo pasa a depender de Tauri.

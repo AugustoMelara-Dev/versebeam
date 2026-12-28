@@ -24,8 +24,10 @@ mod ajustes;
 mod guardar;
 mod guia;
 mod orden;
+mod semana;
 
 pub use orden::{Medida, Orden};
+pub use semana::Elegida;
 
 /// Lo que hay que hacer con el culto cuando termina algo que tardaba.
 pub type Luego = Box<dyn FnOnce(&mut Culto) -> Vec<Tarea> + Send>;
@@ -56,6 +58,8 @@ pub enum Que {
     /// Videos, audios, imágenes y PDF para esa sección.
     Archivos(Option<usize>),
     Himnario,
+    /// La carpeta con el material de la semana.
+    Semana,
 }
 
 /// Lo que se le manda a una página.
@@ -173,6 +177,7 @@ pub struct Culto {
     opciones: Opciones,
     ajustes: ajustes::Ajustes,
     guia: Option<guia::Guia>,
+    semana: semana::Semana,
     guardado: guardar::Guardado,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
@@ -212,6 +217,7 @@ impl Culto {
             opciones: Opciones::default(),
             ajustes: ajustes::Ajustes::default(),
             guia: None,
+            semana: semana::Semana::default(),
             guardado: guardar::Guardado::default(),
             guardados: None,
             himnarios: 0,
@@ -464,6 +470,9 @@ impl Culto {
         if let Some(a) = self.vista_de_ajustes() {
             self.anotar(&mut s, Para::Panel, "ajustes", &a);
         }
+        if let Some(x) = self.vista_de_la_semana() {
+            self.anotar(&mut s, Para::Panel, "semana", &x);
+        }
         let fotograma = self.fotograma.as_ref().filter(|(e, _)| self.mesa.rodando().is_some_and(|r| r.envio == *e));
         let fotograma = fotograma.map(|(_, f)| f.clone());
         self.anotar(&mut s, Para::Panel, "fotograma", &fotograma);
@@ -489,6 +498,7 @@ impl Culto {
             tareas.push(Tarea::Proyeccion(destino));
         }
         tareas.extend(self.guardar());
+        tareas.extend(self.semana_de_vez_en_cuando());
         tareas
     }
 

@@ -155,6 +155,7 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
         Que::Importar => ("dialogo.importar", "dialogo.config_filtro", &["config"]),
         Que::Archivos(_) => ("dialogo.medios", "dialogo.medios_filtro", &medios),
         Que::Himnario => ("dialogo.himnario", "", &[]),
+        Que::Semana => ("dialogo.semana", "", &[]),
     };
     let d = d.set_title(t(titulo));
     let d = if tipos.is_empty() { d } else { d.add_filter(t(filtro), tipos) };
@@ -164,7 +165,7 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
             return varios.iter().map(|a| a.path().to_path_buf()).collect();
         }
         Que::Exportar => d.set_file_name("versebeam.config").save_file().await,
-        Que::Himnario => d.pick_folder().await,
+        Que::Himnario | Que::Semana => d.pick_folder().await,
         _ => d.pick_file().await,
     };
     uno.iter().map(|a| a.path().to_path_buf()).collect()

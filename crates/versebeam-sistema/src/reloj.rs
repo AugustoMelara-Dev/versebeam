@@ -30,6 +30,22 @@ fn sabado_desde(d: Date) -> Date {
     d.checked_add(i64::from(falta).days()).unwrap_or(d)
 }
 
+/// Hoy y el próximo sábado, en días desde 1970, y qué sábado del trimestre es.
+pub fn semana() -> (i64, i64, u32) {
+    let hoy = ZonedDateTime::now().date();
+    let s = sabado_desde(hoy);
+    let ymd = |d: Date| (i64::from(d.year()), d.month() as u32, d.day() as u32);
+    let dia = |(a, m, d)| versebeam_core::semana::dia(a, m, d);
+    let (a, m, d) = ymd(s);
+    (dia(ymd(hoy)), dia((a, m, d)), versebeam_core::semana::semana_del_trimestre(a, m, d))
+}
+
+/// El día en que cambió un archivo, desde 1970 y con la hora de acá.
+pub fn dia_de(m: std::time::SystemTime) -> Option<i64> {
+    let d = ZonedDateTime::try_from(m).ok()?.date();
+    Some(versebeam_core::semana::dia(d.year().into(), d.month() as u32, d.day() as u32))
+}
+
 /// La fecha en que cambió un archivo.
 pub fn fecha_de(ruta: &std::path::Path) -> Option<String> {
     let m = std::fs::metadata(ruta).and_then(|m| m.modified()).ok()?;

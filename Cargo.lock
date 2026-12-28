@@ -6274,6 +6274,7 @@ name = "versebeam-sistema"
 version = "0.5.0"
 dependencies = [
  "cpal",
+ "dirs",
  "display-info",
  "image",
  "jiff",

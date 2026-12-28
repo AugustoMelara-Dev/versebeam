@@ -506,6 +506,9 @@ pub fn vivo(m: &Mesa) -> Option<Punto> {
 }
 
 fn punto(m: &Mesa, c: &Cosa, i: usize, fila: Option<u32>) -> Punto {
+    // Lo buscado que además está en el programa se marca ahí. Por dónde va el
+    // programa no cambia: eso lo sabe la mesa.
+    let fila = fila.or_else(|| m.programa.filas().rfind(|f| f.cosa.es_lo_mismo(c)).map(|f| f.id));
     let mut p = Punto {
         cosa: c.into(),
         fila,

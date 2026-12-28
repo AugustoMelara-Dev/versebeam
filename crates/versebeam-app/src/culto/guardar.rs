@@ -218,6 +218,7 @@ impl Culto {
         if let Some(r) = self.opciones.himnario.clone() {
             tareas.push(Self::leer_himnario(r, false));
         }
+        tareas.extend(self.mirar_la_semana());
         tareas
     }
 

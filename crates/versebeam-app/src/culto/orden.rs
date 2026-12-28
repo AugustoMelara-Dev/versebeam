@@ -51,6 +51,17 @@ pub enum Orden {
     /// Otra vez la misma carpeta: se copiaron archivos nuevos.
     LeerHimnario,
 
+    /// Mira otra vez la carpeta de la semana.
+    VerSemana,
+    AgregarSemana {
+        elegidas: Vec<Elegida>,
+    },
+    /// El aviso se va hasta que llegue otra cosa.
+    NoSemana,
+    ElegirCarpetaSemana,
+    /// Otra vez la carpeta de descargas.
+    SemanaEnDescargas,
+
     VerGuardados,
     GuardarPrograma {
         nombre: String,
@@ -188,6 +199,12 @@ impl Culto {
                 }
             }
 
+            Orden::VerSemana => return self.mirar_la_semana(),
+            Orden::AgregarSemana { elegidas } => self.agregar_la_semana(&elegidas),
+            Orden::NoSemana => self.no_por_ahora(),
+            Orden::ElegirCarpetaSemana => return vec![Tarea::Elegir(Que::Semana)],
+            Orden::SemanaEnDescargas => return self.carpeta_elegida_para_la_semana(None),
+
             Orden::VerGuardados => return vec![Self::listar_guardados()],
             Orden::GuardarPrograma { nombre } => match programas::guardar_como(&self.mesa.programa, &nombre) {
                 Ok(n) => {
@@ -313,7 +330,7 @@ impl Culto {
         self.de_la_mesa(a)
     }
 
-    fn ruta(&self, id: &str) -> Option<String> {
+    pub(super) fn ruta(&self, id: &str) -> Option<String> {
         match self.medios.fuente(id)? {
             Fuente::Archivo(r) => Some(r.to_string_lossy().into_owned()),
             Fuente::Datos(..) => None,
@@ -359,6 +376,7 @@ impl Culto {
                 Vec::new()
             }
             Que::Himnario => vec![Self::leer_himnario(ruta, true)],
+            Que::Semana => self.carpeta_elegida_para_la_semana(Some(ruta)),
             Que::Exportar => {
                 self.exportar(&ruta);
                 Vec::new()

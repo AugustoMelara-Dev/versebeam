@@ -13,7 +13,8 @@ export type Dialogo =
   | { que: "citas"; seccion: number | null }
   | { que: "seccion"; seccion: number | null }
   | { que: "guardar" }
-  | { que: "abrir" };
+  | { que: "abrir" }
+  | { que: "semana" };
 
 let actual: Dialogo | null = null;
 let abierto = false;

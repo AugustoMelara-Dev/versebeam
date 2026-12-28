@@ -14,6 +14,7 @@ pub mod oido;
 pub mod opciones;
 pub mod programas;
 pub mod reloj;
+pub mod semana;
 pub mod ventanas;
 pub mod versiones;
 mod vosk;

@@ -141,7 +141,7 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "fotograma"],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "semana", "fotograma"],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();
