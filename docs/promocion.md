@@ -4,7 +4,7 @@ Para copiar y pegar. Todo lo que dicen se puede comprobar en el programa o en la
 
 ## Una línea
 
-Versículos y canciones en el proyector de la iglesia. Gratis y sin internet.
+El culto entero en el proyector de la iglesia: versículos, himnos, videos y el programa. Gratis y sin internet.
 
 ## WhatsApp, para el grupo de la iglesia
 
@@ -28,9 +28,9 @@ Imágenes: `docs/proyeccion.png`, `docs/capturas/canciones.png`, `docs/capturas/
 >
 > Hola:
 >
-> Les comparto Versebeam, un programa para proyectar versículos y canciones. Trae la Reina-Valera 1909 completa y se puede abrir otra versión que la iglesia tenga derecho a usar. Se instala en un minuto y la primera vez una guía pide el nombre y el logo.
+> Les comparto Versebeam, un programa para proyectar el culto: versículos, canciones, videos y el programa del sábado. Trae la Reina-Valera 1909 completa y se puede abrir otra versión que la iglesia tenga derecho a usar. Se instala en un minuto y la primera vez una guía pide el nombre y el logo.
 >
-> Lo que no hace: videos de fondo ni control desde el teléfono. Tampoco trae letras de canciones, porque casi todas tienen dueño: se pegan o se importan las propias.
+> Lo que no hace: videos de fondo detrás de la letra, ni YouTube. Tampoco trae letras de canciones, porque casi todas tienen dueño: se pegan o se importan las propias.
 >
 > Se baja de https://augustomelara-dev.github.io/versebeam/. Al instalarlo, Windows puede mostrar un aviso porque el programa todavía no está firmado; en la página está explicado.
 

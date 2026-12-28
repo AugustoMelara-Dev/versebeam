@@ -6,8 +6,8 @@
 </h1>
 
 <p align="center">
-  <strong>Versículos y canciones en el proyector de la iglesia, sin mouse y sin sorpresas.</strong><br>
-  Escribís <code>ex208</code>, apretás Enter y Éxodo 20:8 sale a pantalla completa.
+  <strong>El culto entero en el proyector de la iglesia, sin sorpresas.</strong><br>
+  Versículos, himnos, videos y el programa del sábado. Escribís <code>ex208</code>, apretás Enter y Éxodo 20:8 sale a pantalla completa.
 </p>
 
 <p align="center">
@@ -32,19 +32,20 @@
 
 ## Por qué Versebeam
 
-- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. No hay menús ni diapositivas que preparar.
-- **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
+- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. Los himnos, igual: `h331`.
+- **Todo el sábado en un lugar.** El programa por secciones, con himnos, videos, PDF y cuenta regresiva. Se arma una vez y la semana que viene se cambia solo lo que cambió.
+- **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada, y un video no suena hasta que lo mandás. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
 - **Se lee desde el último banco.** Letra grande, con un contraste de 7 a 1 o más en los 31.102 versículos, sobre un grabado de Gustave Doré, un fondo oscuro, uno claro o el tuyo.
-- **Hecho para el culto.** Funciona sin internet, con el control remoto del proyector y con una o dos pantallas. Si se desconecta el cable, vuelve en negro.
+- **Hecho para el culto.** Funciona sin internet, con el control remoto del proyector, con el celular y con una, dos o tres pantallas. Si se desconecta el cable, vuelve en negro.
 - **Gratis y abierto.** Sin cuentas, sin publicidad y sin telemetría. Licencia MIT.
 
 ## Capturas
 
-| El panel del operador | Buscar mientras se presenta |
+| El programa del sábado | Un himno en vivo |
 |---|---|
-| ![El panel: a la izquierda Éxodo 20; a la derecha lo que ve la iglesia, con una frase resaltada, y la lista del culto](docs/panel.png) | ![Buscando «no se turbe vuestro corazon»: el panel ofrece Juan 14:1 y otros versículos, sin cambiar el proyector](docs/capturas/buscar.png) |
-| **Una canción en vivo** | **Cómo la ve la iglesia** |
-| ![El himno «Firmes y adelante»: a la izquierda las estrofas, a la derecha la que está en vivo y el coro listo para mandar](docs/capturas/canciones.png) | ![La primera estrofa de «Firmes y adelante» en letra grande, con el título y el autor abajo](docs/capturas/estrofa.png) |
+| ![El panel: el programa por secciones a la izquierda, un himno listo en el medio y Apocalipsis 14:12 en vivo a la derecha](docs/capturas/app/vivo.webp) | ![Un himno: las estrofas en el medio, con el coro en vivo, y lo que ve la iglesia a la derecha](docs/capturas/app/himno.webp) |
+| **Buscar mientras se presenta** | **Un video en vivo** |
+| ![Buscando «no se turbe vuestro corazon»: el panel ofrece Juan 14:1 y otros versículos, sin cambiar el proyector](docs/capturas/app/buscar.webp) | ![Un video en vivo: el panel muestra en grande cuánto falta para que termine](docs/capturas/app/video.webp) |
 | **Fondo con grabado** | **Fondo oscuro** |
 | ![Apocalipsis 21:4 sobre el grabado de la nueva Jerusalén](docs/capturas/grabado.jpg) | ![Apocalipsis 14:12 sobre fondo oscuro](docs/capturas/fondo-oscuro.png) |
 | **Fondo claro** | **Tu color o tu foto** |
@@ -70,51 +71,57 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 | Tecla | Qué hace |
 |---|---|
 | <kbd>F1</kbd> | Muestra todas las teclas |
-| <kbd>F5</kbd> | Empieza o termina de presentar |
-| Escribir | Busca: `jn316`, `juan 3 16`, `Juan 3:16`, `sal 23`, `1co 13:4-7`, `judas 5` |
-| Escribir palabras | Busca un versículo por lo que dice (`no se turbe vuestro corazon`) o una canción |
-| <kbd>Tab</kbd> | Elige otro de los encontrados; Enter lo deja listo y otro Enter lo manda |
-| <kbd>Enter</kbd> | Manda al proyector lo que sigue |
-| <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo o estrofa siguiente o anterior |
-| <kbd>Esc</kbd> | Borra lo que escribiste; si no escribiste nada, negro, y otra vez Esc vuelve |
-| <kbd>F7</kbd> | Pasa de la Biblia a las canciones, y vuelve |
-| <kbd>F8</kbd> | Negro siempre, aunque haya algo escrito o Ajustes esté abierto |
+| Escribir | Busca: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h331`, `no se turbe`, `misionero` |
+| <kbd>Enter</kbd> | Manda al proyector lo que está listo. Con una lista de encontrados, primero deja listo el elegido |
+| <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo o estrofa siguiente o anterior; con algo escrito, eligen entre los encontrados |
+| <kbd>Esc</kbd> | Borra lo que escribiste; si no escribiste nada, negro |
+| <kbd>F8</kbd> | Negro siempre. <kbd>Shift</kbd> <kbd>F8</kbd> vuelve a mostrar lo que había |
 | <kbd>B</kbd> o <kbd>.</kbd> (el botón de negro del control remoto) | Negro y vuelve, con la proyección al frente |
-| <kbd>F6</kbd> | Portada: el nombre de la iglesia, la ciudad y el logo |
+| <kbd>Ctrl</kbd> <kbd>Espacio</kbd> | Pausa el video, o sigue |
+| <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Deja listo el siguiente o el anterior del programa |
+| <kbd>Shift</kbd> <kbd>↓</kbd> / <kbd>Shift</kbd> <kbd>↑</kbd> | Empieza en otro versículo u otra estrofa |
+| <kbd>Ctrl</kbd> <kbd>L</kbd> | Suma lo que está listo al programa |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deshace el último cambio del programa |
+| <kbd>Ctrl</kbd> <kbd>H</kbd> | Deja listo lo que se mostró antes |
+| <kbd>F7</kbd> | Himnos y canciones |
+| <kbd>F6</kbd> | Deja lista la portada: el nombre de la iglesia, la ciudad y el logo |
+| <kbd>F5</kbd> | Abre o cierra la proyección |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Letra más chica o más grande |
-| <kbd>Ctrl</kbd> <kbd>T</kbd> | Fondo: lámina, oscuro, claro o el propio |
-| <kbd>Ctrl</kbd> <kbd>L</kbd> | Suma lo que está listo a la lista del culto |
-| <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Deja listo el siguiente o el anterior de la lista |
-| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deja listo lo que se mostró antes |
-| <kbd>Ctrl</kbd> <kbd>M</kbd> | Resalta en el proyector las palabras que escribiste; otra vez, lo saca |
-| <kbd>Ctrl</kbd> <kbd>D</kbd> | Una o dos versiones a la vez, desde el próximo versículo |
-| <kbd>Ctrl</kbd> <kbd>B</kbd> | Cambia entre la primera y la segunda versión |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Fondo de lo próximo que se manda: lámina, oscuro, claro o el propio |
+| <kbd>Ctrl</kbd> <kbd>M</kbd> | Resalta en el proyector las palabras que escribiste |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> / <kbd>Ctrl</kbd> <kbd>B</kbd> | Una o dos versiones a la vez / cambia entre las dos |
 
-El proyector solo cambia con Enter, ↓ ↑, Esc, F5, F6, F8, Ctrl − / Ctrl +, Ctrl T, Ctrl M (o un clic en el monitor, para resaltar) y el botón de negro del control remoto. Escribir (también «b» o «.» en el buscador), buscar, recorrer la lista, hacer clic en la página, cambiar de Biblia o conectar el proyector no muestran nada nuevo.
+Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en una página](docs/guia.md).
 
 ## Funciones
 
-**Canciones y anuncios.** F7 (o el botón **Canciones**) abre las de tu iglesia. **Nueva** pide el título y la letra: un renglón en blanco pasa a otra pantalla, y «Coro» solo repite el coro. **Importar** suma varios archivos de texto de una vez, uno por canción. Se buscan en el mismo lugar que los versículos, por el título o por un pedazo de la letra, y ↓ ↑ pasan de estrofa. Un anuncio se escribe igual. La app no trae ninguna letra: usá las que tengas derecho a proyectar.
+**El programa.** A la izquierda, por secciones: Escuela Sabática, Culto, las que uses. El **+** de cada una suma versículos, himnos, videos, imágenes, PDF, avisos o una cuenta regresiva; **Pegar citas del sermón** entiende una lista entera. Se guarda solo, y con un nombre queda para otra semana. Un clic en una fila la deja lista: no muestra nada.
+
+**El himnario.** Elegís la carpeta donde tu iglesia ya tiene las letras (`001 Título.txt`) y los audios (`001.mp3`), y `h1` encuentra el himno. La música se pone aparte y nunca cambia lo que se ve. Versebeam no trae letras ni audios del himnario: tienen dueño.
+
+**Videos, música, imágenes y PDF.** Se eligen de la computadora. Un video espera listo, en silencio, hasta que lo mandás; al terminar, la pantalla queda en negro. El negro también lo calla. Versebeam no baja videos ni muestra los de YouTube, porque sus condiciones no permiten pasarlos en público.
+
+**El material de la semana.** Si bajaste el informativo misionero, el repaso o Probad y Ved, Versebeam los encuentra en Descargas y los propone. Elegís cuáles van y a qué sección.
+
+**La plataforma.** Una tercera pantalla, o una tablet, para quien está adelante: la hora, el tiempo que le queda, lo que se ve, lo que sigue y tus mensajes.
+
+**El celular.** Se enciende desde el menú, con el celular en el mismo wifi: escaneás el código y escribís el PIN. Pasar de estrofa es un toque; mandar algo nuevo es mantener apretado. Si se corta el wifi, el proyector no cambia. Está apagado cada vez que se abre la app.
+
+**Canciones y anuncios.** F7 abre las de tu iglesia. **Nueva** pide el título y la letra: un renglón en blanco pasa a otra pantalla, y «Coro» solo repite el coro. **Importar** suma varios archivos de texto de una vez, uno por canción.
 
 **Buscar por palabras.** Si no te acordás de la cita, escribí lo que recuerdes. No hacen falta los acentos, perdona errores de tecleo y entiende muchas palabras de otras versiones («angustie» por «turbe»). No acierta siempre: con 30 frases que no conocía encontró 26.
 
-**La lista del culto.** Copiá el bosquejo o las citas que te pasó el predicador y tocá **Pegar citas**: la app saca las citas del texto y las deja en orden. Un renglón con el título de una canción tuya la suma también. La lista se guarda sola. Sin lista, ahí aparece lo que ya se mostró.
+**Dos versiones a la vez.** Se abre otro archivo de Biblia y el versículo sale en las dos, lado a lado. Con dos versiones no hay grabado: el texto usa todo el ancho.
 
-**Dos versiones a la vez.** **Segunda versión** abre otro archivo de Biblia y el versículo sale en las dos, lado a lado. Con dos versiones no hay grabado: el texto usa todo el ancho.
+**Escuchar al predicador.** La app oye el micrófono y deja listo el versículo que se nombra: «Juan catorce, tres», «primera de Corintios trece», «y el versículo cinco». Nunca lo manda: hace falta tu Enter. Todo pasa en esa computadora. La primera vez pregunta y baja el reconocedor ([Vosk](https://alphacephei.com/vosk/), 55 MB); después funciona sin internet. No conoce los nombres Miqueas, Nahúm, Sofonías ni Hageo: esos se escriben. Funciona solo en español.
 
-**Escuchar al predicador.** Con **Escuchar**, la app oye el micrófono y deja listo el versículo que se nombra: «Juan catorce, tres», «primera de Corintios trece», «y el versículo cinco». Nunca lo manda: hace falta tu Enter. Todo pasa en esa computadora. La primera vez pregunta y baja el reconocedor ([Vosk](https://alphacephei.com/vosk/), 55 MB); después funciona sin internet. No conoce los nombres Miqueas, Nahúm, Sofonías ni Hageo: esos se escriben. Funciona solo en español.
+**Resaltar.** Hacé clic en una palabra de lo que está en vivo, o arrastrá hasta otra, y se marca en amarillo en el proyector. La marca se va al cambiar de versículo.
 
-**Resaltar.** Hacé clic en una palabra del monitor «En vivo», o arrastrá hasta otra, y se marca en amarillo en el proyector. La marca se va al cambiar de versículo.
+**Tu iglesia.** El nombre, la ciudad y el logo salen en la portada y, si querés, el logo va chico en una esquina de cada versículo. En Ajustes se eligen también la letra (clásica o moderna, a la izquierda o al centro) y el fondo: un color o una foto, que la app oscurece si hace falta para que se lea. Todo queda en esa computadora (`%APPDATA%\Versebeam`), y con Exportar e Importar lo pasás a otra.
 
-**Tu iglesia.** El nombre, la ciudad y el logo salen en la portada (F6) y, si querés, el logo va chico en una esquina de cada versículo. Todo queda en esa computadora (`%APPDATA%\Versebeam`). Con Exportar e Importar lo pasás a otra en un solo archivo, con las canciones. La app no trae ningún logo.
+Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo endereza, le quita el margen vacío y, si se confunde con el fondo, le pone una placa detrás. La app no trae ningún logo.
 
-Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo endereza, le quita el margen vacío y, si se confunde con el fondo, le pone una placa detrás. Un PDF o una foto HEIC hay que guardarlos antes como PNG o JPG.
-
-**La letra.** En Ajustes se elige la letra de la proyección, clásica (con serifas) o moderna (sin serifas), y si el texto va a la izquierda o al centro. La muestra es la proyección de verdad.
-
-**Tu fondo.** En Ajustes se elige un color o una imagen de la iglesia. Si hace falta, la app los oscurece para que la letra se lea. Guardarlo en medio del culto no cambia lo que se ve: sale cuando lo elegís con Ctrl T (o el botón Fondo) y Enter.
-
-**Pantallas.** Con el proyector como pantalla extendida, la proyección va a ese monitor y el panel queda en la laptop. Con una sola pantalla, la proyección tapa el panel y Esc lo deja ver. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, la proyección se cierra y, cuando vuelve, aparece en negro.
+**Pantallas.** Con el proyector como pantalla extendida, la proyección va a ese monitor y el panel queda en la laptop. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, vuelve en negro.
 
 **Idioma.** La interfaz sigue el idioma de Windows: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
 
@@ -134,7 +141,7 @@ Si el archivo tiene un error, la app dice qué está mal y sigue con la Biblia q
 
 ## Al lado de otros programas
 
-[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) pone a Versebeam junto a FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter y VideoPsalm, con la fuente de cada dato. En corto: Versebeam ya trae la Biblia en español y entiende `jn316`; los otros ponen videos de fondo y varios se manejan desde el teléfono, y Versebeam no.
+[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) pone a Versebeam junto a FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter y VideoPsalm, con la fuente de cada dato. En corto: Versebeam ya trae la Biblia en español y entiende `jn316`; los otros ponen videos de fondo detrás de la letra, y Versebeam no.
 
 ## Actualizaciones
 
@@ -142,23 +149,21 @@ Al abrir, y solo si no se está presentando, Versebeam pregunta a las [Releases]
 
 ## Privacidad
 
-Versebeam no manda datos a ningún lado y no tiene telemetría. Se conecta a internet para dos cosas: la consulta de versiones nuevas y, si lo pedís, bajar una vez el reconocedor de voz. El micrófono está apagado hasta que tocás «Escuchar», y el audio no se guarda ni sale de la computadora.
+Versebeam no manda datos a ningún lado y no tiene telemetría. Se conecta a internet para dos cosas: la consulta de versiones nuevas y, si lo pedís, bajar una vez el reconocedor de voz. El control desde el celular no pasa por internet: usa el wifi del salón, con PIN, y solo mientras está encendido. El micrófono está apagado hasta que tocás «Escuchar», y el audio no se guarda ni sale de la computadora.
 
 ## Compilar desde el código
 
-Hace falta [Rust](https://rustup.rs); la versión exacta la fija `rust-toolchain.toml`.
+Hace falta [Rust](https://rustup.rs) (la versión exacta la fija `rust-toolchain.toml`), [Node](https://nodejs.org) 22 y pnpm.
 
 ```
 git clone https://github.com/AugustoMelara-Dev/versebeam
-cd versebeam
-cargo build --release --locked -p versebeam
+cd versebeam/interfaz
+pnpm install && pnpm build
+cd ..
+cargo build --release --locked -p versebeam-app
 ```
 
-El programa queda en `target/release/versebeam.exe`. Para probar sin abrir ventanas:
-
-```
-target/release/versebeam --captura "jn 3:16" --fondo lamina --tam 1920x1080 --salida juan.png
-```
+El programa queda en `target/release/versebeam-app.exe`; el instalador lo llama `versebeam.exe`. Para saber qué tan rápido anda en tu computadora: `versebeam-app --medir video.mp4`. Abre sus ventanas unas cuantas veces durante un minuto y escribe una tabla en `medicion.txt`.
 
 ## Contribuir
 

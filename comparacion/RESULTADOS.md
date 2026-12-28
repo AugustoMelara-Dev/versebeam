@@ -4,29 +4,29 @@ Lo arma `cargo xtask comparar`; no se edita a mano. Lo de Versebeam se mide; lo 
 
 Datos de los demás: 2026-12-21.
 
-| | Versebeam 0.5.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
+| | Versebeam 1.0.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
 |---|---|---|---|---|---|---|---|
 | **Costo** | | | | | | | |
 | Precio por año (USD) | **0** | **0** | **0** | **0** | 210 | 289 | **0** |
 | Código abierto | **sí** | **sí** | **sí** | **sí** | sin dato | sin dato | sin dato |
 | Sistemas | Windows | Windows, macOS, Linux | Windows, macOS, Linux, FreeBSD | Windows, macOS, Linux | Windows, macOS | Windows, macOS | Windows |
 | **Instalar** | | | | | | | |
-| Instalador para Windows (MB) | **27.3** | 128.8 | 204.5 | 316.0 | sin dato | sin dato | sin dato |
+| Instalador para Windows (MB) | sin dato | **128.8** | 204.5 | 316.0 | sin dato | sin dato | sin dato |
 | Trae una Biblia en español ya instalada | **sí** | noᶜ | no | noᶜ | sin dato | no | no |
 | Pide registro o suscripción | **no** | **no**ᶜ | sin dato | **no**ᶜ | sí | sí | sin dato |
 | **Proyectar un versículo** | | | | | | | |
 | Entiende «jn316» | **sí** | noᶜ | noᶜ | noᶜ | sin dato | sin dato | sin dato |
-| Pasos, según el manual de cada uno | F5, cita, Enter (7 teclas con «jn316») | Ctrl+F, cita, Enter | cita, Enter, elegir versículos, clic en «Send to Live» | cita, Enter, elegir el ítem, Espacio | pestaña Scriptures, cita, doble clic | View > Bibles, cita, Enter, mandar a pantalla | Alt+B, Ctrl+F, cita, Tab, Enter |
+| Pasos, según el manual de cada uno | cita, Enter (6 teclas con «jn316») | Ctrl+F, cita, Enter | cita, Enter, elegir versículos, clic en «Send to Live» | cita, Enter, elegir el ítem, Espacio | pestaña Scriptures, cita, doble clic | View > Bibles, cita, Enter, mandar a pantalla | Alt+B, Ctrl+F, cita, Tab, Enter |
 | **Qué más hace** | | | | | | | |
 | Fondo de imagen propio | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** |
 | Fondo de video | no | **sí** | **sí**ᶜ | **sí** | **sí** | **sí** | **sí** |
 | Letras de canciones | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** |
-| Control desde el teléfono | no | **sí** | **sí** | **sí** | **sí** | **sí** | no |
+| Control desde el teléfono | **sí** | **sí** | **sí** | **sí** | **sí** | **sí** | no |
 | Biblias para bajar desde el programa | no | **sí** | **sí** | sin dato | **sí** | **sí** | **sí** |
 | Interfaz en español | **sí** | **sí** | **sí** | **sí**ᶜ | sin dato | **sí** | **sí** |
 
-- **Solo Versebeam, entre los datos que hay:** Instalador para Windows (MB) (sin dato de 3); Trae una Biblia en español ya instaladaᶜ (sin dato de 1); Entiende «jn316»ᶜ (sin dato de 3).
-- **Otros lo tienen y Versebeam no:** Fondo de video; Control desde el teléfono; Biblias para bajar desde el programa.
+- **Solo Versebeam, entre los datos que hay:** Trae una Biblia en español ya instaladaᶜ (sin dato de 1); Entiende «jn316»ᶜ (sin dato de 3).
+- **Otros lo tienen y Versebeam no:** Fondo de video; Biblias para bajar desde el programa.
 
 ## Medido en Versebeam
 
@@ -35,10 +35,10 @@ Datos de los demás: 2026-12-21.
 | Citas entendidas a la primera | 52 de 54 |
 | Las mismas, con un lector estricto («Juan 3:16» exacto) | 0 de 54 |
 | Citas que no existen, avisadas | 5 de 5 |
-| Teclas desde la app recién abierta hasta ver Juan 3:16 | 7 |
-| De Enter a la diapositiva dibujada, p95 | 47.3 ms |
+| Teclas desde la app recién abierta hasta ver Juan 3:16 | 6 |
+| De Enter a la diapositiva dibujada, p95 (0.5.0) | 47.3 ms |
 | Contraste mínimo de la letra sobre los grabados, en los 31.102 versículos | 7.48 a 1 |
-| Ejecutable, con la Biblia y los grabados adentro | 37.6 MB |
+| Ejecutable, con la Biblia y los grabados adentro (0.5.0) | 37.6 MB |
 
 Las citas y las teclas se miden en cada `cargo xtask check`. Los otros tres números son del 2026-12-22, en una sola computadora con Windows 11 y dibujando sin placa de video.
 
@@ -59,9 +59,9 @@ Quedan entre las opciones: «gn11», «jos19».
 - No instalamos los otros programas. No hay tiempos ni aciertos de ellos, y por eso no los comparamos en eso.
 - Los casos de citas los escribimos nosotros, en español: sirven para no empeorar, no para decir quién gana.
 - Los pasos no parten todos del mismo lugar: cada manual empieza donde quiere. Los de Versebeam se cuentan desde la app recién abierta.
-- El tamaño del instalador de Versebeam es el de la versión 0.2.0, la última publicada cuando se midió.
+- Lo que dice (0.5.0) se midió en la app de antes. La 1.0 usa WebView2 y su instalador todavía no se midió.
 - Algunas fuentes son la rama principal de un repositorio: pueden cambiar después de la fecha de arriba.
-- No hay un puntaje total: una iglesia que usa videos de fondo o maneja todo desde el teléfono necesita otro programa, por bien que nos vaya acá.
+- No hay un puntaje total: una iglesia que pone videos de fondo detrás de la letra necesita otro programa, por bien que nos vaya acá.
 
 ## Fuentes
 - Precio por año (USD): [FreeShow](https://freeshow.app/), [OpenLP](https://openlp.org/), [Quelea](https://quelea.org/), [EasyWorship](https://easyworship.com/pricing), [ProPresenter](https://www.renewedvision.com/propresenter), [VideoPsalm](https://myvideopsalm.weebly.com/).

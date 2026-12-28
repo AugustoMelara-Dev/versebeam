@@ -103,12 +103,20 @@ fn archivos(raiz: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Lo de Node es opcional en local y obligatorio en el CI, como las herramientas.
+fn sin_paginas(que: &str) -> Result<(), String> {
+    if std::env::var_os("CI").is_some() {
+        return Err(que.into());
+    }
+    println!("   {que}: se salta (en el CI es obligatorio)");
+    Ok(())
+}
+
 /// Las páginas de `interfaz/`. Hace falta Node y haber corrido `pnpm install`.
 fn tipos_de_la_interfaz(raiz: &Path) -> Result<(), String> {
     let tsc = "interfaz/node_modules/typescript/bin/tsc";
     if !raiz.join(tsc).exists() {
-        println!("   falta `pnpm install` en interfaz/: se saltan los tipos");
-        return Ok(());
+        return sin_paginas("falta `pnpm install` en interfaz/");
     }
     correr(raiz, "node", &[tsc, "--noEmit", "--project", "interfaz"])
 }
@@ -123,12 +131,39 @@ fn la_app_en_un_navegador(raiz: &Path) -> Result<(), String> {
         .output()
         .is_ok_and(|o| o.status.success());
     if !raiz.join(vite).exists() || !playwright {
-        println!("   falta `pnpm install` en interfaz/ o Playwright: se salta");
-        return Ok(());
+        return sin_paginas("falta `pnpm install` en interfaz/ o Playwright");
     }
     correr(raiz, "cargo", &["build", "--release", "--locked", "-p", "versebeam-app", "--example", "navegador"])?;
     correr(&raiz.join("interfaz"), "node", &["node_modules/vite/bin/vite.js", "build", "--mode", "navegador"])?;
     correr(raiz, "node", &["interfaz/pruebas/todas.cjs"])
+}
+
+/// La app nueva como se publica: con las páginas adentro.
+fn ejecutable_nuevo(raiz: &Path) -> Result<(), String> {
+    let vite = "node_modules/vite/bin/vite.js";
+    if !raiz.join("interfaz").join(vite).exists() {
+        return sin_paginas("falta `pnpm install` en interfaz/");
+    }
+    correr(&raiz.join("interfaz"), "node", &[vite, "build"])?;
+    correr(raiz, "cargo", &["build", "--release", "--locked", "-p", "versebeam-app"])?;
+    let exe = raiz.join("target/release").join(format!("versebeam-app{}", std::env::consts::EXE_SUFFIX));
+    if cfg!(windows) {
+        sin_runtime(&exe)?;
+    }
+    // Contesta sin abrir ninguna ventana.
+    correr(raiz, &exe.to_string_lossy(), &["--version"])
+}
+
+/// El `.exe` abre en una PC sin el «Visual C++ Redistributable».
+fn sin_runtime(exe: &Path) -> Result<(), String> {
+    let b = std::fs::read(exe).map_err(|e| e.to_string())?;
+    let dlls = crate::imports::dlls(&b)?;
+    let malas = crate::imports::del_runtime(&dlls);
+    if !malas.is_empty() {
+        return Err(format!("el .exe necesita el runtime de C de Visual Studio: {malas:?}"));
+    }
+    println!("   {} DLL del sistema, sin VCRUNTIME140.dll", dlls.len());
+    Ok(())
 }
 
 /// Un paso que solo mira la carpeta del proyecto.
@@ -221,19 +256,11 @@ fn compilar_y_probar(raiz: &Path, exe: &Path, rapido: bool) -> Result<(), String
     if rapido {
         return Ok(());
     }
+    paso("Ejecutable de la app nueva", || ejecutable_nuevo(raiz))?;
     paso("Guion de culto", || guion(raiz))?;
     paso("Modo captura", || modo_captura(raiz, exe))?;
     if cfg!(windows) {
-        paso("Imports del ejecutable (sin VCRUNTIME140.dll)", || {
-            let b = std::fs::read(exe).map_err(|e| e.to_string())?;
-            let dlls = crate::imports::dlls(&b)?;
-            let malas = crate::imports::del_runtime(&dlls);
-            if !malas.is_empty() {
-                return Err(format!("el .exe necesita el runtime de C de Visual Studio: {malas:?}"));
-            }
-            println!("   {} DLL del sistema, sin VCRUNTIME140.dll", dlls.len());
-            Ok(())
-        })?;
+        paso("Imports del ejecutable (sin VCRUNTIME140.dll)", || sin_runtime(exe))?;
         paso(&format!("Tamaño del ejecutable (menos de {MAX_MB} MB)"), || {
             let mb = std::fs::metadata(exe).map_err(|e| e.to_string())?.len() as f64 / 1024.0 / 1024.0;
             println!("   {mb:.1} MB");

@@ -2,6 +2,30 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [1.0.0] - sin publicar
+
+El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva las canciones, la lista, la portada y los ajustes. La guía de una página para el sábado está en [`docs/guia.md`](docs/guia.md).
+
+### Nuevo
+- Un solo buscador para la Biblia, los himnos, las canciones, los videos y lo que está en el programa.
+- El programa del culto por secciones: se ordena arrastrando o con Alt ↑↓, se guarda con un nombre y se abre otra semana. Todo cambio se deshace con Ctrl Z.
+- El himnario de tu iglesia, desde su carpeta: `h331` deja listo el himno, con su letra y su música. Versebeam no trae letras ni audios.
+- Videos, música, imágenes y PDF. El panel muestra cuánto falta.
+- Cuenta regresiva, por hora o por minutos, y música de llamado.
+- El material de la semana: lo que bajaste estos días aparece propuesto. Nada entra al programa sin que lo elijas.
+- La pantalla de la plataforma: hora, tiempo para hablar, lo que sigue y mensajes, en un tercer monitor o en una tablet.
+- Control desde el celular por el wifi de la iglesia. Está apagado cada vez que se abre la app, pide un PIN y manda solo manteniendo apretado.
+- Shift F8 vuelve a mostrar lo que había antes del negro. F2 corrige una fila del programa y Supr la quita.
+
+### Cambiado
+- Esc y F8 solo ponen negro, aunque se repitan. Antes, el segundo Esc volvía a mostrar.
+- Ctrl Z deshace el último cambio del programa. Lo que se mostró antes se deja listo con Ctrl H.
+- F6 deja lista la portada; se manda con Enter, como todo.
+- Las flechas eligen entre los versículos encontrados. Antes era Tab, que ahora pasa por los controles.
+- Cambiar el fondo no toca lo que está en vivo: sale con lo próximo que se manda.
+- Un segundo Enter apurado no manda lo que recién quedó listo.
+- El instalador agrega WebView2, de Microsoft, si a la computadora le falta.
+
 ## [0.5.0] - 2026-12-25
 
 ### Nuevo

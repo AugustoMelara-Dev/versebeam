@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/versebeam-core", "crates/versebeam-sistema", "crates/versebeam", "crates/versebeam-app", "xtask"]
 
 [workspace.package]
-version = "0.5.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"

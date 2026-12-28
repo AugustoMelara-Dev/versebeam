@@ -6349,7 +6349,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "gif 0.13.3",
  "iced",
@@ -6366,7 +6366,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam-app"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -6387,7 +6387,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam-core"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "cosmic-text",
  "image",
@@ -6397,7 +6397,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam-sistema"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "cpal",
  "dirs",

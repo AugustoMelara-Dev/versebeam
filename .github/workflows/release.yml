@@ -36,6 +36,14 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
         with:
           tool: typos-cli@1.53.0,cargo-machete@0.10.1,cargo-deny@0.22.3
+      # Las páginas de la app, y el Chrome donde se las prueba.
+      - run: npm install --global pnpm@10.28.0 playwright@1.63.0
+      - run: pnpm install --frozen-lockfile
+        working-directory: interfaz
+      - run: playwright install chromium
+      - name: Dónde quedó Playwright
+        shell: bash
+        run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
       - run: cargo xtask check
         env:
           CI: "true"
@@ -49,9 +57,13 @@ jobs:
         run: |
           dotnet tool install -g vpk --version $env:VPK_VERSION
           New-Item -ItemType Directory -Force paquete | Out-Null
-          Copy-Item target/release/versebeam.exe, LICENSE, LICENCIAS-DE-TERCEROS.md paquete/
+          # El mismo nombre y el mismo paquete de siempre: se instala sobre la
+          # 0.5.0 y encuentra lo guardado.
+          Copy-Item target/release/versebeam-app.exe paquete/versebeam.exe
+          Copy-Item LICENSE, LICENCIAS-DE-TERCEROS.md paquete/
           vpk pack --packId Versebeam --packTitle Versebeam --packAuthors "Versebeam" `
             --packVersion $env:VERSION --packDir paquete --mainExe versebeam.exe `
+            --framework webview2 `
             --icon crates/versebeam/assets/versebeam.ico `
             --splashImage crates/versebeam/assets/instalador.png --splashProgressColor "#1EC8F0" `
             --outputDir publicar

@@ -16,7 +16,8 @@ use std::process::{Command, Stdio};
 use versebeam_core::{
     Biblia,
     cita::{self, Lectura},
-    estado::{Estado, Mensaje, Pantalla, Pantallas},
+    estado::{Estado, Pantalla, Pantallas},
+    mesa::{Accion, Mesa, Visible},
 };
 
 #[derive(Deserialize)]
@@ -120,20 +121,23 @@ fn estricto(escrito: &str) -> Option<String> {
     (numero(c) && numero(d) && numero(h)).then(|| format!("{nombre} {c}:{v}"))
 }
 
-/// Teclas desde la app recién abierta (F5 incluida) hasta ver Juan 3:16 en el
+/// Teclas desde la app recién abierta hasta ver Juan 3:16 en el
 /// proyector.
 fn teclas(biblia: &std::sync::Arc<Biblia>) -> Result<usize, String> {
-    let mut e = Estado::new(biblia.clone());
+    let mut m = Mesa::new(Estado::new(biblia.clone()));
     let p = |id: u32| Pantalla { id, x: id as i32 * 1920, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
-    e.actualizar(Mensaje::Pantallas(Pantallas { lista: vec![p(1), p(2)], duplicadas: false, panel: Some(1) }));
-    e.actualizar(Mensaje::Presentar);
+    m.pantallas(Pantallas { lista: vec![p(1), p(2)], duplicadas: false, panel: Some(1) });
     let texto = "jn316";
     for n in 1..=texto.len() {
-        e.actualizar(Mensaje::Escribir(texto[..n].into()));
+        m.hacer(Accion::Escribir { texto: texto[..n].into() });
     }
-    e.actualizar(Mensaje::Enter);
-    match e.visible().and_then(|c| c.contenido()) {
-        Some((_, c)) if c.starts_with("Juan 3:16") => Ok(texto.len() + 2),
+    m.hacer(Accion::Enter);
+    let visto = match m.visible() {
+        Visible::Texto(c) => c.contenido(),
+        _ => None,
+    };
+    match visto {
+        Some((_, c)) if c.starts_with("Juan 3:16") => Ok(texto.len() + 1),
         otro => Err(format!("«jn316» y Enter no proyectan Juan 3:16: {otro:?}")),
     }
 }
@@ -143,7 +147,7 @@ fn valor(c: Option<&Celda>, teclas: usize) -> String {
     match c.mide.as_str() {
         "" => c.valor.clone(),
         "pegado" => "sí".into(),
-        "pasos" => format!("F5, cita, Enter ({teclas} teclas con «jn316»)"),
+        "pasos" => format!("cita, Enter ({teclas} teclas con «jn316»)"),
         otro => format!("«{otro}» no se sabe medir"),
     }
 }
@@ -222,7 +226,8 @@ fn informe(raiz: &Path) -> Result<String, String> {
                 }
                 ganamos.push(n);
             }
-            (false, true) => perdemos.push(f.nombre.clone()),
+            // Lo que no medimos tampoco nos hace perder.
+            (false, true) if valores[0] != "sin dato" => perdemos.push(f.nombre.clone()),
             _ => {}
         }
     }
@@ -237,9 +242,9 @@ fn informe(raiz: &Path) -> Result<String, String> {
          | Las mismas, con un lector estricto («Juan 3:16» exacto) | {} de {} |\n\
          | Citas que no existen, avisadas | {} de {} |\n\
          | Teclas desde la app recién abierta hasta ver Juan 3:16 | {teclas} |\n\
-         | De Enter a la diapositiva dibujada, p95 | {:.1} ms |\n\
+         | De Enter a la diapositiva dibujada, p95 (0.5.0) | {:.1} ms |\n\
          | Contraste mínimo de la letra sobre los grabados, en los 31.102 versículos | {:.2} a 1 |\n\
-         | Ejecutable, con la Biblia y los grabados adentro | {:.1} MB |",
+         | Ejecutable, con la Biblia y los grabados adentro (0.5.0) | {:.1} MB |",
         bien(&existen),
         existen.len(),
         existen.iter().filter(|&&k| control[k]).count(),
@@ -281,9 +286,9 @@ fn informe(raiz: &Path) -> Result<String, String> {
          - Los casos de citas los escribimos nosotros, en español: sirven para no empeorar, no para decir quién gana.\n\
          - Los pasos no parten todos del mismo lugar: cada manual empieza donde quiere. Los de Versebeam se cuentan \
          desde la app recién abierta.\n\
-         - El tamaño del instalador de Versebeam es el de la versión 0.2.0, la última publicada cuando se midió.\n\
+         - Lo que dice (0.5.0) se midió en la app de antes. La 1.0 usa WebView2 y su instalador todavía no se midió.\n\
          - Algunas fuentes son la rama principal de un repositorio: pueden cambiar después de la fecha de arriba.\n\
-         - No hay un puntaje total: una iglesia que usa videos de fondo o maneja todo desde el teléfono necesita otro programa, por bien que nos vaya acá.\n\n\
+         - No hay un puntaje total: una iglesia que pone videos de fondo detrás de la letra necesita otro programa, por bien que nos vaya acá.\n\n\
          ## Fuentes\n",
     );
     for f in &datos.filas {
@@ -419,6 +424,9 @@ mod pruebas {
         let t = informe(&crate::laminas::raiz()).unwrap();
         assert!(t.contains("con un lector estricto («Juan 3:16» exacto) | 0 de "), "{t}");
         assert!(t.contains("desde la app recién abierta"));
+        // El instalador de la 1.0 no se midió: no es algo que «otros tienen».
+        let falta = t.lines().find(|l| l.contains("Otros lo tienen y Versebeam no")).unwrap();
+        assert!(!falta.contains("Instalador"), "{falta}");
     }
 
     #[test]
