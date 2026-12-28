@@ -1,0 +1,7 @@
+{
+  "$schema": "./gen/schemas/desktop-schema.json",
+  "identifier": "ventanas",
+  "description": "Las dos ventanas escuchan los cambios que manda Rust. Nada más: ni archivos, ni red, ni abrir ventanas.",
+  "windows": ["panel", "proyeccion"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

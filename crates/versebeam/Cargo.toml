@@ -27,6 +27,10 @@ zip = { version = "8.6", default-features = false, features = ["deflate"] }
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Devices_Display", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_Globalization", "Win32_Security", "Win32_System_Threading"] }
 
+# Para comprobar en Linux: a `softbuffer` le falta un sistema de ventanas.
+[target.'cfg(target_os = "linux")'.dependencies]
+iced = { version = "0.14", default-features = false, features = ["x11"] }
+
 [dev-dependencies]
 gif = "0.13"
 iced_test = "0.14"

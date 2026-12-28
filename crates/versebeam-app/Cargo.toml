@@ -1,0 +1,27 @@
+[package]
+publish = false
+name = "versebeam-app"
+description = "El panel y la proyección de Versebeam sobre Tauri. Reemplaza a `versebeam` cuando lo iguale."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# Las páginas van dentro del ejecutable. `tauri dev` la apaga para usar Vite.
+default = ["paginas-adentro"]
+paginas-adentro = ["tauri/custom-protocol"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = "2.13"
+versebeam-core = { path = "../versebeam-core" }
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
