@@ -68,6 +68,12 @@ pub enum Orden {
     },
     CerrarGuia,
 
+    /// Tocar o arrastrar sobre el monitor en vivo, en partes de la pantalla.
+    ResaltarEn {
+        desde: (f32, f32),
+        hasta: (f32, f32),
+    },
+
     Microfono,
     BajarVoz {
         si: bool,
@@ -122,10 +128,17 @@ pub enum Medida {
 const MAX_FOTOGRAMA: usize = 200_000;
 
 impl Culto {
-    /// `escritura`: cuántas veces se escribió en el buscador hasta acá.
-    pub fn ordenar(&mut self, o: Orden, escritura: u64) -> Vec<Tarea> {
-        self.escritura = escritura;
+    pub fn ordenar(&mut self, o: Orden, Escritura(ultima, vistos): Escritura) -> Vec<Tarea> {
+        self.escrito.ultima = ultima;
+        self.escrito.al_dia(vistos);
+        self.escrito.mirar(self.mesa.consulta());
         match o {
+            Orden::Mesa(Accion::Escribir { texto }) => {
+                let texto = self.escrito.leer(texto, vistos);
+                let tareas = self.de_la_mesa(Accion::Escribir { texto });
+                self.mesa.consulta().clone_into(&mut self.escrito.consulta);
+                return tareas;
+            }
             Orden::Mesa(a) => return self.de_la_mesa(a),
             Orden::Iglesia { nombre, ciudad } => self.poner_iglesia(nombre, ciudad),
             Orden::ElegirLogo => return vec![Tarea::Elegir(Que::Logo)],
@@ -178,6 +191,7 @@ impl Culto {
             Orden::VerGuardados => return vec![Self::listar_guardados()],
             Orden::GuardarPrograma { nombre } => match programas::guardar_como(&self.mesa.programa, &nombre) {
                 Ok(n) => {
+                    self.mesa.listo_el_formulario();
                     self.mesa.avisar(tf("programa.guardado", &[&n]));
                     return vec![Self::listar_guardados()];
                 }
@@ -185,6 +199,7 @@ impl Culto {
             },
             Orden::AbrirPrograma { nombre } => match programas::abrir(&nombre) {
                 Ok((p, roto)) => {
+                    self.mesa.listo_el_formulario();
                     self.mesa.abrir_programa(p, Some(tf("programa.abierto", &[&nombre])));
                     if let Some(r) = roto {
                         self.mesa.avisar_problema(r);
@@ -213,6 +228,8 @@ impl Culto {
                 // Vista o salteada, no vuelve sola.
                 self.guardado.ya_se_uso();
             }
+
+            Orden::ResaltarEn { desde, hasta } => self.mesa.resaltar_en(desde, hasta),
 
             Orden::Microfono => return self.microfono(),
             Orden::BajarVoz { si } => return self.bajar_voz(si),

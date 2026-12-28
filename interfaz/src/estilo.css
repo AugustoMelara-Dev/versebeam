@@ -112,3 +112,7 @@
     *, ::before, ::after { transition: none !important; animation: none !important; }
   }
 }
+
+/* Lo nuevo en el proyector: aparece, sin moverse. Negro es inmediato. */
+@keyframes aparece { from { opacity: 0; } }
+.aparece { animation: aparece 120ms linear; }

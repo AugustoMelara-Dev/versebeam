@@ -1,37 +1,39 @@
 //! La hora de esta computadora.
 
-use chrono::{Datelike as _, Local, NaiveDate, Timelike as _};
+use jiff::civil::{Date, Weekday};
+use jiff::{Timestamp, ToSpan as _, ZonedDateTime};
 
 /// Milisegundos desde 1970.
 pub fn ahora() -> i64 {
-    Local::now().timestamp_millis()
+    Timestamp::now().as_millisecond()
 }
 
 /// Cuántos milisegundos pasaron desde la medianoche de acá.
 pub fn desde_medianoche() -> i64 {
-    let h = Local::now();
-    i64::from(h.num_seconds_from_midnight()) * 1000 + i64::from(h.nanosecond() / 1_000_000) % 1000
+    let h = ZonedDateTime::now().time();
+    let segundos = (i64::from(h.hour()) * 60 + i64::from(h.minute())) * 60 + i64::from(h.second());
+    segundos * 1000 + i64::from(h.subsec_nanosecond()) / 1_000_000
 }
 
 /// La fecha de hoy, «2027-01-02».
 pub fn hoy() -> String {
-    Local::now().format("%F").to_string()
+    ZonedDateTime::now().date().to_string()
 }
 
 /// La del próximo sábado, o la de hoy si es sábado.
 pub fn sabado() -> String {
-    sabado_desde(Local::now().date_naive()).to_string()
+    sabado_desde(ZonedDateTime::now().date()).to_string()
 }
 
-fn sabado_desde(d: NaiveDate) -> NaiveDate {
-    let falta = (5 + 7 - d.weekday().num_days_from_monday()) % 7;
-    d + chrono::Days::new(falta.into())
+fn sabado_desde(d: Date) -> Date {
+    let falta = d.weekday().until(Weekday::Saturday);
+    d.checked_add(i64::from(falta).days()).unwrap_or(d)
 }
 
 /// La fecha en que cambió un archivo.
 pub fn fecha_de(ruta: &std::path::Path) -> Option<String> {
     let m = std::fs::metadata(ruta).and_then(|m| m.modified()).ok()?;
-    Some(chrono::DateTime::<Local>::from(m).format("%F").to_string())
+    Some(ZonedDateTime::try_from(m).ok()?.date().to_string())
 }
 
 #[cfg(test)]

@@ -1,0 +1,270 @@
+// Los cuadros que se abren sobre el panel. Guardar es una orden a Rust: si
+// algo está mal lo dice acá mismo y no se pierde lo escrito.
+import { cn } from "cn";
+import { Trash2 } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Campo, CampoLargo, Elegir, Interruptor } from "@/components/ui/campo";
+import { Botones, Cuerpo, Dialogo } from "@/components/ui/dialogo";
+import { Kbd } from "@/components/ui/kbd";
+import { haz, type Orden, usar, usarDe } from "@/nucleo";
+import { t } from "@/textos";
+import { cerrar, type Dialogo as Abierto, type Letra, usarDialogo } from "./dialogos";
+import { fecha, hora } from "./piezas";
+
+/** Un formulario que se guarda con el botón, con Ctrl Enter o, en un campo de
+ *  un renglón, con Enter. */
+function Formulario({ titulo, ayuda, guardar, orden, puede = true, ancho, izquierda, children }: {
+  titulo: string; ayuda?: string; guardar: string; orden: () => Orden; puede?: boolean; ancho?: string; izquierda?: ReactNode; children: ReactNode;
+}) {
+  const problema = usarDe("estado", (e) => (e.aviso?.problema ? e.aviso.texto : null));
+  const enviar = (ev?: FormEvent) => {
+    ev?.preventDefault();
+    if (puede) haz(orden());
+  };
+  return (
+    <Dialogo titulo={titulo} ayuda={ayuda} alCerrar={cerrar} className={ancho}>
+      <form
+        onSubmit={enviar} className="flex min-h-0 flex-1 flex-col"
+        onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(); } }}
+      >
+        <Cuerpo>{children}</Cuerpo>
+        <Botones>
+          {izquierda}
+          <p role="alert" className="flex-1 text-sm text-aviso">{problema}</p>
+          <Button type="button" variant="outline" onClick={cerrar}>{t("cancelar")}</Button>
+          <Button type="submit" disabled={!puede}>{guardar}</Button>
+        </Botones>
+      </form>
+    </Dialogo>
+  );
+}
+
+function CancionForm({ antes }: { antes: Letra | null }) {
+  const [c, poner] = useState<Letra>(antes ?? { titulo: "", autor: "", letra: "", pie: true });
+  const [borrar, preguntar] = useState(false);
+  const cambiar = (x: Partial<Letra>) => poner({ ...c, ...x });
+  // Lo mismo que hace el núcleo, para verlo mientras se escribe: un renglón en
+  // blanco separa pantallas.
+  const pantallas = useMemo(() => c.letra.trim().split(/\n\s*\n/).filter((p) => p.trim()).length, [c.letra]);
+  if (borrar)
+    return (
+      <Dialogo titulo={t("cancion.borrar_cual", antes!.titulo)} ayuda={t("cancion.borrar_ayuda")} alCerrar={() => preguntar(false)}>
+        <Botones className="mt-4">
+          <Button variant="outline" onClick={() => preguntar(false)}>{t("cancelar")}</Button>
+          <Button onClick={() => { haz({ tipo: "borrarCancion", titulo: antes!.titulo }); }}>{t("cancion.borrar")}</Button>
+        </Botones>
+      </Dialogo>
+    );
+  return (
+    <Formulario
+      titulo={t(antes ? "cancion.corregir" : "cancion.nueva")} guardar={t("guardar")} ancho="w-[640px]"
+      puede={!!c.titulo.trim() && !!c.letra.trim()} orden={() => ({ tipo: "guardarCancion", antes: antes?.titulo ?? null, ...c })}
+      izquierda={antes && <Button type="button" variant="ghost" onClick={() => preguntar(true)}><Trash2 strokeWidth={1.75} />{t("cancion.borrar")}</Button>}
+    >
+      <div className="grid grid-cols-2 gap-4">
+        <Campo nombre={t("cancion.titulo")} value={c.titulo} onChange={(ev) => cambiar({ titulo: ev.target.value })} autoFocus />
+        <Campo nombre={t("cancion.autor")} value={c.autor} onChange={(ev) => cambiar({ autor: ev.target.value })} />
+      </div>
+      <CampoLargo
+        nombre={<span className="flex justify-between">{t("cancion.letra")}<span className="text-tenue">{pantallas > 0 && t(pantallas === 1 ? "cancion.una_pantalla" : "cancion.pantallas", pantallas)}</span></span>}
+        ayuda={t("cancion.letra_ayuda")} rows={12} className="font-serif text-[17px]" value={c.letra} onChange={(ev) => cambiar({ letra: ev.target.value })}
+      />
+      <Interruptor nombre={t("cancion.con_pie")} si={c.pie} alCambiar={(pie) => cambiar({ pie })} />
+    </Formulario>
+  );
+}
+
+function AvisoForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" }> }) {
+  const [titulo, ponerTitulo] = useState(d.fila?.titulo ?? "");
+  const [texto, ponerTexto] = useState(d.fila?.detalle ?? "");
+  return (
+    <Formulario
+      titulo={t(d.fila ? "aviso.corregir" : "aviso.nuevo")} ayuda={t("aviso.ayuda")} guardar={t(d.fila ? "guardar" : "agregar")}
+      puede={!!titulo.trim() && !!texto.trim()}
+      orden={() => d.fila
+        ? { tipo: "corregir", id: d.fila.id, titulo, texto, minutos: null, hora: null }
+        : { tipo: "agregarAviso", seccion: d.seccion, titulo, texto }}
+    >
+      <Campo nombre={t("aviso.titulo")} ayuda={t("aviso.titulo_ayuda")} placeholder={t("aviso.titulo_ejemplo")} value={titulo} onChange={(ev) => ponerTitulo(ev.target.value)} autoFocus />
+      <CampoLargo nombre={t("aviso.texto")} ayuda={t("aviso.texto_ayuda")} rows={6} className="font-serif text-[17px]" value={texto} onChange={(ev) => ponerTexto(ev.target.value)} />
+    </Formulario>
+  );
+}
+
+/** «9:30» en minutos desde la medianoche. */
+const enMinutos = (h: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(h);
+  return m && +m[1]! < 24 && +m[2]! < 60 ? +m[1]! * 60 + +m[2]! : null;
+};
+
+function CuentaForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" }> }) {
+  const [titulo, ponerTitulo] = useState(d.fila?.titulo ?? t("cuenta.titulo"));
+  const [como, elegir] = useState<"minutos" | "hora">(d.fila?.minutos ? "minutos" : "hora");
+  const [m, ponerM] = useState(String(d.fila?.minutos ?? 5));
+  const [h, ponerH] = useState(hora(d.fila?.hora ?? 9 * 60 + 30).padStart(5, "0"));
+  const minutos = como === "minutos" ? Number(m) || null : null;
+  const alas = como === "hora" ? enMinutos(h) : null;
+  return (
+    <Formulario
+      titulo={t(d.fila ? "cuenta.corregir" : "cuenta.nueva")} ayuda={t("cuenta.ayuda")} guardar={t(d.fila ? "guardar" : "agregar")}
+      puede={(minutos ?? 0) > 0 || alas !== null}
+      orden={() => d.fila
+        ? { tipo: "corregir", id: d.fila.id, titulo, texto: "", minutos, hora: alas }
+        : { tipo: "agregarCuenta", seccion: d.seccion, titulo, minutos, hora: alas }}
+    >
+      <Campo nombre={t("cuenta.que_dice")} value={titulo} onChange={(ev) => ponerTitulo(ev.target.value)} autoFocus />
+      <Elegir nombre={t("cuenta.termina")} valor={como} alElegir={elegir} opciones={[["hora", t("cuenta.a_una_hora")], ["minutos", t("cuenta.en_minutos")]]} />
+      {como === "hora"
+        ? <Campo type="time" nombre={t("cuenta.hora")} value={h} onChange={(ev) => ponerH(ev.target.value)} className="w-36 font-mono" />
+        : <Campo type="number" min={1} max={600} nombre={t("cuenta.cuantos")} value={m} onChange={(ev) => ponerM(ev.target.value)} className="w-36 font-mono" />}
+    </Formulario>
+  );
+}
+
+function CitasForm({ seccion }: { seccion: number | null }) {
+  const [texto, poner] = useState("");
+  return (
+    <Formulario titulo={t("citas.titulo")} ayuda={t("citas.ayuda")} guardar={t("agregar")} puede={!!texto.trim()} orden={() => ({ tipo: "pegarCitas", texto, seccion })}>
+      <CampoLargo nombre={t("citas.texto")} rows={9} className="font-mono text-[15px]" placeholder={t("citas.ejemplo")} value={texto} onChange={(ev) => poner(ev.target.value)} autoFocus />
+    </Formulario>
+  );
+}
+
+function SeccionForm({ seccion }: { seccion: number | null }) {
+  const antes = usar("programa")[seccion ?? -1];
+  const [nombre, ponerNombre] = useState(antes?.nombre ?? "");
+  const [cuando, ponerHora] = useState(antes?.hora ?? "");
+  return (
+    <Formulario
+      titulo={t(antes ? "seccion.cambiar_titulo" : "seccion.nueva")} guardar={t(antes ? "guardar" : "agregar")} puede={!!nombre.trim()} ancho="w-[420px]"
+      orden={() => seccion === null ? { tipo: "agregarSeccion", nombre } : { tipo: "nombrarSeccion", seccion, nombre, hora: cuando }}
+    >
+      <Campo nombre={t("seccion.nombre")} placeholder={t("seccion.ejemplo")} value={nombre} onChange={(ev) => ponerNombre(ev.target.value)} autoFocus />
+      {antes && <Campo nombre={t("seccion.hora")} placeholder="9:30" value={cuando} onChange={(ev) => ponerHora(ev.target.value)} className="w-32 font-mono" />}
+    </Formulario>
+  );
+}
+
+function GuardarForm() {
+  const [nombre, poner] = useState("");
+  return (
+    <Formulario titulo={t("programa.guardar_titulo")} ayuda={t("programa.guardar_ayuda")} guardar={t("guardar")} puede={!!nombre.trim()} ancho="w-[440px]" orden={() => ({ tipo: "guardarPrograma", nombre })}>
+      <Campo nombre={t("programa.nombre")} placeholder={t("programa.nombre_ejemplo")} value={nombre} onChange={(ev) => poner(ev.target.value)} autoFocus />
+    </Formulario>
+  );
+}
+
+function AbrirForm() {
+  const guardados = usar("guardados");
+  const [borrando, borrar] = useState<string | null>(null);
+  useEffect(() => haz({ tipo: "verGuardados" }), []);
+  return (
+    <Dialogo titulo={t("programa.abrir_titulo")} ayuda={t("programa.abrir_ayuda")} alCerrar={cerrar}>
+      <Cuerpo className="max-h-[420px] gap-0.5 px-4 pb-5">
+        {guardados?.map(([nombre, cuando]) => (
+          <div key={nombre} className="group/uno flex h-11 shrink-0 items-center gap-2 rounded-lg pr-1 hover:bg-caja2">
+            {borrando === nombre ? (
+              <>
+                <span className="flex-1 truncate pl-3 text-tinta">{t("programa.borrar_seguro")}</span>
+                <Button variant="ghost" size="sm" onClick={() => borrar(null)}>{t("cancelar")}</Button>
+                <Button variant="outline" size="sm" onClick={() => { haz({ tipo: "borrarPrograma", nombre }); borrar(null); }}>{t("cancion.borrar")}</Button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="flex h-full flex-1 items-center gap-3 rounded-lg px-3 text-left" onClick={() => haz({ tipo: "abrirPrograma", nombre })}>
+                  <span className="flex-1 truncate text-blanco">{fecha(nombre)}</span>
+                  {fecha(nombre) === nombre && <span className="text-sm text-tenue">{fecha(cuando)}</span>}
+                </button>
+                <Button variant="ghost" size="icon-sm" className="opacity-0 group-hover/uno:opacity-100 focus-visible:opacity-100" aria-label={t("programa.borrar", fecha(nombre))} onClick={() => borrar(nombre)}><Trash2 strokeWidth={1.75} /></Button>
+              </>
+            )}
+          </div>
+        ))}
+        {guardados?.length === 0 && <p className="px-2 py-3 text-tenue">{t("programa.sin_guardados")}</p>}
+      </Cuerpo>
+    </Dialogo>
+  );
+}
+
+const TECLAS: [string, [string, string][]][] = [
+  ["teclas.mostrar", [["Enter", "teclas.mandar"], ["↓ ↑", "teclas.flechas"], ["Esc", "teclas.esc"], ["F8", "teclas.negro"], ["Shift F8", "teclas.volver"], ["F6", "teclas.portada"], ["Ctrl Espacio", "teclas.pausa"], ["F5", "teclas.abrir"]]],
+  ["teclas.preparar", [["Shift ↓", "teclas.empezar"], ["Ctrl ↓", "teclas.programa"], ["Ctrl L", "teclas.agregar"], ["Ctrl H", "teclas.antes"], ["Ctrl Z", "teclas.deshacer"], ["F7", "teclas.canciones"]]],
+  ["teclas.fila", [["Tab", "teclas.llegar"], ["Alt ↓", "teclas.mover"], ["Supr", "teclas.quitar"]]],
+  ["teclas.aspecto", [["Ctrl T", "teclas.fondo"], ["Ctrl + −", "teclas.letra"], ["Ctrl M", "teclas.marcar"], ["Ctrl D", "teclas.doble"], ["Ctrl B", "teclas.cambiar"]]],
+];
+
+function Teclas() {
+  return (
+    <Dialogo titulo={t("teclas")} ayuda={t("teclas.ayuda")} alCerrar={cerrar} className="w-[860px]">
+      <Cuerpo className="block columns-2 gap-x-10">
+        {TECLAS.map(([grupo, teclas]) => (
+          <section key={grupo} className="mb-5 break-inside-avoid">
+            <h3 className="mb-1.5 text-sm font-semibold text-blanco">{t(grupo)}</h3>
+            {teclas.map(([tecla, que]) => (
+              <div key={tecla} className="flex items-baseline gap-3 py-1">
+                <span className="w-[92px] shrink-0"><Kbd>{tecla}</Kbd></span><span className="text-tinta">{t(que)}</span>
+              </div>
+            ))}
+          </section>
+        ))}
+      </Cuerpo>
+    </Dialogo>
+  );
+}
+
+/** Lo que Rust necesita confirmar antes de hacerlo. */
+function Pregunta() {
+  const que = usarDe("estado", (e) => e.pregunta);
+  if (!que) return null;
+  const no = () => haz({ tipo: "cancelar" });
+  const si = () => haz({ tipo: "confirmar" });
+  const extender = () => haz({ tipo: "extender" });
+  const [titulo, ayuda, accion, hacer] = {
+    terminar: ["pregunta.terminar", "pregunta.terminar.ayuda", "presentar.terminar", si],
+    cerrar: ["pregunta.cerrar", "pregunta.cerrar.ayuda", "cerrar", si],
+    duplicadas: ["pregunta.duplicadas", "pregunta.duplicadas.ayuda", "confirmar.extender", extender],
+  }[que] as [string, string, string, () => void];
+  return (
+    <Dialogo titulo={t(titulo)} ayuda={t(ayuda)} alCerrar={no} sinX>
+      <Botones className={cn("mt-4", que === "duplicadas" && "justify-between")}>
+        {que === "duplicadas" && <Button variant="ghost" className="-ml-3 mr-auto" onClick={si}>{t("confirmar.proyectar_igual")}</Button>}
+        <Button variant="outline" onClick={no}>{t(que === "terminar" ? "confirmar.seguir" : "cancelar")}</Button>
+        <Button onClick={hacer}>{t(accion)}</Button>
+      </Botones>
+    </Dialogo>
+  );
+}
+
+/** El reconocedor de voz se baja una sola vez, y se pregunta antes. */
+function PreguntaVoz() {
+  const como = usarDe("voz", (v) => v.como);
+  if (como !== "pregunta") return null;
+  const contestar = (si: boolean) => haz({ tipo: "bajarVoz", si });
+  return (
+    <Dialogo titulo={t("voz.escuchar_titulo")} ayuda={t("voz.escuchar_ayuda")} alCerrar={() => contestar(false)} sinX>
+      <Botones className="mt-4">
+        <p className="flex-1 text-sm text-tenue">{t("voz.pregunta")}</p>
+        <Button variant="outline" onClick={() => contestar(false)}>{t("cancelar")}</Button>
+        <Button onClick={() => contestar(true)}>{t("voz.bajar")}</Button>
+      </Botones>
+    </Dialogo>
+  );
+}
+
+function ElAbierto() {
+  const d = usarDialogo();
+  switch (d?.que) {
+    case "cancion": return <CancionForm antes={d.antes} />;
+    case "aviso": return <AvisoForm d={d} />;
+    case "cuenta": return <CuentaForm d={d} />;
+    case "citas": return <CitasForm seccion={d.seccion} />;
+    case "seccion": return <SeccionForm seccion={d.seccion} />;
+    case "guardar": return <GuardarForm />;
+    case "abrir": return <AbrirForm />;
+    case "teclas": return <Teclas />;
+    default: return null;
+  }
+}
+
+export const Cuadros = () => (<><ElAbierto /><PreguntaVoz /><Pregunta /></>);

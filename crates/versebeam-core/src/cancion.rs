@@ -700,6 +700,38 @@ impl Cancion {
         Ok(Self { titulo, autor, letra, pie, estrofas, sueltos, clave, buscable })
     }
 
+    /// Los himnarios escriben el coro una vez y se canta después de cada
+    /// estrofa: acá se lo repite. Si la letra ya dice dónde va, o trae partes
+    /// con otro nombre, queda como está.
+    pub(crate) fn con_el_coro(self) -> Self {
+        let coro = |e: &Estrofa| COROS.contains(&llamada(&e.rotulo).nombre.as_str());
+        let estrofa = |e: &Estrofa| {
+            e.rotulo.is_empty()
+                || es_numero(&e.rotulo)
+                || palabras(&e.rotulo).first().is_some_and(|p| nombra_a_cualquiera(p))
+        };
+        let Some(k) = self.estrofas.iter().position(coro) else { return self };
+        let resto = self.estrofas.get(k + 1..).unwrap_or_default();
+        if resto.is_empty() || !self.estrofas.iter().enumerate().all(|(i, e)| i == k || estrofa(e)) {
+            return self;
+        }
+        let (mut letra, mut espero) = (Vec::new(), Vec::new());
+        for (i, e) in self.estrofas.iter().enumerate() {
+            let rotulo = if e.rotulo.is_empty() { String::new() } else { format!("[{}]\n", e.rotulo) };
+            letra.push(rotulo + &e.renglones.join("\n"));
+            espero.push(&e.renglones);
+            // Un «Amén» suelto cierra el himno.
+            if i > k && !(i + 1 == self.estrofas.len() && palabras(&e.renglones.join(" ")) == ["amen"]) {
+                letra.push("[Coro]".into());
+                espero.push(&self.estrofas[k].renglones);
+            }
+        }
+        match Self::new(&self.titulo, &self.autor, &letra.join("\n\n"), self.pie) {
+            Ok(c) if c.estrofas.iter().map(|e| &e.renglones).eq(espero) => c,
+            _ => self,
+        }
+    }
+
     /// La canción de un archivo de texto suelto: el nombre del archivo es el
     /// título, salvo que adentro diga «Título:» y «Autor:» al comienzo.
     pub fn de_archivo(nombre: &str, texto: &str) -> Result<Self, String> {

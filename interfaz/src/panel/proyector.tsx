@@ -1,0 +1,166 @@
+// La derecha del panel: lo que ve la iglesia y lo que está listo.
+import { cn } from "cn";
+import { ArrowDown, ArrowUp, Eraser, EyeOff, Pause, Play, Volume2 } from "lucide-react";
+import { type PointerEvent, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Slider } from "@/components/ui/slider";
+import { Pista } from "@/components/ui/tooltip";
+import { CuadroDibujado, reloj, usarFalta } from "@/cuadro";
+import { type Estado, haz, usar, usarDe } from "@/nucleo";
+import { t } from "@/textos";
+import { alBuscador, BotonDibujo, Monitor, nombre, Senal, Titulo } from "./piezas";
+
+/** Por qué no sale nada al proyector, y qué hacer. */
+function problema(e: Estado): { titulo: string; ayuda: string; boton?: [string, () => void] } | null {
+  if (e.duplicadas && !e.presentando)
+    return { titulo: t("pantallas.duplicadas"), ayuda: t("proyector.duplicadas.ayuda"), boton: [t("pantallas.extender"), () => haz({ tipo: "extender" })] };
+  if (e.desconectado) return { titulo: t("proyector.se_corto"), ayuda: t("proyector.se_corto.ayuda") };
+  if (e.presentando) return null;
+  if (!e.hayProyector) return { titulo: t("monitor.sin_proyector"), ayuda: t("proyector.falta.ayuda") };
+  return { titulo: t("proyector.cerrado"), ayuda: t("proyector.cerrado.ayuda"), boton: [t("proyector.abrir"), () => haz({ tipo: "presentar" })] };
+}
+
+function EnVivo() {
+  const e = usar("estado");
+  const monitor = usar("monitor");
+  const fotograma = usar("fotograma");
+  const mal = problema(e);
+  const alAire = !!e.vivo && !e.negro && e.presentando;
+  // Tocar una palabra la marca; arrastrar marca hasta donde se suelta.
+  const desde = useRef<[number, number] | null>(null);
+  const marcable = alAire && monitor.tipo === "texto" && e.vivo?.cosa.clase === "biblia";
+  const donde = (ev: PointerEvent<HTMLDivElement>): [number, number] => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
+  };
+  return (
+    <>
+      <div className="flex h-6 items-center gap-3">
+        {alAire ? <Senal tipo="vivo" /> : <Senal tipo="nada">{t("estado.en_negro")}</Senal>}
+        <span className="flex-1 truncate text-tenue">{e.vivo && nombre(e.vivo.cosa)}</span>
+        {e.marcado && alAire && (
+          <Button variant="ghost" size="sm" className="-mr-2 h-7" onClick={() => haz({ tipo: "quitarMarca" })}><Eraser strokeWidth={1.75} />{t("resaltar.quitar")}</Button>
+        )}
+      </div>
+      <Monitor
+        aria-label={t("proyector.lo_que_ve")}
+        onPointerDown={(ev) => (desde.current = marcable ? donde(ev) : null)}
+        onPointerUp={(ev) => {
+          if (desde.current) haz({ tipo: "resaltarEn", desde: desde.current, hasta: donde(ev) });
+          desde.current = null;
+        }}
+        className={cn("mt-2.5", alAire && "border-vivo/60", mal && "border-aviso/60", marcable && "cursor-text")}
+      >
+        <div className={cn("absolute inset-0", !alAire && "opacity-25")}><CuadroDibujado cuadro={e.vivo ? monitor : null} fotograma={fotograma} /></div>
+        {mal && (
+          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-negro px-6 text-center">
+            <p className="font-semibold text-aviso">{mal.titulo}</p>
+            <p className="text-sm text-tinta">{mal.ayuda}</p>
+            {mal.boton && <Button variant="outline" size="sm" className="mt-2" onClick={mal.boton[1]}>{mal.boton[0]}</Button>}
+          </div>
+        )}
+        {!mal && e.vivo && e.negro && <p className="absolute inset-0 flex items-center justify-center font-semibold text-tinta">{t("estado.en_negro")}</p>}
+      </Monitor>
+      <Avance e={e} />
+      <div className="mt-1.5 grid grid-cols-3 gap-2">
+        <Pista texto={t("anterior")} tecla="↑"><Button variant="outline" disabled={!sePasa(e)} onClick={() => haz({ tipo: "paso", paso: -1 })}><ArrowUp />{t("anterior")}</Button></Pista>
+        <Pista texto={t("siguiente")} tecla="↓"><Button variant="outline" disabled={!sePasa(e)} onClick={() => haz({ tipo: "paso", paso: 1 })}><ArrowDown />{t("siguiente")}</Button></Pista>
+        <Pista texto={t(e.negro ? "negro.vuelve" : "negro.apaga")} tecla={e.negro ? "Shift F8" : "F8"}>
+          <Button variant="outline" disabled={!e.vivo} aria-pressed={e.negro} onClick={() => haz({ tipo: e.negro ? "volver" : "apagar" })}>
+            <EyeOff strokeWidth={1.75} />{t(e.negro ? "negro.volver" : "negro")}
+          </Button>
+        </Pista>
+      </div>
+    </>
+  );
+}
+
+/** Si lo que está en vivo tiene un antes y un después. */
+const sePasa = (e: Estado) => !!e.vivo && !e.negro && e.vivo.cuantas > 1;
+
+/** Por dónde va lo que está en vivo. Siempre ocupa lo mismo: nada se corre. */
+function Avance({ e }: { e: Estado }) {
+  const { video: v } = usar("tiempos");
+  const cuenta = usarFalta(v?.fin ?? null, v?.falta ?? null);
+  const caja = "mt-1.5 flex h-9 items-center gap-3 text-sm text-tenue";
+  if (!e.vivo) return <div className={caja}>{t("proyector.vacio")}</div>;
+  if (!v)
+    return (
+      <div className={caja}>
+        <span className="truncate">{e.negro ? t("negro.como_vuelve") : (e.vivo.lugar !== nombre(e.vivo.cosa) && e.vivo.lugar) || (e.vivo.cuantas > 1 && e.vivo.cosa.clase !== "biblia" ? t("punto.de", e.vivo.i + 1, e.vivo.cuantas) : t(`clase.${e.vivo.cosa.clase}`))}</span>
+      </div>
+    );
+  const esCuenta = e.vivo.cosa.clase === "cuenta";
+  const falta = esCuenta ? cuenta : v.total === null ? null : v.total - v.segundos;
+  return (
+    <div className={caja}>
+      <BotonDibujo
+        icono={v.corre ? Pause : Play} nombre={t(v.corre ? "tiempo.pausar" : v.termino ? "tiempo.de_nuevo" : "tiempo.seguir")} tecla="Ctrl Espacio"
+        disabled={e.negro} onClick={() => haz({ tipo: "pausa" })} className="-ml-1.5 text-blanco"
+      />
+      {esCuenta ? <span className="flex-1" /> : (
+        <Slider value={v.segundos} max={v.total ?? 0} disabled={!v.total} alMover={(segundos) => haz({ tipo: "ir", segundos })} alSoltar={alBuscador} aria-label={t("tiempo.punto")} className="flex-1" />
+      )}
+      <span className="shrink-0 text-right tabular-nums text-tinta">{falta !== null && t("tiempo.faltan", reloj(falta))}</span>
+      {!esCuenta && (
+        <>
+          <Volume2 className="ml-1 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          <Slider value={e.volumen} alMover={(volumen) => haz({ tipo: "volumen", volumen })} alSoltar={alBuscador} aria-label={t("volumen")} className="w-16 shrink-0" />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Listo() {
+  const listo = usar("estado").listo;
+  const sigue = usar("estado").sigue;
+  const porVoz = usarDe("estado", (e) => e.porVoz);
+  const previa = usar("previa");
+  const audio = listo?.cosa.clase === "audio" || (listo?.cosa.clase === "himno" && !previa);
+  return (
+    <div className="mt-auto border-t border-linea pt-4">
+      <div className="flex h-6 items-center gap-3">
+        <Senal tipo={listo ? "listo" : "nada"} />
+        {porVoz && listo && <span className="text-sm text-celeste">{t("voz.lo_oyo")}</span>}
+      </div>
+      <div className="mt-2.5 flex h-[clamp(104px,19vh,220px)] gap-4">
+        {listo ? (
+          <>
+            <Monitor className="h-full shrink-0 border-listo/60">
+              {previa ? <CuadroDibujado cuadro={previa} /> : <p className="absolute inset-0 flex items-center justify-center px-3 text-center text-sm text-tenue">{audio && t("audio.solo_suena")}</p>}
+            </Monitor>
+            <div className="flex-1">
+              <p className="line-clamp-3 font-semibold text-blanco"><Titulo cosa={listo.cosa} /></p>
+              <p className="mt-0.5 mb-2 line-clamp-2 text-sm text-tenue">{listo.lugar}</p>
+              {listo.cuantas > 1 && <span className="flex items-center gap-1.5 text-sm leading-tight text-tenue"><Kbd>Shift ↓</Kbd> {t("listo.otra")}</span>}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-linea2 px-5 text-center">
+            {sigue ? (
+              <>
+                <p className="line-clamp-2 text-tenue">{t("sigue")} <span className="text-blanco"><Titulo cosa={sigue} /></span></p>
+                <Button variant="outline" size="sm" onClick={() => haz({ tipo: "delPrograma", paso: 1 })}>{t("listo.dejar")} <Kbd>Ctrl ↓</Kbd></Button>
+              </>
+            ) : <p className="text-tenue">{t("listo.que_hacer")}</p>}
+          </div>
+        )}
+      </div>
+      <Button size="lg" className="mt-4 w-full" disabled={!listo} onClick={() => haz({ tipo: "mandar" })}>
+        {t(audio ? "mandar.musica" : "mandar")}
+        <Kbd className={listo ? "border-negro/30 bg-transparent text-negro" : "border-linea bg-transparent text-gris"}>Enter</Kbd>
+      </Button>
+    </div>
+  );
+}
+
+export function Proyector() {
+  return (
+    <aside className="flex flex-col overflow-y-auto border-l border-linea bg-caja p-4" aria-label={t("proyector")}>
+      <EnVivo />
+      <Listo />
+    </aside>
+  );
+}

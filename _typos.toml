@@ -75,8 +75,13 @@ informativo = "informativo"
 momentos = "momentos"
 proporcion = "proporcion"
 reproduccion = "reproduccion"
+divisiones = "divisiones"
+discreto = "discreto"
+falso = "falso"
 
 [default.extend-identifiers]
 # Abreviaturas de libros (Abdías, Nahúm).
 abd = "abd"
 NAM = "NAM"
+# El evento «seeked» de HTML.
+onSeeked = "onSeeked"

@@ -1,0 +1,94 @@
+// Abre la app de verdad en un Chrome: el servidor de `examples/navegador.rs`,
+// con una configuración vacía, y las dos ventanas como dos páginas.
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const RAIZ = path.join(__dirname, '../..');
+const PROGRAMA = path.join(process.env.CARGO_TARGET_DIR ?? path.join(RAIZ, 'target'), 'release/examples/navegador');
+let puertos = 4200 + (process.pid % 700) * 4;
+
+/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number}} o */
+async function abrir(o = {}) {
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
+  o.antes?.(carpeta);
+  // Sin esto es la primera vez, y sale la guía.
+  if (!o.guia && !fs.readdirSync(carpeta).length) fs.writeFileSync(path.join(carpeta, 'preferencias.txt'), '');
+  const puerto = puertos++;
+  const servidor = spawn(PROGRAMA, [puerto, path.join(__dirname, '../dist-navegador'), o.pantallas ?? 'dos'].map(String), {
+    env: { ...process.env, VERSEBEAM_CONFIG: carpeta }, stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  process.on('exit', () => servidor.kill());
+  await new Promise((si, no) => { servidor.stdout.once('data', si); servidor.once('exit', () => no(new Error('el servidor se cerró'))); });
+  const url = `http://127.0.0.1:${puerto}`;
+  // El mismo permiso que pide la app (casa.rs): un video suena sin un clic antes.
+  const navegador = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const [width, height] = o.tam ?? [1366, 768];
+  const contexto = await navegador.newContext({ viewport: { width, height }, deviceScaleFactor: o.escala ?? 1 });
+  // Una falla se sabe enseguida.
+  contexto.setDefaultTimeout(4000);
+  const errores = [];
+  const nueva = async (ruta, tam) => {
+    const p = await contexto.newPage();
+    if (tam) await p.setViewportSize(tam);
+    p.on('console', (m) => m.type() === 'error' && errores.push(`${ruta}: ${m.text()}`));
+    p.on('pageerror', (e) => errores.push(`${ruta}: ${e.message}`));
+    await p.goto(`${url}/${ruta}`, { waitUntil: 'domcontentloaded' });
+    return p;
+  };
+  const proyeccion = await nueva('proyeccion.html', { width: 960, height: 540 });
+  const panel = await nueva('index.html');
+  await panel.locator('[data-buscador]').waitFor();
+  const pedir = (ruta, cuerpo) => fetch(`${url}/${ruta}`, { method: 'POST', body: cuerpo === undefined ? '' : JSON.stringify(cuerpo) });
+  const casa = {
+    panel, proyeccion, errores, carpeta, url, nueva, navegador,
+    tecla: (...t) => t.reduce((a, x) => a.then(() => panel.keyboard.press(x)), Promise.resolve()),
+    escribir: (t) => panel.keyboard.type(t),
+    /** Lo que ve la iglesia: el texto del proyector, «negro» o el medio. */
+    ve: () => proyeccion.evaluate(() => {
+      const v = [...document.querySelectorAll('video')].find((x) => getComputedStyle(x).visibility !== 'hidden');
+      if (v) return `video ${v.paused ? 'quieto' : 'corre'}`;
+      if (document.querySelector('canvas')) return 'pdf';
+      // Los renglones, en el orden en que se leen.
+      const r = [...document.querySelectorAll('#raiz span')].map((s) => ({ t: s.textContent, ...s.getBoundingClientRect().toJSON() })).sort((a, b) => a.y - b.y || a.x - b.x);
+      const t = (r.length ? r.map((s) => s.t).join(' ') : document.getElementById('raiz').innerText).replace(/\s+/g, ' ').trim();
+      return t || (document.querySelector('img') ? 'imagen' : 'negro');
+    }),
+    /** Espera a que se vea eso. Devuelve si pasó. */
+    async llega(que, ms = 3000) {
+      const fin = Date.now() + ms;
+      for (;;) {
+        const v = await casa.ve();
+        if (typeof que === 'string' ? v === que : que.test(v)) return true;
+        if (Date.now() > fin) return false;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    },
+    pantallas: (como) => pedir(`prueba/pantallas/${como}`),
+    elegira: (...rutas) => pedir('prueba/elegir', rutas),
+    cerrarVentana: () => pedir('prueba/cerrar'),
+    hechos: () => fetch(`${url}/prueba/hechos`).then((r) => r.json()),
+    tardanzas: () => fetch(`${url}/prueba/tardanzas`).then((r) => r.json()),
+    espera: (ms) => new Promise((r) => setTimeout(r, ms)),
+    async cerrar() {
+      await navegador.close();
+      servidor.kill();
+      fs.rmSync(carpeta, { recursive: true, force: true });
+    },
+  };
+  return casa;
+}
+
+/** Junta las fallas y termina con error si hubo alguna. */
+function cuenta(nombre) {
+  let bien = 0;
+  const mal = [];
+  return {
+    ok(que, si, mas = '') { if (si) bien++; else { mal.push(que); console.log('MAL', nombre, '·', que, mas); } },
+    fin() { console.log(mal.length ? `${nombre}: ${mal.length} fallas de ${bien + mal.length}` : `${nombre}: ${bien} en verde`); return mal.length; },
+  };
+}
+
+module.exports = { abrir, cuenta };

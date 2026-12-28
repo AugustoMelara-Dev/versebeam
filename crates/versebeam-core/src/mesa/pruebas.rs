@@ -524,3 +524,27 @@ fn la_version_nueva_no_se_ofrece_con_algo_puesto() {
     m.hacer(Accion::Apagar);
     assert_eq!(m.novedad(), None);
 }
+
+#[test]
+fn un_aviso_se_va_solo_y_un_problema_se_queda() {
+    let mut m = mesa();
+    let pasan = |m: &mut Mesa, ms: u64| (0..ms / 500).for_each(|_| m.tic(m.ahora() + 500));
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert!(!aviso(&m).is_empty());
+    pasan(&mut m, 8_000);
+    assert!(!aviso(&m).is_empty(), "da tiempo a leerlo y a deshacer");
+    // Otro aviso empieza su propia cuenta.
+    escribir(&mut m, "sal231");
+    m.hacer(Accion::Agregar { seccion: None });
+    pasan(&mut m, 5_000);
+    assert!(aviso(&m).contains("Salmos 23:1"), "{}", aviso(&m));
+    pasan(&mut m, 6_000);
+    assert_eq!(aviso(&m), "");
+
+    escribir(&mut m, "zzzz");
+    enter(&mut m);
+    assert!(m.aviso().unwrap().problema);
+    pasan(&mut m, 60_000);
+    assert!(!aviso(&m).is_empty(), "un problema espera a que alguien lo vea");
+}

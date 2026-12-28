@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use versebeam_app::central::{Casa, Central};
-use versebeam_app::culto::{Culto, Medida, Orden, Para, Salida, Tarea};
+use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para, Salida, Tarea};
 use versebeam_core::estado::{Pantalla, Pantallas};
 use versebeam_core::mesa::Accion;
 use versebeam_sistema::oido;
@@ -126,9 +126,9 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
                 }
             }
         }
-        ["ordenar", n] => match serde_json::from_str::<Orden>(&texto) {
+        ["ordenar", n, v] => match serde_json::from_str::<Orden>(&texto) {
             Ok(o) => {
-                let n = n.parse().unwrap_or(0);
+                let n = Escritura(n.parse().unwrap_or(0), v.parse().unwrap_or(0));
                 central.con(move |c| c.ordenar(o, n));
                 contestar(&mut c, 200, "text/plain", "", b"");
             }

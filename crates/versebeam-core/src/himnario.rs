@@ -152,7 +152,7 @@ fn leer(n: u16, nombre: &str, bytes: &[u8]) -> Result<(String, Cancion), String>
     }
     let c = Cancion::de_archivo(&titulo, texto)?;
     let nombre = c.titulo().to_owned();
-    Ok((nombre.clone(), Cancion::new(&format!("{n}. {nombre}"), c.autor(), c.letra(), true)?))
+    Ok((nombre.clone(), Cancion::new(&format!("{n}. {nombre}"), c.autor(), c.letra(), true)?.con_el_coro()))
 }
 
 /// Tildes rotas: «oraciÃ³n» es «oración» leída con el alfabeto equivocado.
@@ -193,6 +193,26 @@ mod pruebas {
         assert!(!i.sin_letra.contains(&331) && i.sin_letra.contains(&2));
         assert_eq!(h.himno(331).unwrap().musica().unwrap().ruta, "331.mp3");
         assert_eq!(h.himno(331).unwrap().letra.as_ref().unwrap().estrofas().len(), 2);
+    }
+
+    #[test]
+    fn el_coro_vuelve_despues_de_cada_estrofa() {
+        let partes = |letra: &str| {
+            let (h, i) = Himnario::de_archivos(vec![txt("9 Uno", letra.as_bytes())]);
+            assert!(i.rotas.is_empty(), "{:?}", i.rotas);
+            let c = h.himno(9).unwrap().letra.clone().unwrap();
+            c.estrofas().iter().map(|e| e.renglones.join("/")).collect::<Vec<_>>().join(" | ")
+        };
+        for coro in ["Coro\n", "CORO:\n", "[Estribillo]\n"] {
+            assert_eq!(partes(&format!("a\nb\n\n{coro}gloria\n\nc\n\nd")), "a/b | gloria | c | gloria | d | gloria");
+        }
+        assert_eq!(partes("1. a\n\nCoro\ngloria\n\n2. c"), partes("1. a\n\nCoro\ngloria\n\n2. c\n\nCoro"));
+        assert_eq!(partes("a\n\nCoro\ngloria\n\nc\n\nAmén."), "a | gloria | c | gloria | Amén.");
+        // Ya está dicho dónde va, o no hay nada después: queda igual.
+        assert_eq!(partes("a\n\nCoro\ngloria\n\nc\n\nCoro\n\nd"), "a | gloria | c | gloria | d");
+        assert_eq!(partes("a\n\nc\n\nCoro\ngloria"), "a | c | gloria");
+        assert_eq!(partes("a\n\nCoro\ngloria\n\nPuente\nx\n\nc"), "a | gloria | x | c");
+        assert_eq!(partes("a\n\nb"), "a | b");
     }
 
     /// Los archivos viejos traen las tildes de mil maneras.

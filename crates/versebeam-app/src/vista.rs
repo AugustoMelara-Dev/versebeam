@@ -561,6 +561,8 @@ pub struct EstadoVista {
     ultimo: Option<u32>,
     seccion: usize,
     pregunta: Option<Pregunta>,
+    /// Hay un formulario abierto. Cuando lo escrito se guarda, pasa a falso.
+    formulario: bool,
     aviso: Option<AvisoVista>,
     fondo: &'static str,
     tiene_propio: bool,
@@ -607,6 +609,7 @@ impl EstadoVista {
             ultimo: m.ultimo(),
             seccion: m.seccion_actual(),
             pregunta: m.pregunta(),
+            formulario: m.con_formulario(),
             aviso: m.aviso().map(Into::into),
             fondo: m.fondo().clave(),
             tiene_propio: e.propio.is_some(),
@@ -762,6 +765,7 @@ struct PantallaVista {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AjustesVista {
+    idioma: &'static str,
     abiertos: bool,
     falta_iglesia: bool,
     nombre: String,
@@ -805,6 +809,7 @@ impl AjustesVista {
         });
         let destino = e.destino().map(|p| p.id);
         Self {
+            idioma: versebeam_core::textos::actual(),
             abiertos: a.abiertos,
             falta_iglesia: a.falta_iglesia,
             nombre: i.nombre,

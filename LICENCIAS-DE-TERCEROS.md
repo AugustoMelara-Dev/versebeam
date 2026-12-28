@@ -33,6 +33,10 @@ El programa usa unas 320 bibliotecas (las de `Cargo.lock` que entran en el `.exe
 
 Las principales: iced (MIT), cosmic-text (MIT o Apache-2.0), tiny-skia (BSD-3-Clause), resvg (Apache-2.0 o MIT), velopack (MIT), rfd (MIT), windows-rs (MIT o Apache-2.0), image y png (MIT o Apache-2.0).
 
+## Bibliotecas de las páginas (la interfaz nueva)
+
+React, Tailwind CSS, Radix UI, shadcn/ui y `cn` (MIT), class-variance-authority (Apache-2.0), Tauri (MIT o Apache-2.0), Lucide (ISC) y [PDF.js](https://mozilla.github.io/pdf.js/) de Mozilla (Apache-2.0), que lleva las fuentes estándar de Foxit (BSD-3-Clause) y Liberation (OFL 1.1), los mapas de caracteres de Adobe (BSD-3-Clause) y decodificadores de imagen en WebAssembly. Sus licencias se copian junto a esos archivos, en la carpeta `pdf/`.
+
 ## El propio Versebeam
 
 Licencia MIT: ver `LICENSE`.

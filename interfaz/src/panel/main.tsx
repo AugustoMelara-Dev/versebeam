@@ -1,117 +1,152 @@
-// El panel mínimo del esqueleto: buscar, ver el capítulo y mandar con el
-// núcleo de verdad. Lo reemplaza el diseño que elija el dueño.
-import { EyeOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+// El panel del operador. Tres zonas fijas: el programa, lo que se lee y lo que
+// ve la iglesia. No decide nada: dibuja lo que manda Rust y le cuenta qué se tocó.
 import { cn } from "cn";
+import { AArrowDown, AArrowUp, ChevronDown, History, Library, Menu as Rayas, Music2, Settings, Church, Keyboard, MonitorUp } from "lucide-react";
+import { useEffect } from "react";
+import { createRoot } from "react-dom/client";
 import "@/estilo.css";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { CuadroDibujado } from "@/cuadro";
-import { type Accion, hacer, pedirVista, type Vista } from "@/nucleo";
+import { Eleccion, Menu, Opcion, Raya, Titulo as Rotulo } from "@/components/ui/menu";
+import { Pistas } from "@/components/ui/tooltip";
+import { alCambiar, conectar, haz, leer, medir, usar, usarDe } from "@/nucleo";
+import icono from "@/pieza/icono.svg";
+import { elegirIdioma, t } from "@/textos";
+import { Ajustes } from "./ajustes";
+import { Buscador } from "./buscador";
+import { abrir } from "./dialogos";
+import { Cuadros } from "./formularios";
+import { Guia } from "./guia";
+import { Musica } from "./musica";
+import { Pagina } from "./pagina";
+import { BotonDibujo, hoy, Titulo } from "./piezas";
+import { Programa } from "./programa";
+import { Proyector } from "./proyector";
+import { escucharTeclado } from "./teclado";
 
-const TECLAS: Record<string, Accion> = {
-  Enter: { tipo: "enter" }, Escape: { tipo: "escape" }, F5: { tipo: "presentar" },
-  ArrowDown: { tipo: "siguiente" }, ArrowUp: { tipo: "anterior" },
-};
-
-function Panel() {
-  const [v, poner] = useState<Vista | null>(null);
-  const [consulta, escribir] = useState("");
-  const campo = useRef<HTMLInputElement>(null);
-  // Cada pedido espera al anterior: las teclas llegan a Rust en orden. El
-  // buscador toma lo que dice Rust solo si no se escribió nada más después.
-  const cola = useRef<Promise<unknown>>(Promise.resolve());
-  const ultimo = useRef(0);
-  const pedir = (f: () => Promise<Vista>) => {
-    const turno = ++ultimo.current;
-    cola.current = cola.current.then(f).then((n) => {
-      poner(n);
-      if (turno === ultimo.current) escribir(n.consulta);
-    });
-  };
-  const haz = (a: Accion) => pedir(() => hacer(a));
-
-  useEffect(() => {
-    pedir(pedirVista);
-    const tecla = (ev: KeyboardEvent) => {
-      const a = ev.key === "Tab" ? ({ tipo: "marcar", paso: ev.shiftKey ? -1 : 1 } as const) : TECLAS[ev.key];
-      if (!a) return void campo.current?.focus();
-      ev.preventDefault();
-      if (!ev.repeat || a.tipo === "marcar") haz(a);
-    };
-    addEventListener("keydown", tecla);
-    return () => removeEventListener("keydown", tecla);
-  }, []);
-
-  // El versículo elegido o en vivo siempre se ve en la página.
-  const aLaVista = v?.elegidos?.[0] ?? v?.versiculoVivo;
-  useEffect(() => {
-    document.getElementById(`v${aLaVista}`)?.scrollIntoView({ block: "center" });
-  }, [v?.capitulo, aLaVista]);
-
-  if (!v) return null;
-  const enVivo = v.vivo.tipo !== "negro";
+function MenuGeneral() {
+  const presentando = usarDe("estado", (e) => e.presentando);
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)_420px] grid-rows-[minmax(0,1fr)] overflow-hidden">
-      <main className="flex min-h-0 flex-col">
-        <input
-          ref={campo} autoFocus value={consulta} aria-label="Buscar en la Biblia" placeholder="jn316, sal 23, no se turbe" spellCheck={false}
-          onChange={(ev) => { escribir(ev.target.value); haz({ tipo: "escribir", texto: ev.target.value }); }}
-          className="m-5 mb-3 h-[42px] rounded-xl border border-linea2 bg-negro px-3.5 font-mono text-blanco outline-none placeholder:text-gris focus:border-celeste"
-        />
-        {v.hallados.length ? (
-          <div className="flex-1 overflow-y-auto px-5">
-            {v.hallados.map((h, i) => (
-              <div key={h.cita} onClick={() => haz({ tipo: "elegirOpcion", cual: i })}
-                className={cn("flex h-11 items-center gap-3 rounded-lg border border-transparent px-3 hover:bg-caja2", i === v.marcado && "border-celeste/60 bg-caja2")}>
-                <b className="shrink-0 font-semibold text-blanco">{h.cita}</b><span className="truncate font-serif text-tenue">{h.texto}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto px-5 pb-5">
-            <h1 className="px-3 py-2 font-serif text-[27px] text-blanco">{v.capitulo}</h1>
-            {v.versiculos.map((t, i) => {
-              const n = i + 1;
-              const vivo = v.versiculoVivo === n;
-              const listo = v.elegidos && n >= v.elegidos[0] && n <= v.elegidos[1];
-              return (
-                <div key={n} id={`v${n}`} onClick={(ev) => haz({ tipo: "clic", versiculo: n, extender: ev.shiftKey })}
-                  className={cn("flex gap-4 rounded-lg px-3 py-[7px] hover:bg-caja2", (vivo || listo) && "bg-caja2")}>
-                  <span className={cn("w-6 shrink-0 pt-[3px] text-right text-[13px] text-tenue", listo && "text-listo", vivo && "text-vivo")}>{n}</span>
-                  <span className="flex-1 font-serif text-[17.5px] leading-[1.45]">{t}</span>
-                  {(vivo || listo) && <span className={cn("pt-[3px] text-[13px] font-semibold", vivo ? "text-vivo" : "text-listo")}>{vivo ? "En vivo" : "Listo"}</span>}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
-      <aside className="flex flex-col gap-3 border-l border-linea bg-caja p-4">
-        <p className={cn("text-sm font-semibold", enVivo ? "text-vivo" : "text-tenue")}>
-          {enVivo ? `En vivo: ${v.citaViva ?? ""}` : v.presentando ? "En negro" : "Sin presentar"}
-        </p>
-        <div className="relative aspect-video overflow-hidden rounded-lg border border-linea"><CuadroDibujado cuadro={v.vivo} /></div>
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" disabled={!v.presentando && !v.hayProyector} onClick={() => haz({ tipo: "presentar" })}>{v.presentando ? "Terminar" : "Presentar"} <Kbd>F5</Kbd></Button>
-          <Button variant="outline" className="flex-1" disabled={!v.presentando} onClick={() => haz({ tipo: "negro" })}><EyeOff />Negro</Button>
-        </div>
-        {!v.hayProyector && <p className="text-sm text-aviso">No hay proyector conectado: la iglesia no ve nada.</p>}
-        {v.pregunta && (
-          <div className="flex items-center gap-2 text-sm"><span className="flex-1">¿Terminar? Hay algo en vivo.</span>
-            <Button size="sm" variant="outline" onClick={() => haz({ tipo: "cancelar" })}>No</Button>
-            <Button size="sm" variant="outline" onClick={() => haz({ tipo: "confirmar" })}>Terminar</Button></div>
-        )}
-        {v.aviso && (v.hayProyector || !v.listo) && <p role="status" className="text-sm text-aviso">{v.aviso}</p>}
-        <div className="mt-auto">
-          <p className={cn("text-sm font-semibold", v.listo ? "text-listo" : "text-tenue")}>{v.listo ? `Listo: ${v.listo[0]}` : "Nada listo"}</p>
-          {v.listo && <div className="relative mt-2 aspect-video w-52 overflow-hidden rounded-lg border border-linea"><CuadroDibujado cuadro={v.listo[1]} /></div>}
-          <Button size="lg" className="mt-3 w-full" disabled={!v.listo || !v.hayProyector} onClick={() => haz({ tipo: "enter" })}>Mandar al proyector</Button>
-        </div>
-      </aside>
-    </div>
+    <Menu align="end" boton={<Button variant="ghost" size="icon-sm" aria-label={t("menu")}><Rayas strokeWidth={1.75} /></Button>}>
+      <Opcion icono={Music2} tecla="F7" onSelect={() => haz({ tipo: "verCanciones" })}>{t("canciones")}</Opcion>
+      <Opcion icono={Church} tecla="F6" onSelect={() => haz({ tipo: "prepararPortada" })}>{t("portada.preparar")}</Opcion>
+      <Opcion icono={MonitorUp} tecla="F5" onSelect={() => haz({ tipo: "presentar" })}>{t(presentando ? "proyector.cerrar" : "proyector.abrir")}</Opcion>
+      <Raya />
+      <Opcion icono={Settings} onSelect={() => haz({ tipo: "verAjustes", si: true })}>{t("ajustes")}</Opcion>
+      <Opcion icono={Keyboard} tecla="F1" onSelect={() => abrir({ que: "teclas" })}>{t("teclas")}</Opcion>
+    </Menu>
   );
 }
 
-createRoot(document.getElementById("raiz")!).render(<Panel />);
+const MUESTRA = { lamina: "bg-[linear-gradient(90deg,#05090d_55%,#8a8a86_55%)]", oscuro: "bg-[#05090d]", claro: "bg-white", propio: "" };
+
+/** Cómo sale lo próximo que se mande. Lo que está en vivo no cambia. */
+function Aspecto() {
+  const fondo = usarDe("estado", (e) => e.fondo);
+  const propio = usarDe("estado", (e) => e.tienePropio);
+  const segunda = usarDe("estado", (e) => e.segunda);
+  const doble = usarDe("estado", (e) => e.doble);
+  const color = usarDe("ajustes", (a) => a.color);
+  const cuadro = (f: keyof typeof MUESTRA) => (
+    <i className={cn("h-4 w-6 shrink-0 rounded-[3px] border border-linea2", MUESTRA[f])} style={f === "propio" ? { background: color ?? "#3f3f46" } : undefined} />
+  );
+  return (
+    <>
+      <BotonDibujo icono={AArrowDown} nombre={t("letra.menos")} tecla="Ctrl −" onClick={() => haz({ tipo: "letra", paso: -1 })} />
+      <BotonDibujo icono={AArrowUp} nombre={t("letra.mas")} tecla="Ctrl +" onClick={() => haz({ tipo: "letra", paso: 1 })} />
+      <span className="flex-1" />
+      <Menu align="end" boton={
+        <Button variant="ghost" size="sm" aria-label={`${t("fondo")}: ${t(`fondo.${fondo}`)}`}>{cuadro(fondo)}{t(`fondo.${fondo}`)}<ChevronDown strokeWidth={1.75} /></Button>
+      }>
+        <Rotulo>{t("fondo.de_lo_proximo")}</Rotulo>
+        {(["lamina", "oscuro", "claro", ...(propio ? (["propio"] as const) : [])] as const).map((f) => (
+          <Eleccion key={f} si={fondo === f} muestra={cuadro(f)} onSelect={() => haz({ tipo: "elegirFondo", fondo: f })}>{t(`fondo.${f}`)}</Eleccion>
+        ))}
+        {segunda && (
+          <>
+            <Raya />
+            <Eleccion si={doble} muestra={<Library className="size-4" strokeWidth={1.75} />} onSelect={() => haz({ tipo: "doble" })}>{t("segunda.con_las_dos", segunda)}</Eleccion>
+          </>
+        )}
+      </Menu>
+    </>
+  );
+}
+
+/** Los últimos que salieron, para volver a uno. */
+function Mostrados() {
+  const mostrados = usar("mostrados");
+  if (!mostrados.length) return null;
+  return (
+    <Menu align="start" side="top" boton={<Button variant="ghost" size="sm" className="-ml-2.5"><History strokeWidth={1.75} />{t("lista.mostrados")}</Button>}>
+      {mostrados.slice(0, 12).map((c, i) => (
+        <Opcion key={i} tecla={i === 0 ? "Ctrl H" : undefined} onSelect={() => haz({ tipo: "prepararMostrado", cual: i })}><Titulo cosa={c} /></Opcion>
+      ))}
+    </Menu>
+  );
+}
+
+function Pie() {
+  const aviso = usar("estado").aviso;
+  const va = usarDe("voz", (v) => (v.como === "bajando" ? v.va : null));
+  const suena = usarDe("tiempos", (x) => !!x.musica);
+  return (
+    <footer className="flex h-11 shrink-0 items-center gap-5 border-t border-linea px-5 text-sm text-tenue">
+      {aviso ? (
+        <div role={aviso.problema ? "alert" : "status"} className={cn("flex flex-1 items-center gap-3", aviso.problema ? "text-aviso" : "text-tinta")}>
+          <span className="line-clamp-2 leading-[1.25]">{aviso.texto}</span>
+          {aviso.deshace && <Button variant="outline" size="sm" className="h-7" onClick={() => haz({ tipo: "deshacer" })}>{t("deshacer")} <Kbd>Ctrl Z</Kbd></Button>}
+        </div>
+      ) : va !== null ? (
+        <span className="flex-1 tabular-nums text-tinta">{t("voz.bajando", va)}</span>
+      ) : (
+        <>
+          <Mostrados />
+          <span className="hidden items-center gap-2 min-[1500px]:flex"><Kbd>Ctrl ↓</Kbd> {t("pie.lo_que_sigue")}</span>
+          {/* La música necesita el lugar más que las teclas. */}
+          <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>Ctrl L</Kbd> {t("pie.al_programa")}</span>
+          <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>Esc</Kbd> {t("pie.negro")}</span>
+          <span className="flex-1" />
+        </>
+      )}
+      <Musica />
+    </footer>
+  );
+}
+
+function Panel() {
+  // Recién con el panel dibujado se puede decir que abrió.
+  useEffect(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => medir({ tipo: "pintado", cuadro: 0 })));
+  }, []);
+  return (
+    <Pistas>
+      <div className="grid h-full grid-cols-[272px_minmax(0,1fr)_clamp(392px,31vw,600px)] grid-rows-[60px_minmax(0,1fr)]">
+        <div className="flex items-center gap-3 border-r border-b border-linea bg-caja pr-3 pl-4">
+          <img src={icono} alt="Versebeam" className="size-7" />
+          <span className="flex-1 truncate font-semibold text-blanco">{hoy()}</span>
+          <MenuGeneral />
+        </div>
+        <div className="flex items-center border-b border-linea px-5"><Buscador /></div>
+        <div className="flex items-center border-b border-l border-linea bg-caja px-3"><Aspecto /></div>
+        <Programa />
+        <main className="flex flex-col"><Pagina /><Pie /></main>
+        <Proyector />
+      </div>
+      <Cuadros />
+      <Ajustes />
+      <Guia />
+    </Pistas>
+  );
+}
+
+conectar(
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "fotograma"],
+  () => {
+    const idioma = () => elegirIdioma(leer("ajustes").idioma);
+    idioma();
+    alCambiar("ajustes", idioma);
+    escucharTeclado();
+    createRoot(document.getElementById("raiz")!).render(<Panel />);
+  },
+);

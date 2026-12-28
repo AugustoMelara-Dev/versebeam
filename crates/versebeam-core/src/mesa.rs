@@ -32,6 +32,9 @@ const MS_ENTER_REPETIDO: u64 = 500;
 const MS_PARA_MIRAR: u64 = 600;
 /// Lo que puede durar una frase dicha de corrido.
 const MS_MISMA_FRASE: u64 = 15_000;
+/// Un aviso de que algo salió bien se va solo. Un problema se queda hasta que
+/// se haga otra cosa.
+const MS_AVISO: u64 = 9_000;
 const MAX_CONSULTA: usize = 120;
 const MAX_HISTORIA: usize = 50;
 const MAX_MOSTRADOS: usize = 40;
@@ -347,6 +350,8 @@ pub struct Mesa {
     /// El fondo de lo próximo que se mande.
     fondo: Fondo,
     aviso: Option<Aviso>,
+    /// El que está a la vista, y desde cuándo.
+    aviso_visto: Option<(Aviso, u64)>,
     pregunta: Option<Pregunta>,
     formulario: bool,
     /// El operador cerró la proyección: no se abre sola.
@@ -393,6 +398,7 @@ impl Mesa {
             ultimo: None,
             mostrados: Vec::new(),
             aviso: None,
+            aviso_visto: None,
             pregunta: None,
             formulario: false,
             suelta: false,
@@ -544,6 +550,18 @@ impl Mesa {
         self.e.medidor().portada(nombre, w, h, fondo.lamina(), con_logo)
     }
 
+    /// Marca en vivo de la palabra que está en un punto a la que está en otro
+    /// (de 0 a 1 en cada sentido). Fuera del texto no marca nada.
+    pub fn resaltar_en(&mut self, desde: (f32, f32), hasta: (f32, f32)) {
+        if self.e.negro() {
+            return;
+        }
+        let palabras = [desde, hasta].map(|(x, y)| self.e.palabra_en(x, y));
+        if let [Some(a), Some(b)] = palabras {
+            self.hacer(Accion::Resaltar { desde: a.min(b), hasta: a.max(b) });
+        }
+    }
+
     /// Juan 3:16 con el fondo y la letra elegidos: la muestra de Ajustes.
     pub fn muestra(&mut self) -> Option<Diapositiva> {
         self.e.como_pasaje(Pasaje::versiculo(crate::estado::JUAN, 3, 16), self.fondo)
@@ -578,6 +596,14 @@ impl Mesa {
     pub fn tic(&mut self, ahora: u64) {
         self.ahora = self.ahora.max(ahora);
         self.e.actualizar(Mensaje::Tic(self.ahora));
+        match (&self.aviso, &mut self.aviso_visto) {
+            (Some(a), Some((visto, desde))) if visto == a => {
+                if !a.problema && self.ahora > *desde + MS_AVISO {
+                    self.aviso = None;
+                }
+            }
+            (a, visto) => *visto = a.clone().map(|a| (a, self.ahora)),
+        }
     }
 
     pub fn poner_medianoche(&mut self, medianoche: i64) {
@@ -737,6 +763,15 @@ impl Mesa {
         self.aviso = Some(Aviso { texto: texto.into(), deshace: false, problema: true });
     }
 
+    /// Lo que se estaba escribiendo en un formulario ya se guardó: se cierra.
+    pub fn listo_el_formulario(&mut self) {
+        self.formulario = false;
+    }
+
+    pub fn con_formulario(&self) -> bool {
+        self.formulario
+    }
+
     pub fn callar(&mut self) {
         self.aviso = None;
     }
@@ -867,11 +902,13 @@ impl Mesa {
             }
             Accion::AgregarAviso { seccion, titulo, texto } => {
                 if let Some(c) = self.armar_aviso(&titulo, &texto) {
+                    self.formulario = false;
                     self.agregar(vec![c], Some(seccion));
                 }
             }
             Accion::AgregarCuenta { seccion, titulo, minutos, hora } => {
                 if let Some(c) = armar_cuenta(&titulo, minutos, hora) {
+                    self.formulario = false;
                     self.agregar(vec![c], Some(seccion));
                 }
             }
@@ -883,6 +920,7 @@ impl Mesa {
                 if hay.is_empty() {
                     self.avisar_problema(t("lista.sin_citas"));
                 } else {
+                    self.formulario = false;
                     self.agregar(hay, seccion);
                 }
             }
@@ -911,9 +949,11 @@ impl Mesa {
                 habia
             }),
             Accion::NombrarSeccion { seccion, nombre, hora } => {
+                self.formulario = false;
                 self.cambiar_programa(t("programa.seccion_cambiada").into(), |p| p.nombrar(seccion, &nombre, &hora));
             }
             Accion::AgregarSeccion { nombre } => {
+                self.formulario = false;
                 self.cambiar_programa(tf("programa.seccion_nueva", &[&nombre.trim()]), |p| p.agregar_seccion(&nombre));
             }
             Accion::QuitarSeccion { seccion } => {
@@ -945,7 +985,11 @@ impl Mesa {
                 self.guardar_cancion(antes, &titulo, &autor, &letra, pie);
             }
             Accion::BorrarCancion { titulo } => self.borrar_cancion(&titulo),
-            Accion::Formulario { abierto } => self.formulario = abierto,
+            Accion::Formulario { abierto } => {
+                self.formulario = abierto;
+                // Un problema viejo no se muestra como si fuera de lo que se escribe.
+                self.aviso = None;
+            }
 
             Accion::OtroFondo => self.fondo = self.fondo.siguiente(self.e.propio),
             Accion::ElegirFondo { fondo } => {
@@ -1457,6 +1501,7 @@ impl Mesa {
             _ => None,
         };
         let Some(nueva) = nueva else { return };
+        self.formulario = false;
         // Lo listo de esa fila cambia con ella; lo que está en vivo, no.
         if let Some(l) = self.listo.as_mut().filter(|l| l.fila == Some(id)) {
             l.cosa = nueva.clone();

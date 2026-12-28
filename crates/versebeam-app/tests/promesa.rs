@@ -7,7 +7,7 @@ mod comun;
 
 use comun::Azar;
 use std::sync::Arc;
-use versebeam_app::culto::{Culto, Medida, Orden, Para};
+use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para};
 use versebeam_core::Biblia;
 use versebeam_core::estado::{Pantalla, Pantallas};
 use versebeam_core::programa::{Clase, Medio};
@@ -53,7 +53,11 @@ impl Paginas {
 
     fn pedir(&mut self, json: &str) -> &serde_json::Value {
         let o: Orden = serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"));
-        self.culto.ordenar(o, 0);
+        self.con_escritura(o, Escritura(0, u64::MAX))
+    }
+
+    fn con_escritura(&mut self, o: Orden, e: Escritura) -> &serde_json::Value {
+        self.culto.ordenar(o, e);
         self.recibir();
         &self.proyectado
     }
@@ -85,6 +89,36 @@ fn solo_enter_llega_a_la_proyeccion() {
 }
 
 /// Los renglones van en partes del ancho y con las palabras enteras.
+#[test]
+fn lo_que_se_escribe_de_apuro_no_se_pega_a_lo_que_ya_se_borro() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let orden = |p: &mut Paginas, json: &str, vistos| {
+        p.con_escritura(serde_json::from_str(json).unwrap(), Escritura(0, vistos));
+        p.panel["busca"][1]["consulta"].as_str().unwrap().to_owned()
+    };
+    let escribir =
+        |p: &mut Paginas, campo: &str, vistos| orden(p, &format!(r#"{{"tipo":"escribir","texto":"{campo}"}}"#), vistos);
+    assert_eq!(escribir(&mut p, "jn316", 0), "jn316");
+    assert_eq!(orden(&mut p, r#"{"tipo":"enter"}"#, 0), "", "mandarlo borra el buscador");
+    // La página todavía no se enteró: las letras llegan detrás de lo viejo.
+    assert_eq!(escribir(&mut p, "jn316s", 0), "s");
+    assert_eq!(escribir(&mut p, "jn316sal231", 0), "sal231");
+    assert!(
+        p.con_escritura(serde_json::from_str(r#"{"tipo":"enter"}"#).unwrap(), Escritura(0, 0))
+            .to_string()
+            .contains("Salmo")
+    );
+    assert_eq!(escribir(&mut p, "jn316sal231gn", 0), "gn", "dos veces seguidas");
+    // Ya lo vio: el campo dice «gn» y sigue desde ahí.
+    let vistos = p.panel["busca"][2].as_u64().unwrap();
+    assert_eq!(escribir(&mut p, "gn1", vistos), "gn1");
+    assert_eq!(orden(&mut p, r#"{"tipo":"escape"}"#, vistos), "");
+    assert_eq!(escribir(&mut p, "gn1gn12", vistos), "gn12");
+    // Y lo mismo escrito dos veces a propósito no se pierde.
+    let vistos = p.panel["busca"][2].as_u64().unwrap();
+    assert_eq!(escribir(&mut p, "gn12", vistos), "gn12");
+}
+
 #[test]
 fn el_cuadro_lleva_los_renglones_medidos() {
     let mut p = Paginas::new(&biblia(), 2);
@@ -170,13 +204,20 @@ fn visto(v: &serde_json::Value) -> serde_json::Value {
         return "negro".into();
     }
     let mut v = v.clone();
+    // Marcar una frase se pide tocando el monitor en vivo: el texto es el mismo.
+    if let Some(r) = v["renglones"].as_array() {
+        let todo: Vec<&str> = r.iter().filter(|r| r["peso"] == 400).filter_map(|r| r["texto"].as_str()).collect();
+        let mut letras: Vec<char> = todo.concat().chars().filter(|c| !c.is_whitespace()).collect();
+        letras.sort_unstable();
+        v["renglones"] = letras.into_iter().collect::<String>().into();
+    }
     for c in ["corre", "volumen", "saltos", "desde", "fin", "falta"] {
         v[c] = serde_json::Value::Null;
     }
     v
 }
 
-const ORDENES: [&str; 46] = [
+const ORDENES: [&str; 47] = [
     r#"{"tipo":"escribir","texto":"jn316"}"#,
     r#"{"tipo":"escribir","texto":"sal 23"}"#,
     r#"{"tipo":"escribir","texto":"video"}"#,
@@ -214,6 +255,7 @@ const ORDENES: [&str; 46] = [
     r#"{"tipo":"practicar","accion":{"tipo":"enter"}}"#,
     r#"{"tipo":"practicar","accion":{"tipo":"paso","paso":1}}"#,
     r#"{"tipo":"cerrarGuia"}"#,
+    r#"{"tipo":"resaltarEn","desde":[0.2,0.4],"hasta":[0.4,0.5]}"#,
     r#"{"tipo":"microfono"}"#,
     r#"{"tipo":"actualizar"}"#,
     r#"{"tipo":"exportar"}"#,

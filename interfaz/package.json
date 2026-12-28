@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "navegador": "tsc --noEmit && vite build --mode navegador",
     "propuestas": "vite build --mode propuestas",
     "probar-propuestas": "node pruebas/propuestas-uso.cjs && node pruebas/propuestas-fallas.cjs",
+    "probar": "pnpm navegador && node pruebas/todas.cjs",
     "tipos": "tsc --noEmit"
   },
   "dependencies": {
@@ -15,6 +17,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.96.0",
+    "pdfjs-dist": "^6.5.438",
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

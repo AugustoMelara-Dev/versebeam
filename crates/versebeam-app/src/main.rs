@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, State, UriSchemeResponder, WebviewWindow};
 use versebeam_app::central::Central;
-use versebeam_app::culto::{Culto, Medida, Orden, Para};
+use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para, Que};
 use versebeam_core::mesa::Accion;
 use versebeam_sistema::{archivos, arranque, ventanas, versiones};
 
@@ -23,7 +23,7 @@ const AYUDA: &str = "Versebeam: proyecta el culto entero.
 
 /// Solo el panel manda: la página de la proyección no puede pedir nada.
 #[tauri::command]
-fn ordenar(window: WebviewWindow, central: State<'_, Arc<Central>>, orden: Orden, escritura: u64) {
+fn ordenar(window: WebviewWindow, central: State<'_, Arc<Central>>, orden: Orden, escritura: Escritura) {
     if window.label() == PANEL {
         central.con(move |c| c.ordenar(orden, escritura));
     }
@@ -108,6 +108,13 @@ fn correr() -> tauri::Result<()> {
                 api.prevent_close();
                 if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PANEL) {
                     c.con(|c| c.de_la_mesa(Accion::Cerrar));
+                }
+            }
+            // Archivos soltados desde una carpeta: van al programa.
+            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) if w.label() == PANEL => {
+                if let Some(c) = w.app_handle().try_state::<Arc<Central>>() {
+                    let paths = paths.clone();
+                    c.con(move |c| c.elegido(Que::Archivos(None), paths));
                 }
             }
             // Si algo cerró una de las dos, no queda la otra huérfana.

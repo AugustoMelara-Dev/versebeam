@@ -113,6 +113,24 @@ fn tipos_de_la_interfaz(raiz: &Path) -> Result<(), String> {
     correr(raiz, "node", &[tsc, "--noEmit", "--project", "interfaz"])
 }
 
+/// La app nueva usada entera en un Chrome, con las mismas páginas y el mismo
+/// Rust. Hace falta Node, `pnpm install` y Playwright con su Chromium.
+fn la_app_en_un_navegador(raiz: &Path) -> Result<(), String> {
+    let vite = "interfaz/node_modules/vite/bin/vite.js";
+    let playwright = Command::new("node")
+        .args(["-e", "require('playwright')"])
+        .current_dir(raiz.join("interfaz/pruebas"))
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !raiz.join(vite).exists() || !playwright {
+        println!("   falta `pnpm install` en interfaz/ o Playwright: se salta");
+        return Ok(());
+    }
+    correr(raiz, "cargo", &["build", "--release", "--locked", "-p", "versebeam-app", "--example", "navegador"])?;
+    correr(&raiz.join("interfaz"), "node", &["node_modules/vite/bin/vite.js", "build", "--mode", "navegador"])?;
+    correr(raiz, "node", &["interfaz/pruebas/todas.cjs"])
+}
+
 /// Un paso que solo mira la carpeta del proyecto.
 type Paso = fn(&Path) -> Result<(), String>;
 
@@ -199,6 +217,7 @@ fn compilar_y_probar(raiz: &Path, exe: &Path, rapido: bool) -> Result<(), String
     paso("Lo que no tiene que compilar (doctest)", || {
         correr(raiz, "cargo", &["test", "--workspace", "--release", "--locked", "--doc"])
     })?;
+    paso("La app nueva en un navegador", || la_app_en_un_navegador(raiz))?;
     if rapido {
         return Ok(());
     }

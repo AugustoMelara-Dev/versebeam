@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Slider } from "@/components/ui/slider";
+import { Slider } from "./slider";
 import { aMedias, enTiempo, lugar, nombre, reloj, todas } from "./culto";
 import { type Cosa, SEMANA, type Tipo } from "./datos";
 import type { Culto } from "./usarCulto";

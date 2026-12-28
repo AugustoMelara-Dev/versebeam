@@ -1,56 +1,32 @@
-import * as React from "react"
-import { cn } from "cn"
-import { Slider as SliderPrimitive } from "radix-ui"
+import { cn } from "cn";
+import { Slider as S } from "radix-ui";
+import { type ComponentProps, useState } from "react";
 
-function Slider({
-  className,
-  defaultValue,
-  value,
-  min = 0,
-  max = 100,
-  ...props
-}: React.ComponentProps<typeof SliderPrimitive.Root>) {
-  const _values = React.useMemo(
-    () =>
-      Array.isArray(value)
-        ? value
-        : Array.isArray(defaultValue)
-          ? defaultValue
-          : [min, max],
-    [value, defaultValue, min, max]
-  )
-
+/** Un deslizador. Mientras se arrastra manda el dedo: lo que llega de afuera
+ *  no lo mueve. */
+function Slider({ className, value = 0, max = 100, step = 1, alMover, alSoltar, ...props }: {
+  value?: number;
+  alMover: (v: number) => void;
+  /** Al terminar de arrastrar, o con cada tecla. */
+  alSoltar?: () => void;
+} & Omit<ComponentProps<typeof S.Root>, "value" | "defaultValue" | "onValueChange">) {
+  const [propio, poner] = useState<number | null>(null);
   return (
-    <SliderPrimitive.Root
-      data-slot="slider"
-      defaultValue={defaultValue}
-      value={value}
-      min={min}
-      max={max}
-      className={cn(
-        "relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col",
-        className
-      )}
-      {...props}
+    <S.Root
+      {...props} max={max} step={step} value={[propio ?? Math.min(value, max)]}
+      onValueChange={([v = 0]) => { poner(v); alMover(v); }}
+      onValueCommit={() => { poner(null); alSoltar?.(); }}
+      className={cn("group/slider relative flex h-6 w-full touch-none items-center select-none", className)}
     >
-      <SliderPrimitive.Track
-        data-slot="slider-track"
-        className="relative grow overflow-hidden rounded-full bg-muted data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
-      >
-        <SliderPrimitive.Range
-          data-slot="slider-range"
-          className="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full"
-        />
-      </SliderPrimitive.Track>
-      {Array.from({ length: _values.length }, (_, index) => (
-        <SliderPrimitive.Thumb
-          data-slot="slider-thumb"
-          key={index}
-          className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
-        />
-      ))}
-    </SliderPrimitive.Root>
-  )
+      <S.Track className="relative h-1 grow overflow-hidden rounded-full bg-linea2 group-data-disabled/slider:bg-linea">
+        <S.Range className="absolute h-full bg-blanco group-data-disabled/slider:bg-gris" />
+      </S.Track>
+      <S.Thumb
+        aria-label={props["aria-label"]}
+        className="block size-3.5 rounded-full bg-blanco outline-offset-2 group-data-disabled/slider:bg-gris hover:ring-4 hover:ring-blanco/15 active:ring-4 active:ring-blanco/25"
+      />
+    </S.Root>
+  );
 }
 
-export { Slider }
+export { Slider };

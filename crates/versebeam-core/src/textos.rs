@@ -176,6 +176,53 @@ mod pruebas {
         assert!(usadas > 80, "solo {usadas} textos usan la tabla");
     }
 
+    /// Lo mismo para las páginas: en ellas una clave que falta se vería tal
+    /// cual, en medio del culto.
+    #[test]
+    fn cada_clave_que_usan_las_paginas_existe() {
+        fn juntar(carpeta: &std::path::Path, todo: &mut String) {
+            for a in std::fs::read_dir(carpeta).expect("la carpeta de las páginas").flatten() {
+                let ruta = a.path();
+                if ruta.is_dir() && !ruta.ends_with("propuestas") {
+                    juntar(&ruta, todo);
+                } else if ruta.extension().is_some_and(|e| e == "tsx" || e == "ts") {
+                    todo.push_str(&std::fs::read_to_string(&ruta).expect("una página"));
+                }
+            }
+        }
+        let mut todo = String::new();
+        juntar(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../interfaz/src"), &mut todo);
+        let tabla = &tablas()[0];
+        let clases = ["biblia", "cancion", "himno", "portada", "aviso", "cuenta", "video", "audio", "imagen", "pdf"];
+        for c in clases {
+            assert!(tabla.contains_key(format!("clase.{c}").as_str()), "falta clase.{c}");
+        }
+        let mut usadas = 0;
+        for trozo in todo.split('"').skip(1) {
+            // Con un punto adentro y sin nada más, es una clave.
+            let letras = trozo.chars().all(|c| c.is_ascii_lowercase() || c == '.' || c == '_');
+            if letras && trozo.contains('.') && !trozo.starts_with('.') && !trozo.ends_with('.') {
+                assert!(tabla.contains_key(trozo), "falta la clave {trozo} en es.toml");
+                usadas += 1;
+            }
+        }
+        assert!(usadas > 150, "solo {usadas} textos de las páginas usan la tabla");
+        for (i, llama) in todo.match_indices("t(\"") {
+            // `createElement("canvas")` también termina en `t("`.
+            if todo[..i].ends_with(char::is_alphanumeric) {
+                continue;
+            }
+            let trozo = &todo[i + llama.len()..];
+            let clave = trozo.split('"').next().unwrap_or("");
+            if !clave.is_empty()
+                && clave.chars().all(|c| c.is_ascii_lowercase())
+                && trozo[clave.len()..].starts_with("\")")
+            {
+                assert!(tabla.contains_key(clave), "falta la clave {clave} en es.toml");
+            }
+        }
+    }
+
     #[test]
     fn plantillas_y_cambio_de_idioma() {
         // Sin tocar el idioma de todo el proceso: las otras pruebas corren a la vez.

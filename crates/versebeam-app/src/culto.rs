@@ -96,6 +96,53 @@ struct Enviado {
     cantos: Option<(u64, u64)>,
 }
 
+/// El campo del buscador escribe sin esperar a la app, y la app lo borra al
+/// mandar algo. Si se escribe de apuro, las letras nuevas llegan pegadas a lo
+/// que la página todavía no sabe que se borró: acá se separan.
+#[derive(Default)]
+struct Escrito {
+    /// La última escritura de la página que se atendió.
+    ultima: u64,
+    /// El campo tal como lo mandó la página.
+    campo: String,
+    /// Lo que quedó escrito para la mesa.
+    consulta: String,
+    /// Cuántas veces la app cambió el campo por su cuenta, y lo que decía.
+    cambios: u64,
+    antes: String,
+}
+
+impl Escrito {
+    /// Anota si la app cambió lo escrito desde la última vez.
+    fn mirar(&mut self, consulta: &str) {
+        if self.consulta != consulta {
+            self.consulta = consulta.to_owned();
+            self.cambios += 1;
+            self.antes.clone_from(&self.campo);
+        }
+    }
+
+    /// Con todos los cambios a la vista, el campo dice lo mismo que la mesa.
+    fn al_dia(&mut self, vistos: u64) {
+        if vistos >= self.cambios {
+            self.campo.clone_from(&self.consulta);
+        }
+    }
+
+    /// Lo que de verdad se escribió. `vistos`: los cambios que la página ya puso
+    /// en el campo.
+    fn leer(&mut self, texto: String, vistos: u64) -> String {
+        let nuevo = (vistos < self.cambios).then(|| texto.strip_prefix(&self.antes)).flatten().map(str::to_owned);
+        self.campo = texto;
+        nuevo.unwrap_or_else(|| self.campo.clone())
+    }
+}
+
+/// Lo que la página cuenta con cada orden: cuántas veces se escribió, y cuántos
+/// cambios de la app ya se ven en el campo.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+pub struct Escritura(pub u64, pub u64);
+
 pub struct Culto {
     pub mesa: Mesa,
     medios: Tabla,
@@ -110,8 +157,8 @@ pub struct Culto {
     mandado_en: Option<Instant>,
     /// Lo que tardó cada cuadro en dibujarse, si se está midiendo.
     pub tardanzas: Vec<(u64, f64)>,
-    /// La última escritura del buscador que se atendió.
-    escritura: u64,
+    /// Lo que hay escrito en el buscador de la página, y lo que ya se atendió.
+    escrito: Escrito,
 
     logo: Option<(LogoLeido, Logo)>,
     /// El logo y la esquina de lo que está en vivo: los nuevos salen con lo
@@ -155,7 +202,7 @@ impl Culto {
             cuadro: CuadroVista::default(),
             mandado_en: None,
             tardanzas: Vec::new(),
-            escritura: 0,
+            escrito: Escrito::default(),
             logo: None,
             en_vivo: (None, false),
             mandados: None,
@@ -196,6 +243,9 @@ impl Culto {
         self.enviado.partes.retain(|(p, _), _| *p != para);
         if para == Para::Panel {
             (self.enviado.programa, self.enviado.cantos) = (None, None);
+            // La página cuenta de nuevo desde cero, con el campo vacío.
+            self.escrito.ultima = 0;
+            self.escrito.campo.clear();
         }
         Vec::new()
     }
@@ -382,7 +432,9 @@ impl Culto {
         // Lo próximo ya decodificado: aparece entero y de una vez.
         self.anotar(&mut s, Para::Proyeccion, "proxima", &previa.as_ref().map(CuadroVista::hace_falta));
 
-        self.anotar(&mut s, Para::Panel, "busca", &(self.escritura, vista::Busca::de(&self.mesa)));
+        self.escrito.mirar(self.mesa.consulta());
+        let busca = (self.escrito.ultima, vista::Busca::de(&self.mesa), self.escrito.cambios);
+        self.anotar(&mut s, Para::Panel, "busca", &busca);
         self.anotar(&mut s, Para::Panel, "monitor", &debajo.as_ref().unwrap_or(&cuadro));
         self.anotar(&mut s, Para::Panel, "previa", &previa);
         self.anotar(&mut s, Para::Panel, "estado", &vista::EstadoVista::de(&self.mesa));
