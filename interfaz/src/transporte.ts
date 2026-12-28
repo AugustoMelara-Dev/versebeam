@@ -4,8 +4,9 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Medida, Orden } from "./nucleo";
+import { escuchar } from "./red";
 
-export type Para = "panel" | "proyeccion";
+export type Para = "panel" | "proyeccion" | "plataforma" | "celular";
 
 interface Transporte {
   ordenar(orden: Orden, escritura: [number, number]): void;
@@ -49,5 +50,17 @@ function porHttp(para: Para): Transporte {
   };
 }
 
-const para: Para = location.pathname.includes("proyeccion") ? "proyeccion" : "panel";
-export const transporte = NAVEGADOR ? porHttp(para) : porTauri();
+/** Un celular o una tablet, por el wifi: miran, y lo que piden va por `red.ts`. */
+const porRed = (para: Para): Transporte => ({
+  ordenar: () => {},
+  medir: () => {},
+  escuchar: (partes, llega) => escuchar(para, partes, llega),
+  medio: (id) => `/medio/${id}`,
+});
+
+const para = (document.documentElement.dataset.pagina ?? "panel") as Para;
+/** Es una ventana de la app, no un aparato de afuera. */
+export const enVentana = "__TAURI_INTERNALS__" in window;
+/** Llega por el wifi: hasta acá no viajan los videos. */
+export const deAfuera = para === "celular" || (para === "plataforma" && !enVentana);
+export const transporte = deAfuera ? porRed(para) : NAVEGADOR ? porHttp(para) : porTauri();

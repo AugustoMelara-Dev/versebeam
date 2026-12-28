@@ -440,12 +440,15 @@ pub struct SeccionVista {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FilaVista {
     id: u32,
     #[serde(flatten)]
     cosa: CosaVista,
     /// De un video o un audio sin medir: la página dice cuánto dura.
     medir: Option<String>,
+    /// El archivo no está donde estaba.
+    no_esta: bool,
 }
 
 pub fn programa(m: &Mesa, mut id: impl FnMut(&str) -> String) -> Vec<SeccionVista> {
@@ -454,7 +457,7 @@ pub fn programa(m: &Mesa, mut id: impl FnMut(&str) -> String) -> Vec<SeccionVist
             Cosa::Medio(x) if f.cosa.corre() && x.segundos.is_none() => Some(id(&x.ruta)),
             _ => None,
         };
-        FilaVista { id: f.id, cosa: (&f.cosa).into(), medir }
+        FilaVista { id: f.id, cosa: (&f.cosa).into(), medir, no_esta: m.no_esta(&f.cosa) }
     };
     let seccion = |s: &versebeam_core::programa::Seccion| SeccionVista {
         nombre: s.nombre.clone(),
@@ -483,6 +486,9 @@ pub struct Punto {
     lugar: String,
     /// El audio de este himno está en la carpeta.
     con_musica: bool,
+    /// Si «Anterior» y «Siguiente» tienen a dónde ir. Solo en vivo.
+    antes: bool,
+    despues: bool,
 }
 
 pub fn listo(m: &Mesa) -> Option<Punto> {
@@ -496,12 +502,23 @@ pub fn vivo(m: &Mesa) -> Option<Punto> {
     if let (Cosa::Pasaje(_), Some(v)) = (&l.cosa, m.estado().vivo()) {
         (p.desde, p.hasta) = (v.versiculo, v.versiculo);
         p.lugar = Pasaje::versiculo(v.pasaje.libro, v.pasaje.capitulo, v.versiculo).titulo();
-        if let Some(Cuadro::Diapositiva(d)) = m.estado().visible().or(m.estado().debajo())
-            && d.partes > 1
-        {
-            p.lugar = tf("vivo.parte", &[&p.lugar, &(d.parte + 1), &d.partes]);
-        }
     }
+    // Un versículo, una estrofa o un anuncio que no entra en una pantalla.
+    let texto = matches!(l.cosa, Cosa::Pasaje(_) | Cosa::Canto(_) | Cosa::Himno { .. } | Cosa::Aviso { .. });
+    if texto
+        && let Some(Cuadro::Diapositiva(d)) = m.estado().visible().or(m.estado().debajo())
+        && d.partes > 1
+    {
+        let (parte, partes) = (d.parte + 1, d.partes);
+        if p.lugar.is_empty() && p.cuantas > 1 {
+            p.lugar = tf("punto.de", &[&(p.i + 1), &p.cuantas]);
+        }
+        p.lugar = match p.lugar.as_str() {
+            "" => tf("punto.de", &[&parte, &partes]),
+            x => tf("vivo.parte", &[&x, &parte, &partes]),
+        };
+    }
+    (p.antes, p.despues) = (m.hay_mas(false), m.hay_mas(true));
     Some(p)
 }
 
@@ -520,6 +537,8 @@ fn punto(m: &Mesa, c: &Cosa, i: usize, fila: Option<u32>) -> Punto {
         capitulo: 0,
         lugar: String::new(),
         con_musica: false,
+        antes: false,
+        despues: false,
     };
     match c {
         Cosa::Pasaje(x) => {

@@ -31,7 +31,7 @@ Si el operador lo pide, la app baja [Vosk](https://github.com/alphacep/vosk-api)
 
 El programa usa unas 320 bibliotecas (las de `Cargo.lock` que entran en el `.exe` de Windows; las de pruebas no se cuentan). `cargo deny check` (parte de `cargo xtask check` y del CI) falla si alguna trae una licencia fuera de la lista de `deny.toml`: MIT, Apache-2.0, Zlib, BSD-2-Clause, BSD-3-Clause, ISC, BSL-1.0, Unicode-3.0, CC0-1.0, 0BSD, Unlicense o CDLA-Permissive-2.0 (los certificados raíz de `webpki-roots`). Cuando una permite elegir GPL o LGPL, se toma la opción MIT o Apache-2.0.
 
-Las principales: iced (MIT), cosmic-text (MIT o Apache-2.0), tiny-skia (BSD-3-Clause), resvg (Apache-2.0 o MIT), velopack (MIT), rfd (MIT), windows-rs (MIT o Apache-2.0), image y png (MIT o Apache-2.0).
+Las principales: iced (MIT), cosmic-text (MIT o Apache-2.0), tiny-skia (BSD-3-Clause), resvg (Apache-2.0 o MIT), velopack (MIT), rfd (MIT), windows-rs (MIT o Apache-2.0), image y png (MIT o Apache-2.0). Para el celular: axum y tokio (MIT), qrcodegen (MIT), if-addrs (MIT o BSD-3-Clause) y getrandom (MIT o Apache-2.0).
 
 ## Bibliotecas de las páginas (la interfaz nueva)
 

@@ -62,6 +62,7 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::Cerrar
         | Accion::Extender
         | Accion::TocarFila { .. }
+        | Accion::EnterEnFila { .. }
         | Accion::DelPrograma { .. }
         | Accion::Empezar { .. }
         | Accion::Clic { .. }
@@ -158,7 +159,8 @@ fn accion(r: &mut Azar) -> Accion {
         33 => Accion::Cerrar,
         34 => Accion::Extender,
         35 => Accion::ElegirPantalla { id: 1 + r.hasta(3) as u32 },
-        36 | 37 => Accion::TocarFila { id },
+        36 => Accion::TocarFila { id },
+        37 => Accion::EnterEnFila { id },
         38..=40 => Accion::DelPrograma { paso },
         41 => Accion::Empezar { paso },
         42 => Accion::Clic { versiculo: r.hasta(30) as u16, extender: r.hasta(2) == 0 },

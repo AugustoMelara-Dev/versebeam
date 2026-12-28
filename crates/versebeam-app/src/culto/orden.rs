@@ -85,6 +85,26 @@ pub enum Orden {
         hasta: (f32, f32),
     },
 
+    /// Se puede usar un celular, o ya no.
+    Celular {
+        si: bool,
+    },
+    EcharCelulares,
+    OtraDireccion {
+        ip: String,
+    },
+    /// La pantalla que mira quien habla; `None` la cierra.
+    Plataforma {
+        id: Option<u32>,
+    },
+    Mensaje {
+        texto: String,
+    },
+    /// Los minutos que le quedan a quien habla; `None` quita el reloj.
+    TiempoDeHablar {
+        minutos: Option<u16>,
+    },
+
     Microfono,
     BajarVoz {
         si: bool,
@@ -217,7 +237,7 @@ impl Culto {
             Orden::AbrirPrograma { nombre } => match programas::abrir(&nombre) {
                 Ok((p, roto)) => {
                     self.mesa.listo_el_formulario();
-                    self.mesa.abrir_programa(p, Some(tf("programa.abierto", &[&nombre])));
+                    self.mesa.abrir_programa(p, Some(tf("programa.abierto", &[&reloj::en_palabras(&nombre)])));
                     if let Some(r) = roto {
                         self.mesa.avisar_problema(r);
                     }
@@ -247,6 +267,13 @@ impl Culto {
             }
 
             Orden::ResaltarEn { desde, hasta } => self.mesa.resaltar_en(desde, hasta),
+
+            Orden::Celular { si } => return self.celular(si),
+            Orden::EcharCelulares => return vec![Tarea::Red(PedidoRed::Echar)],
+            Orden::OtraDireccion { ip } => return self.otra_direccion(ip),
+            Orden::Plataforma { id } => self.abrir_plataforma(id),
+            Orden::Mensaje { texto } => self.mensaje(&texto),
+            Orden::TiempoDeHablar { minutos } => self.tiempo(minutos),
 
             Orden::Microfono => return self.microfono(),
             Orden::BajarVoz { si } => return self.bajar_voz(si),

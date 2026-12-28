@@ -11,6 +11,7 @@ import { haz, type Orden, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { cerrar, type Dialogo as Abierto, type Letra, usarDialogo } from "./dialogos";
 import { fecha, hora } from "./piezas";
+import { Celular, Plataforma } from "./lejos";
 import { Semana } from "./semana";
 
 /** Un formulario que se guarda con el botón, con Ctrl Enter o, en un campo de
@@ -19,20 +20,26 @@ function Formulario({ titulo, ayuda, guardar, orden, puede = true, ancho, izquie
   titulo: string; ayuda?: string; guardar: string; orden: () => Orden; puede?: boolean; ancho?: string; izquierda?: ReactNode; children: ReactNode;
 }) {
   const problema = usarDe("estado", (e) => (e.aviso?.problema ? e.aviso.texto : null));
+  // Esc se aprieta por costumbre: con algo escrito, el primero solo avisa.
+  const [escrito, anotar] = useState(false);
+  const [avisado, avisar] = useState(false);
   const enviar = (ev?: FormEvent) => {
     ev?.preventDefault();
     if (puede) haz(orden());
   };
   return (
-    <Dialogo titulo={titulo} ayuda={ayuda} alCerrar={cerrar} className={ancho}>
+    <Dialogo
+      titulo={titulo} ayuda={ayuda} alCerrar={cerrar} className={ancho}
+      onEscapeKeyDown={(ev) => { if (escrito && !avisado) { ev.preventDefault(); avisar(true); } }}
+    >
       <form
-        onSubmit={enviar} className="flex min-h-0 flex-1 flex-col"
+        onSubmit={enviar} onInput={() => { anotar(true); avisar(false); }} className="flex min-h-0 flex-1 flex-col"
         onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(); } }}
       >
         <Cuerpo>{children}</Cuerpo>
         <Botones>
           {izquierda}
-          <p role="alert" className="flex-1 text-sm text-aviso">{problema}</p>
+          <p role="alert" className="flex-1 text-sm text-aviso">{avisado ? t("formulario.se_pierde") : problema}</p>
           <Button type="button" variant="outline" onClick={cerrar}>{t("cancelar")}</Button>
           <Button type="submit" disabled={!puede}>{guardar}</Button>
         </Botones>
@@ -264,6 +271,8 @@ function ElAbierto() {
     case "guardar": return <GuardarForm />;
     case "abrir": return <AbrirForm />;
     case "semana": return <Semana />;
+    case "celular": return <Celular />;
+    case "plataforma": return <Plataforma />;
     case "teclas": return <Teclas />;
     default: return null;
   }

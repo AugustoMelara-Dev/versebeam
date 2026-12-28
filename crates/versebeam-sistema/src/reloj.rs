@@ -2,6 +2,7 @@
 
 use jiff::civil::{Date, Weekday};
 use jiff::{Timestamp, ToSpan as _, ZonedDateTime};
+use versebeam_core::textos::{t, tf};
 
 /// Milisegundos desde 1970.
 pub fn ahora() -> i64 {
@@ -18,6 +19,19 @@ pub fn desde_medianoche() -> i64 {
 /// La fecha de hoy, «2027-01-02».
 pub fn hoy() -> String {
     ZonedDateTime::now().date().to_string()
+}
+
+/// «2027-01-02» es «sábado 2 de enero». Lo que no es una fecha queda igual.
+pub fn en_palabras(fecha: &str) -> String {
+    en_palabras_desde(fecha, ZonedDateTime::now().date().year())
+}
+
+fn en_palabras_desde(fecha: &str, este: i16) -> String {
+    let Some(d) = fecha.parse::<Date>().ok().filter(|d| d.to_string() == fecha) else { return fecha.to_owned() };
+    let uno = |clave, i: i8| t(clave).split(' ').nth(usize::try_from(i).unwrap_or_default()).unwrap_or_default();
+    let dia = uno("fecha.dias", d.weekday().to_monday_zero_offset());
+    let dicho = tf("fecha.dia", &[&dia, &d.day(), &uno("fecha.meses", d.month() - 1)]);
+    if d.year() == este { dicho } else { tf("fecha.con_anio", &[&dicho, &d.year()]) }
 }
 
 /// La del próximo sábado, o la de hoy si es sábado.
@@ -55,6 +69,18 @@ pub fn fecha_de(ruta: &std::path::Path) -> Option<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_fecha_en_palabras() {
+        for (f, dicho) in [
+            ("2027-01-02", "sábado 2 de enero"),
+            ("2026-12-28", "lunes 28 de diciembre de 2026"),
+            ("Semana santa", "Semana santa"),
+            ("2027-1-2", "2027-1-2"),
+        ] {
+            assert_eq!(en_palabras_desde(f, 2027), dicho);
+        }
+    }
 
     #[test]
     fn el_sabado_que_viene() {

@@ -16,6 +16,14 @@ pub struct Hallado {
     pub texto: String,
 }
 
+/// El número de lo escrito, y si decía que era un himno.
+fn numero_de_himno(consulta: &str) -> Option<(u16, bool)> {
+    let q = consulta.trim().to_lowercase();
+    let dicho = ["himno", "hymn", "h", "#"].iter().find_map(|p| q.strip_prefix(p));
+    let n = dicho.unwrap_or(&q).trim_start_matches(['.', ' ']);
+    Some((n.parse().ok()?, dicho.is_some()))
+}
+
 impl Mesa {
     pub(super) fn escribir(&mut self, texto: &str) {
         let texto: String = texto.chars().take(MAX_CONSULTA).collect();
@@ -44,7 +52,7 @@ impl Mesa {
             return;
         }
         let antes = self.antes.clone().unwrap_or((None, Pagina::Inicio));
-        if let Some(cosa) = self.himno_escrito() {
+        if let Some(cosa) = self.himno_escrito(&self.consulta) {
             self.lectura = Lectura::Vacia;
             self.exacta = true;
             self.abrir_pagina_de(&cosa);
@@ -59,7 +67,10 @@ impl Mesa {
             return;
         }
         (self.listo, self.pagina) = antes;
-        self.hallados = self.juntar();
+        self.hallados = self.juntar(&self.consulta, &self.lectura);
+        if let (Lectura::Problema(_), Some(p)) = (&self.lectura, self.himno_que_no_esta(&self.consulta)) {
+            self.lectura = Lectura::Problema(p);
+        }
     }
 
     /// Cambió la Biblia o el himnario: lo escrito se lee otra vez.
@@ -79,24 +90,49 @@ impl Mesa {
         self.lectura = Lectura::Vacia;
     }
 
+    /// Lo mismo que el buscador, sin tocar lo que el operador está escribiendo.
+    /// El error dice por qué no se entiende.
+    pub fn buscar_aparte(&self, consulta: &str) -> Result<Vec<Hallado>, String> {
+        let consulta: String = consulta.chars().take(MAX_CONSULTA).collect();
+        let uno = |cosa| Ok(vec![Hallado { cosa, i: 0, fila: None, texto: String::new() }]);
+        if let Some(cosa) = self.himno_escrito(&consulta) {
+            return uno(cosa);
+        }
+        let lectura = cita::leer(&consulta, &self.e.biblia);
+        if let Lectura::Pasaje(p) = lectura {
+            let texto = self.e.biblia.versiculo(p.libro, p.capitulo, p.desde).unwrap_or_default().to_owned();
+            return Ok(vec![Hallado { cosa: Cosa::Pasaje(p), i: 0, fila: None, texto }]);
+        }
+        let hay = self.juntar(&consulta, &lectura);
+        match lectura {
+            Lectura::Problema(p) if hay.is_empty() => Err(self.himno_que_no_esta(&consulta).unwrap_or(p)),
+            _ => Ok(hay),
+        }
+    }
+
     /// «h331», «himno 331» o el número solo.
-    fn himno_escrito(&self) -> Option<Cosa> {
-        let q = self.consulta.trim().to_lowercase();
-        let n = ["himno", "hymn", "h", "#"].iter().find_map(|p| q.strip_prefix(p)).unwrap_or(&q);
-        let n = n.trim_start_matches(['.', ' ']);
-        self.himnario.himno(n.parse().ok()?).map(|h| h.cosa())
+    fn himno_escrito(&self, consulta: &str) -> Option<Cosa> {
+        let (n, _) = numero_de_himno(consulta)?;
+        self.himnario.himno(n).map(|h| h.cosa())
+    }
+
+    /// Pidió un himno por su número y no está: eso hay que decir, no que «h»
+    /// no es un libro.
+    fn himno_que_no_esta(&self, consulta: &str) -> Option<String> {
+        let (n, _) = numero_de_himno(consulta).filter(|(_, lo_dice)| *lo_dice)?;
+        self.himnario.himno(n).is_none().then(|| tf("himno.no_esta", &[&n]))
     }
 
     /// Todo lo que dice algo así. El orden es el de la pantalla: por título
     /// (himnos y canciones), el programa y los archivos, la Biblia y, al final,
     /// lo que solo lo dice en la letra.
-    fn juntar(&self) -> Vec<Hallado> {
+    fn juntar(&self, consulta: &str, lectura: &Lectura) -> Vec<Hallado> {
         let pasajes = |ps: &[Pasaje]| -> Vec<Hallado> {
             let texto =
                 |p: &Pasaje| self.e.biblia.versiculo(p.libro, p.capitulo, p.desde).unwrap_or_default().to_owned();
             ps.iter().map(|p| Hallado { cosa: Cosa::Pasaje(*p), i: 0, fila: None, texto: texto(p) }).collect()
         };
-        let frases = match &self.lectura {
+        let frases = match lectura {
             // Una cita con más de una lectura: se elige entre esas.
             Lectura::Opciones(o) => return pasajes(o),
             Lectura::Frases(f) => pasajes(f),
@@ -115,11 +151,11 @@ impl Mesa {
             let texto = renglon(&c, i);
             self.himnario.de_letra(&c).map(|h| Hallado { cosa: h.cosa(), i, fila: None, texto })
         };
-        let (himnos, himnos_letra) = cancion::buscar(self.himnario.letras(), &self.consulta);
-        let (cantos, cantos_letra) = cancion::buscar(&self.e.canciones, &self.consulta);
+        let (himnos, himnos_letra) = cancion::buscar(self.himnario.letras(), consulta);
+        let (cantos, cantos_letra) = cancion::buscar(&self.e.canciones, consulta);
         let mut hay: Vec<Hallado> = himnos.into_iter().filter_map(himno).collect();
         hay.extend(cantos.into_iter().map(canto));
-        hay.extend(self.medios_que_dicen());
+        hay.extend(self.medios_que_dicen(consulta));
         hay.extend(frases);
         hay.extend(himnos_letra.into_iter().filter_map(himno));
         hay.extend(cantos_letra.into_iter().map(canto));
@@ -127,8 +163,8 @@ impl Mesa {
     }
 
     /// Los archivos, y lo del programa que no es texto, por su nombre.
-    fn medios_que_dicen(&self) -> Vec<Hallado> {
-        let buscadas = crate::buscar::palabras(&self.consulta);
+    fn medios_que_dicen(&self, consulta: &str) -> Vec<Hallado> {
+        let buscadas = crate::buscar::palabras(consulta);
         let Some((ultima, enteras)) = buscadas.split_last() else { return Vec::new() };
         if buscadas.concat().chars().count() < 2 {
             return Vec::new();

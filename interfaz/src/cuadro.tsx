@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Cuadro, type Fondo, type Medio, medir, type Renglon, urlDe } from "./nucleo";
+import { ahora, type Cuadro, type Fondo, type Medio, medir, type Renglon, urlDe } from "./nucleo";
 import { dibujarPagina } from "./pdf";
+import { deAfuera } from "./transporte";
 
 const LAMINAS = import.meta.glob<string>("../../laminas/img/*.jpg", { eager: true, import: "default", query: "?url" });
 export const laminaDe = (id: string) => LAMINAS[`../../laminas/img/${id}.jpg`];
@@ -67,14 +68,14 @@ export function reloj(segundos: number) {
 
 /** Cuántos segundos faltan; se redibuja cuando cambia el número. */
 export function usarFalta(fin: number | null, falta: number | null) {
-  const cuanto = () => (fin === null ? (falta ?? 0) : Math.max(0, (fin - Date.now()) / 1000));
+  const cuanto = () => (fin === null ? (falta ?? 0) : Math.max(0, (fin - ahora()) / 1000));
   const [, latir] = useState(0);
   useEffect(() => {
     if (fin === null) return;
     let reloj = 0;
     const seguir = () => {
       latir((n) => n + 1);
-      const queda = fin - Date.now();
+      const queda = fin - ahora();
       // Justo cuando cambia el segundo, no cada tanto.
       if (queda > 0) reloj = window.setTimeout(seguir, (queda % 1000) + 5);
     };
@@ -135,7 +136,7 @@ function MedioQuieto({ m, fotograma }: { m: Medio; fotograma?: string | null }) 
   if (m.clase === "imagen") return <img src={urlDe(m.id)} alt="" className="absolute inset-0 size-full bg-black object-contain" />;
   if (m.clase === "pdf") return <PaginaPdf id={m.id} pagina={m.pagina} />;
   if (fotograma) return <img src={fotograma} alt="" className="absolute inset-0 size-full bg-black object-contain" />;
-  return <PrimerCuadro id={m.id} />;
+  return deAfuera ? <div className="absolute inset-0 bg-black" /> : <PrimerCuadro id={m.id} />;
 }
 
 /** El comienzo de un video que todavía no salió. De paso, cuenta cuánto dura. */

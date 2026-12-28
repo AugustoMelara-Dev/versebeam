@@ -80,6 +80,9 @@ export interface Punto {
   capitulo: number;
   lugar: string;
   conMusica: boolean;
+  /** Si «Anterior» y «Siguiente» tienen a dónde ir. Solo en vivo. */
+  antes: boolean;
+  despues: boolean;
 }
 
 export interface Estado {
@@ -129,6 +132,8 @@ export type Pagina =
 export interface Fila extends Cosa {
   id: number;
   medir: string | null;
+  /** El archivo no está donde estaba. */
+  noEsta: boolean;
 }
 
 export interface Seccion {
@@ -174,6 +179,24 @@ export interface Ajustes {
   portada: Cuadro | null;
 }
 
+/** Algo que se puede mandar desde el celular. */
+export interface Ofrecida extends Cosa {
+  id: number | null;
+  huella: string;
+  texto: string;
+}
+
+export interface Lejos {
+  celular: boolean;
+  red: { direccion: string | null; otras: string[]; pin: string; aparatos: number; espera: boolean; problema: string | null };
+  qr: { lado: number; camino: string } | null;
+  plataforma: number | null;
+  /** Su número, cuál es, ancho y alto. */
+  libres: [number, number, number, number][];
+  mensaje: string;
+  fin: number | null;
+}
+
 export interface Partes {
   cuadro: [number, Cuadro];
   proxima: Proxima | null;
@@ -192,6 +215,12 @@ export interface Partes {
   ajustes: Ajustes;
   semana: { carpeta: string; propia: boolean; nuevas: number; propuestas: Propuesta[] };
   fotograma: string | null;
+  lejos: Lejos;
+  plataforma: { idioma: string; negro: boolean; vivo: Punto | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
+  celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; sigue: number | null };
+  ofrecidas: [string, Ofrecida[]][];
+  /** El reloj del culto y la hora, en milisegundos. */
+  hora: [number, number];
 }
 
 // ───────── Lo que se pide ─────────
@@ -207,7 +236,7 @@ export type Accion =
   | { tipo: "escribir"; texto: string }
   | { tipo: "marcar" | "paso" | "delPrograma" | "empezar" | "capitulo" | "letra"; paso: number }
   | { tipo: "elegirHallado" | "prepararMostrado"; cual: number }
-  | { tipo: "elegirPantalla" | "tocarFila" | "quitar"; id: number }
+  | { tipo: "elegirPantalla" | "tocarFila" | "enterEnFila" | "quitar"; id: number }
   | { tipo: "clic"; versiculo: number; extender: boolean }
   | { tipo: "tocarEstrofa"; estrofa: number }
   | { tipo: "prepararCancion"; titulo: string; estrofa: number }
@@ -237,14 +266,19 @@ export type Orden =
       | "elegirLogo" | "quitarLogo" | "elegirFoto" | "quitarFondo" | "exportar" | "importar" | "importarCanciones"
       | "elegirSegunda" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
       | "cerrarGuia" | "microfono" | "actualizar" | "verSemana" | "noSemana" | "elegirCarpetaSemana" | "semanaEnDescargas"
+      | "echarCelulares"
     >
   | { tipo: "iglesia"; nombre: string; ciudad: string }
-  | { tipo: "esquina" | "novedades" | "verAjustes" | "bajarVoz"; si: boolean }
+  | { tipo: "esquina" | "novedades" | "verAjustes" | "bajarVoz" | "celular"; si: boolean }
   | { tipo: "color"; hex: string }
   | { tipo: "apariencia"; moderna: boolean; centro: boolean }
   | { tipo: "agregarArchivos"; seccion: number | null }
   | { tipo: "guardarPrograma" | "abrirPrograma" | "borrarPrograma"; nombre: string }
   | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
+  | { tipo: "otraDireccion"; ip: string }
+  | { tipo: "plataforma"; id: number | null }
+  | { tipo: "mensaje"; texto: string }
+  | { tipo: "tiempoDeHablar"; minutos: number | null }
   | { tipo: "practicar"; accion: Accion }
   | { tipo: "resaltarEn"; desde: [number, number]; hasta: [number, number] };
 
@@ -303,6 +337,11 @@ export function haz(orden: Orden) {
   if (orden.tipo === "escribir") escrituras++;
   transporte.ordenar(orden, [escrituras, vistos]);
 }
+
+let desfase = 0;
+/** La hora de la computadora del culto, aunque la tablet tenga otra. */
+export const ahora = () => Date.now() + desfase;
+export const ponerEnHora = (hora: number) => void (desfase = hora - Date.now());
 
 export const medir = (m: Medida) => transporte.medir(m);
 export const urlDe = (id: string) => transporte.medio(id);

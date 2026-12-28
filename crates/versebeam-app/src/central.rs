@@ -101,6 +101,8 @@ impl Para {
         match nombre {
             "panel" => Some(Self::Panel),
             "proyeccion" => Some(Self::Proyeccion),
+            "plataforma" => Some(Self::Plataforma),
+            "celular" => Some(Self::Celular),
             _ => None,
         }
     }
@@ -109,6 +111,8 @@ impl Para {
         match self {
             Self::Panel => "panel",
             Self::Proyeccion => "proyeccion",
+            Self::Plataforma => "plataforma",
+            Self::Celular => "celular",
         }
     }
 }

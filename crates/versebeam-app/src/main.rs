@@ -3,7 +3,7 @@
 
 mod casa;
 
-use casa::{PANEL, PROYECCION, Ventanas};
+use casa::{PANEL, PLATAFORMA, PROYECCION, Ventanas};
 use std::io::Write as _;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -108,6 +108,9 @@ fn correr() -> tauri::Result<()> {
                 api.prevent_close();
                 if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PANEL) {
                     c.con(|c| c.de_la_mesa(Accion::Cerrar));
+                }
+                if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PLATAFORMA) {
+                    c.con(|c| c.se_cerro_la_plataforma());
                 }
             }
             // Archivos soltados desde una carpeta: van al programa.

@@ -84,6 +84,8 @@ module.exports = async () => {
   await p.getByRole('dialog').getByRole('button', { name: 'Agregar' }).click(); await espera(250);
   ok('un texto muy largo lo dice en el cuadro', /hasta 600/.test(await p.getByRole('dialog').innerText()));
   ok('y no se pierde', (await p.getByLabel('Lo que lee la iglesia').inputValue()).length > 1000);
+  await tecla('Escape'); await espera(100);
+  ok('ni con un Esc de costumbre', (await p.getByLabel('Lo que lee la iglesia').inputValue()).length > 1000);
   await tecla('Escape'); await espera(150);
 
   await sumar(1, 'Cuenta regresiva');

@@ -7,7 +7,7 @@ mod comun;
 
 use comun::Azar;
 use std::sync::Arc;
-use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para};
+use versebeam_app::culto::{Culto, DeLejos, Escritura, Medida, Orden, Para, Tarea};
 use versebeam_core::Biblia;
 use versebeam_core::estado::{Pantalla, Pantallas};
 use versebeam_core::programa::{Clase, Medio};
@@ -23,13 +23,15 @@ struct Paginas {
     culto: Culto,
     proyectado: serde_json::Value,
     panel: std::collections::HashMap<&'static str, serde_json::Value>,
+    lejos: std::collections::HashMap<(Para, &'static str), serde_json::Value>,
 }
 
 impl Paginas {
     fn new(biblia: &Arc<Biblia>, monitores: usize) -> Self {
         let mut culto = Culto::new(biblia.clone());
         culto.pantallas(pantallas(monitores));
-        let mut p = Self { culto, proyectado: serde_json::Value::Null, panel: Default::default() };
+        let mut p =
+            Self { culto, proyectado: serde_json::Value::Null, panel: Default::default(), lejos: Default::default() };
         p.recibir();
         p
     }
@@ -44,6 +46,9 @@ impl Paginas {
                     self.proyectado = par.remove(1);
                 }
                 (Para::Proyeccion, _) => {}
+                (Para::Plataforma | Para::Celular, parte) => {
+                    self.lejos.insert((s.para, parte), v);
+                }
                 (Para::Panel, parte) => {
                     self.panel.insert(parte, v);
                 }
@@ -239,7 +244,7 @@ fn visto(v: &serde_json::Value) -> serde_json::Value {
     v
 }
 
-const ORDENES: [&str; 47] = [
+const ORDENES: [&str; 57] = [
     r#"{"tipo":"escribir","texto":"jn316"}"#,
     r#"{"tipo":"escribir","texto":"sal 23"}"#,
     r#"{"tipo":"escribir","texto":"video"}"#,
@@ -287,7 +292,32 @@ const ORDENES: [&str; 47] = [
     r#"{"tipo":"loDeAntes"}"#,
     r#"{"tipo":"empezar","paso":1}"#,
     r#"{"tipo":"agregarArchivos","seccion":0}"#,
+    r#"{"tipo":"enterEnFila","id":1}"#,
+    r#"{"tipo":"celular","si":true}"#,
+    r#"{"tipo":"celular","si":false}"#,
+    r#"{"tipo":"echarCelulares"}"#,
+    r#"{"tipo":"otraDireccion","ip":"192.168.0.9"}"#,
+    r#"{"tipo":"plataforma","id":2}"#,
+    r#"{"tipo":"plataforma","id":null}"#,
+    r#"{"tipo":"mensaje","texto":"Cinco minutos"}"#,
+    r#"{"tipo":"tiempoDeHablar","minutos":20}"#,
+    r#"{"tipo":"tiempoDeHablar","minutos":null}"#,
 ];
+
+/// Órdenes del celular que no valen: viejas, de otra cosa o que llegan tarde.
+fn de_lejos_sin_valor(r: &mut Azar, p: &Paginas) -> (DeLejos, i64) {
+    let ahora = p.culto.mesa.ahora() as i64;
+    let este = p.lejos.get(&(Para::Celular, "celular")).and_then(|c| c["cuadro"].as_u64()).unwrap_or(0);
+    let paso = *r.de(&[1, -1]);
+    match r.hasta(6) {
+        0 => (DeLejos::Paso { paso, cuadro: este + 1 + r.n() % 3 }, ahora),
+        1 => (DeLejos::Paso { paso, cuadro: este }, ahora - 3_001),
+        2 => (DeLejos::Volver { cuadro: este.wrapping_sub(1) }, ahora),
+        3 => (DeLejos::Fila { id: r.hasta(4) as u32, huella: "0123456789abcdef".into() }, ahora),
+        4 => (DeLejos::Hallado { consulta: "jn316".into(), cual: 0, huella: String::new() }, ahora),
+        _ => (DeLejos::Pausa { cuadro: este + 1 }, ahora),
+    }
+}
 
 /// Las que pueden mostrar algo: mandar y avanzar.
 const MUESTRAN: [&str; 4] =
@@ -344,7 +374,15 @@ fn nada_sale_por_error_de_la_app() {
                     }
                     que
                 }
-                4 if r.hasta(6) == 0 => {
+                // El celular, con algo que ya no es lo que hay.
+                4 if r.hasta(2) == 0 => {
+                    let (o, cuando) = de_lejos_sin_valor(&mut r, &p);
+                    let que = format!("{o:?} a las {cuando}");
+                    assert!(p.culto.de_lejos(o, cuando).is_err(), "{que}");
+                    p.recibir();
+                    que
+                }
+                4 if r.hasta(3) == 0 => {
                     p.culto.pantallas(pantallas(1 + r.hasta(2)));
                     p.recibir();
                     "pantallas".to_owned()
@@ -361,4 +399,71 @@ fn nada_sale_por_error_de_la_app() {
         }
     }
     assert!(salieron > 1000, "salieron {salieron}: la prueba no probaría nada");
+}
+
+/// El celular manda lo que se apretó; con el control apagado, nada.
+#[test]
+fn el_celular_manda_solo_lo_que_se_aprieta() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"pegarCitas","texto":"Juan 3:16\nSalmos 23:1","seccion":0}"#);
+    // El operador está preparando otra cosa.
+    p.pedir(r#"{"tipo":"escribir","texto":"ro 8:28"}"#);
+    let ahora = |p: &Paginas| p.culto.mesa.ahora() as i64;
+    let negro = DeLejos::Negro;
+    assert!(p.culto.de_lejos(negro.clone(), ahora(&p)).is_err(), "apagado");
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    assert!(p.en_negro(), "encenderlo no muestra nada");
+
+    let una = p.lejos[&(Para::Celular, "ofrecidas")][0][1][0].clone();
+    let fila = |una: &serde_json::Value| DeLejos::Fila {
+        id: una["id"].as_u64().unwrap() as u32,
+        huella: una["huella"].as_str().unwrap().into(),
+    };
+    p.culto.de_lejos(fila(&una), ahora(&p)).unwrap();
+    p.recibir();
+    assert!(p.proyectado.to_string().contains("Juan 3:16"), "{}", p.proyectado);
+    // Lo del operador sigue como estaba, y su Enter manda lo suyo.
+    assert_eq!(p.panel["estado"]["listo"]["cosa"]["titulo"], "Romanos 8:28");
+    assert_eq!(p.panel["busca"][1]["consulta"], "ro 8:28");
+    assert!(p.pedir(r#"{"tipo":"enter"}"#).to_string().contains("Romanos 8:28"));
+
+    // La fila cambió mientras apretaban: no sale ni la vieja ni la nueva.
+    let id = una["id"].as_u64().unwrap();
+    p.pedir(&format!(r#"{{"tipo":"quitar","id":{id}}}"#));
+    let antes = p.proyectado.clone();
+    assert!(p.culto.de_lejos(fila(&una), ahora(&p)).is_err());
+    p.recibir();
+    assert_eq!(p.proyectado, antes);
+    p.culto.de_lejos(negro, ahora(&p)).unwrap();
+    p.recibir();
+    assert!(p.en_negro());
+}
+
+/// La ventana de la plataforma nunca va a la pantalla de la iglesia, y lo que
+/// se le dice a quien habla no llega al proyector.
+#[test]
+fn la_plataforma_no_toca_el_proyector() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    let abre = |p: &mut Paginas| p.culto.despues().into_iter().any(|t| matches!(t, Tarea::Plataforma(Some(_))));
+    abre(&mut p);
+    for id in [1, 2] {
+        p.pedir(&format!(r#"{{"tipo":"plataforma","id":{id}}}"#));
+        assert!(!abre(&mut p), "la {id} es del panel o de la iglesia");
+    }
+    let otra = Pantalla { id: 3, x: 3286, y: 0, ancho: 1280, alto: 800, escala: 1.0 };
+    let mut tres = pantallas(2);
+    tres.lista.push(otra);
+    p.culto.pantallas(tres);
+    p.pedir(r#"{"tipo":"plataforma","id":3}"#);
+    assert!(abre(&mut p));
+    p.pedir(r#"{"tipo":"mensaje","texto":"Cinco minutos"}"#);
+    p.pedir(r#"{"tipo":"tiempoDeHablar","minutos":5}"#);
+    assert_eq!(p.proyectado, antes);
+    assert_eq!(p.lejos[&(Para::Plataforma, "plataforma")]["mensaje"], "Cinco minutos");
+    // Se desenchufa el proyector: la iglesia queda sin pantalla, no con esa.
+    p.culto.pantallas(Pantallas { lista: vec![pantallas(1).lista[0].clone()], duplicadas: false, panel: Some(1) });
+    p.recibir();
+    assert!(p.en_negro());
 }

@@ -98,7 +98,7 @@ function Aspecto({ a }: { a: LosAjustes }) {
           <Elegir className="w-60" nombre={t("ajustes.alineacion")} valor={a.centro ? "c" : "i"} alElegir={(v) => letra({ centro: v === "c" })} opciones={[["i", t("ajustes.a_la_izquierda")], ["c", t("ajustes.al_centro")]]} />
         </div>
       </Parte>
-      <Parte titulo={t("ajustes.fondo_propio")} ayuda={a.corregido ? t("fondo.corregido") : a.foto ? t("fondo.foto_oscurecida") : t("fondo.propio.ayuda")}>
+      <Parte titulo={t("ajustes.fondo_propio")} ayuda={a.corregido ? t("fondo.corregido") : a.foto ? t("fondo.foto_oscurecida") : t("fondo.propio.donde")}>
         <FondoPropio a={a} />
       </Parte>
     </>

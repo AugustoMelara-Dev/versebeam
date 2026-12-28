@@ -88,6 +88,24 @@ impl Estado {
         }
     }
 
+    /// Si lo que está al aire tiene algo más para ese lado: otra pantalla,
+    /// otra estrofa u otro versículo.
+    pub fn hay_mas(&self, adelante: bool) -> bool {
+        let d = [self.visible(), self.debajo()].into_iter().flatten().find_map(|c| match c {
+            Cuadro::Diapositiva(d) => Some(d),
+            _ => None,
+        });
+        if d.is_some_and(|d| if adelante { d.parte + 1 < d.partes } else { d.parte > 0 }) {
+            return true;
+        }
+        match (self.canto(), self.vivo()) {
+            (Some(c), _) if adelante => c.estrofa + 1 < c.cancion.estrofas().len(),
+            (Some(c), _) => c.estrofa > 0,
+            (None, Some(v)) => self.versiculo_que_sigue(v, adelante).is_some(),
+            (None, None) => false,
+        }
+    }
+
     /// Marca una frase en el versículo al aire. Devuelve si la encontró.
     pub fn resaltar_frase(&mut self, frase: &str) -> bool {
         let esta = self.marcar(frase);

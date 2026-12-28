@@ -8,7 +8,7 @@
 //! Con proyector, la proyección está abierta desde el principio y en negro.
 //! El negro se saca solo a propósito: con «Volver» o mandando algo.
 
-use crate::cancion::{self, Cancion, Item};
+use crate::cancion::{self, Cancion, Falla};
 use crate::cita::{self, Lectura, Pasaje};
 use crate::estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantallas, Propio};
 use crate::himnario::Himnario;
@@ -16,11 +16,13 @@ use crate::maqueta::{Apariencia, Diapositiva};
 use crate::programa::{Clase, Cosa, Hasta, MAX_AVISO, Medio, Programa};
 use crate::textos::{t, tf};
 use crate::{Biblia, preferencias::Preferencias};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod buscador;
+mod lejos;
 mod medios;
+mod pegar;
 
 pub use buscador::Hallado;
 pub use medios::{Musica, Rodando};
@@ -82,6 +84,10 @@ pub enum Accion {
     },
 
     TocarFila {
+        id: u32,
+    },
+    /// Enter sobre una fila la deja listo; el segundo del doble Enter no la manda.
+    EnterEnFila {
         id: u32,
     },
     /// Deja listo lo que sigue del programa.
@@ -343,6 +349,8 @@ pub struct Mesa {
     envios: u64,
     /// Cuántas páginas tiene cada PDF ya abierto.
     paginas_de: HashMap<String, usize>,
+    /// Los archivos que hoy no están donde estaban.
+    faltan: HashSet<String>,
     /// Por dónde va el programa: lo último suyo que salió.
     ultimo: Option<u32>,
     mostrados: Vec<Listo>,
@@ -395,6 +403,7 @@ impl Mesa {
             volumen_musica: 60,
             envios: 0,
             paginas_de: HashMap::new(),
+            faltan: HashSet::new(),
             ultimo: None,
             mostrados: Vec::new(),
             aviso: None,
@@ -462,6 +471,34 @@ impl Mesa {
 
     pub fn capitulo(&self) -> (usize, u16) {
         self.capitulo
+    }
+
+    /// Si «Siguiente» (o «Anterior») tiene a dónde ir.
+    pub fn hay_mas(&self, adelante: bool) -> bool {
+        if self.e.negro() || self.vivo().is_none() {
+            return false;
+        }
+        match &self.rodando {
+            Some(r) if adelante => r.pagina + 1 < self.paginas_de(r.ruta()).unwrap_or(1),
+            Some(r) => r.pagina > 0,
+            None => self.e.hay_mas(adelante),
+        }
+    }
+
+    /// Los archivos del programa que hoy no están. Dice si cambió algo.
+    pub fn poner_faltan(&mut self, faltan: HashSet<String>) -> bool {
+        let otros = self.faltan != faltan;
+        self.faltan = faltan;
+        // «Listo» quiere decir que se puede mandar.
+        if let Some(f) = self.listo.as_ref().and_then(|l| self.falta(&l.cosa)) {
+            self.listo = None;
+            self.avisar_problema(f);
+        }
+        otros
+    }
+
+    pub fn no_esta(&self, c: &Cosa) -> bool {
+        matches!(c, Cosa::Medio(m) if self.faltan.contains(&m.ruta))
     }
 
     pub fn ultimo(&self) -> Option<u32> {
@@ -854,8 +891,13 @@ impl Mesa {
             }
 
             Accion::TocarFila { id } => self.preparar_fila(id),
+            Accion::EnterEnFila { id } => {
+                self.preparar_fila(id);
+                self.elegido_en = Some(self.ahora);
+            }
             Accion::DelPrograma { paso } => {
-                let desde = [&self.listo, &self.vivo].into_iter().flatten().find_map(|l| l.fila).or(self.ultimo);
+                // Lo que suena no se ve en vivo, pero ya pasó.
+                let desde = self.listo.as_ref().and_then(|l| l.fila).or(self.ultimo);
                 match self.programa.sigue(desde, paso.signum()).map(|f| f.id) {
                     Some(id) => self.preparar_fila(id),
                     None if self.programa.is_empty() => self.avisar(t("programa.vacio")),
@@ -915,14 +957,7 @@ impl Mesa {
             Accion::AgregarPortada { seccion } => self.agregar(vec![Cosa::Portada], Some(seccion)),
             Accion::Corregir { id, titulo, texto, minutos, hora } => self.corregir(id, &titulo, &texto, minutos, hora),
             Accion::PegarCitas { texto, seccion } => {
-                let hay: Vec<Cosa> =
-                    cancion::items_en(&texto, &self.e.canciones, &self.e.biblia).into_iter().map(Item::into).collect();
-                if hay.is_empty() {
-                    self.avisar_problema(t("lista.sin_citas"));
-                } else {
-                    self.formulario = false;
-                    self.agregar(hay, seccion);
-                }
+                self.pegar(&texto, seccion);
             }
             Accion::Quitar { id } => {
                 if let Some(f) = self.programa.fila(id) {
@@ -1073,19 +1108,7 @@ impl Mesa {
     fn preparar(&mut self, mut l: Listo) {
         self.por_voz = None;
         self.aviso = None;
-        let falta = match &l.cosa {
-            Cosa::Canto(c) => self.e.cancion(c).is_none().then(|| tf("cancion.no_esta", &[c])),
-            Cosa::Himno { numero, .. } => {
-                self.himnario.himno(*numero).is_none().then(|| tf("himno.no_esta", &[numero]))
-            }
-            Cosa::Pasaje(p) => self
-                .e
-                .biblia
-                .versiculo(p.libro, p.capitulo, p.desde)
-                .is_none()
-                .then(|| tf("biblia.sin_capitulo", &[&p.titulo()])),
-            _ => None,
-        };
+        let falta = self.falta(&l.cosa);
         self.limpiar_busqueda();
         if let Some(f) = falta {
             // Lo que estaba listo ya no es lo que se eligió: Enter no lo manda.
@@ -1098,6 +1121,24 @@ impl Mesa {
         }
         self.abrir_pagina_de(&l.cosa);
         self.listo = Some(l);
+    }
+
+    /// Por qué no se puede usar, si ya no está.
+    fn falta(&self, c: &Cosa) -> Option<String> {
+        match c {
+            Cosa::Medio(m) if self.faltan.contains(&m.ruta) => Some(tf("medio.no_esta", &[&m.titulo, &m.ruta])),
+            Cosa::Canto(c) => self.e.cancion(c).is_none().then(|| tf("cancion.no_esta", &[c])),
+            Cosa::Himno { numero, .. } => {
+                self.himnario.himno(*numero).is_none().then(|| tf("himno.no_esta", &[numero]))
+            }
+            Cosa::Pasaje(p) => self
+                .e
+                .biblia
+                .versiculo(p.libro, p.capitulo, p.desde)
+                .is_none()
+                .then(|| tf("biblia.sin_capitulo", &[&p.titulo()])),
+            _ => None,
+        }
     }
 
     fn abrir_pagina_de(&mut self, c: &Cosa) {
@@ -1114,7 +1155,6 @@ impl Mesa {
     fn preparar_fila(&mut self, id: u32) {
         let Some(cosa) = self.programa.fila(id).map(|f| f.cosa.clone()) else { return };
         self.preparar(Listo { cosa, i: 0, fila: Some(id) });
-        self.elegido_en = Some(self.ahora);
     }
 
     fn mandar(&mut self, pedidos: &mut Vec<Pedido>) {
@@ -1126,6 +1166,19 @@ impl Mesa {
             return self.avisar(t("voz.recien_cambio"));
         }
         let Some(l) = self.listo.clone() else { return };
+        // Se borró o se sacó la memoria USB después de dejarlo listo: lo que
+        // está en vivo se queda.
+        if let Some(f) = self.falta(&l.cosa) {
+            return self.avisar_problema(f);
+        }
+        if self.poner(&l, pedidos) {
+            self.despues_de_mandar(l);
+        }
+    }
+
+    /// Lo único que cambia lo que ve la iglesia por otra cosa. Dice si salió;
+    /// si no, el aviso dice por qué.
+    fn poner(&mut self, l: &Listo, pedidos: &mut Vec<Pedido>) -> bool {
         // Lo que solo suena no toca la pantalla.
         let suena = match &l.cosa {
             Cosa::Medio(m) if m.clase == Clase::Audio => Some(m.clone()),
@@ -1136,11 +1189,12 @@ impl Mesa {
         };
         if let Some(m) = suena {
             self.poner_musica(m);
-            return self.despues_de_mandar(l);
+            return true;
         }
         if !self.e.presentando() {
             let con_f5 = self.e.hay_proyector() || self.e.pantallas.duplicadas;
-            return self.avisar_problema(t(if con_f5 { "mandar.cerrada" } else { "mandar.sin_proyector" }));
+            self.avisar_problema(t(if con_f5 { "mandar.cerrada" } else { "mandar.sin_proyector" }));
+            return false;
         }
         let salio = match &l.cosa {
             Cosa::Pasaje(p) => self.e.poner_pasaje(*p, self.fondo),
@@ -1151,35 +1205,42 @@ impl Mesa {
             Cosa::Portada => {
                 if self.e.iglesia.is_none() {
                     pedidos.push(Pedido::AbrirAjustes);
-                    return self.avisar(t("aviso.portada_sin_datos"));
+                    self.avisar(t("aviso.portada_sin_datos"));
+                    return false;
                 }
                 self.e.poner_portada(self.fondo)
             }
-            Cosa::Cuenta { .. } | Cosa::Medio(_) => match self.preparar_rodando(&l) {
+            Cosa::Cuenta { .. } | Cosa::Medio(_) => match self.preparar_rodando(l) {
                 Ok(r) => {
                     let hay_donde = self.e.despejar();
                     self.rodando = hay_donde.then_some(r);
                     self.recoger_aviso(true);
                     if hay_donde {
                         self.vivo = Some(l.clone());
-                        self.despues_de_mandar(l);
+                        // Dos sonidos a la vez no los pidió nadie.
+                        if let (Cosa::Medio(Medio { clase: Clase::Video, .. }), Some(m)) = (&l.cosa, &mut self.musica) {
+                            m.corre = false;
+                        }
                     }
-                    return;
+                    return hay_donde;
                 }
-                Err(a) => return self.avisar_problema(a),
+                Err(a) => {
+                    self.avisar_problema(a);
+                    return false;
+                }
             },
         };
         self.recoger_aviso(true);
         if salio {
             self.rodando = None;
             self.vivo = Some(l.clone());
-            self.despues_de_mandar(l);
         }
+        salio
     }
 
     fn despues_de_mandar(&mut self, l: Listo) {
         self.abrir_pagina_de(&l.cosa);
-        self.ultimo = l.fila.or(self.ultimo);
+        self.anotar_por_donde_va(&l);
         self.recordar(l);
         self.limpiar_busqueda();
         self.listo = None;
@@ -1188,6 +1249,14 @@ impl Mesa {
         if self.aviso.as_ref().is_some_and(|a| !a.problema) {
             self.aviso = None;
         }
+    }
+
+    /// Lo mandado a mano que era justo lo que seguía también avanza el
+    /// programa.
+    fn anotar_por_donde_va(&mut self, l: &Listo) {
+        let era_lo_que_seguia =
+            || self.programa.sigue(self.ultimo, 1).filter(|f| f.cosa.es_lo_mismo(&l.cosa)).map(|f| f.id);
+        self.ultimo = l.fila.or_else(era_lo_que_seguia).or(self.ultimo);
     }
 
     fn recordar(&mut self, l: Listo) {
@@ -1509,7 +1578,14 @@ impl Mesa {
         let r = if texto.chars().count() > MAX_AVISO {
             Err(tf("programa.aviso_largo", &[&MAX_AVISO]))
         } else {
-            Cancion::new(titulo, "", texto, false)
+            Cancion::revisar(titulo, "", texto, false).map_err(|f| match f {
+                Falla::Titulo => t("anuncio.falta_titulo").into(),
+                Falla::TituloLargo => tf("anuncio.titulo_largo", &[&cancion::MAX_TITULO]),
+                Falla::Letra => t("anuncio.falta_texto").into(),
+                Falla::LetraLarga => tf("programa.aviso_largo", &[&MAX_AVISO]),
+                Falla::Signo(c) => tf("anuncio.signo", &[&c.to_string()]),
+                Falla::Marcas => t("anuncio.marcas").into(),
+            })
         };
         match r {
             Ok(c) => Some(Cosa::Aviso { titulo: c.titulo().into(), texto: c.letra().into() }),

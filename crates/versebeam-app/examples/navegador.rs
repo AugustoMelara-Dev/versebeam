@@ -12,6 +12,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use versebeam_app::central::{Casa, Central};
 use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para, Salida, Tarea};
+use versebeam_app::red;
 use versebeam_core::estado::{Pantalla, Pantallas};
 use versebeam_core::mesa::Accion;
 use versebeam_sistema::oido;
@@ -29,10 +30,11 @@ fn tomar<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-struct Servidor(Arc<Afuera>);
+struct Servidor(Arc<Afuera>, Arc<red::Servidor>);
 
 impl Casa for Servidor {
     fn mandar(&self, s: Salida) {
+        self.1.mandar(&s);
         let texto = format!("event: {}\ndata: {}\n\n", s.parte, s.json);
         if let Some(p) = tomar(&self.0.paginas).get_mut(&s.para) {
             p.retain(|p| p.send(texto.clone()).is_ok());
@@ -48,6 +50,12 @@ impl Casa for Servidor {
                 format!("elegir {que:?}")
             }
             Tarea::Proyeccion(p) => format!("proyeccion {:?}", p.map(|p| p.id)),
+            Tarea::Plataforma(p) => format!("plataforma {:?}", p.map(|p| p.id)),
+            Tarea::Red(p) => {
+                let h = format!("red {p:?}");
+                self.1.hacer(p, central);
+                h
+            }
             Tarea::Extender => "extender".into(),
             Tarea::BajarVoz(turno) => {
                 for p in [10, 60] {
@@ -180,22 +188,26 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
         _ => {
             let r = ruta.split('?').next().unwrap_or("/").trim_start_matches('/');
             let r = if r.is_empty() { "index.html" } else { r };
-            let tipo = match r.rsplit('.').next() {
-                Some("html") => "text/html; charset=utf-8",
-                Some("js" | "mjs") => "text/javascript",
-                Some("css") => "text/css",
-                Some("svg") => "image/svg+xml",
-                Some("jpg") => "image/jpeg",
-                Some("wasm") => "application/wasm",
-                Some("ttf") => "font/ttf",
-                _ => "application/octet-stream",
-            };
+            let tipo = tipo(r);
             let politica = format!("Content-Security-Policy: {csp}\r\n");
             match std::fs::read(paginas.join(r)) {
                 Ok(d) if !r.contains("..") => contestar(&mut c, 200, tipo, &politica, &d),
                 _ => contestar(&mut c, 404, "text/plain", "", b"no esta"),
             }
         }
+    }
+}
+
+fn tipo(r: &str) -> &'static str {
+    match r.rsplit('.').next() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js" | "mjs") => "text/javascript",
+        Some("css") => "text/css",
+        Some("svg") => "image/svg+xml",
+        Some("jpg") => "image/jpeg",
+        Some("wasm") => "application/wasm",
+        Some("ttf") => "font/ttf",
+        _ => "application/octet-stream",
     }
 }
 
@@ -218,8 +230,12 @@ fn main() {
         .join(";");
 
     let afuera = Arc::new(Afuera::default());
+    // El servidor del celular, de verdad, pero escuchando solo acá.
+    let dir = paginas.clone();
+    let de_disco = move |r: &str| std::fs::read(dir.join(r)).ok().map(|d| (d, tipo(r).to_owned()));
+    let celular = red::Servidor::new(Box::new(de_disco), Some(std::net::Ipv4Addr::LOCALHOST));
     let (culto, tareas) = Culto::abrir();
-    let central = Central::new(culto, Servidor(afuera.clone()));
+    let central = Central::new(culto, Servidor(afuera.clone(), celular));
     central.con(move |_| tareas);
     central.con(move |c| c.pantallas(pantallas(&como)));
     central.latir();

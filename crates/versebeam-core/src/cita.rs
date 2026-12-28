@@ -118,47 +118,140 @@ fn nombra_un_libro(consulta: &str) -> bool {
 }
 
 /// Las citas que hay en un texto cualquiera (el bosquejo de un sermón), en
-/// orden y sin repetir las seguidas. Una cita sin versículo o ambigua no entra.
+/// orden y sin repetir las seguidas. Una cita ambigua no entra.
 pub fn citas_en(texto: &str, biblia: &Biblia) -> Vec<Pasaje> {
+    leer_texto(texto, biblia).0
+}
+
+/// Las citas de un texto y, aparte, lo que parecía una y no se pudo leer
+/// entera: el que lo pegó tiene que saber qué falta.
+pub fn leer_texto(texto: &str, biblia: &Biblia) -> (Vec<Pasaje>, Vec<String>) {
     let mut hay: Vec<Pasaje> = Vec::new();
-    for renglon in texto.split(['\n', '\r', ';', '•', '(', ')', '[', ']', '|', '\t']) {
-        // Un renglón que es solo una cita se lee como en el buscador.
-        let entero = renglon.trim().trim_start_matches(['-', '*', '–']).trim().trim_end_matches('.');
-        if let Lectura::Pasaje(p) = leer_cita(entero, biblia) {
-            if hay.last() != Some(&p) {
-                hay.push(p);
-            }
-            continue;
-        }
-        let ps: Vec<&str> = renglon.split_whitespace().collect();
-        let mut i = 0;
-        while i < ps.len() {
-            // El libro lleva hasta cuatro palabras y la cita, el número que sigue.
-            let encontrada = (1..=4).rev().find_map(|n| {
-                let numero = ps.get(i + n)?.trim_end_matches(['.', ',', ':']);
-                let libro = ps[i..i + n].join(" ");
-                let conocido = libros::exacto(&libros::clave(&libro)).is_some()
-                    || ordinal(&libros::normalizar(&libro)).0.is_some() && nombra_un_libro(&libro);
-                let con_versiculo =
-                    numero.contains(':') || crate::libros::un_capitulo(libros::exacto(&libros::clave(&libro))?);
-                if !conocido || !con_versiculo || !numero.starts_with(|c: char| c.is_ascii_digit()) {
-                    return None;
-                }
-                match leer_cita(&format!("{libro} {numero}"), biblia) {
-                    Lectura::Pasaje(p) => Some((n + 1, p)),
-                    _ => None,
-                }
-            });
-            match encontrada {
-                Some((n, p)) => {
-                    if hay.last() != Some(&p) {
-                        hay.push(p);
+    let mut dudas = Vec::new();
+    let texto = texto.replace(['«', '»', '"', '“', '”'], " ");
+    for renglon in texto.split(['\n', '\r', '•', '(', ')', '[', ']', '|', '\t']) {
+        // «Juan 3:16; 4:24»: la segunda es del mismo libro.
+        let mut libro = None;
+        for tramo in renglon.split(';') {
+            // Un renglón que es solo una cita se lee como en el buscador.
+            let entero = tramo.trim().trim_start_matches(['-', '*', '–']).trim().trim_end_matches('.');
+            let leido = match leer_cita(entero, biblia) {
+                Lectura::Pasaje(p) => vec![Hallazgo::Cita(p)],
+                _ => citas_del_tramo(tramo, libro, biblia),
+            };
+            for x in leido {
+                match x {
+                    Hallazgo::Cita(p) => {
+                        libro = Some(p.libro);
+                        if hay.last() != Some(&p) {
+                            hay.push(p);
+                        }
                     }
-                    i += n;
+                    Hallazgo::Duda(d) => dudas.push(d),
                 }
-                None => i += 1,
             }
         }
+    }
+    (hay, dudas)
+}
+
+enum Hallazgo {
+    Cita(Pasaje),
+    Duda(String),
+}
+
+const SALMOS: usize = 18;
+
+fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Hallazgo> {
+    let ps: Vec<&str> = tramo.split_whitespace().collect();
+    let sin_punto = |p: &'_ str| p.trim_end_matches(['.', ',', ':']).to_owned();
+    let es_numero = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    // «3:16», «8.28» y «13:4-7».
+    let con_versiculo = |n: &str| {
+        let (cap, resto) = n.split_once([':', '.']).unwrap_or_default();
+        es_numero(cap) && resto.starts_with(|c: char| c.is_ascii_digit())
+    };
+    let leer = |texto: &str| match leer_cita(texto, biblia) {
+        Lectura::Pasaje(p) => Some(p),
+        _ => None,
+    };
+    let mut hay = Vec::new();
+    // El libro de la cita anterior, mientras no haya otra palabra en el medio.
+    let mut anterior = libro.map(|l| LIBROS[l].nombre);
+    let mut i = 0;
+    while i < ps.len() {
+        let suelta = sin_punto(ps[i]);
+        let (n, nombre) = match anterior {
+            Some(_) if ps[i] == "y" && ps.get(i + 1).is_some_and(|p| con_versiculo(&sin_punto(p))) => {
+                i += 1;
+                continue;
+            }
+            Some(l) if con_versiculo(&suelta) => (0, l.to_owned()),
+            _ => {
+                anterior = None;
+                // El libro lleva hasta cuatro palabras y la cita, el número que sigue.
+                let cual = (1..=4).rev().find_map(|n| {
+                    let numero = sin_punto(ps.get(i + n)?);
+                    let libro = ps[i..i + n].join(" ");
+                    let exacto = libros::exacto(&libros::clave(&libro));
+                    let conocido =
+                        exacto.is_some() || ordinal(&libros::normalizar(&libro)).0.is_some() && nombra_un_libro(&libro);
+                    // «Salmo 23» es el salmo entero; «Daniel 10 años», no.
+                    let capitulo = es_numero(&numero)
+                        && (exacto == Some(SALMOS) || numero.len() < ps[i + n].len() || i + n + 1 == ps.len());
+                    let sirve = if con_versiculo(&numero) {
+                        conocido || nombra_un_libro(&libro) && libro.chars().count() > 3
+                    } else {
+                        conocido && (capitulo || es_numero(&numero) && exacto.is_some_and(libros::un_capitulo))
+                    };
+                    sirve.then_some((n, libro))
+                });
+                match cual {
+                    Some(x) => x,
+                    None => {
+                        i += 1;
+                        continue;
+                    }
+                }
+            }
+        };
+        let numero = sin_punto(ps[i + n]);
+        let cita = format!("{nombre} {numero}");
+        let mut fin = i + n + 1;
+        let solo_capitulo = es_numero(&numero);
+        let mut leida = leer(&cita)
+            .filter(|p| !solo_capitulo || libros::un_capitulo(p.libro) || p.entero && p.capitulo.to_string() == numero);
+        // «Juan 3:16 al 18» y «Juan 3:16 y 17».
+        let sigue = ps.get(fin).zip(ps.get(fin + 1)).map(|(a, b)| (*a, sin_punto(b)));
+        let mut resto = None;
+        if ps[fin - 1].ends_with(',') {
+            resto = ps.get(fin).map(|p| (format!(", {}", sin_punto(p)), sin_punto(p), 1));
+        } else if let Some((a, b)) = sigue.filter(|(a, _)| matches!(*a, "-" | "–" | "al" | "a" | "hasta" | "y")) {
+            resto = Some((format!(" {a} {b}"), b, 2));
+        }
+        // «Salmo 23, 1 Corintios 13:4»: ese 1 es del libro que sigue.
+        let es_de_otro = |b: &str, largo: usize| {
+            matches!(b, "1" | "2" | "3") && ps.get(fin + largo).is_some_and(|p| nombra_un_libro(&format!("{b} {p}")))
+        };
+        let resto = resto.filter(|(_, b, largo)| es_numero(b) && !es_de_otro(b, *largo));
+        if let (Some(_), Some((como, _, largo))) = (leida, resto) {
+            fin += largo;
+            // Con coma, lo que sigue puede ser otra cosa: entra lo seguro.
+            match leer(&format!("{cita}{como}")).filter(|_| largo == 2 && !solo_capitulo) {
+                Some(p) => leida = Some(p),
+                None => hay.push(Hallazgo::Duda(format!("{cita}{como}"))),
+            }
+        }
+        match leida {
+            Some(p) => {
+                anterior = Some(LIBROS[p.libro].nombre);
+                hay.push(Hallazgo::Cita(p));
+            }
+            // Un número al lado de «Juan» puede no ser una cita.
+            None if solo_capitulo => {}
+            None => hay.push(Hallazgo::Duda(cita)),
+        }
+        i = fin;
     }
     hay
 }

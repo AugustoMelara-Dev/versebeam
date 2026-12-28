@@ -28,7 +28,11 @@ fn abrir_texto(texto: &str, ruta: &Path) -> Result<(Programa, Option<String>), S
     }
     let copia = ruta.with_file_name("programa-con-errores.txt");
     escribir(&[(copia.clone(), texto.as_bytes().to_vec())])?;
-    Ok((p, Some(tf("programa.renglones_rotos", &[&malos, &copia.display()]))))
+    let aviso = match malos {
+        1 => tf("programa.renglon_roto", &[&copia.display()]),
+        n => tf("programa.renglones_rotos", &[&n, &copia.display()]),
+    };
+    Ok((p, Some(aviso)))
 }
 
 pub fn guardar(p: &Programa) -> Result<(), String> {

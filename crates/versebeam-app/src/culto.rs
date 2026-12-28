@@ -21,11 +21,14 @@ use versebeam_sistema::opciones::Opciones;
 use versebeam_sistema::{reloj, versiones};
 
 mod ajustes;
+mod faltan;
 mod guardar;
 mod guia;
+mod lejos;
 mod orden;
 mod semana;
 
+pub use lejos::{DeLejos, OfrecidaVista, PedidoRed, Red, preguntar};
 pub use orden::{Medida, Orden};
 pub use semana::Elegida;
 
@@ -39,6 +42,9 @@ pub enum Tarea {
     Elegir(Que),
     /// Dónde va la ventana de proyección; `None` la esconde.
     Proyeccion(Option<Pantalla>),
+    /// Dónde va la que mira la plataforma; `None` la esconde.
+    Plataforma(Option<Pantalla>),
+    Red(PedidoRed),
     Extender,
     BajarVoz(Turno),
     Escuchar(Turno),
@@ -75,6 +81,9 @@ pub struct Salida {
 pub enum Para {
     Proyeccion,
     Panel,
+    /// La que mira quien habla: en una ventana o en una tablet.
+    Plataforma,
+    Celular,
 }
 
 /// Apagar la voz corta el hilo que estaba escuchando.
@@ -178,6 +187,8 @@ pub struct Culto {
     ajustes: ajustes::Ajustes,
     guia: Option<guia::Guia>,
     semana: semana::Semana,
+    lejos: lejos::Lejos,
+    faltan: faltan::Faltan,
     guardado: guardar::Guardado,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
@@ -218,6 +229,8 @@ impl Culto {
             ajustes: ajustes::Ajustes::default(),
             guia: None,
             semana: semana::Semana::default(),
+            lejos: lejos::Lejos::default(),
+            faltan: faltan::Faltan::default(),
             guardado: guardar::Guardado::default(),
             guardados: None,
             himnarios: 0,
@@ -441,7 +454,8 @@ impl Culto {
         self.escrito.mirar(self.mesa.consulta());
         let busca = (self.escrito.ultima, vista::Busca::de(&self.mesa), self.escrito.cambios);
         self.anotar(&mut s, Para::Panel, "busca", &busca);
-        self.anotar(&mut s, Para::Panel, "monitor", &debajo.as_ref().unwrap_or(&cuadro));
+        let monitor = debajo.unwrap_or(cuadro);
+        self.anotar(&mut s, Para::Panel, "monitor", &monitor);
         self.anotar(&mut s, Para::Panel, "previa", &previa);
         self.anotar(&mut s, Para::Panel, "estado", &vista::EstadoVista::de(&self.mesa));
         let medios = &mut self.medios;
@@ -473,10 +487,15 @@ impl Culto {
         if let Some(x) = self.vista_de_la_semana() {
             self.anotar(&mut s, Para::Panel, "semana", &x);
         }
-        let fotograma = self.fotograma.as_ref().filter(|(e, _)| self.mesa.rodando().is_some_and(|r| r.envio == *e));
-        let fotograma = fotograma.map(|(_, f)| f.clone());
+        let fotograma = self.fotograma_en_vivo();
         self.anotar(&mut s, Para::Panel, "fotograma", &fotograma);
+        self.novedades_de_lejos(&mut s, &monitor);
         s
+    }
+
+    fn fotograma_en_vivo(&self) -> Option<String> {
+        let f = self.fotograma.as_ref().filter(|(e, _)| self.mesa.rodando().is_some_and(|r| r.envio == *e));
+        f.map(|(_, f)| f.clone())
     }
 
     /// Algo falló y no se sabe qué hay que mostrar.
@@ -491,7 +510,8 @@ impl Culto {
     /// Lo que hay que hacer afuera después de cada cambio: mover la ventana y
     /// guardar.
     pub fn despues(&mut self) -> Vec<Tarea> {
-        let mut tareas = Vec::new();
+        // Primero se corre la de la plataforma: nunca tapa al proyector.
+        let mut tareas: Vec<Tarea> = self.mover_la_plataforma().into_iter().collect();
         let destino = self.mesa.estado().destino().cloned();
         if destino != self.destino {
             self.destino.clone_from(&destino);
@@ -499,6 +519,7 @@ impl Culto {
         }
         tareas.extend(self.guardar());
         tareas.extend(self.semana_de_vez_en_cuando());
+        tareas.extend(self.mirar_si_faltan());
         tareas
     }
 
@@ -525,6 +546,16 @@ pub enum Pedida {
 }
 
 impl Pedida {
+    /// Un video o un audio: no se lee entero.
+    pub fn es_largo(&self) -> bool {
+        match self {
+            Self::Fuente(Fuente::Archivo(r)) => {
+                matches!(versebeam_sistema::medios::clase(r), Some(Clase::Video | Clase::Audio))
+            }
+            _ => false,
+        }
+    }
+
     /// Lee o pinta lo pedido. Puede tardar: va fuera del culto.
     pub fn responder(&self, rango: Option<&str>) -> Respuesta {
         let entera = |tipo, cuerpo| Respuesta { estado: 200, tipo, rango: None, cuerpo };

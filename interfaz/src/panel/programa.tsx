@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import {
   AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
-  Pencil, Plus, RotateCcw, Save, Trash2, X,
+  Pencil, Plus, RotateCcw, Save, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import { type KeyboardEvent, memo, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -23,14 +23,21 @@ let conFoco: number | null = null;
 const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: number; marca: boolean }) {
   const como = usarDe("estado", (e) => comoEsta(e, f.id));
   const resalta = como === "vivo" || como === "listo";
+  // Lo que ya está en vivo se sigue viendo aunque el archivo se borre.
+  const falta = f.noEsta && como !== "vivo";
   const corregible = f.clase === "aviso" || f.clase === "cuenta";
   const corregir = () => abrir({ que: f.clase as "aviso" | "cuenta", seccion, fila: f });
   const tecla = (ev: KeyboardEvent) => {
     const paso = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
     if (ev.target !== ev.currentTarget) return;
     if (ev.key === "Delete") {
+      // El foco pasa a la de al lado: se pueden quitar varias seguidas.
+      const filas = [...document.querySelectorAll<HTMLElement>("[data-fila]")];
+      const i = filas.indexOf(ev.currentTarget as HTMLElement);
+      const otra = filas[i + 1] ?? filas[i - 1];
+      if (otra) conFoco = Number(otra.dataset.fila);
+      else alBuscador();
       haz({ tipo: "quitar", id: f.id });
-      alBuscador();
     } else if (ev.key === "F2" && corregible) corregir();
     else if (ev.altKey && paso) {
       conFoco = f.id;
@@ -50,18 +57,18 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
     >
       {marca && <i className="absolute inset-x-1 -top-[2px] h-[3px] rounded-full bg-celeste" />}
       {resalta && <i className={cn("absolute inset-y-2 left-0 w-[3px] rounded-full", como === "vivo" ? "bg-vivo" : "bg-listo")} />}
-      <Icono clase={f.clase} />
+      {falta ? <TriangleAlert className="size-4 shrink-0 text-aviso" strokeWidth={1.75} /> : <Icono clase={f.clase} />}
       <span className={cn("flex-1 truncate", resalta ? "text-blanco" : "text-tinta")}><Titulo cosa={f} /></span>
       <span className="hidden shrink-0 items-center group-hover/fila:flex group-focus/fila:flex">
         {corregible && <BotonDibujo icono={Pencil} nombre={t("programa.corregir")} tecla="F2" tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); corregir(); }} />}
         <BotonDibujo icono={X} nombre={t("programa.quitar")} tecla="Supr" tabIndex={-1} className="-mr-1 size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "quitar", id: f.id }); }} />
       </span>
       <span
-        className={cn("shrink-0 text-[13px] tabular-nums", !como && "group-hover/fila:hidden group-focus/fila:hidden", {
+        className={cn("shrink-0 text-[13px] tabular-nums", !como && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
           vivo: "font-semibold text-vivo", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue",
         }[como])}
       >
-        {como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro" }[como]) : duracion(f)}
+        {falta ? t("programa.no_esta") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro" }[como]) : duracion(f)}
       </span>
     </div>
   );

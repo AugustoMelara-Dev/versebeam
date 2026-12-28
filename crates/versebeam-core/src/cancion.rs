@@ -640,6 +640,18 @@ enum Donde {
     Letra(usize),
 }
 
+/// Por qué no se puede armar. Cada formulario lo dice con sus palabras.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Falla {
+    Titulo,
+    TituloLargo,
+    Letra,
+    LetraLarga,
+    /// Las fuentes no lo tienen.
+    Signo(char),
+    Marcas,
+}
+
 impl Cancion {
     /// En qué orden salen las estrofas: «uno… · Coro (Canta…) · dos…». El
     /// formulario lo muestra: así se ve si un rótulo repitió otra cosa.
@@ -662,6 +674,17 @@ impl Cancion {
 
     /// Revisa y arma. El error dice qué cambiar.
     pub fn new(titulo: &str, autor: &str, letra: &str, pie: bool) -> Result<Self, String> {
+        Self::revisar(titulo, autor, letra, pie).map_err(|f| match f {
+            Falla::Titulo => t("cancion.falta_titulo").into(),
+            Falla::TituloLargo => tf("cancion.titulo_largo", &[&MAX_TITULO]),
+            Falla::Letra => t("cancion.falta_letra").into(),
+            Falla::LetraLarga => tf("cancion.letra_larga", &[&MAX_LETRA]),
+            Falla::Signo(c) => tf("cancion.letra_rara", &[&c.to_string()]),
+            Falla::Marcas => t("cancion.marcas").into(),
+        })
+    }
+
+    pub(crate) fn revisar(titulo: &str, autor: &str, letra: &str, pie: bool) -> Result<Self, Falla> {
         let (titulo, autor) = (un_renglon(titulo), un_renglon(autor));
         let letra = limpiar(letra)
             .lines()
@@ -671,29 +694,29 @@ impl Cancion {
             .trim_matches('\n')
             .to_owned();
         if titulo.is_empty() {
-            return Err(t("cancion.falta_titulo").into());
+            return Err(Falla::Titulo);
         }
         if letras(&titulo) > MAX_TITULO || letras(&autor) > MAX_TITULO {
-            return Err(tf("cancion.titulo_largo", &[&MAX_TITULO]));
+            return Err(Falla::TituloLargo);
         }
         if letra.chars().count() > MAX_LETRA {
-            return Err(tf("cancion.letra_larga", &[&MAX_LETRA]));
+            return Err(Falla::LetraLarga);
         }
         for x in [&titulo, &autor, &letra] {
             if let Some(c) = x.chars().find(|&c| c != '\n' && !se_puede_dibujar(c)) {
-                return Err(tf("cancion.letra_rara", &[&c.to_string()]));
+                return Err(Falla::Signo(c));
             }
             if marcas_apiladas(x) {
-                return Err(t("cancion.marcas").into());
+                return Err(Falla::Marcas);
             }
         }
         let se_ve = |x: &str| x.chars().any(|c| !c.is_whitespace() && !es_marca(c));
         if !se_ve(&titulo) {
-            return Err(t("cancion.falta_titulo").into());
+            return Err(Falla::Titulo);
         }
         let (estrofas, sueltos) = partir(&letra);
         if !estrofas.iter().flat_map(|e| &e.renglones).any(|r| se_ve(r)) {
-            return Err(t("cancion.falta_letra").into());
+            return Err(Falla::Letra);
         }
         let clave = clave(&titulo);
         let buscable = estrofas.iter().map(|e| format!(" {}", palabras(&e.renglones.join(" ")).join(" "))).collect();
@@ -1016,7 +1039,7 @@ pub enum Item {
 }
 
 /// Cómo empieza el renglón de una canción en la lista guardada.
-const CANTO: &str = "canción: ";
+pub(crate) const CANTO: &str = "canción: ";
 
 impl Item {
     pub fn titulo(&self) -> String {

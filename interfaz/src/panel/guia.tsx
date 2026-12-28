@@ -1,7 +1,7 @@
 // La primera vez: la iglesia, el fondo, el proyector y una práctica que no
 // toca el proyector de verdad.
 import { cn } from "cn";
-import { Check, MonitorCheck, MonitorX } from "lucide-react";
+import { Check, FolderOpen, MonitorCheck, MonitorX } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialogo } from "@/components/ui/dialogo";
@@ -32,6 +32,18 @@ function Fondo({ a, e }: { a: Ajustes; e: Estado }) {
       <p className="mt-2 text-sm text-tenue">{t("guia.fondo.propio")}</p>
       <FondoPropio a={a} />
     </>
+  );
+}
+
+/** La carpeta con las letras y los audios que ya tiene la iglesia. */
+function Himnario({ a }: { a: Ajustes }) {
+  const h = a.himnario;
+  return (
+    <div className="mt-1">
+      <p className="text-sm text-tinta">{t("guia.himnario")}</p>
+      <p className="mt-0.5 mb-2 text-sm text-tenue">{h ? t("himnario.tiene", h.letras, h.audios) : t("guia.himnario.ayuda")}</p>
+      <Button variant="outline" onClick={() => haz({ tipo: "elegirHimnario" })}><FolderOpen strokeWidth={1.75} />{t(h ? "himnario.otra" : "himnario.elegir")}</Button>
+    </div>
   );
 }
 
@@ -115,10 +127,10 @@ function Abierta() {
   const e = usar("estado");
   const ultimo = paso === PASOS.length - 1;
   return (
-    <Dialogo titulo={t(PASOS[paso]!)} ayuda={t(`${PASOS[paso]}.ayuda`)} alCerrar={cerrar} sinX onEscapeKeyDown={(ev) => ev.preventDefault()} className="h-[600px] w-[1000px]">
+    <Dialogo titulo={t(PASOS[paso]!)} ayuda={t(ultimo ? "guia.practica.teclas" : `${PASOS[paso]}.ayuda`)} alCerrar={cerrar} sinX onEscapeKeyDown={(ev) => ev.preventDefault()} className="h-[600px] w-[1000px]">
       <div className="flex min-h-0 flex-1 gap-9 px-6 py-5">
         <div className="-m-1 flex w-[410px] shrink-0 flex-col gap-3 overflow-y-auto p-1">
-          {paso === 0 && <><Nombre a={a} autoFocus /><p className="mt-1 text-sm text-tinta">{t("guia.logo")}</p><Logo a={a} /></>}
+          {paso === 0 && <><Nombre a={a} autoFocus /><p className="mt-1 text-sm text-tinta">{t("guia.logo")}</p><Logo a={a} /><Himnario a={a} /></>}
           {paso === 1 && <Fondo a={a} e={e} />}
           {paso === 2 && <Pantallas a={a} e={e} />}
           {paso === 3 && <Practica />}

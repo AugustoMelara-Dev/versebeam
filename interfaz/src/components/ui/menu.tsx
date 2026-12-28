@@ -4,9 +4,11 @@ import { DropdownMenu as M } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { Kbd } from "./kbd";
 
-/** Al cerrarse, el foco vuelve al buscador: lo que se escribe va siempre ahí. */
+/** Al cerrarse, el foco vuelve al buscador: lo que se escribe va siempre ahí.
+ *  Si la opción abrió un cuadro, el foco es del cuadro. */
 const alBuscador = (ev: Event) => {
   ev.preventDefault();
+  if (document.querySelector("[role=dialog]")) return;
   document.querySelector<HTMLInputElement>("[data-buscador]")?.focus({ preventScroll: true });
 };
 

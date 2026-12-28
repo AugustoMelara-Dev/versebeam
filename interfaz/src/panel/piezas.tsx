@@ -60,11 +60,12 @@ export function Monitor({ className, children, ...p }: ComponentProps<"div">) {
 export function fecha(f: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f);
   if (!m) return f;
-  return new Intl.DateTimeFormat(idioma, { weekday: "long", day: "numeric", month: "long" }).format(new Date(+m[1]!, +m[2]! - 1, +m[3]!));
+  const otro = +m[1]! !== new Date().getFullYear();
+  return new Intl.DateTimeFormat(idioma, { weekday: "long", day: "numeric", month: "long", ...(otro && { year: "numeric" }) }).format(new Date(+m[1]!, +m[2]! - 1, +m[3]!));
 }
 
-export function hoy() {
-  const f = new Intl.DateTimeFormat(idioma, { weekday: "long", day: "numeric", month: "long" }).format(new Date()).replace(",", "");
+export function hoy(corto = false) {
+  const f = new Intl.DateTimeFormat(idioma, { weekday: "long", day: "numeric", month: corto ? "short" : "long" }).format(new Date()).replace(",", "");
   return f.charAt(0).toUpperCase() + f.slice(1);
 }
 

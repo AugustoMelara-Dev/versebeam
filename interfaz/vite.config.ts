@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
   const propuestas = mode === "propuestas";
   const navegador = mode === "navegador";
   const dist = navegador ? "dist-navegador" : "dist";
-  const paginas = { panel: aca("./index.html"), proyeccion: aca("./proyeccion.html") };
+  const paginas = { panel: aca("./index.html"), proyeccion: aca("./proyeccion.html"), plataforma: aca("./plataforma.html"), celular: aca("./celular.html") };
   return {
     plugins: [react(), tailwindcss(), ...(propuestas ? [viteSingleFile()] : [datosDePdf(dist)])],
     resolve: { alias: { "@": aca("./src") } },

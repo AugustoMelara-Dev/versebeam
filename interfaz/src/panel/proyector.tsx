@@ -64,8 +64,8 @@ function EnVivo() {
       </Monitor>
       <Avance e={e} />
       <div className="mt-1.5 grid grid-cols-3 gap-2">
-        <Pista texto={t("anterior")} tecla="↑"><Button variant="outline" disabled={!sePasa(e)} onClick={() => haz({ tipo: "paso", paso: -1 })}><ArrowUp />{t("anterior")}</Button></Pista>
-        <Pista texto={t("siguiente")} tecla="↓"><Button variant="outline" disabled={!sePasa(e)} onClick={() => haz({ tipo: "paso", paso: 1 })}><ArrowDown />{t("siguiente")}</Button></Pista>
+        <Pista texto={t("anterior")} tecla="↑"><Button variant="outline" disabled={!e.vivo?.antes} onClick={() => haz({ tipo: "paso", paso: -1 })}><ArrowUp />{t("anterior")}</Button></Pista>
+        <Pista texto={t("siguiente")} tecla="↓"><Button variant="outline" disabled={!e.vivo?.despues} onClick={() => haz({ tipo: "paso", paso: 1 })}><ArrowDown />{t("siguiente")}</Button></Pista>
         <Pista texto={t(e.negro ? "negro.vuelve" : "negro.apaga")} tecla={e.negro ? "Shift F8" : "F8"}>
           <Button variant="outline" disabled={!e.vivo} aria-pressed={e.negro} onClick={() => haz({ tipo: e.negro ? "volver" : "apagar" })}>
             <EyeOff strokeWidth={1.75} />{t(e.negro ? "negro.volver" : "negro")}
@@ -75,9 +75,6 @@ function EnVivo() {
     </>
   );
 }
-
-/** Si lo que está en vivo tiene un antes y un después. */
-const sePasa = (e: Estado) => !!e.vivo && !e.negro && e.vivo.cuantas > 1;
 
 /** Por dónde va lo que está en vivo. Siempre ocupa lo mismo: nada se corre. */
 function Avance({ e }: { e: Estado }) {
@@ -131,10 +128,10 @@ function Listo() {
             <Monitor className="h-full shrink-0 border-listo/60">
               {previa ? <CuadroDibujado cuadro={previa} /> : <p className="absolute inset-0 flex items-center justify-center px-3 text-center text-sm text-tenue">{audio && t("audio.solo_suena")}</p>}
             </Monitor>
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <p className="line-clamp-3 font-semibold text-blanco"><Titulo cosa={listo.cosa} /></p>
               <p className="mt-0.5 mb-2 line-clamp-2 text-sm text-tenue">{listo.lugar}</p>
-              {listo.cuantas > 1 && <span className="flex items-center gap-1.5 text-sm leading-tight text-tenue"><Kbd>Shift ↓</Kbd> {t("listo.otra")}</span>}
+              {listo.cuantas > 1 && <span className="flex flex-wrap items-center gap-1.5 text-sm leading-tight text-tenue"><Kbd>Shift ↓</Kbd> {t("listo.otra")}</span>}
             </div>
           </>
         ) : (

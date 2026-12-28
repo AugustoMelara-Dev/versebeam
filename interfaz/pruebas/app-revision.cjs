@@ -1,0 +1,98 @@
+// Lo que encontró quien usó la app sin haberla visto antes.
+const fs = require('node:fs');
+const path = require('node:path');
+const { abrir, cuenta } = require('./casa.cjs');
+const { medios } = require('./medios.cjs');
+
+module.exports = async () => {
+  const { ok, fin } = cuenta('revision');
+  const m = await medios();
+  const c = await abrir();
+  const { panel: p, tecla, escribir, llega, ve, espera } = c;
+  const fila = (n) => p.locator('[data-fila]', { hasText: n }).first();
+  const seccion = (n) => p.locator('[data-seccion]').nth(n);
+  const boton = (n) => p.getByRole('button', { name: n, exact: true });
+  const hasta = async (que, f) => { for (let i = 0; i < 60; i++) { if (await f()) return ok(que, true); await espera(25); } ok(que, false); };
+  const abrirDesde = async (que) => { await seccion(0).getByRole('button', { name: /^Agregar a/ }).click(); await p.getByRole('menuitem', { name: que }).click(); await p.getByRole('dialog').waitFor(); };
+
+  // Los cuadros abiertos desde un menú se quedan con el foco.
+  for (const que of ['Bienvenida o anuncio', 'Cuenta regresiva', 'Pegar']) {
+    await abrirDesde(que);
+    await espera(250);
+    ok(`«${que}» deja el foco adentro`, await p.evaluate(() => !!document.activeElement.closest('[role=dialog]')));
+    await tecla('Escape');
+    await hasta(`y Esc lo cierra si no hay nada escrito (${que})`, async () => !(await p.getByRole('dialog').count()));
+  }
+
+  // Esc por costumbre no se lleva lo escrito.
+  await abrirDesde('Bienvenida o anuncio');
+  await p.getByLabel('Nombre en el programa').fill('Largo');
+  await p.getByLabel('Lo que lee la iglesia').fill(Array.from({ length: 14 }, (_, i) => `Renglón número ${i + 1} del anuncio`).join('\n'));
+  await tecla('Escape');
+  await espera(150);
+  ok('el primer Esc avisa', (await p.getByRole('dialog').count()) === 1 && /se pierde/.test(await p.getByRole('dialog').innerText()));
+  await tecla('Control+Enter');
+  await fila('Largo').waitFor();
+  await hasta('y se pudo guardar', async () => !(await p.getByRole('dialog').count()));
+
+  // Un anuncio que no entra en una pantalla se puede pasar.
+  await fila('Largo').click();
+  await tecla('Enter');
+  ok('un clic y Enter enseguida lo manda', await llega(/Renglón número 1 /), await ve());
+  await hasta('«Siguiente» se puede tocar', () => boton('Siguiente').isEnabled());
+  ok('«Anterior», todavía no', await boton('Anterior').isDisabled());
+  ok('dice en qué parte va', /1 de \d/.test(await p.getByLabel('Proyector', { exact: true }).innerText()));
+  for (let i = 0; i < 8 && await boton('Siguiente').isEnabled(); i++) { await boton('Siguiente').click(); await espera(60); }
+  ok('llega al final', await llega(/Renglón número 14 /), await ve());
+  ok('y en el final se apaga', await boton('Siguiente').isDisabled() && await boton('Anterior').isEnabled());
+  await escribir('ap2221'); await tecla('Enter');
+  await llega(/Apocalipsis 22:21/);
+  ok('en el último versículo de la Biblia también', await boton('Siguiente').isDisabled());
+
+  // Quitar varias seguidas con el teclado.
+  await abrirDesde('Pegar');
+  await p.getByRole('dialog').getByRole('textbox').fill('Leemos Juan 3:16, Salmo 23 y Romanos 8.28; 8:31.\nMarcos 2:3, 5');
+  await tecla('Control+Enter');
+  await fila('Romanos 8:31').waitFor();
+  ok('lo que no se entendió se dice', /«Marcos 2:3, 5»/.test(await p.locator('body').innerText()));
+  await fila('Juan 3:16').focus();
+  await tecla('Delete'); await espera(120); await tecla('Delete');
+  await hasta('Supr dos veces quita dos', async () => !(await fila('Juan 3:16').count()) && !(await fila('Salmos 23').count()));
+  ok('y el foco sigue en la lista', await p.evaluate(() => /Romanos 8:28/.test(document.activeElement.dataset.titulo ?? '')));
+
+  // Un archivo que se borró después de prepararlo no apaga lo que está en vivo.
+  const video = path.join(c.carpeta, 'Prestado.webm');
+  fs.copyFileSync(m.corto, video);
+  await c.elegira(video);
+  await seccion(0).getByRole('button', { name: /^Agregar a/ }).click();
+  await p.getByRole('menuitem', { name: 'Video, audio, imagen o PDF' }).click();
+  await fila('Prestado').waitFor();
+  fs.rmSync(video);
+  await fila('Prestado').click();
+  await hasta('al dejarlo listo avisa', async () => /«Prestado» no está en su lugar/.test(await p.locator('body').innerText()));
+  await tecla('Enter');
+  await espera(300);
+  ok('lo que estaba en vivo sigue', /Apocalipsis 22:21/.test(await ve()), await ve());
+  await hasta('la fila dice que no está', async () => /No está/.test(await fila('Prestado').innerText()));
+
+  // Con el himnario a la vista, lo importado se ve.
+  await tecla('Shift+F8');
+  await boton('Menú').click();
+  await p.getByRole('menuitem', { name: 'Ajustes' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: /Himnario/ }).click();
+  await c.elegira(m.himnario);
+  await p.getByRole('button', { name: /^Elegir la carpeta/ }).click();
+  await p.getByText('3 letras y 3 audios', { exact: true }).waitFor();
+  await tecla('Escape');
+  await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  await tecla('F7');
+  await p.getByText('Firmes en la ribera').waitFor();
+  await c.elegira(m.cancion);
+  await boton('Importar').click();
+  await hasta('la canción importada se ve', () => p.getByRole('main').getByText('Cancion de prueba').isVisible().catch(() => false));
+
+  ok('sin errores en las páginas', !c.errores.filter((e) => !/404/.test(e)).length, c.errores.join(' | '));
+  await c.cerrar();
+  return fin();
+};
+if (require.main === module) module.exports().then((n) => process.exit(n ? 1 : 0));

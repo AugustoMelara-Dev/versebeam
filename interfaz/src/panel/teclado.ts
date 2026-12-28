@@ -45,7 +45,7 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
       const fila = foco?.closest<HTMLElement>("[data-fila]")?.dataset.fila;
       if (!fila) return { tipo: "enter" };
       alBuscador();
-      return { tipo: "tocarFila", id: Number(fila) };
+      return { tipo: "enterEnFila", id: Number(fila) };
     }
     case "Escape": return { tipo: "escape" };
     case "F5": return { tipo: "presentar" };

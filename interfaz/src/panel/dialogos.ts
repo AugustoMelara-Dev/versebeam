@@ -14,7 +14,7 @@ export type Dialogo =
   | { que: "seccion"; seccion: number | null }
   | { que: "guardar" }
   | { que: "abrir" }
-  | { que: "semana" };
+  | { que: "semana" | "celular" | "plataforma" };
 
 let actual: Dialogo | null = null;
 let abierto = false;

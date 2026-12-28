@@ -2,13 +2,14 @@
 //! pide el culto se hace en Windows, Mac o Linux.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use versebeam_app::central::{Casa, Central};
-use versebeam_app::culto::{Que, Salida, Tarea};
+use versebeam_app::culto::{Para, Que, Salida, Tarea};
+use versebeam_app::red::Servidor;
 use versebeam_core::estado::Pantalla;
 use versebeam_core::programa::Clase;
 use versebeam_core::textos::{t, tf};
@@ -17,6 +18,7 @@ use versebeam_sistema::{oido, ventanas, versiones};
 
 pub const PANEL: &str = "panel";
 pub const PROYECCION: &str = "proyeccion";
+pub const PLATAFORMA: &str = "plataforma";
 
 /// Lo que WebView2 recibe al abrir. Reemplaza a lo de fábrica de wry, así que
 /// lo repite. Lo demás: el video suena sin que nadie haga clic en esa ventana,
@@ -30,11 +32,18 @@ pub struct Ventanas {
     app: AppHandle,
     /// Hay un diálogo abierto: otro clic no abre un segundo.
     eligiendo: Arc<AtomicBool>,
+    /// Dónde va la ventana de la plataforma.
+    plataforma: Arc<Mutex<Option<Pantalla>>>,
+    red: Arc<Servidor>,
 }
 
 impl Ventanas {
     pub fn new(app: AppHandle) -> Self {
-        Self { app, eligiendo: Arc::default() }
+        // Las mismas páginas que van adentro del programa.
+        let archivos = app.clone();
+        let paginas = move |r: &str| archivos.asset_resolver().get(r.to_owned()).map(|a| (a.bytes, a.mime_type));
+        let red = Servidor::new(Box::new(paginas), None);
+        Self { app, eligiendo: Arc::default(), plataforma: Arc::default(), red }
     }
 
     fn elegir(&self, que: Que, central: &Arc<Central>) {
@@ -75,8 +84,47 @@ impl Ventanas {
     }
 }
 
+/// La ventana de la plataforma se crea la primera vez que se pide.
+impl Ventanas {
+    fn mostrar_plataforma(&self, donde: Option<Pantalla>) {
+        self.plataforma.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&donde);
+        if donde.is_none() && self.app.get_webview_window(PLATAFORMA).is_none() {
+            return;
+        }
+        let (app, donde) = (self.app.clone(), self.plataforma.clone());
+        // Crear una ventana desde el hilo principal traba a WebView2.
+        std::thread::spawn(move || {
+            if app.get_webview_window(PLATAFORMA).is_none()
+                && let Err(e) = ventana(&app, PLATAFORMA, "plataforma.html", "ventana.plataforma").build()
+            {
+                eprintln!("la ventana de la plataforma no se pudo abrir: {e}");
+                return;
+            }
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let Some(w) = a.get_webview_window(PLATAFORMA) else { return };
+                // Dónde va ahora: pudo cambiar mientras se creaba.
+                let r = match &*donde.lock().unwrap_or_else(PoisonError::into_inner) {
+                    None => w.hide(),
+                    Some(p) => colocar(&w, p),
+                };
+                if let Err(e) = r {
+                    eprintln!("la ventana de la plataforma no se pudo mover: {e}");
+                }
+                if let Some(p) = a.get_webview_window(PANEL) {
+                    let _ = p.set_focus();
+                }
+            });
+        });
+    }
+}
+
 impl Casa for Ventanas {
     fn mandar(&self, s: Salida) {
+        self.red.mandar(&s);
+        if s.para == Para::Celular {
+            return;
+        }
         let a = EventTarget::webview_window(s.para.nombre());
         if let Err(e) = self.app.emit_str_to(a, s.parte, s.json) {
             eprintln!("no se pudo avisar «{}»: {e}", s.parte);
@@ -87,6 +135,8 @@ impl Casa for Ventanas {
         match t {
             Tarea::Elegir(que) => self.elegir(que, central),
             Tarea::Proyeccion(p) => self.proyectar(p),
+            Tarea::Plataforma(p) => self.mostrar_plataforma(p),
+            Tarea::Red(p) => self.red.hacer(p, central),
             Tarea::Extender => ventanas::extender(),
             Tarea::BajarVoz(turno) => {
                 let central = central.clone();
@@ -171,11 +221,16 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
     uno.iter().map(|a| a.path().to_path_buf()).collect()
 }
 
-/// La proyección se crea al abrir y espera en negro: mandar no abre nada. Sin
-/// proyector queda escondida.
-pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, PROYECCION, WebviewUrl::App("proyeccion.html".into()))
-        .title(t("ventana.proyeccion"))
+/// Una ventana para otra pantalla: sin bordes, escondida, y sin quitarle el
+/// teclado al panel.
+fn ventana<'a, M: Manager<tauri::Wry>>(
+    app: &'a M,
+    etiqueta: &str,
+    pagina: &str,
+    titulo: &str,
+) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    WebviewWindowBuilder::new(app, etiqueta, WebviewUrl::App(pagina.into()))
+        .title(t(titulo))
         .background_color(Color(0, 0, 0, 255))
         .decorations(false)
         .resizable(false)
@@ -184,7 +239,12 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
         .focused(false)
         .visible(false)
         .additional_browser_args(NAVEGADOR)
-        .build()?;
+}
+
+/// La proyección se crea al abrir y espera en negro: mandar no abre nada. Sin
+/// proyector queda escondida.
+pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
+    ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?;
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
         .title("Versebeam")
         .background_color(Color(11, 11, 13, 255))

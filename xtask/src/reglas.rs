@@ -24,6 +24,8 @@ const MAIN_TAURI: &str = "crates/versebeam-app/src/main.rs";
 const NUCLEO: &str = "crates/versebeam-core/src/";
 const COMPARTIDO: &str = "crates/versebeam-sistema/src/";
 const ARCHIVOS: &str = "crates/versebeam-sistema/src/archivos.rs";
+/// El celular y la tablet de la plataforma, por el wifi de la iglesia.
+const RED: &str = "crates/versebeam-app/src/red.rs";
 const OIDO: &str = "crates/versebeam-sistema/src/oido.rs";
 const VENTANAS: &str = "crates/versebeam-sistema/src/ventanas.rs";
 const VERSIONES: &str = "crates/versebeam-sistema/src/versiones.rs";
@@ -34,7 +36,9 @@ const DEL_IDIOMA: &str = "el idioma se elige en crates/versebeam-sistema/src/arc
 const DIALOGOS: &str = "los diálogos van en sistema.rs o casa.rs";
 const SIN_INTERFAZ: &str = "versebeam-sistema lo usan las dos apps: no conoce ninguna interfaz";
 const PURO: &str = "el núcleo es lógica pura: lo mismo de entrada da lo mismo de salida";
-const SIN_RED: &str = "la única conexión de la app es la de versiones nuevas (docs/adr/0006)";
+const SIN_RED: &str =
+    "afuera de la iglesia la app solo busca versiones nuevas (docs/adr/0006); el wifi va en red.rs (0011)";
+const RED_LOCAL: &str = "lo que se atiende por el wifi va solo en red.rs, con su PIN (docs/adr/0011)";
 const RED_DE_LA_VOZ: &str = "solo la voz baja algo, una vez y si se pide (docs/adr/0007)";
 
 const LIMITES: &[Limite] = &[
@@ -47,7 +51,10 @@ const LIMITES: &[Limite] = &[
     Limite { camino: &["tauri"], en: COMPARTIDO, salvo: &[], motivo: SIN_INTERFAZ },
     Limite { camino: &["velopack"], en: "crates/", salvo: &[VERSIONES, MAIN, MAIN_TAURI], motivo: SIN_RED },
     Limite { camino: &["ureq"], en: "crates/", salvo: &[OIDO], motivo: RED_DE_LA_VOZ },
-    Limite { camino: &["std", "net"], en: "crates/", salvo: &[], motivo: SIN_RED },
+    Limite { camino: &["std", "net"], en: "crates/", salvo: &[RED], motivo: SIN_RED },
+    Limite { camino: &["tokio", "net"], en: "crates/", salvo: &[RED], motivo: RED_LOCAL },
+    Limite { camino: &["axum"], en: "crates/", salvo: &[RED], motivo: RED_LOCAL },
+    Limite { camino: &["if_addrs"], en: "crates/", salvo: &[RED], motivo: RED_LOCAL },
     Limite { camino: &["std", "fs"], en: NUCLEO, salvo: &[], motivo: PURO },
     Limite { camino: &["std", "env"], en: NUCLEO, salvo: &[], motivo: PURO },
     Limite { camino: &["std", "thread"], en: NUCLEO, salvo: &[], motivo: PURO },
@@ -312,6 +319,11 @@ mod pruebas {
             (tauri, "fn f() { velopack::VelopackApp::build(); }"),
             (CASA, "fn f() { std::process::Command::new(\"x\"); }"),
             (CASA, "use std::net::TcpListener;"),
+            (CASA, "use tokio::net::TcpListener;"),
+            (tauri, "use axum::Router;"),
+            (tauri, "fn f() { if_addrs::get_if_addrs(); }"),
+            (RED, "fn f() { std::process::Command::new(\"x\"); }"),
+            (RED, "use ureq::Agent;"),
             (ARCHIVOS, "fn f() { std::process::Command::new(\"x\"); }"),
             (ARCHIVOS, "use rfd::AsyncFileDialog;"),
             (ARCHIVOS, "fn f() { unsafe { g() } }"),
@@ -332,6 +344,7 @@ mod pruebas {
             (OIDO, "use ureq::Agent;"),
             (SISTEMA, "use rfd::AsyncFileDialog;"),
             (CASA, "use rfd::AsyncFileDialog;"),
+            (RED, "use {axum::Router, std::net::IpAddr, tokio::net::TcpListener};"),
             (MAIN_TAURI, "fn f() { velopack::VelopackApp::build(); }"),
             (MAIN, "fn f() { velopack::VelopackApp::build(); }"),
             (app, "// std::net::TcpStream\nconst A: &str = \"std::process::Command\";"),

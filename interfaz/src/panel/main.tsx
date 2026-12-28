@@ -1,7 +1,7 @@
 // El panel del operador. Tres zonas fijas: el programa, lo que se lee y lo que
 // ve la iglesia. No decide nada: dibuja lo que manda Rust y le cuenta qué se tocó.
 import { cn } from "cn";
-import { AArrowDown, AArrowUp, ChevronDown, History, Library, Menu as Rayas, Music2, Settings, Church, Keyboard, MonitorUp } from "lucide-react";
+import { AArrowDown, AArrowUp, ChevronDown, History, Library, Menu as Rayas, Music2, Settings, Church, Keyboard, MonitorSpeaker, MonitorUp, Smartphone } from "lucide-react";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "@/estilo.css";
@@ -17,6 +17,7 @@ import { Buscador } from "./buscador";
 import { abrir } from "./dialogos";
 import { Cuadros } from "./formularios";
 import { Guia } from "./guia";
+import { hayLejos, SenalesLejos } from "./lejos";
 import { Musica } from "./musica";
 import { Pagina } from "./pagina";
 import { BotonDibujo, hoy, Titulo } from "./piezas";
@@ -31,6 +32,9 @@ function MenuGeneral() {
       <Opcion icono={Music2} tecla="F7" onSelect={() => haz({ tipo: "verCanciones" })}>{t("canciones")}</Opcion>
       <Opcion icono={Church} tecla="F6" onSelect={() => haz({ tipo: "prepararPortada" })}>{t("portada.preparar")}</Opcion>
       <Opcion icono={MonitorUp} tecla="F5" onSelect={() => haz({ tipo: "presentar" })}>{t(presentando ? "proyector.cerrar" : "proyector.abrir")}</Opcion>
+      <Raya />
+      <Opcion icono={Smartphone} onSelect={() => abrir({ que: "celular" })}>{t("celular")}</Opcion>
+      <Opcion icono={MonitorSpeaker} onSelect={() => abrir({ que: "plataforma" })}>{t("plataforma")}</Opcion>
       <Raya />
       <Opcion icono={Settings} onSelect={() => haz({ tipo: "verAjustes", si: true })}>{t("ajustes")}</Opcion>
       <Opcion icono={Keyboard} tecla="F1" onSelect={() => abrir({ que: "teclas" })}>{t("teclas")}</Opcion>
@@ -114,6 +118,19 @@ function Pie() {
   );
 }
 
+/** El día, y al lado lo que está encendido afuera del panel. */
+function Encabezado() {
+  const senales = usarDe("lejos", hayLejos);
+  return (
+    <div className="flex items-center gap-1 border-r border-b border-linea bg-caja pr-3 pl-4">
+      <img src={icono} alt="Versebeam" className="mr-2 size-7" />
+      <span className="flex-1 truncate font-semibold text-blanco">{hoy(senales > 0)}</span>
+      {senales > 0 && <SenalesLejos />}
+      <MenuGeneral />
+    </div>
+  );
+}
+
 function Panel() {
   // Recién con el panel dibujado se puede decir que abrió.
   useEffect(() => {
@@ -122,11 +139,7 @@ function Panel() {
   return (
     <Pistas>
       <div className="grid h-full grid-cols-[272px_minmax(0,1fr)_clamp(392px,31vw,600px)] grid-rows-[60px_minmax(0,1fr)]">
-        <div className="flex items-center gap-3 border-r border-b border-linea bg-caja pr-3 pl-4">
-          <img src={icono} alt="Versebeam" className="size-7" />
-          <span className="flex-1 truncate font-semibold text-blanco">{hoy()}</span>
-          <MenuGeneral />
-        </div>
+        <Encabezado />
         <div className="flex items-center border-b border-linea px-5"><Buscador /></div>
         <div className="flex items-center border-b border-l border-linea bg-caja px-3"><Aspecto /></div>
         <Programa />
@@ -141,7 +154,7 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "semana", "fotograma"],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "semana", "lejos", "fotograma"],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();

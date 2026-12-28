@@ -217,6 +217,12 @@ const FILA = "flex h-full items-center gap-4 rounded-lg px-3 hover:bg-caja2";
 function Canciones() {
   const { canciones, himnos } = usar("cantos");
   const [cual, elegir] = useState<"canciones" | "himnos">(canciones.length || !himnos.length ? "canciones" : "himnos");
+  // Lo que se acaba de sumar se tiene que ver.
+  const habia = useRef(canciones.length);
+  useEffect(() => {
+    if (canciones.length > habia.current) elegir("canciones");
+    habia.current = canciones.length;
+  }, [canciones.length]);
   return (
     <>
       <header className="flex min-h-[70px] shrink-0 items-center gap-3 px-8 pt-4 pb-2">

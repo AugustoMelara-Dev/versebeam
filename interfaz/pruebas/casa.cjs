@@ -94,4 +94,32 @@ function cuenta(nombre) {
   };
 }
 
-module.exports = { abrir, cuenta };
+/** El wifi entre un aparato y la computadora, para poder cortarlo de verdad:
+ *  va como `proxy` del contexto. */
+async function wifi() {
+  const net = require('node:net');
+  let anda = true;
+  const cables = new Set();
+  const s = net.createServer((de) => {
+    if (!anda) return de.destroy();
+    de.once('data', (d) => {
+      const [, puerto] = /^\w+ http:\/\/127\.0\.0\.1:(\d+)\//.exec(d.toString('latin1')) ?? [];
+      if (!puerto) return de.destroy();
+      const a = net.connect(+puerto, '127.0.0.1');
+      // Una conexión por pedido: así no hay que leer más de una cabeza.
+      a.write(Buffer.from(d.toString('latin1').replace(/^(\w+) http:\/\/[^/]+/, '$1 ').replace(/\r\nProxy-Connection: [^\r]*/i, '\r\nConnection: close'), 'latin1'));
+      de.pipe(a).pipe(de);
+      for (const c of [de, a]) { cables.add(c); c.on('error', () => {}); c.on('close', () => { cables.delete(c); de.destroy(); a.destroy(); }); }
+    });
+    de.on('error', () => {});
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  return {
+    proxy: { server: `http://127.0.0.1:${s.address().port}`, bypass: '<-loopback>' },
+    cortar() { anda = false; cables.forEach((c) => c.destroy()); },
+    volver() { anda = true; },
+    cerrar() { cables.forEach((c) => c.destroy()); s.close(); },
+  };
+}
+
+module.exports = { abrir, cuenta, wifi };
