@@ -76,14 +76,14 @@ Un revisor que no había visto el trabajo usó la app con la guía como única a
 
 ## Lo que encontró el pull request en Windows y Mac
 
-La primera vuelta pasó todas las pruebas de Rust en los dos sistemas, y todas las del navegador en Windows. Falló en dos lugares, y buscando la causa salieron dos más:
+Pasaron todas las pruebas de Rust en los dos sistemas. [EJECUTADO] En Windows el chequeo completo terminó en verde, y dejó armado el programa. Antes hubo que arreglar esto:
 
 - **El `.exe` dejaba afuera una parte del runtime de C.** Lo hace Tauri por su cuenta. Ahora va entero adentro, como en la 0.5.0.
-- **En Mac, una prueba no esperaba lo suficiente** en una máquina cargada. Ahora espera a que el programa conteste, no un tiempo fijo.
+- **En Mac, tres pruebas miraban antes de tiempo** en una máquina cargada. Ahora esperan a que el programa conteste, no un tiempo fijo.
 - **Enter podía quedar trabado.** Si un cuadro se cerraba y se abría otro antes de que el programa contestara, Enter dejaba de mandar. Tiene su prueba.
 - **La lista de himnos daba un error al cerrarse**, sin efecto a la vista. Tiene su prueba.
 
-Con `VERSEBEAM_LENTA=40 node interfaz/pruebas/todas.cjs` se corre todo como en una computadora lenta.
+Con `VERSEBEAM_FRENO=6 VERSEBEAM_LENTA=20 node interfaz/pruebas/todas.cjs` se corre todo como en una computadora lenta.
 
 ## Lo que no se hizo, y por qué
 

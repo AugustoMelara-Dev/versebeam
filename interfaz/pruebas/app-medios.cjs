@@ -33,7 +33,7 @@ module.exports = async () => {
   ok('Ctrl Espacio lo pausa', await pasa(async () => (await video())?.corre === false));
   await tecla('F8');
   ok('negro', await llega('negro'));
-  await tecla('Shift+F8'); await espera(250);
+  await tecla('Shift+F8'); await pasa(video); await espera(250);
   ok('volver respeta la pausa', (await video())?.corre === false, JSON.stringify(await video()));
   await tecla('Control+Space');
   ok('sigue', await pasa(async () => (await video())?.corre));

@@ -99,7 +99,7 @@ const { medios } = require('./medios.cjs');
   await volver.tap();
   await c.espera(500);
   ok('volver con un toque no muestra nada', await c.ve() === 'negro', await c.ve());
-  ok('la fila dice que está en negro', await fila('Salmos 23:1').or(t.locator('button', { hasText: 'En negro' })).first().isVisible() && !(await t.getByText('En vivo').count()));
+  await ok('la fila dice que está en negro', async () => await fila('Salmos 23:1').or(t.locator('button', { hasText: 'En negro' })).first().isVisible() && !(await t.getByText('En vivo').count()));
   if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-negro.png` });
   await apretar(volver, 800);
   ok('vuelve', await c.llega(/desordenada/), await c.ve());

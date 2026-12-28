@@ -26,7 +26,7 @@ module.exports = async () => {
   ok('la guía no proyecta nada', (await ve()) === 'negro');
   await dialogo.getByRole('button', { name: /Saltar|Terminar|Empezar/ }).first().click();
   await dialogo.waitFor({ state: 'hidden' }).catch(() => {});
-  ok('la guía se cierra', (await dialogo.count()) === 0);
+  await ok('la guía se cierra', async () => (await dialogo.count()) === 0);
   await tecla('F6'); await espera(550); await tecla('Enter');
   ok('la portada tiene el nombre', await llega(/Iglesia de prueba/), await ve());
 
@@ -61,7 +61,7 @@ module.exports = async () => {
   await p.getByRole('textbox', { name: 'Título' }).fill('Una inventada');
   await p.getByRole('textbox', { name: 'Letra' }).fill('Primer renglón\nsegundo\n\nOtra estrofa');
   await dialogo.getByRole('button', { name: 'Guardar' }).click(); await espera(250);
-  ok('la canción se guarda', (await dialogo.count()) === 0);
+  await ok('la canción se guarda', async () => (await dialogo.count()) === 0);
   await escribir('una inventada'); await c.mandarHallado();
   ok('y sale', await llega(/Primer renglón/), await ve());
 
@@ -82,7 +82,7 @@ module.exports = async () => {
   await espera(900);
   const guardado = fs.readdirSync(c.carpeta);
   for (const f of ['portada.txt', 'canciones.txt', 'segunda.txt', 'opciones.txt']) ok(`guarda ${f}`, guardado.includes(f), guardado.join());
-  ok('con el nombre nuevo', /Otro nombre/.test(fs.readFileSync(path.join(c.carpeta, 'portada.txt'), 'utf8')));
+  await ok('con el nombre nuevo', async () => /Otro nombre/.test(fs.readFileSync(path.join(c.carpeta, 'portada.txt'), 'utf8')));
 
   ok('sin errores en las páginas', !c.errores.length, c.errores.join('\n'));
   await c.cerrar();

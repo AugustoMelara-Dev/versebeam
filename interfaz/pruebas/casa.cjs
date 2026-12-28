@@ -35,13 +35,16 @@ async function abrir(o = {}) {
   // Una falla se sabe enseguida.
   contexto.setDefaultTimeout(4000);
   const errores = [];
-  // Como en una computadora lenta: cada pedido tarda estos milisegundos más.
+  // Como en una computadora lenta: cada pedido tarda estos milisegundos más, y
+  // las páginas corren con el procesador frenado.
+  const freno = Number(process.env.VERSEBEAM_FRENO ?? 0);
   let lenta = Number(process.env.VERSEBEAM_LENTA ?? 0);
   const DEMORA = /\/(ordenar|medir)\//;
   const demorar = async (r) => { await new Promise((s) => setTimeout(s, lenta)); await r.continue(); };
   const nueva = async (ruta, tam) => {
     const p = await contexto.newPage();
     if (lenta) await p.route(DEMORA, demorar);
+    if (freno) await (await contexto.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: freno });
     if (tam) await p.setViewportSize(tam);
     p.on('console', (m) => m.type() === 'error' && errores.push(`${ruta}: ${m.text()}`));
     p.on('pageerror', (e) => errores.push(`${ruta}: ${e.message}`));
@@ -74,13 +77,15 @@ async function abrir(o = {}) {
         await new Promise((r) => setTimeout(r, 15));
       }
     },
+    /** El programa atendió el Enter: dejó algo listo y vació el campo. */
+    atendido: () => panel.waitForFunction(() => document.querySelector('[data-buscador]').value === '' && !/Nada listo/.test(document.body.innerText)),
     /** Enter deja listo lo encontrado, y otro lo manda. El segundo cuenta recién
      *  medio segundo después de que el programa atendió el primero: se espera
      *  desde que el campo quedó vacío, no desde la tecla. */
     async mandarHallado() {
       await panel.locator('[role=option][aria-selected=true]').waitFor();
       await panel.keyboard.press('Enter');
-      await panel.waitForFunction(() => document.querySelector('[data-buscador]').value === '');
+      await casa.atendido();
       await new Promise((r) => setTimeout(r, 600));
       await panel.keyboard.press('Enter');
     },
@@ -124,10 +129,34 @@ async function abrir(o = {}) {
 /** Junta las fallas y termina con error si hubo alguna. */
 function cuenta(nombre) {
   let bien = 0;
+  let esperando = 0;
   const mal = [];
+  const anotar = (que, si, mas) => { if (si) bien++; else { mal.push(que); console.log('MAL', nombre, '·', que, mas); } };
   return {
-    ok(que, si, mas = '') { if (si) bien++; else { mal.push(que); console.log('MAL', nombre, '·', que, mas); } },
-    fin() { console.log(mal.length ? `${nombre}: ${mal.length} fallas de ${bien + mal.length}` : `${nombre}: ${bien} en verde`); return mal.length; },
+    /** Con un valor, tiene que ser cierto ya. Con una función, tiene que llegar
+     *  a serlo: para lo que se dibuja después de una orden. Lo que nunca tiene
+     *  que pasar se mira con un valor. */
+    ok(que, si, mas = '') {
+      if (typeof si !== 'function') return anotar(que, si, mas);
+      esperando++;
+      return (async () => {
+        const fin = Date.now() + 4000;
+        for (;;) {
+          let error = '';
+          const v = await Promise.resolve().then(si).catch((e) => { error = e.message; });
+          if (v || Date.now() > fin) {
+            esperando--;
+            return anotar(que, v, `${typeof mas === 'function' ? await Promise.resolve().then(mas).catch(String) : mas} ${error}`);
+          }
+          await new Promise((r) => setTimeout(r, 15));
+        }
+      })();
+    },
+    fin() {
+      if (esperando) anotar('todo lo que espera lleva await', false, `faltan ${esperando}`);
+      console.log(mal.length ? `${nombre}: ${mal.length} fallas de ${bien + mal.length}` : `${nombre}: ${bien} en verde`);
+      return mal.length;
+    },
   };
 }
 

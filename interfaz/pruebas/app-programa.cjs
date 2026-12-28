@@ -28,22 +28,22 @@ module.exports = async () => {
   ok('arrastrar no deja nada listo', (await p.getByText('Nada listo').count()) === 1);
   await arrastrar(fila('Juan'), seccion(0), true);
   await espera(150);
-  ok('arrastrar a otra sección', /Juan 3:16/.test(await seccion(0).innerText()));
+  await ok('arrastrar a otra sección', async () => /Juan 3:16/.test(await seccion(0).innerText()));
   await tecla('Control+z');
   await espera(150);
-  ok('Ctrl Z lo devuelve', !/Juan 3:16/.test(await seccion(0).innerText()));
+  await ok('Ctrl Z lo devuelve', async () => !/Juan 3:16/.test(await seccion(0).innerText()));
 
   // Con el teclado.
   await fila('Salmo').focus();
   await tecla('Alt+ArrowUp');
   await es('Alt ↑ mueve la fila', /^Génesis 1:1\|Salmos? 23:1\|Juan 3:16$/);
   await espera(80);
-  ok('y sigue con el foco', await p.evaluate(() => /Salmo/.test(document.activeElement.dataset.titulo ?? '')));
+  await ok('y sigue con el foco', async () => await p.evaluate(() => /Salmo/.test(document.activeElement.dataset.titulo ?? '')));
   await tecla('Alt+ArrowUp', 'Alt+ArrowUp');
   await espera(150);
-  ok('también pasa a la otra sección', /Salmo/.test(await seccion(0).innerText()));
-  ok('con el foco', await p.evaluate(() => /Salmo/.test(document.activeElement.dataset.titulo ?? '')));
-  await tecla('Enter');
+  await ok('también pasa a la otra sección', async () => /Salmo/.test(await seccion(0).innerText()));
+  await ok('con el foco', async () => await p.evaluate(() => /Salmo/.test(document.activeElement.dataset.titulo ?? '')));
+  await tecla('Enter'); await c.atendido();
   await espera(600);
   ok('Enter en una fila la deja lista, sin mandarla', (await ve()) === 'negro');
   await tecla('Enter');
@@ -65,14 +65,14 @@ module.exports = async () => {
   await tecla('Control+Enter');
   await es('una bienvenida entra al programa', /Bienvenida/);
   await espera(200);
-  ok('y el cuadro se cierra', (await p.getByRole('dialog').count()) === 0);
+  await ok('y el cuadro se cierra', async () => (await p.getByRole('dialog').count()) === 0);
   await fila('Bienvenida').click(); await espera(600); await tecla('Enter');
   ok('sale en el proyector', await llega(/Bienvenidos a la casa/), await ve());
   await tecla('ArrowDown');
   ok('con su segunda pantalla', await llega(/Segunda pantalla/), await ve());
   await fila('Bienvenida').hover();
   await fila('Bienvenida').getByRole('button', { name: 'Corregir' }).click();
-  ok('se puede corregir', /Bienvenidos a la casa/.test(await p.getByLabel('Lo que lee la iglesia').inputValue()));
+  await ok('se puede corregir', async () => /Bienvenidos a la casa/.test(await p.getByLabel('Lo que lee la iglesia').inputValue()));
   await p.getByLabel('Lo que lee la iglesia').fill('Bienvenidos otra vez');
   await p.getByRole('button', { name: 'Guardar' }).click(); await espera(200);
   ok('corregir no cambia el proyector', /Segunda pantalla/.test(await ve()));
@@ -82,7 +82,7 @@ module.exports = async () => {
   await p.getByLabel('Nombre en el programa').fill('Largo');
   await p.getByLabel('Lo que lee la iglesia').fill('palabra '.repeat(200));
   await p.getByRole('dialog').getByRole('button', { name: 'Agregar' }).click(); await espera(250);
-  ok('un texto muy largo lo dice en el cuadro', /hasta 600/.test(await p.getByRole('dialog').innerText()));
+  await ok('un texto muy largo lo dice en el cuadro', async () => /hasta 600/.test(await p.getByRole('dialog').innerText()));
   ok('y no se pierde', (await p.getByLabel('Lo que lee la iglesia').inputValue()).length > 1000);
   await tecla('Escape'); await espera(100);
   ok('ni con un Esc de costumbre', (await p.getByLabel('Lo que lee la iglesia').inputValue()).length > 1000);
@@ -96,26 +96,26 @@ module.exports = async () => {
   await fila('Empezamos en').click(); await espera(600); await tecla('Enter');
   ok('cuenta en el proyector', await llega(/Empezamos en (3:00|2:5\d)/), await ve());
   const antes = await ve(); await espera(1200);
-  ok('y corre', (await ve()) !== antes);
+  await ok('y corre', async () => (await ve()) !== antes);
 
   await sumar(0, 'Pegar citas');
   await p.getByLabel('El texto').fill('Hermano, mañana leo Romanos 8:28 y después Mateo 5:3-5. Bendiciones');
   await p.getByRole('dialog').getByRole('button', { name: 'Agregar' }).click();
   await es('pegar las citas del sermón', /Romanos 8:28\|.*Mateo 5:3-5/);
-  ok('van a esa sección', /Romanos 8:28/.test(await seccion(0).innerText()));
+  await ok('van a esa sección', async () => /Romanos 8:28/.test(await seccion(0).innerText()));
 
   // Secciones.
   await p.locator('aside').first().getByRole('button', { name: 'Agregar', exact: true }).click();
   await p.getByRole('menuitem', { name: 'Sección nueva' }).click();
   await p.getByLabel('Nombre', { exact: true }).fill('Culto de jóvenes'); await tecla('Enter'); await espera(200);
-  ok('una sección nueva', (await p.locator('[data-seccion]').count()) === 3);
+  await ok('una sección nueva', async () => (await p.locator('[data-seccion]').count()) === 3);
   await p.getByRole('button', { name: 'Opciones de Culto de jóvenes' }).click();
   await p.getByRole('menuitem', { name: 'Cambiar nombre y hora' }).click();
   await p.getByLabel('Hora (opcional)').fill('16:00'); await tecla('Enter'); await espera(200);
-  ok('con su hora', /Culto de jóvenes\s*16:00/.test(await seccion(2).innerText()));
+  await ok('con su hora', async () => /Culto de jóvenes\s*16:00/.test(await seccion(2).innerText()));
   await p.getByRole('button', { name: 'Opciones de Culto de jóvenes' }).click();
   await p.getByRole('menuitem', { name: 'Subir la sección' }).click(); await espera(200);
-  ok('cambia de lugar', /jóvenes/.test(await seccion(1).innerText()));
+  await ok('cambia de lugar', async () => /jóvenes/.test(await seccion(1).innerText()));
 
   // Guardar, vaciar, abrir.
   const opciones = async (que) => { await p.getByRole('button', { name: 'Opciones del programa' }).click(); await p.getByRole('menuitem', { name: que }).click(); };
@@ -127,19 +127,19 @@ module.exports = async () => {
   await opciones('Abrir otro programa');
   await p.getByRole('dialog').getByText('Sábado de prueba').click();
   await espera(300);
-  ok('abrir lo trae igual', (await filas()) === todo, `${todo}\n${await filas()}`);
+  await ok('abrir lo trae igual', async () => (await filas()) === todo, async () => `${todo}\n${await filas()}`);
 
   // Archivos.
   await c.elegira(m.video, m.imagen, m.programa);
   await sumar(0, 'Video, audio, imagen o PDF');
   await es('archivos desde el diálogo', /Informativo\|Cartel/);
   await p.waitForFunction(() => /1:00/.test(document.querySelector('[data-titulo="Informativo"]').innerText), null, { timeout: 4000 }).catch(() => {});
-  ok('dice cuánto dura el video', /1:00/.test(await fila('Informativo').innerText()), await fila('Informativo').innerText());
+  await ok('dice cuánto dura el video', async () => /1:00/.test(await fila('Informativo').innerText()), async () => await fila('Informativo').innerText());
 
   // Al abrir de nuevo está todo.
   const queda = await filas(); await espera(700);
   await p.reload(); await p.locator('[data-buscador]').waitFor();
-  ok('sigue al recargar', (await filas()) === queda);
+  await ok('sigue al recargar', async () => (await filas()) === queda);
 
   ok('sin errores en las páginas', !c.errores.length, c.errores.join('\n'));
   await c.cerrar();

@@ -28,7 +28,7 @@ const { abrir, cuenta } = require('./casa.cjs');
   await t.locator('#pin').fill(pin);
   await t.getByText('El proyector está en negro').waitFor();
   const dice = () => t.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-  ok('dice la hora', /\d{1,2}:\d{2}/.test(await t.locator('time').textContent()));
+  await ok('dice la hora', async () => /\d{1,2}:\d{2}/.test(await t.locator('time').textContent()));
 
   const campo = d.getByRole('textbox', { name: 'Mensaje' });
   await campo.fill('Acercá el micrófono');
@@ -50,14 +50,14 @@ const { abrir, cuenta } = require('./casa.cjs');
   if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-tablet.png` });
   for (const [w, h] of [[1024, 768], [1920, 1080], [800, 1280]]) {
     await t.setViewportSize({ width: w, height: h });
-    ok(`entra en ${w}×${h}`, await t.evaluate(() => [...document.querySelectorAll('time,[data-monitor],[role=alert]')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })));
+    await ok(`entra en ${w}×${h}`, () => t.evaluate(() => [...document.querySelectorAll('time,[data-monitor],[role=alert]')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })));
     if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-${w}.png` });
   }
 
   // Se va el monitor: la ventana se cierra y el proyector sigue.
   await c.pantallas('dos');
   await p.getByText('La pantalla de la plataforma se cerró').waitFor();
-  ok('se cierra sola', await donde() === 'plataforma None', await donde());
+  await ok('se cierra sola', async () => await donde() === 'plataforma None', async () => await donde());
   ok('la iglesia sigue viendo lo mismo', await c.llega(/de tal manera/));
   ok('sin errores', !errores.length && !c.errores.length, [...errores, ...c.errores].join('\n'));
   await c.cerrar();

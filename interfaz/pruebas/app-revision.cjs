@@ -19,7 +19,7 @@ module.exports = async () => {
   for (const que of ['Bienvenida o anuncio', 'Cuenta regresiva', 'Pegar']) {
     await abrirDesde(que);
     await espera(250);
-    ok(`«${que}» deja el foco adentro`, await p.evaluate(() => !!document.activeElement.closest('[role=dialog]')));
+    await ok(`«${que}» deja el foco adentro`, () => p.evaluate(() => !!document.activeElement.closest('[role=dialog]')));
     await tecla('Escape');
     await hasta(`y Esc lo cierra si no hay nada escrito (${que})`, async () => !(await p.getByRole('dialog').count()));
   }
@@ -37,7 +37,7 @@ module.exports = async () => {
   await p.getByLabel('Lo que lee la iglesia').fill(Array.from({ length: 14 }, (_, i) => `Renglón número ${i + 1} del anuncio`).join('\n'));
   await tecla('Escape');
   await espera(150);
-  ok('el primer Esc avisa', (await p.getByRole('dialog').count()) === 1 && /se pierde/.test(await p.getByRole('dialog').innerText()));
+  await ok('el primer Esc avisa', async () => (await p.getByRole('dialog').count()) === 1 && /se pierde/.test(await p.getByRole('dialog').innerText()));
   await tecla('Control+Enter');
   await fila('Largo').waitFor();
   await hasta('y se pudo guardar', async () => !(await p.getByRole('dialog').count()));
@@ -47,19 +47,19 @@ module.exports = async () => {
   await tecla('Enter');
   ok('un clic y Enter enseguida lo manda', await llega(/Renglón número 1 /), await ve());
   await hasta('«Siguiente» se puede tocar', () => boton('Siguiente').isEnabled());
-  ok('«Anterior», todavía no', await boton('Anterior').isDisabled());
-  ok('dice en qué parte va', /1 de \d/.test(await p.getByLabel('Proyector', { exact: true }).innerText()));
+  await ok('«Anterior», todavía no', async () => await boton('Anterior').isDisabled());
+  await ok('dice en qué parte va', async () => /1 de \d/.test(await p.getByLabel('Proyector', { exact: true }).innerText()));
   for (let i = 0; i < 8 && await boton('Siguiente').isEnabled(); i++) { await boton('Siguiente').click(); await espera(60); }
   ok('llega al final', await llega(/Renglón número 14 /), await ve());
-  ok('y en el final se apaga', await boton('Siguiente').isDisabled() && await boton('Anterior').isEnabled());
+  await ok('y en el final se apaga', async () => await boton('Siguiente').isDisabled() && await boton('Anterior').isEnabled());
   await escribir('ap2221'); await tecla('Enter');
   await llega(/Apocalipsis 22:21/);
-  ok('en el último versículo de la Biblia también', await boton('Siguiente').isDisabled());
+  await ok('en el último versículo de la Biblia también', async () => await boton('Siguiente').isDisabled());
 
   // Sumar varias seguidas: lo próximo que se escribe no se pega a lo anterior.
   await escribir('is 40:31'); await espera(80); await tecla('Control+l'); await fila('Isaías 40:31').waitFor();
   await escribir('is 41:10'); await espera(80);
-  ok('después de Ctrl L se escribe de nuevo', (await p.locator('[data-buscador]').inputValue()) === 'is 41:10', await p.locator('[data-buscador]').inputValue());
+  await ok('después de Ctrl L se escribe de nuevo', async () => (await p.locator('[data-buscador]').inputValue()) === 'is 41:10', async () => await p.locator('[data-buscador]').inputValue());
   await tecla('Control+l'); await fila('Isaías 41:10').waitFor();
   await tecla('Escape');
 
@@ -68,11 +68,11 @@ module.exports = async () => {
   await p.getByRole('dialog').getByRole('textbox').fill('Leemos Juan 3:16, Salmo 23 y Romanos 8.28; 8:31.\nMarcos 2:3, 5');
   await tecla('Control+Enter');
   await fila('Romanos 8:31').waitFor();
-  ok('lo que no se entendió se dice', /«Marcos 2:3, 5»/.test(await p.locator('body').innerText()));
+  await ok('lo que no se entendió se dice', async () => /«Marcos 2:3, 5»/.test(await p.locator('body').innerText()));
   await fila('Juan 3:16').focus();
   await tecla('Delete'); await espera(120); await tecla('Delete');
   await hasta('Supr dos veces quita dos', async () => !(await fila('Juan 3:16').count()) && !(await fila('Salmos 23').count()));
-  ok('y el foco sigue en la lista', await p.evaluate(() => /Romanos 8:28/.test(document.activeElement.dataset.titulo ?? '')));
+  await ok('y el foco sigue en la lista', async () => await p.evaluate(() => /Romanos 8:28/.test(document.activeElement.dataset.titulo ?? '')));
 
   // Un archivo que se borró después de prepararlo no apaga lo que está en vivo.
   const video = path.join(c.carpeta, 'Prestado.webm');
@@ -153,14 +153,14 @@ module.exports = async () => {
   await p.getByRole('dialog').waitFor({ state: 'hidden' });
   await guardar('modelo ');
   await p.getByText('Ya hay un programa «modelo»').waitFor();
-  ok('avisa que lo reemplaza', await boton('Reemplazar').isVisible() && !(await boton('Guardar').count()));
+  await ok('avisa que lo reemplaza', async () => await boton('Reemplazar').isVisible() && !(await boton('Guardar').count()));
   await tecla('Escape', 'Escape');
 
   // La pantalla del panel no se puede elegir, y se nota.
   await boton('Menú').click();
   await p.getByRole('menuitem', { name: 'Ajustes' }).click();
   await p.getByRole('dialog').getByRole('button', { name: /Pantallas/ }).click();
-  ok('la del panel no se ofrece', await p.getByRole('dialog').getByRole('button', { name: /Pantalla 1/ }).isDisabled());
+  await ok('la del panel no se ofrece', async () => await p.getByRole('dialog').getByRole('button', { name: /Pantalla 1/ }).isDisabled());
   await tecla('Escape');
 
   ok('sin errores en las páginas', !c.errores.filter((e) => !/404/.test(e)).length, c.errores.join(' | '));

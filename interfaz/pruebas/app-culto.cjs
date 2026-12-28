@@ -11,13 +11,13 @@ module.exports = async () => {
   const dice = (texto) => p.getByText(texto, { exact: false }).first().waitFor({ timeout: 2000 }).then(() => true, () => false);
 
   ok('abre en negro', (await ve()) === 'negro');
-  ok('la proyección va al otro monitor', (await c.hechos()).includes('proyeccion Some(2)'));
+  await ok('la proyección va al otro monitor', async () => (await c.hechos()).includes('proyeccion Some(2)'));
   await escribir('jn316');
   ok('la cita se ve en el panel', await dice('Porque de tal manera'));
   await quieto('escribir no manda', 'negro');
   await tecla('Enter');
   ok('Enter manda', await llega(/Porque de tal manera/));
-  ok('el buscador queda libre', (await p.locator('[data-buscador]').inputValue()) === '');
+  await ok('el buscador queda libre', async () => (await p.locator('[data-buscador]').inputValue()) === '');
   await tecla('ArrowDown');
   ok('abajo pasa al 17', await llega(/Juan 3:17/));
   await tecla('ArrowDown', 'ArrowUp', 'ArrowUp');
@@ -27,9 +27,10 @@ module.exports = async () => {
   await escribir('no se turbe');
   await quieto('buscar palabras no manda', await ve());
   let antes = await ve();
-  await tecla('ArrowDown', 'ArrowUp', 'Enter');
+  await tecla('ArrowDown', 'ArrowUp', 'Enter'); await c.atendido();
   await quieto('elegir lo deja listo y no manda', antes);
-  await tecla('Enter');
+  await escribir('no se turbe'); await p.getByRole('option', { selected: true }).waitFor();
+  await tecla('Enter', 'Enter'); await c.atendido();
   await quieto('un Enter repetido por nervios no manda', antes);
   await espera(500);
   await tecla('Enter');
@@ -45,7 +46,7 @@ module.exports = async () => {
   await quieto('una flecha apurada no pasa de versículo', antes);
   await tecla('Escape');
   await quieto('Esc borra lo escrito, sin tocar el proyector', antes);
-  ok('y lo borra', (await p.locator('[data-buscador]').inputValue()) === '');
+  await ok('y lo borra', async () => (await p.locator('[data-buscador]').inputValue()) === '');
 
   // Negro.
   await tecla('Escape');
@@ -81,8 +82,8 @@ module.exports = async () => {
   ok('F8 apaga con un cuadro abierto', await llega('negro'));
   await tecla('Escape');
   await espera(200);
-  ok('Esc cierra el cuadro', (await p.getByRole('dialog').count()) === 0);
-  ok('y el foco vuelve al buscador', await p.evaluate(() => document.activeElement.matches('[data-buscador]')));
+  await ok('Esc cierra el cuadro', async () => (await p.getByRole('dialog').count()) === 0);
+  await ok('y el foco vuelve al buscador', async () => await p.evaluate(() => document.activeElement.matches('[data-buscador]')));
   await tecla('Enter');
   ok('y Enter manda lo que estaba listo', await llega(/Salmos? 23:1/), await ve());
 
@@ -107,10 +108,10 @@ module.exports = async () => {
   antes = await ve();
   await p.locator('[data-i="3"]').click();
   await quieto('un clic en un versículo no manda', antes);
-  ok('lo deja listo', await p.locator('[data-i="3"]').getByText('Listo').isVisible());
+  await ok('lo deja listo', async () => await p.locator('[data-i="3"]').getByText('Listo').isVisible());
   await p.locator('[data-i="5"]').click({ modifiers: ['Shift'] });
   await espera(100);
-  ok('Shift y clic toman hasta ahí', (await p.locator('main').getByText('Listo').count()) === 3);
+  await ok('Shift y clic toman hasta ahí', async () => (await p.locator('main').getByText('Listo').count()) === 3);
   await tecla('Enter');
   ok('Enter manda lo tocado', await llega(/Salmos? 23:4/), await ve());
 
@@ -121,7 +122,7 @@ module.exports = async () => {
   await espera(200);
   ok('cambiar el fondo no toca el proyector', (await color()) === noche);
   await escribir('jn316'); await tecla('Enter'); await llega(/Juan 3:16/); await espera(200);
-  ok('sale al mandar', (await color()) === 'rgb(255, 255, 255)', await color());
+  await ok('sale al mandar', async () => (await color()) === 'rgb(255, 255, 255)', async () => await color());
 
   // Marcar una palabra en el monitor.
   const monitor = p.locator('[data-monitor]').first();
@@ -130,11 +131,11 @@ module.exports = async () => {
   await p.mouse.click(caja.x + caja.width * px, caja.y + caja.height * py);
   await espera(250);
   const marcada = () => c.proyeccion.evaluate(() => [...document.querySelectorAll('span')].filter((s) => s.style.background).map((s) => s.textContent).join(' '));
-  ok('tocar una palabra la resalta', (await marcada()).length > 0, await marcada());
+  await ok('tocar una palabra la resalta', async () => (await marcada()).length > 0, async () => await marcada());
   ok('y el texto es el mismo', /Porque de tal manera/.test(await ve()));
   await p.getByRole('button', { name: 'Quitar marca' }).click();
   await espera(200);
-  ok('y se quita', (await marcada()) === '');
+  await ok('y se quita', async () => (await marcada()) === '');
   await escribir('vida eterna'); await tecla('Control+m');
   ok('Ctrl M marca la frase escrita', await c.hasta(async () => /vida eterna/.test(await marcada())), await marcada());
 
@@ -149,7 +150,7 @@ module.exports = async () => {
   ok('el control remoto apaga', await llega('negro'));
   await c.proyeccion.keyboard.press('b');
   await quieto('dos toques pegados son uno: sigue en negro', 'negro');
-  await espera(1500);
+  await espera(1900);
   await c.proyeccion.keyboard.press('b');
   ok('y vuelve', await llega(/Salmos? 23/));
   await c.proyeccion.keyboard.press('PageDown');
@@ -162,7 +163,7 @@ module.exports = async () => {
   ok('y queda en negro', await llega('negro'));
   await c.pantallas('dos');
   await espera(200);
-  ok('al volver el cable, el aviso se va', (await p.getByText('Se cortó el proyector').count()) === 0);
+  await ok('al volver el cable, el aviso se va', async () => (await p.getByText('Se cortó el proyector').count()) === 0);
   ok('y no muestra nada solo', (await ve()) === 'negro');
 
   // Cerrar.

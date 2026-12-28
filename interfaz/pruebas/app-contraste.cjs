@@ -47,6 +47,8 @@ const flojos = () => {
   const errores = await recorrer(async (n, pag) => {
     // Lo que ve la iglesia lo mide el núcleo, sobre la imagen (prueba `laminas`).
     if (n === 'proyeccion') return;
+    // Un color a mitad de camino no es el que queda.
+    await pag.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished)));
     const { vistos, mal } = await pag.evaluate(flojos);
     ok(`${n}: se lee`, vistos > 0 && !mal.length, `\n   ${mal.join('\n   ')}`);
   });
