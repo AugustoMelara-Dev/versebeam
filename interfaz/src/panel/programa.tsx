@@ -3,7 +3,7 @@ import {
   AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
   Pencil, Plus, RotateCcw, Save, Trash2, TriangleAlert, X,
 } from "lucide-react";
-import { type KeyboardEvent, memo, useEffect, useRef } from "react";
+import { type KeyboardEvent, memo, useDeferredValue, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Menu, Opcion, Raya } from "@/components/ui/menu";
 import { type Estado, type Fila as LaFila, haz, medir, type Seccion as LaSeccion, urlDe, usar, usarDe } from "@/nucleo";
@@ -65,7 +65,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
       </span>
       <span
         className={cn("shrink-0 text-[13px] tabular-nums", !como && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
-          vivo: "font-semibold text-vivo", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue",
+          vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue",
         }[como])}
       >
         {falta ? t("programa.no_esta") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro" }[como]) : duracion(f)}
@@ -146,8 +146,19 @@ function Repetir() {
   );
 }
 
+/** Lo que entra de sobra en la primera pantalla. */
+const comienzo = (p: LaSeccion[], van = 40) =>
+  p.map((s) => {
+    const filas = s.filas.slice(0, Math.max(0, van));
+    van -= s.filas.length;
+    return { ...s, filas };
+  });
+
 export function Programa() {
-  const programa = usar("programa");
+  // Una lista larga se dibuja después de lo demás, y sin frenar una tecla: al
+  // abrir, primero se puede escribir.
+  const entero = usar("programa");
+  const programa = useDeferredValue(entero, comienzo(entero));
   const seccion = usarDe("estado", (e) => e.seccion);
   const enVivo = usarDe("estado", (e) => e.vivo?.fila ?? null);
   const listo = usarDe("estado", (e) => e.listo?.fila ?? null);

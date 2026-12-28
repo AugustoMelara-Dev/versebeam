@@ -219,6 +219,8 @@ export interface Partes {
   plataforma: { idioma: string; negro: boolean; vivo: Punto | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
   celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; sigue: number | null };
   ofrecidas: [string, Ofrecida[]][];
+  /** Solo con `--medir`: el último cuadro que se vio y el ritmo de la proyección. */
+  medicion: { pintado: number; vuelta: number; ritmo: number; video: number };
   /** El reloj del culto y la hora, en milisegundos. */
   hora: [number, number];
 }
@@ -289,7 +291,17 @@ export type Medida =
   | { tipo: "paginas"; id: string; cuantas: number }
   | { tipo: "duracion"; id: string; segundos: number }
   | { tipo: "fotograma"; envio: number; datos: string }
+  | { tipo: "ritmo"; porSegundo: number; perdidos: number }
+  | { tipo: "medicion"; filas: Medido[] }
   | { tipo: "tecla"; tecla: string };
+
+/** Un renglón de la tabla de `--medir`. */
+export interface Medido {
+  que: string;
+  unidad: "ms" | "cps";
+  meta: number | null;
+  valores: number[];
+}
 
 // ───────── El estado de la página ─────────
 
@@ -343,5 +355,7 @@ let desfase = 0;
 export const ahora = () => Date.now() + desfase;
 export const ponerEnHora = (hora: number) => void (desfase = hora - Date.now());
 
+/** La app se abrió con `--medir`: se usa sola y se toma el tiempo. */
+export const midiendo = "MIDIENDO" in window;
 export const medir = (m: Medida) => transporte.medir(m);
 export const urlDe = (id: string) => transporte.medio(id);

@@ -9,6 +9,7 @@ pub mod archivos;
 pub mod arranque;
 pub mod himnario;
 pub mod imagen;
+pub mod medicion;
 pub mod medios;
 pub mod oido;
 pub mod opciones;

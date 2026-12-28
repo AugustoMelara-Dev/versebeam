@@ -5,7 +5,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/estilo.css";
 import { CuentaDibujada, FondoDibujado, laminaDe, PaginaPdf, TextoDibujado } from "@/cuadro";
-import { alCambiar, conectar, type Cuadro, type Fondo, leer, type Medio, medir, type Proxima, urlDe } from "@/nucleo";
+import { alCambiar, conectar, type Cuadro, type Fondo, leer, type Medio, medir, midiendo, type Proxima, urlDe } from "@/nucleo";
 import { dibujarPagina } from "@/pdf";
 
 const NEGRO: Cuadro = { tipo: "negro", detras: null };
@@ -145,6 +145,7 @@ function Proyeccion() {
     alCambiar("cuadro", llega);
     alCambiar("proxima", viene);
     conectar(["cuadro", "proxima"], () => {});
+    if (midiendo) void import("./ritmo");
 
     const tecla = (ev: KeyboardEvent) => {
       ev.preventDefault();

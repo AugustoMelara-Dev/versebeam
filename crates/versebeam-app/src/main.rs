@@ -10,16 +10,20 @@ use std::sync::Arc;
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, State, UriSchemeResponder, WebviewWindow};
 use versebeam_app::central::Central;
-use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para, Que};
+use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Que};
 use versebeam_core::mesa::Accion;
-use versebeam_sistema::{archivos, arranque, ventanas, versiones};
+use versebeam_sistema::{archivos, arranque, medicion, ventanas, versiones};
 
 const AYUDA: &str = "Versebeam: proyecta el culto entero.
 
   versebeam                abre el panel
   versebeam --version
   versebeam --help         esta ayuda (-h, /?)
-  versebeam --actualizar   instala la versión nueva sin abrir el panel";
+  versebeam --actualizar   instala la versión nueva sin abrir el panel
+  versebeam --medir [video]
+                           mide la rapidez en esta computadora y escribe una
+                           tabla en medicion.txt; abre y cierra ventanas solo,
+                           unos dos minutos, y no toca nada de lo guardado";
 
 /// Solo el panel manda: la página de la proyección no puede pedir nada.
 #[tauri::command]
@@ -35,6 +39,9 @@ fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida
     let Some(de) = Para::de(window.label()) else { return };
     if de == Para::Panel && matches!(medida, Medida::Pintado { .. }) {
         anotar_arranque(&window);
+    }
+    if let (Medida::Medicion { filas }, Para::Panel) = (&medida, de) {
+        anotar_medicion(&window, filas);
     }
     central.con(move |c| c.medir(medida, de));
 }
@@ -53,6 +60,25 @@ fn anotar_arranque(w: &WebviewWindow) {
         let _ = std::fs::write(r, format!("{}\n", arranque::desde_el_inicio()));
         w.app_handle().exit(0);
     }
+}
+
+/// Con `--medir`: la página terminó de usarse sola.
+fn anotar_medicion(w: &WebviewWindow, filas: &[Medicion]) {
+    let Some(r) = std::env::var_os(medicion::DONDE) else { return };
+    let renglon = |f: &Medicion| {
+        let (que, unidad, valores) = (f.que.clone(), f.unidad.clone(), f.valores.clone());
+        medicion::Medido { que, unidad, meta: f.meta, valores }.a_renglon()
+    };
+    let _ = std::fs::write(r, filas.iter().map(renglon).collect::<Vec<_>>().join("\n"));
+    w.app_handle().exit(0);
+}
+
+/// Mide y deja la tabla en la carpeta donde se pidió.
+fn medir_y_escribir(video: Option<&str>) -> Result<String, String> {
+    let t = medicion::medir(video.map(std::path::Path::new))?;
+    let donde = std::env::current_dir().map_err(|e| e.to_string())?.join("medicion.txt");
+    std::fs::write(&donde, &t).map_err(|e| format!("No se pudo escribir {}: {e}\n\n{t}", donde.display()))?;
+    Ok(format!("{t}\nQuedó en {}", donde.display()))
 }
 
 /// `medio://localhost/<número>`: los archivos de la iglesia. Las páginas no
@@ -91,7 +117,8 @@ fn correr() -> tauri::Result<()> {
             }
         })
         .setup(|app| {
-            let (culto, tareas) = Culto::abrir();
+            let (mut culto, tareas) = Culto::abrir();
+            culto.midiendo = std::env::var_os(medicion::DONDE).map(|_| Default::default());
             let central = Central::new(culto, Ventanas::new(app.handle().clone()));
             central.con(move |_| tareas);
             app.manage(central.clone());
@@ -151,6 +178,8 @@ fn main() -> ExitCode {
             Some(v) => format!("Versebeam {v} instalada: se usa la próxima vez que se abra."),
             None => format!("Versebeam {version} está al día."),
         }),
+        ["--medir"] => medir_y_escribir(None),
+        ["--medir", video] => medir_y_escribir(Some(video)),
         [x, ..] => Err(format!("No entiendo «{x}».\n\n{AYUDA}")),
     };
     ventanas::consola();

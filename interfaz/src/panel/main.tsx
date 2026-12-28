@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Eleccion, Menu, Opcion, Raya, Titulo as Rotulo } from "@/components/ui/menu";
 import { Pistas } from "@/components/ui/tooltip";
-import { alCambiar, conectar, haz, leer, medir, usar, usarDe } from "@/nucleo";
+import { alCambiar, conectar, haz, leer, medir, midiendo, usar, usarDe } from "@/nucleo";
 import icono from "@/pieza/icono.svg";
 import { elegirIdioma, t } from "@/textos";
 import { Ajustes } from "./ajustes";
@@ -154,12 +154,13 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "semana", "lejos", "fotograma"],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "guia", "ajustes", "semana", "lejos", "fotograma", ...(midiendo ? (["medicion"] as const) : [])],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();
     alCambiar("ajustes", idioma);
     escucharTeclado();
     createRoot(document.getElementById("raiz")!).render(<Panel />);
+    if (midiendo) void import("./medicion").then((m) => m.medirTodo());
   },
 );

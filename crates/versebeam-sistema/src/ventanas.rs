@@ -52,8 +52,10 @@ impl Vigia {
 /// ¿Es la única copia abierta con esta carpeta de configuración? Si ya hay
 /// otra, la trae al frente: dos se pisarían la lista y la portada.
 pub fn unica() -> bool {
-    // Medir el arranque abre la app con la del usuario abierta.
-    std::env::var_os("VERSEBEAM_ARRANQUE").is_some() || primera_copia(&carpeta_config().unwrap_or_default())
+    // Medir abre la app aunque la del usuario esté abierta.
+    std::env::var_os("VERSEBEAM_ARRANQUE").is_some()
+        || std::env::var_os(crate::medicion::DONDE).is_some()
+        || primera_copia(&carpeta_config().unwrap_or_default())
 }
 
 /// Las pantallas conectadas, en píxeles físicos; `None` si no se pudo leer.

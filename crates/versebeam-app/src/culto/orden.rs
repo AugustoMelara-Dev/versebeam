@@ -115,6 +115,15 @@ pub enum Orden {
     Mesa(Accion),
 }
 
+/// Un renglón de la tabla de `--medir`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Medicion {
+    pub que: String,
+    pub unidad: String,
+    pub meta: Option<f64>,
+    pub valores: Vec<f64>,
+}
+
 /// Lo que cuentan las páginas de lo que están reproduciendo. Nada de esto
 /// puede mostrar algo: a lo sumo deja la pantalla en negro.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -147,6 +156,17 @@ pub enum Medida {
     Fotograma {
         envio: u64,
         datos: String,
+    },
+    /// Con `--medir`: a cuántos cuadros por segundo dibuja la proyección, y
+    /// cuántos pierde el video, de cada cien (-1 sin video).
+    #[serde(rename_all = "camelCase")]
+    Ritmo {
+        por_segundo: f64,
+        perdidos: f64,
+    },
+    /// Con `--medir`: lo que dio. Lo guarda quien abrió la app.
+    Medicion {
+        filas: Vec<Medicion>,
     },
     /// Una tecla con la proyección al frente: el control remoto, o una sola
     /// pantalla.
@@ -313,8 +333,16 @@ impl Culto {
                 {
                     self.tardanzas.push((cuadro, t.elapsed().as_secs_f64() * 1000.0));
                 }
+                if let Some(m) = &mut self.midiendo {
+                    m.pintado = cuadro;
+                }
             }
-            Medida::Pintado { .. } => {}
+            Medida::Pintado { .. } | Medida::Medicion { .. } => {}
+            Medida::Ritmo { por_segundo, perdidos } => {
+                if let Some(m) = &mut self.midiendo {
+                    (m.vuelta, m.ritmo, m.video) = (m.vuelta + 1, por_segundo, perdidos);
+                }
+            }
             Medida::Avance { envio, segundos, total } => self.mesa.avance(envio, segundos, total),
             Medida::Termino { envio } => self.mesa.termino(envio),
             Medida::Fallo { envio } => self.mesa.fallo(envio),

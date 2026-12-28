@@ -29,7 +29,7 @@ mod orden;
 mod semana;
 
 pub use lejos::{DeLejos, OfrecidaVista, PedidoRed, Red, preguntar};
-pub use orden::{Medida, Orden};
+pub use orden::{Medicion, Medida, Orden};
 pub use semana::Elegida;
 
 /// Lo que hay que hacer con el culto cuando termina algo que tardaba.
@@ -102,6 +102,17 @@ type ClavePortada = (String, (u32, u32), bool, bool);
 /// Lo que determina la vista previa; si no cambia, no se mide de nuevo.
 type ClavePrevia = (Listo, Fondo, Apariencia, i8, (u32, u32), bool, u64);
 
+/// Lo que la proyección cuenta mientras se mide.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Midiendo {
+    /// El último cuadro que ya se vio.
+    pintado: u64,
+    /// Cuántas veces contó el ritmo: dos iguales también son dos.
+    vuelta: u64,
+    ritmo: f64,
+    video: f64,
+}
+
 #[derive(Default)]
 struct Enviado {
     partes: HashMap<(Para, &'static str), String>,
@@ -170,6 +181,8 @@ pub struct Culto {
     mandado_en: Option<Instant>,
     /// Lo que tardó cada cuadro en dibujarse, si se está midiendo.
     pub tardanzas: Vec<(u64, f64)>,
+    /// Con `--medir`, lo que el panel necesita saber de la proyección.
+    pub midiendo: Option<Midiendo>,
     /// Lo que hay escrito en el buscador de la página, y lo que ya se atendió.
     escrito: Escrito,
 
@@ -218,6 +231,7 @@ impl Culto {
             cuadro: CuadroVista::default(),
             mandado_en: None,
             tardanzas: Vec::new(),
+            midiendo: None,
             escrito: Escrito::default(),
             logo: None,
             en_vivo: (None, false),
@@ -490,6 +504,9 @@ impl Culto {
         let fotograma = self.fotograma_en_vivo();
         self.anotar(&mut s, Para::Panel, "fotograma", &fotograma);
         self.novedades_de_lejos(&mut s, &monitor);
+        if let Some(m) = self.midiendo {
+            self.anotar(&mut s, Para::Panel, "medicion", &m);
+        }
         s
     }
 

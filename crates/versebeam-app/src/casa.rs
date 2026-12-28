@@ -14,7 +14,7 @@ use versebeam_core::estado::Pantalla;
 use versebeam_core::programa::Clase;
 use versebeam_core::textos::{t, tf};
 use versebeam_sistema::imagen::EXTENSIONES as IMAGENES;
-use versebeam_sistema::{oido, ventanas, versiones};
+use versebeam_sistema::{medicion, oido, ventanas, versiones};
 
 pub const PANEL: &str = "panel";
 pub const PROYECCION: &str = "proyeccion";
@@ -221,6 +221,11 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
     uno.iter().map(|a| a.path().to_path_buf()).collect()
 }
 
+/// Con `--medir`, las páginas se usan solas y se toman el tiempo.
+fn al_empezar() -> &'static str {
+    if std::env::var_os(medicion::DONDE).is_some() { "window.MIDIENDO = true" } else { "" }
+}
+
 /// Una ventana para otra pantalla: sin bordes, escondida, y sin quitarle el
 /// teclado al panel.
 fn ventana<'a, M: Manager<tauri::Wry>>(
@@ -239,12 +244,13 @@ fn ventana<'a, M: Manager<tauri::Wry>>(
         .focused(false)
         .visible(false)
         .additional_browser_args(NAVEGADOR)
+        .initialization_script(al_empezar())
 }
 
-/// La proyección se crea al abrir y espera en negro: mandar no abre nada. Sin
+/// El panel va primero: es lo que se está esperando para escribir. La
+/// proyección se crea también al abrir y espera en negro: mandar no abre nada. Sin
 /// proyector queda escondida.
 pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
-    ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?;
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
         .title("Versebeam")
         .background_color(Color(11, 11, 13, 255))
@@ -252,10 +258,12 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
         .min_inner_size(960.0, 600.0)
         .maximized(true)
         .additional_browser_args(NAVEGADOR)
+        .initialization_script(al_empezar())
         .build()?;
     #[cfg(windows)]
     ventanas::recordar_panel(panel.hwnd()?.0 as u64);
     let _ = panel;
+    ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?;
     Ok(())
 }
 

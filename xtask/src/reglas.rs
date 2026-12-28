@@ -27,6 +27,8 @@ const ARCHIVOS: &str = "crates/versebeam-sistema/src/archivos.rs";
 /// El celular y la tablet de la plataforma, por el wifi de la iglesia.
 const RED: &str = "crates/versebeam-app/src/red.rs";
 const OIDO: &str = "crates/versebeam-sistema/src/oido.rs";
+/// `--medir`: se abre a sí misma para tomarse el tiempo.
+const MEDICION: &str = "crates/versebeam-sistema/src/medicion.rs";
 const VENTANAS: &str = "crates/versebeam-sistema/src/ventanas.rs";
 const VERSIONES: &str = "crates/versebeam-sistema/src/versiones.rs";
 const VOSK: &str = "crates/versebeam-sistema/src/vosk.rs";
@@ -44,7 +46,12 @@ const RED_DE_LA_VOZ: &str = "solo la voz baja algo, una vez y si se pide (docs/a
 const LIMITES: &[Limite] = &[
     Limite { camino: &["windows"], en: "crates/", salvo: &[VENTANAS, VOSK], motivo: DEL_SISTEMA },
     Limite { camino: &["display_info"], en: "crates/", salvo: &[VENTANAS, VOSK], motivo: DEL_SISTEMA },
-    Limite { camino: &["std", "process", "Command"], en: "crates/", salvo: &[VENTANAS, VOSK], motivo: DEL_SISTEMA },
+    Limite {
+        camino: &["std", "process", "Command"],
+        en: "crates/",
+        salvo: &[VENTANAS, VOSK, MEDICION],
+        motivo: DEL_SISTEMA,
+    },
     Limite { camino: &["sys_locale"], en: "crates/", salvo: &[ARCHIVOS], motivo: DEL_IDIOMA },
     Limite { camino: &["rfd"], en: "crates/", salvo: &[SISTEMA, CASA], motivo: DIALOGOS },
     Limite { camino: &["iced"], en: COMPARTIDO, salvo: &[], motivo: SIN_INTERFAZ },
@@ -339,6 +346,7 @@ mod pruebas {
             (VENTANAS, "use windows::Win32::Foundation::HWND; fn f() { unsafe { g() } }"),
             (VENTANAS, "fn f() { display_info::DisplayInfo::all(); std::process::Command::new(\"x\"); }"),
             (VOSK, "fn f() { unsafe { g() } }"),
+            (MEDICION, "fn f() { std::process::Command::new(\"x\"); }"),
             (VERSIONES, "use velopack::UpdateManager;"),
             (ARCHIVOS, "fn f() { sys_locale::get_locale(); }"),
             (OIDO, "use ureq::Agent;"),

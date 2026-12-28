@@ -11,11 +11,11 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use versebeam_app::central::{Casa, Central};
-use versebeam_app::culto::{Culto, Escritura, Medida, Orden, Para, Salida, Tarea};
+use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Salida, Tarea};
 use versebeam_app::red;
 use versebeam_core::estado::{Pantalla, Pantallas};
 use versebeam_core::mesa::Accion;
-use versebeam_sistema::oido;
+use versebeam_sistema::{medicion, oido};
 
 #[derive(Default)]
 struct Afuera {
@@ -24,6 +24,8 @@ struct Afuera {
     elegidas: Mutex<Vec<Vec<PathBuf>>>,
     /// Dónde está la ventana de proyección y si se cerró la app.
     hechos: Mutex<Vec<String>>,
+    /// La tabla de `--medir`, cuando el panel terminó.
+    medicion: Mutex<String>,
 }
 
 fn tomar<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -144,6 +146,15 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
         },
         ["medir", de] => match (Para::de(de), serde_json::from_str::<Medida>(&texto)) {
             (Some(de), Ok(m)) => {
+                if let Medida::Medicion { filas } = &m {
+                    let uno = |f: &Medicion| medicion::Medido {
+                        que: f.que.clone(),
+                        unidad: f.unidad.clone(),
+                        meta: f.meta,
+                        valores: f.valores.clone(),
+                    };
+                    *tomar(&afuera.medicion) = medicion::tabla(&filas.iter().map(uno).collect::<Vec<_>>());
+                }
                 central.con(move |c| c.medir(m, de));
                 contestar(&mut c, 200, "text/plain", "", b"");
             }
@@ -177,6 +188,10 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
         ["prueba", "hechos"] => {
             let h = serde_json::to_vec(&*tomar(&afuera.hechos)).unwrap_or_default();
             contestar(&mut c, 200, "application/json", "", &h);
+        }
+        ["prueba", "medicion"] => {
+            let t = tomar(&afuera.medicion).clone();
+            contestar(&mut c, 200, "text/plain; charset=utf-8", "", t.as_bytes());
         }
         ["prueba", "tardanzas"] => {
             let (tx, rx) = channel();
@@ -234,7 +249,13 @@ fn main() {
     let dir = paginas.clone();
     let de_disco = move |r: &str| std::fs::read(dir.join(r)).ok().map(|d| (d, tipo(r).to_owned()));
     let celular = red::Servidor::new(Box::new(de_disco), Some(std::net::Ipv4Addr::LOCALHOST));
-    let (culto, tareas) = Culto::abrir();
+    // `VERSEBEAM_PREPARAR=video` (o vacío): lo mismo que arma `--medir`.
+    if let Some(v) = std::env::var_os("VERSEBEAM_PREPARAR") {
+        let d = PathBuf::from(std::env::var_os("VERSEBEAM_CONFIG").unwrap_or_default());
+        medicion::preparar(&d, (!v.is_empty()).then(|| std::path::Path::new(&v))).expect("preparar");
+    }
+    let (mut culto, tareas) = Culto::abrir();
+    culto.midiendo = std::env::var_os("VERSEBEAM_PREPARAR").map(|_| Default::default());
     let central = Central::new(culto, Servidor(afuera.clone(), celular));
     central.con(move |_| tareas);
     central.con(move |c| c.pantallas(pantallas(&como)));

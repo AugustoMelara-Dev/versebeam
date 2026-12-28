@@ -7,10 +7,10 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const RAIZ = path.join(__dirname, '../..');
-const PROGRAMA = path.join(process.env.CARGO_TARGET_DIR ?? path.join(RAIZ, 'target'), 'release/examples/navegador');
+const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_TARGET_DIR ?? path.join(RAIZ, 'target'), 'release/examples/navegador');
 let puertos = 4200 + (process.pid % 700) * 4;
 
-/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number}} o */
+/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number, midiendo?: string}} o */
 async function abrir(o = {}) {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
   o.antes?.(carpeta);
@@ -20,8 +20,8 @@ async function abrir(o = {}) {
   const descargas = path.join(carpeta, 'descargas');
   fs.mkdirSync(descargas, { recursive: true });
   const puerto = puertos++;
-  const servidor = spawn(PROGRAMA, [puerto, path.join(__dirname, '../dist-navegador'), o.pantallas ?? 'dos'].map(String), {
-    env: { ...process.env, VERSEBEAM_CONFIG: carpeta, VERSEBEAM_DESCARGAS: descargas }, stdio: ['ignore', 'pipe', 'inherit'],
+  const servidor = spawn(PROGRAMA, [puerto, process.env.VERSEBEAM_PAGINAS ?? path.join(__dirname, '../dist-navegador'), o.pantallas ?? 'dos'].map(String), {
+    env: { ...process.env, VERSEBEAM_CONFIG: carpeta, VERSEBEAM_DESCARGAS: descargas, ...(o.midiendo !== undefined && { VERSEBEAM_PREPARAR: o.midiendo }) }, stdio: ['ignore', 'pipe', 'inherit'],
   });
   process.on('exit', () => servidor.kill());
   await new Promise((si, no) => { servidor.stdout.once('data', si); servidor.once('exit', () => no(new Error('el servidor se cerró'))); });
@@ -30,6 +30,7 @@ async function abrir(o = {}) {
   const navegador = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const [width, height] = o.tam ?? [1366, 768];
   const contexto = await navegador.newContext({ viewport: { width, height }, deviceScaleFactor: o.escala ?? 1 });
+  if (o.midiendo !== undefined) await contexto.addInitScript('window.MIDIENDO = true');
   // Una falla se sabe enseguida.
   contexto.setDefaultTimeout(4000);
   const errores = [];
@@ -74,6 +75,8 @@ async function abrir(o = {}) {
     cerrarVentana: () => pedir('prueba/cerrar'),
     hechos: () => fetch(`${url}/prueba/hechos`).then((r) => r.json()),
     tardanzas: () => fetch(`${url}/prueba/tardanzas`).then((r) => r.json()),
+    /** Lo que ocupa la parte de Rust, en MB. */
+    memoria: () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${servidor.pid}/status`, 'utf8'))[1]) / 1024,
     espera: (ms) => new Promise((r) => setTimeout(r, ms)),
     async cerrar() {
       await navegador.close();
