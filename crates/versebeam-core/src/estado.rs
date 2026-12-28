@@ -728,9 +728,16 @@ impl Estado {
     /// Cómo se vería «Listo» en el proyector.
     pub fn vista_listo(&mut self) -> Option<Diapositiva> {
         if let Some((cancion, estrofa)) = self.canto_listo.clone() {
-            return self.maquetar_canto(&cancion, estrofa, self.apariencia).into_iter().next();
+            return self.vista_canto(&cancion, estrofa);
         }
-        let p = self.listo?;
+        self.vista_pasaje(self.listo?)
+    }
+
+    fn vista_canto(&mut self, c: &Cancion, estrofa: usize) -> Option<Diapositiva> {
+        self.maquetar_canto(c, estrofa, self.apariencia).into_iter().next()
+    }
+
+    fn vista_pasaje(&mut self, p: Pasaje) -> Option<Diapositiva> {
         let v = Vivo {
             pasaje: p,
             versiculo: p.desde,
@@ -1679,6 +1686,7 @@ fn suave(t: f32) -> f32 {
 }
 
 mod cantos;
+mod directo;
 mod preparar;
 
 pub use cantos::Hallazgo;

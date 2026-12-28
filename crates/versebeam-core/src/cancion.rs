@@ -54,7 +54,7 @@ pub fn clave(titulo: &str) -> String {
 
 /// Los espacios raros pasan a espacio, los finales de renglón a `\n` y lo que
 /// no ocupa lugar (la marca del comienzo de un archivo, un corte invisible) se va.
-fn limpiar(texto: &str) -> String {
+pub(crate) fn limpiar(texto: &str) -> String {
     texto
         .replace("\r\n", "\n")
         .chars()
@@ -953,15 +953,26 @@ pub fn texto_de_archivo(bytes: &[u8]) -> String {
     }
 }
 
+const ALTOS_1252: [char; 32] = [
+    '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘', '’', '“', '”', '•', '–',
+    '—', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
+];
+
 fn de_1252(b: u8) -> char {
-    const ALTOS: [char; 32] = [
-        '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘', '’', '“', '”', '•',
-        '–', '—', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
-    ];
     match b {
-        0x80..=0x9F => ALTOS[usize::from(b - 0x80)],
+        0x80..=0x9F => ALTOS_1252[usize::from(b - 0x80)],
         b => char::from(b),
     }
+}
+
+/// El camino de vuelta. `None`: esa letra no está en ese alfabeto.
+pub(crate) fn a_1252(c: char) -> Option<u8> {
+    if c != ' '
+        && let Some(i) = ALTOS_1252.iter().position(|x| *x == c)
+    {
+        return u8::try_from(0x80 + i).ok();
+    }
+    u8::try_from(u32::from(c)).ok()
 }
 
 /// Una cosa de la lista del culto: un pasaje o una canción (por su título: la

@@ -16,12 +16,15 @@ pub mod cancion;
 pub mod cita;
 pub mod color;
 pub mod estado;
+pub mod himnario;
 pub mod icono;
 pub mod iglesia;
 pub mod laminas;
 pub mod libros;
 pub mod maqueta;
+pub mod mesa;
 pub mod preferencias;
+pub mod programa;
 pub mod textos;
 pub mod voz;
 
