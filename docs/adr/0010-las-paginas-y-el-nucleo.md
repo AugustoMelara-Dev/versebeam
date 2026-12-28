@@ -24,6 +24,7 @@ Las condiciones de YouTube no permiten mostrar sus videos en público («you may
 
 - Agregar algo a la pantalla es agregar una parte y dibujarla; las reglas quedan en el núcleo, con sus pruebas.
 - El video se ve en el panel como una foto por segundo que manda la proyección: no se decodifica dos veces.
+- En Linux los videos no se ven: su motor (WebKitGTK con GStreamer) no acepta direcciones propias como `medio://`. Linux no es un sistema al que se apunte; ahí el video se prueba en Chrome. En Windows la dirección es `http://medio.localhost` y no pasa por ese camino.
 - Mac no se probó. `medio://` con videos largos puede fallar ahí ([tauri 16910](https://github.com/tauri-apps/tauri/issues/16910)).
 
 ## Cómo se prueba

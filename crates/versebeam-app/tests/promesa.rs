@@ -361,6 +361,8 @@ fn nada_sale_por_error_de_la_app() {
                         Medida::Paginas { id: "a1".into(), cuantas: 0 },
                         Medida::Duracion { id: "a1".into(), segundos: -1.0 },
                         Medida::Tecla { tecla: "x".into() },
+                        Medida::Tecla { tecla: "F8".into() },
+                        Medida::Roto { id: "a1".into() },
                         Medida::Tecla { tecla: "b".into() },
                     ]))
                     .clone();
@@ -436,6 +438,49 @@ fn el_celular_manda_solo_lo_que_se_aprieta() {
     assert_eq!(p.proyectado, antes);
     p.culto.de_lejos(negro, ahora(&p)).unwrap();
     p.recibir();
+    assert!(p.en_negro());
+}
+
+/// El control remoto tiene un botón solo para el negro. Apretarlo dos veces sin
+/// querer no muestra lo que se acababa de sacar; F8 no lo muestra nunca.
+#[test]
+fn apretar_de_mas_el_negro_no_muestra_nada() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    assert!(!p.en_negro());
+    let tecla = |p: &mut Paginas, t: &str, ms: u64| {
+        let ya = p.culto.mesa.ahora();
+        p.culto.mesa.tic(ya + ms);
+        p.culto.medir(Medida::Tecla { tecla: t.into() }, Para::Proyeccion);
+        p.recibir();
+        p.en_negro()
+    };
+    for t in ["b", "b", "F8", "F8"] {
+        assert!(tecla(&mut p, t, 700), "{t}");
+    }
+    assert!(tecla(&mut p, "F8", 5000));
+    assert!(!tecla(&mut p, "b", 5000), "a propósito, vuelve");
+}
+
+/// Un audio largado desde el celular se calla desde el celular.
+#[test]
+fn el_celular_calla_la_musica() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let audio = Medio { clase: Clase::Audio, titulo: "Llamado".into(), ruta: "/a.mp3".into(), segundos: Some(30) };
+    p.culto.mesa.agregar_medios(vec![audio], Some(0));
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    p.pedir(r#"{"tipo":"mandar"}"#);
+    let suena = |p: &Paginas| p.lejos[&(Para::Celular, "tiempos")]["musica"]["corre"].as_bool();
+    assert_eq!(suena(&p), Some(true));
+    let ahora = p.culto.mesa.ahora() as i64;
+    // Pausar es del video: sin uno, no toca la música.
+    let cuadro = p.lejos[&(Para::Celular, "celular")]["cuadro"].as_u64().unwrap();
+    assert!(p.culto.de_lejos(DeLejos::Pausa { cuadro }, ahora).is_err());
+    p.culto.de_lejos(DeLejos::PararMusica, ahora).unwrap();
+    p.recibir();
+    assert_eq!(suena(&p), None);
     assert!(p.en_negro());
 }
 

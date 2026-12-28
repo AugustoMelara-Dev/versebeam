@@ -156,6 +156,7 @@ function PrimerCuadro({ id }: { id: string }) {
         // El primer segundo suele ser negro.
         e.currentTime = Math.min(2, e.duration / 4);
       }}
+      onError={() => medir({ tipo: "roto", id })}
     />
   );
 }

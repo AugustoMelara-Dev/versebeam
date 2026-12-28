@@ -24,6 +24,13 @@ module.exports = async () => {
     await hasta(`y Esc lo cierra si no hay nada escrito (${que})`, async () => !(await p.getByRole('dialog').count()));
   }
 
+  // Sin canciones, el pie sigue abajo.
+  await tecla('F7');
+  await p.getByText('uno por canción', { exact: false }).waitFor();
+  const pie = await p.locator('footer').last().boundingBox();
+  ok('sin canciones el pie queda abajo', Math.abs(pie.y + pie.height - p.viewportSize().height) < 2, JSON.stringify(pie));
+  await tecla('Escape');
+
   // Esc por costumbre no se lleva lo escrito.
   await abrirDesde('Bienvenida o anuncio');
   await p.getByLabel('Nombre en el programa').fill('Largo');
@@ -97,6 +104,49 @@ module.exports = async () => {
   await c.elegira(m.cancion);
   await boton('Importar').click();
   await hasta('la canción importada se ve', () => p.getByRole('main').getByText('Cancion de prueba').isVisible().catch(() => false));
+
+  // El + de una sección lleva al buscador, y lo que se busque va ahí.
+  await seccion(0).getByRole('button', { name: /^Agregar a/ }).click();
+  await p.getByRole('menuitem', { name: 'Versículo, himno o canción' }).click();
+  await p.getByText(/Ctrl L lo agrega a/).waitFor();
+  await hasta('el + deja escribir en el buscador', () => p.evaluate(() => document.activeElement.hasAttribute('data-buscador')));
+  await p.keyboard.type('juan 1 1');
+  await tecla('Control+l');
+  await seccion(0).locator('[data-fila]', { hasText: 'Juan 1:1' }).waitFor();
+  ok('y va a esa sección', true);
+
+  // Un archivo dañado se dice al elegirlo, con la causa, sin cortar lo que está.
+  await escribir('jn316'); await tecla('Enter');
+  await llega(/Porque de tal manera/);
+  await c.elegira(m.roto);
+  await seccion(0).getByRole('button', { name: /^Agregar a/ }).click();
+  await p.getByRole('menuitem', { name: /Video, audio/ }).click();
+  await hasta('la fila dice que no abre', async () => /No abre/.test(await fila('Roto').innerText().catch(() => '')));
+  await fila('Roto').click();
+  await hasta('y elegirlo dice por qué', async () => /No se pudo abrir «Roto»: el archivo está dañado/.test(await p.locator('body').innerText()));
+  ok('lo que estaba en vivo sigue ahí', /Porque de tal manera/.test(await ve()), await ve());
+  await tecla('Escape');
+
+  // Guardar con un nombre que ya existe no pisa el otro callado.
+  const guardar = async (n) => {
+    await boton('Opciones del programa').click();
+    await p.getByRole('menuitem', { name: 'Guardar con un nombre' }).click();
+    await p.getByRole('dialog').getByRole('textbox').fill(n);
+  };
+  await guardar('Modelo');
+  await boton('Guardar').click();
+  await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  await guardar('modelo ');
+  await p.getByText('Ya hay un programa «modelo»').waitFor();
+  ok('avisa que lo reemplaza', await boton('Reemplazar').isVisible() && !(await boton('Guardar').count()));
+  await tecla('Escape', 'Escape');
+
+  // La pantalla del panel no se puede elegir, y se nota.
+  await boton('Menú').click();
+  await p.getByRole('menuitem', { name: 'Ajustes' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: /Pantallas/ }).click();
+  ok('la del panel no se ofrece', await p.getByRole('dialog').getByRole('button', { name: /Pantalla 1/ }).isDisabled());
+  await tecla('Escape');
 
   ok('sin errores en las páginas', !c.errores.filter((e) => !/404/.test(e)).length, c.errores.join(' | '));
   await c.cerrar();

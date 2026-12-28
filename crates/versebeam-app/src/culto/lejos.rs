@@ -123,12 +123,28 @@ pub struct OfrecidaVista {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "tipo", rename_all = "camelCase")]
 pub enum DeLejos {
-    Paso { paso: i8, cuadro: u64 },
+    Paso {
+        paso: i8,
+        cuadro: u64,
+    },
     Negro,
-    Volver { cuadro: u64 },
-    Pausa { cuadro: u64 },
-    Fila { id: u32, huella: String },
-    Hallado { consulta: String, cual: usize, huella: String },
+    Volver {
+        cuadro: u64,
+    },
+    Pausa {
+        cuadro: u64,
+    },
+    /// Lo que se largó desde el celular se tiene que poder callar desde ahí.
+    PararMusica,
+    Fila {
+        id: u32,
+        huella: String,
+    },
+    Hallado {
+        consulta: String,
+        cual: usize,
+        huella: String,
+    },
 }
 
 fn huella(l: &Listo) -> String {
@@ -187,8 +203,13 @@ impl Culto {
             }
             DeLejos::Pausa { cuadro } => {
                 es_este(cuadro)?;
+                // Es del video: en negro, o sin video, sería de la música.
+                if self.mesa.negro() || self.mesa.rodando().is_none() {
+                    return Err(t("celular.cambio").to_owned());
+                }
                 drop(self.de_la_mesa(Accion::Pausa));
             }
+            DeLejos::PararMusica => drop(self.de_la_mesa(Accion::PararMusica)),
             DeLejos::Fila { id, huella: h } => {
                 let l = self.mesa.programa.fila(id).map(|f| Listo { cosa: f.cosa.clone(), i: 0, fila: Some(id) });
                 self.mandar_de_lejos(l, &h)?;

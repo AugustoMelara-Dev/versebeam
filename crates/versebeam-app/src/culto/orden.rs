@@ -152,6 +152,10 @@ pub enum Medida {
         id: String,
         segundos: f64,
     },
+    /// No se pudo abrir para ver cómo es.
+    Roto {
+        id: String,
+    },
     /// Una foto chica del video, para el monitor del panel.
     Fotograma {
         envio: u64,
@@ -177,6 +181,8 @@ pub enum Medida {
 
 /// Lo más grande que se acepta como foto chica del video.
 const MAX_FOTOGRAMA: usize = 200_000;
+/// Dos toques seguidos del control remoto son uno solo.
+const MS_DOS_TOQUES: u64 = 1500;
 
 impl Culto {
     pub fn ordenar(&mut self, o: Orden, Escritura(ultima, vistos): Escritura) -> Vec<Tarea> {
@@ -358,6 +364,11 @@ impl Culto {
                     self.mesa.duracion(c, &r, segundos);
                 }
             }
+            Medida::Roto { id } => {
+                if let Some(r) = self.ruta(&id) {
+                    self.mesa.no_abre(&r);
+                }
+            }
             Medida::Fotograma { envio, datos } => {
                 let es_foto = datos.starts_with("data:image/jpeg;base64,") && datos.len() < MAX_FOTOGRAMA;
                 if es_foto && de == Para::Proyeccion {
@@ -376,8 +387,18 @@ impl Culto {
         let a = match tecla {
             "ArrowDown" | "ArrowRight" | "PageDown" | " " | "Enter" => Accion::Paso { paso: 1 },
             "ArrowUp" | "ArrowLeft" | "PageUp" => Accion::Paso { paso: -1 },
-            "b" | "B" | "." | "F8" if self.mesa.negro() => Accion::Volver,
-            "b" | "B" | "." | "F8" => Accion::Apagar,
+            // El control remoto tiene un solo botón de negro: el segundo toque
+            // vuelve, pero no uno pegado al primero. F8 nunca muestra.
+            "b" | "B" | "." if self.mesa.negro() => {
+                if self.negro_del_control.is_some_and(|t| self.mesa.ahora() < t + MS_DOS_TOQUES) {
+                    return Vec::new();
+                }
+                Accion::Volver
+            }
+            "b" | "B" | "." | "F8" => {
+                self.negro_del_control = Some(self.mesa.ahora());
+                Accion::Apagar
+            }
             "Escape" => Accion::Escape,
             "F5" => Accion::Presentar,
             _ => return Vec::new(),

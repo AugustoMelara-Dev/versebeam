@@ -119,6 +119,11 @@ pub enum Accion {
     /// Deja listo lo que se mostró antes; otra vez, uno más atrás.
     LoDeAntes,
 
+    /// «Versículo, himno o canción» del menú de una sección: se busca, y lo
+    /// próximo que se agregue va ahí.
+    ComoAgregar {
+        seccion: usize,
+    },
     /// Lo listo (o lo marcado) va al programa.
     Agregar {
         seccion: Option<usize>,
@@ -351,6 +356,10 @@ pub struct Mesa {
     paginas_de: HashMap<String, usize>,
     /// Los archivos que hoy no están donde estaban.
     faltan: HashSet<String>,
+    /// La sección elegida para lo próximo que se agregue.
+    agregar_en: Option<usize>,
+    /// Los que el motor de video no pudo abrir.
+    rotos: HashSet<String>,
     /// Por dónde va el programa: lo último suyo que salió.
     ultimo: Option<u32>,
     mostrados: Vec<Listo>,
@@ -404,6 +413,8 @@ impl Mesa {
             envios: 0,
             paginas_de: HashMap::new(),
             faltan: HashSet::new(),
+            agregar_en: None,
+            rotos: HashSet::new(),
             ultimo: None,
             mostrados: Vec::new(),
             aviso: None,
@@ -499,6 +510,24 @@ impl Mesa {
 
     pub fn no_esta(&self, c: &Cosa) -> bool {
         matches!(c, Cosa::Medio(m) if self.faltan.contains(&m.ruta))
+    }
+
+    /// Un archivo que está, pero no se puede abrir. Se dice al elegirlo, y no
+    /// recién cuando la iglesia ve el negro.
+    pub fn no_abre(&mut self, ruta: &str) {
+        self.cambios.programa += u64::from(self.rotos.insert(ruta.to_owned()));
+        let listo = self.listo.as_ref().and_then(|l| self.dudoso(&l.cosa));
+        if let Some(d) = listo {
+            self.avisar_problema(d);
+        }
+    }
+
+    pub fn esta_roto(&self, c: &Cosa) -> bool {
+        matches!(c, Cosa::Medio(m) if self.rotos.contains(&m.ruta))
+    }
+
+    fn dudoso(&self, c: &Cosa) -> Option<String> {
+        self.esta_roto(c).then(|| tf("medio.no_abre", &[&c.titulo()]))
     }
 
     pub fn ultimo(&self) -> Option<u32> {
@@ -679,6 +708,11 @@ impl Mesa {
 
     fn abrir(&mut self) {
         (self.vivo, self.rodando) = (None, None);
+        // «Conectá el cable» y «F5 la abre» ya no son ciertos.
+        let estorbaba = [t("mandar.cerrada"), t("mandar.sin_proyector")];
+        if self.aviso.as_ref().is_some_and(|a| estorbaba.contains(&a.texto.as_str())) {
+            self.aviso = None;
+        }
         self.suelta = false;
         self.e.abrir_sesion();
     }
@@ -932,7 +966,15 @@ impl Mesa {
             }
             Accion::LoDeAntes => self.lo_de_antes(),
 
+            Accion::ComoAgregar { seccion } => {
+                if let Some(s) = self.programa.secciones.get(seccion) {
+                    let texto = tf("agregar.como", &[&s.nombre]);
+                    self.agregar_en = Some(seccion);
+                    self.avisar(texto);
+                }
+            }
             Accion::Agregar { seccion } => {
+                let seccion = seccion.or(self.agregar_en.take());
                 let marcado = self.hallados.get(self.marcado).filter(|_| !self.consulta.is_empty() && !self.exacta);
                 match marcado.map(|h| h.cosa.clone()).or_else(|| self.listo.as_ref().map(|l| l.cosa.clone())) {
                     Some(c) => self.agregar(vec![c], seccion),
@@ -1122,6 +1164,9 @@ impl Mesa {
             l.i = l.i.min(c.estrofas().len().saturating_sub(1));
         }
         self.abrir_pagina_de(&l.cosa);
+        if let Some(d) = self.dudoso(&l.cosa) {
+            self.avisar_problema(d);
+        }
         self.listo = Some(l);
     }
 

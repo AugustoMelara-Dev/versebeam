@@ -88,9 +88,20 @@ const { medios } = require('./medios.cjs');
 
   await boton('Siguiente').tap();
   ok('pasa al siguiente', await c.llega(/desordenada/), await c.ve());
-  await boton('Negro').tap();
+  // Un toque de más, o en el bolsillo, no vuelve a mostrar lo que se sacó.
+  const donde = await boton('Negro').boundingBox();
+  const tocarAhi = () => t.touchscreen.tap(donde.x + donde.width / 2, donde.y + donde.height / 2);
+  for (const espera of [0, 250, 600]) { await tocarAhi(); await c.espera(espera); }
   ok('negro', await c.llega('negro'));
-  await boton('Volver').tap();
+  await c.espera(400);
+  ok('tocar Negro de más deja el negro', await c.ve() === 'negro', await c.ve());
+  const volver = boton('Volver: mantené apretado');
+  await volver.tap();
+  await c.espera(500);
+  ok('volver con un toque no muestra nada', await c.ve() === 'negro', await c.ve());
+  ok('la fila dice que está en negro', await fila('Salmos 23:1').or(t.locator('button', { hasText: 'En negro' })).first().isVisible() && !(await t.getByText('En vivo').count()));
+  if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-negro.png` });
+  await apretar(volver, 800);
   ok('vuelve', await c.llega(/desordenada/), await c.ve());
 
   // Buscar.
@@ -108,6 +119,20 @@ const { medios } = require('./medios.cjs');
   await boton('Pausar').tap();
   ok('pausa', await c.llega('video quieto'), await c.ve());
   ok('el video no baja al celular', !(await t.locator('video').count()));
+
+  // Un audio largado desde el celular se calla desde ahí.
+  await c.elegira(m.audio);
+  await c.tecla('Escape');
+  if (await p.getByRole('dialog').count()) await c.tecla('Escape');
+  await p.getByRole('button', { name: 'Agregar' }).first().click();
+  await p.getByRole('menuitem', { name: /Video, audio/ }).click();
+  await fila('Llamado').waitFor();
+  await apretar(fila('Llamado'), 800);
+  await boton('Parar la música').waitFor();
+  if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-musica.png` });
+  await boton('Parar la música').tap();
+  await p.getByRole('group', { name: 'Música' }).waitFor({ state: 'detached' });
+  ok('para la música que largó', true);
 
   // Órdenes viejas o sobre otra cosa.
   const deAdentro = (o) => t.evaluate((x) => fetch('/orden', { method: 'POST', body: JSON.stringify(x) }).then(async (r) => [r.status, await r.text()]), o);

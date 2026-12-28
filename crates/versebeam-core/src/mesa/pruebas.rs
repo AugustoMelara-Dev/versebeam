@@ -692,6 +692,102 @@ fn los_himnos_tambien_se_pegan() {
 }
 
 #[test]
+fn los_himnos_se_pegan_como_los_escribe_cada_uno() {
+    let como = [
+        "Himno inicial: 331",
+        "Himno inicial 331 \"Firmes inventados\"",
+        "Himno de apertura: Firmes inventados",
+        "Himno Firmes inventados",
+        "HA 331",
+        "H. 331",
+        "h 331",
+        "h331",
+        "- H331.",
+    ];
+    for texto in como {
+        let mut m = mesa();
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        assert_eq!(titulos(&m), ["331. Firmes inventados"], "{texto}");
+        assert!(!m.aviso().unwrap().problema, "{texto}: {}", aviso(&m));
+    }
+    // El que no se entiende se nombra: callarlo es perderlo.
+    let mut m = mesa();
+    m.hacer(Accion::PegarCitas { texto: "Himno final: Uno que no está\nJuan 3:16".into(), seccion: Some(0) });
+    assert_eq!(titulos(&m), ["Juan 3:16"]);
+    assert!(aviso(&m).contains("Himno final: Uno que no está"), "{}", aviso(&m));
+    // Nada de esto es un himno.
+    for texto in ["Himno, Salmos 23", "Himno y Salmos 23", "Él ha 40 años que vino. Salmos 23"] {
+        let mut m = mesa();
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        assert_eq!(titulos(&m), ["Salmos 23"], "{texto}");
+    }
+}
+
+#[test]
+fn versiculos_sueltos_separados_por_comas() {
+    let pegar = |texto: &str| {
+        let mut m = mesa();
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        assert!(!m.aviso().unwrap().problema, "{texto}: {}", aviso(&m));
+        titulos(&m)
+    };
+    assert_eq!(pegar("Romanos 8:28,31"), ["Romanos 8:28", "Romanos 8:31"]);
+    assert_eq!(pegar("Leer Ro 8:28,31-33 juntos"), ["Romanos 8:28", "Romanos 8:31-33"]);
+    assert_eq!(pegar("2 Timoteo 3:16 y 17"), ["2 Timoteo 3:16-17"]);
+}
+
+#[test]
+fn lo_que_estorbaba_deja_de_decirse_cuando_se_arregla() {
+    // Sin proyector, y después se enchufa.
+    let mut m = sin_proyector();
+    mandar(&mut m, "jn316");
+    assert!(m.aviso().unwrap().problema);
+    m.pantallas(pantallas(2, false));
+    assert_eq!(m.aviso(), None);
+    // Cerrada, y después se abre.
+    m.hacer(Accion::Presentar);
+    enter(&mut m);
+    assert!(m.aviso().unwrap().problema);
+    m.hacer(Accion::Presentar);
+    assert_eq!(m.aviso(), None);
+}
+
+#[test]
+fn ctrl_espacio_calla_la_musica_si_no_hay_un_video() {
+    let mut m = mesa();
+    m.hacer(Accion::MusicaDeHimno { numero: 331 });
+    let suena = |m: &Mesa| m.musica.as_ref().unwrap().corre;
+    m.hacer(Accion::Apagar);
+    m.hacer(Accion::Pausa);
+    assert!(!suena(&m));
+    m.hacer(Accion::Pausa);
+    assert!(suena(&m));
+    // Con un video, es del video.
+    m.agregar_medios(vec![video("Uno")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.hacer(Accion::Pausa);
+    assert_eq!((ve(&m).as_str(), suena(&m)), ("Uno quieto 0", false));
+}
+
+#[test]
+fn un_archivo_danado_se_dice_antes_de_mandarlo() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Uno"), video("Roto")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.no_abre("/Roto.mp4");
+    let roto = m.programa.filas().last().unwrap().id;
+    m.hacer(Accion::TocarFila { id: roto });
+    assert!(aviso(&m).contains("Roto") && m.aviso().unwrap().problema, "{}", aviso(&m));
+    assert_eq!(ve(&m), "Uno corre 0", "lo que se ve sigue");
+    // Si se arregló, no se dice más.
+    m.duracion(Clase::Video, "/Roto.mp4", 30.0);
+    m.hacer(Accion::TocarFila { id: roto });
+    assert_eq!(m.aviso(), None);
+}
+
+#[test]
 fn un_himno_que_no_esta_se_dice() {
     let mut m = mesa();
     for q in ["h500", "himno 500", "#500"] {
@@ -766,4 +862,20 @@ fn se_sabe_si_hay_algo_antes_y_despues() {
     assert_eq!(hay(&m), (true, false));
     m.hacer(Accion::Apagar);
     assert_eq!(hay(&m), (false, false));
+}
+
+#[test]
+fn el_mas_de_una_seccion_lleva_ahi_lo_que_se_busca() {
+    let mut m = mesa();
+    assert!(m.programa.secciones.len() > 1);
+    m.hacer(Accion::ComoAgregar { seccion: 0 });
+    assert!(aviso(&m).contains("Ctrl L") && aviso(&m).contains(&m.programa.secciones[0].nombre), "{}", aviso(&m));
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(m.programa.secciones[0].filas.len(), 1);
+    // Vale una vez.
+    m.hacer(Accion::VaciarPrograma);
+    escribir(&mut m, "h331");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(m.programa.secciones[0].filas.len(), 0);
 }

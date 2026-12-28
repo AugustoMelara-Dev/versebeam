@@ -134,6 +134,7 @@ export interface Fila extends Cosa {
   medir: string | null;
   /** El archivo no está donde estaba. */
   noEsta: boolean;
+  roto: boolean;
 }
 
 export interface Seccion {
@@ -275,6 +276,7 @@ export type Orden =
   | { tipo: "color"; hex: string }
   | { tipo: "apariencia"; moderna: boolean; centro: boolean }
   | { tipo: "agregarArchivos"; seccion: number | null }
+  | { tipo: "comoAgregar"; seccion: number }
   | { tipo: "guardarPrograma" | "abrirPrograma" | "borrarPrograma"; nombre: string }
   | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
   | { tipo: "otraDireccion"; ip: string }
@@ -290,6 +292,7 @@ export type Medida =
   | { tipo: "termino" | "fallo"; envio: number }
   | { tipo: "paginas"; id: string; cuantas: number }
   | { tipo: "duracion"; id: string; segundos: number }
+  | { tipo: "roto"; id: string }
   | { tipo: "fotograma"; envio: number; datos: string }
   | { tipo: "ritmo"; porSegundo: number; perdidos: number }
   | { tipo: "medicion"; filas: Medido[] }

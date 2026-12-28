@@ -68,6 +68,8 @@ export async function medirTodo() {
   const anotar = (que: string, unidad: "ms" | "cps", meta: number | null, valores: number[]) =>
     filas.push({ que, unidad, meta, valores: valores.filter(Number.isFinite) });
 
+  // Este archivo puede llegar antes de que el panel esté dibujado.
+  while (!campo()) await espera(20);
   // La Biblia y las canciones ya leídas, y el proyector puesto.
   for (let i = 0; i < 60; i++) {
     escribir("");
@@ -137,10 +139,13 @@ export async function medirTodo() {
     await espera(1500);
     empieza = [await hastaElProyector("Enter")];
     await espera(1500);
+    // Si no se pudo abrir ya no está en vivo: lo que se vio fue el negro.
+    const anda = !!leer("estado").vivo;
+    if (!anda) empieza = [];
     const dejar = alCambiar("medicion", () => ritmo.push(leer("medicion").video));
-    await espera(6000);
+    if (anda) await espera(6000);
     dejar();
-    conVideo.push(...(await negros()));
+    if (anda) conVideo.push(...(await negros()));
   }
   anotar("Enter hasta que arranca un video", "ms", 50, empieza);
   anotar("Negro, con un video corriendo", "ms", 50, conVideo);

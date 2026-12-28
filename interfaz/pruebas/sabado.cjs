@@ -71,7 +71,17 @@ const p95 = (v) => (v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 
     ['otro fondo', () => tecla('Control+t')],
     ['ajustes', async () => { await p.getByRole('button', { name: 'Menú' }).click(); await p.getByRole('menuitem', { name: 'Ajustes' }).click(); await espera(300); await tecla('Escape'); }],
     ['mover en el programa', async () => { await p.locator('[data-fila]').nth(azar(6)).focus(); await tecla(uno(['Alt+ArrowDown', 'Alt+ArrowUp'])); await p.locator('[data-buscador]').focus(); }],
-    ['tocar en el celular sin mantener', async () => { await despertar(); const b = celular.locator('section button'); await b.nth(azar(await b.count())).tap(); }],
+    // Las filas del programa: «Siguiente» y «Negro» sí obedecen a un toque.
+    ['tocar en el celular sin mantener', async () => { await despertar(); const b = celular.locator('section:has(h2) button'); await b.nth(azar(await b.count())).tap(); }],
+    // En negro, ni «Negro» de más ni «Volver» con un toque muestran nada.
+    ['tocar Negro y Volver en el celular, en negro', async () => {
+      if ((await ve()) !== 'negro') return;
+      await despertar();
+      for (const n of ['Negro', 'Volver: mantené apretado']) {
+        const b = await celular.getByRole('button', { name: n, exact: true }).boundingBox({ timeout: 500 }).catch(() => null);
+        if (b) await celular.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      }
+    }],
   ];
   const MUESTRAN = [
     ['un versículo', async () => { await escribir(uno(['jn316', 'sal 23:1', 'ap 14:12', 'is 40:31', '1co 13:4-7', 'ex208'])); await espera(100); await tecla('Enter'); }],

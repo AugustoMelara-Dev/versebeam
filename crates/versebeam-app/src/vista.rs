@@ -449,6 +449,8 @@ pub struct FilaVista {
     medir: Option<String>,
     /// El archivo no está donde estaba.
     no_esta: bool,
+    /// Está, pero no se puede abrir.
+    roto: bool,
 }
 
 pub fn programa(m: &Mesa, mut id: impl FnMut(&str) -> String) -> Vec<SeccionVista> {
@@ -457,7 +459,7 @@ pub fn programa(m: &Mesa, mut id: impl FnMut(&str) -> String) -> Vec<SeccionVist
             Cosa::Medio(x) if f.cosa.corre() && x.segundos.is_none() => Some(id(&x.ruta)),
             _ => None,
         };
-        FilaVista { id: f.id, cosa: (&f.cosa).into(), medir, no_esta: m.no_esta(&f.cosa) }
+        FilaVista { id: f.id, cosa: (&f.cosa).into(), medir, no_esta: m.no_esta(&f.cosa), roto: m.esta_roto(&f.cosa) }
     };
     let seccion = |s: &versebeam_core::programa::Seccion| SeccionVista {
         nombre: s.nombre.clone(),

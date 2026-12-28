@@ -14,7 +14,7 @@ El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva la
 - Cuenta regresiva, por hora o por minutos, y música de llamado.
 - El material de la semana: lo que bajaste estos días aparece propuesto. Nada entra al programa sin que lo elijas.
 - La pantalla de la plataforma: hora, tiempo para hablar, lo que sigue y mensajes, en un tercer monitor o en una tablet.
-- Control desde el celular por el wifi de la iglesia. Está apagado cada vez que se abre la app, pide un PIN y manda solo manteniendo apretado.
+- Control desde el celular por el wifi de la iglesia. Está apagado cada vez que se abre la app, pide un PIN, y manda o vuelve del negro solo manteniendo apretado.
 - Shift F8 vuelve a mostrar lo que había antes del negro. F2 corrige una fila del programa y Supr la quita.
 
 ### Cambiado
@@ -23,6 +23,7 @@ El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva la
 - F6 deja lista la portada; se manda con Enter, como todo.
 - Las flechas eligen entre los versículos encontrados. Antes era Tab, que ahora pasa por los controles.
 - Cambiar el fondo no toca lo que está en vivo: sale con lo próximo que se manda.
+- El botón «Negro» siempre pone negro. Para volver está «Volver», sobre el monitor. Dos toques pegados del control remoto son uno.
 - Un segundo Enter apurado no manda lo que recién quedó listo.
 - El instalador agrega WebView2, de Microsoft, si a la computadora le falta.
 

@@ -128,7 +128,7 @@ pub fn citas_en(texto: &str, biblia: &Biblia) -> Vec<Pasaje> {
 pub fn leer_texto(texto: &str, biblia: &Biblia) -> (Vec<Pasaje>, Vec<String>) {
     let mut hay: Vec<Pasaje> = Vec::new();
     let mut dudas = Vec::new();
-    let texto = texto.replace(['«', '»', '"', '“', '”'], " ");
+    let texto = separar_versiculos(&texto.replace(['«', '»', '"', '“', '”'], " "));
     for renglon in texto.split(['\n', '\r', '•', '(', ')', '[', ']', '|', '\t']) {
         // «Juan 3:16; 4:24»: la segunda es del mismo libro.
         let mut libro = None;
@@ -153,6 +153,25 @@ pub fn leer_texto(texto: &str, biblia: &Biblia) -> (Vec<Pasaje>, Vec<String>) {
         }
     }
     (hay, dudas)
+}
+
+/// «8:28,31-33», todo junto, son dos citas del mismo capítulo: «8:28 8:31-33».
+fn separar_versiculos(texto: &str) -> String {
+    let numeros = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '–'));
+    let una = |p: &str| -> Option<String> {
+        let limpia = p.trim_end_matches(['.', ',', ';']);
+        let (cap, versiculos) = limpia.split_once([':', '.'])?;
+        let sueltos: Vec<&str> = versiculos.split(',').collect();
+        if sueltos.len() < 2 || !cap.chars().all(|c| c.is_ascii_digit()) || !sueltos.iter().all(|x| numeros(x)) {
+            return None;
+        }
+        let citas: Vec<String> = sueltos.iter().map(|v| format!("{cap}:{v}")).collect();
+        Some(citas.join(" ") + &p[limpia.len()..])
+    };
+    texto.split_inclusive(char::is_whitespace).fold(String::new(), |hecho, x| {
+        let p = x.trim_end();
+        hecho + una(p).as_deref().unwrap_or(p) + &x[p.len()..]
+    })
 }
 
 enum Hallazgo {
@@ -227,7 +246,9 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
         if ps[fin - 1].ends_with(',') {
             resto = ps.get(fin).map(|p| (format!(", {}", sin_punto(p)), sin_punto(p), 1));
         } else if let Some((a, b)) = sigue.filter(|(a, _)| matches!(*a, "-" | "–" | "al" | "a" | "hasta" | "y")) {
-            resto = Some((format!(" {a} {b}"), b, 2));
+            // «16 y 17» es seguido.
+            let seguido = a == "y" && leida.is_some_and(|p| (u32::from(p.hasta) + 1).to_string() == b);
+            resto = Some((if seguido { format!("-{b}") } else { format!(" {a} {b}") }, b, 2));
         }
         // «Salmo 23, 1 Corintios 13:4»: ese 1 es del libro que sigue.
         let es_de_otro = |b: &str, largo: usize| {

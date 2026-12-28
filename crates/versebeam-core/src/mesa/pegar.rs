@@ -33,7 +33,15 @@ impl Mesa {
             let r = r.trim().trim_start_matches(['-', '*', '•', '–']).trim();
             let leido = match self.por_su_titulo(r, &titulos) {
                 Some(c) => vec![c],
-                None => self.himnos_y_citas(r, &mut dudas),
+                None => {
+                    let ya = dudas.len();
+                    let hay = self.himnos_y_citas(r, &mut dudas);
+                    // Un himno que no se reconoció no se pierde callado.
+                    if hay.is_empty() && dudas.len() == ya && r.split_whitespace().next().is_some_and(es_himno) {
+                        dudas.push(r.chars().take(60).collect());
+                    }
+                    hay
+                }
             };
             for c in leido {
                 if hay.last().is_none_or(|h| !h.es_lo_mismo(&c)) {
@@ -50,7 +58,12 @@ impl Mesa {
         let sin_numero =
             r.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['.', ')', ' ', '-', '–']);
         let sin_rotulo = r.strip_prefix(cancion::CANTO).unwrap_or(r);
-        [r, sin_numero, sin_rotulo].iter().filter(|x| !x.is_empty()).find_map(|x| {
+        // «Himno de apertura: Firmes» y «Himno Firmes».
+        let de_himno = r.split_once(' ').filter(|(p, _)| es_himno(p)).map_or("", |(_, x)| x.trim());
+        let tras_los_dos_puntos = de_himno.split_once(':').map_or("", |(_, x)| x.trim());
+        let sin_comillas = |x: &'_ str| x.trim_matches(['"', '«', '»', '“', '”']).to_owned();
+        let (de_himno, tras) = (sin_comillas(de_himno), sin_comillas(tras_los_dos_puntos));
+        [r, sin_numero, sin_rotulo, &de_himno, &tras].iter().filter(|x| !x.is_empty()).find_map(|x| {
             let canto = self.e.cancion(x).map(|c| Cosa::Canto(c.titulo().into()));
             let himno = || himnos.get(&cancion::clave(x)).and_then(|n| self.himnario.himno(*n)).map(|h| h.cosa());
             canto.or_else(himno)
@@ -85,19 +98,79 @@ impl Mesa {
     }
 }
 
-/// «Himno 331», «himno N° 5», «himnos 5, 12 y 331» o «#331» en esa palabra: los
-/// números y dónde terminan.
+fn palabra(p: &str) -> String {
+    normalizar(p).trim_matches(|c: char| !c.is_alphanumeric()).to_owned()
+}
+
+fn es_himno(p: &str) -> bool {
+    matches!(palabra(p).as_str(), "himno" | "himnos" | "hymn" | "hymns")
+}
+
+/// Lo que se escribe entre «himno» y su número: «inicial», «de apertura», «N°».
+fn une_con_el_numero(p: &str) -> bool {
+    const UNEN: [&str; 38] = [
+        "",
+        "n",
+        "nº",
+        "no",
+        "nro",
+        "num",
+        "numero",
+        "number",
+        "de",
+        "del",
+        "la",
+        "el",
+        "para",
+        "ha",
+        "inicial",
+        "final",
+        "apertura",
+        "entrada",
+        "bienvenida",
+        "clausura",
+        "cierre",
+        "salida",
+        "despedida",
+        "alabanza",
+        "adoracion",
+        "ofrenda",
+        "ofrendas",
+        "oracion",
+        "respuesta",
+        "tema",
+        "lema",
+        "especial",
+        "congregacional",
+        "consagracion",
+        "opening",
+        "closing",
+        "primer",
+        "ultimo",
+    ];
+    UNEN.contains(&palabra(p).as_str())
+}
+
+/// «Himno 331», «himno inicial: N° 5», «himnos 5, 12 y 331», «#331», «h331»,
+/// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan.
 fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
-    let numero = |p: &str| p.trim_start_matches('#').trim_end_matches(['.', ',', ':', ';', ')']).parse::<u16>().ok();
-    let palabra = |p: &str| normalizar(p).trim_matches(|c: char| !c.is_alphanumeric()).to_owned();
+    let numero = |p: &str| {
+        let p = p.trim_start_matches('#').trim_end_matches(['.', ',', ':', ';', ')']);
+        (!p.starts_with('+')).then(|| p.parse::<u16>().ok()).flatten()
+    };
+    let corto = |p: &str| matches!(p.trim_end_matches('.'), "h" | "H" | "HA");
     let mut k = i;
+    if let Some(n) = ps[i].strip_prefix(['h', 'H']).filter(|n| n.starts_with(|c: char| c.is_ascii_digit())) {
+        return Some((vec![numero(n)?], i + 1));
+    }
     if !ps[i].starts_with('#') {
-        if !matches!(palabra(ps[i]).as_str(), "himno" | "himnos" | "hymn" | "hymns") {
+        if !es_himno(ps[i]) && !corto(ps[i]) {
             return None;
         }
         k += 1;
-        if ps.get(k).is_some_and(|p| matches!(palabra(p).as_str(), "n" | "nº" | "no" | "nro" | "num" | "numero" | ""))
-        {
+        // Una coma corta: «Himno, Salmos 23».
+        let hasta = if es_himno(ps[i]) && !ps[i].ends_with(',') { i + 5 } else { k };
+        while k < hasta && ps.get(k).is_some_and(|p| !p.starts_with('#') && une_con_el_numero(p)) {
             k += 1;
         }
     }

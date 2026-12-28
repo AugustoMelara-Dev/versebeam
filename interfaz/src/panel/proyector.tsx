@@ -1,6 +1,6 @@
 // La derecha del panel: lo que ve la iglesia y lo que está listo.
 import { cn } from "cn";
-import { ArrowDown, ArrowUp, Eraser, EyeOff, Pause, Play, Volume2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eraser, Eye, EyeOff, Pause, Play, Volume2 } from "lucide-react";
 import { type PointerEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -60,15 +60,20 @@ function EnVivo() {
             {mal.boton && <Button variant="outline" size="sm" className="mt-2" onClick={mal.boton[1]}>{mal.boton[0]}</Button>}
           </div>
         )}
-        {!mal && e.vivo && e.negro && <p className="absolute inset-0 flex items-center justify-center font-semibold text-tinta">{t("estado.en_negro")}</p>}
+        {!mal && e.vivo && e.negro && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Button variant="outline" size="sm" className="bg-negro" onClick={() => haz({ tipo: "volver" })}><Eye strokeWidth={1.75} />{t("negro.volver")} <Kbd>Shift F8</Kbd></Button>
+          </div>
+        )}
       </Monitor>
       <Avance e={e} />
       <div className="mt-1.5 grid grid-cols-3 gap-2">
         <Pista texto={t("anterior")} tecla="↑"><Button variant="outline" disabled={!e.vivo?.antes} onClick={() => haz({ tipo: "paso", paso: -1 })}><ArrowUp />{t("anterior")}</Button></Pista>
         <Pista texto={t("siguiente")} tecla="↓"><Button variant="outline" disabled={!e.vivo?.despues} onClick={() => haz({ tipo: "paso", paso: 1 })}><ArrowDown />{t("siguiente")}</Button></Pista>
-        <Pista texto={t(e.negro ? "negro.vuelve" : "negro.apaga")} tecla={e.negro ? "Shift F8" : "F8"}>
-          <Button variant="outline" disabled={!e.vivo} aria-pressed={e.negro} onClick={() => haz({ tipo: e.negro ? "volver" : "apagar" })}>
-            <EyeOff strokeWidth={1.75} />{t(e.negro ? "negro.volver" : "negro")}
+        {/* Este botón nunca muestra nada: volver está en otro lado. */}
+        <Pista texto={t("negro.apaga")} tecla="F8">
+          <Button variant="outline" disabled={!e.vivo} aria-pressed={e.negro} onClick={() => haz({ tipo: "apagar" })}>
+            <EyeOff strokeWidth={1.75} />{t("negro")}
           </Button>
         </Pista>
       </div>

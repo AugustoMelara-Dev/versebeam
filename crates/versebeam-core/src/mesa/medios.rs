@@ -156,6 +156,8 @@ impl Mesa {
         let (ahora, negro) = (self.ahora, self.e.negro());
         if let Some(r) = self.rodando.as_mut().filter(|r| r.cosa.corre() && !negro) {
             if r.corre { r.parar(ahora) } else { r.seguir(ahora) }
+        } else if let Some(m) = &mut self.musica {
+            m.corre = !m.corre;
         }
     }
 
@@ -195,6 +197,7 @@ impl Mesa {
     pub fn duracion(&mut self, clase: Clase, ruta: &str, segundos: f64) {
         if segundos.is_finite() && segundos > 0.0 && segundos < 1e6 {
             let s = segundos.round() as u32;
+            self.cambios.programa += u64::from(self.rotos.remove(ruta));
             self.cambios.programa += u64::from(self.programa.anotar_duracion(clase, ruta, s));
             for m in self.biblioteca.iter_mut().filter(|m| m.ruta == ruta) {
                 m.segundos = Some(s);
@@ -226,16 +229,17 @@ impl Mesa {
 
     /// La página no pudo abrirlo: queda en negro y se dice.
     pub fn fallo(&mut self, envio: u64) {
-        let nombre = match (&self.rodando, &self.musica) {
-            (Some(r), _) if r.envio == envio => r.cosa.titulo(),
-            (_, Some(m)) if m.envio == envio => m.medio.titulo.clone(),
+        let medio = match (&self.rodando, &self.musica) {
+            (Some(Rodando { envio: e, cosa: Cosa::Medio(m), .. }), _) if *e == envio => m.clone(),
+            (_, Some(m)) if m.envio == envio => m.medio.clone(),
             _ => return,
         };
+        self.no_abre(&medio.ruta);
         if self.rodando.as_ref().is_some_and(|r| r.envio == envio) {
             (self.rodando, self.vivo) = (None, None);
         } else {
             self.musica = None;
         }
-        self.avisar_problema(tf("medio.no_abre", &[&nombre]));
+        self.avisar_problema(tf("medio.no_abre", &[&medio.titulo]));
     }
 }

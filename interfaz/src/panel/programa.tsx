@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import {
   AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
-  Pencil, Plus, RotateCcw, Save, Trash2, TriangleAlert, X,
+  Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import { type KeyboardEvent, memo, useDeferredValue, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
   const como = usarDe("estado", (e) => comoEsta(e, f.id));
   const resalta = como === "vivo" || como === "listo";
   // Lo que ya está en vivo se sigue viendo aunque el archivo se borre.
-  const falta = f.noEsta && como !== "vivo";
+  const falta = (f.noEsta || f.roto) && como !== "vivo";
   const corregible = f.clase === "aviso" || f.clase === "cuenta";
   const corregir = () => abrir({ que: f.clase as "aviso" | "cuenta", seccion, fila: f });
   const tecla = (ev: KeyboardEvent) => {
@@ -68,7 +68,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
           vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue",
         }[como])}
       >
-        {falta ? t("programa.no_esta") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro" }[como]) : duracion(f)}
+        {falta ? t(f.noEsta ? "programa.no_esta" : "programa.no_abre_fila") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro" }[como]) : duracion(f)}
       </span>
     </div>
   );
@@ -78,6 +78,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
 function Sumar({ seccion }: { seccion: number }) {
   return (
     <>
+      <Opcion icono={Search} tecla="Ctrl L" onSelect={() => haz({ tipo: "comoAgregar", seccion })}>{t("agregar.buscando")}</Opcion>
       <Opcion icono={Paperclip} onSelect={() => haz({ tipo: "agregarArchivos", seccion })}>{t("agregar.archivos")}</Opcion>
       <Opcion icono={Megaphone} onSelect={() => abrir({ que: "aviso", seccion })}>{t("agregar.aviso")}</Opcion>
       <Opcion icono={AlarmClock} onSelect={() => abrir({ que: "cuenta", seccion })}>{t("agregar.cuenta")}</Opcion>
@@ -126,7 +127,7 @@ function Medidor({ programa }: { programa: LaSeccion[] }) {
       if (Number.isFinite(v.duration)) medir({ tipo: "duracion", id, segundos: v.duration });
       cerrar();
     };
-    v.onerror = () => { fallaron.current.add(id); cerrar(); };
+    v.onerror = () => { fallaron.current.add(id); medir({ tipo: "roto", id }); cerrar(); };
     v.src = urlDe(id);
     return cerrar;
   }, [id]);

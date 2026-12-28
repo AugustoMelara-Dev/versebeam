@@ -202,6 +202,8 @@ pub struct Culto {
     semana: semana::Semana,
     lejos: lejos::Lejos,
     faltan: faltan::Faltan,
+    /// Cuándo puso el negro el control remoto.
+    negro_del_control: Option<u64>,
     guardado: guardar::Guardado,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
@@ -245,6 +247,7 @@ impl Culto {
             semana: semana::Semana::default(),
             lejos: lejos::Lejos::default(),
             faltan: faltan::Faltan::default(),
+            negro_del_control: None,
             guardado: guardar::Guardado::default(),
             guardados: None,
             himnarios: 0,

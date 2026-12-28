@@ -155,8 +155,8 @@ function Pantallas({ a }: { a: LosAjustes }) {
       <div className="flex flex-wrap gap-3">
         {a.pantallas.map((p, i) => (
           <button
-            key={p.id} type="button" aria-pressed={p.proyector} onClick={() => haz({ tipo: "elegirPantalla", id: p.id })}
-            className="flex w-52 flex-col items-start gap-1 rounded-lg border border-linea2 p-3.5 text-left hover:border-gris hover:bg-caja2 aria-pressed:border-celeste"
+            key={p.id} type="button" aria-pressed={p.proyector} disabled={p.panel && !p.proyector} onClick={() => haz({ tipo: "elegirPantalla", id: p.id })}
+            className="flex w-52 flex-col items-start gap-1 rounded-lg border border-linea2 p-3.5 text-left not-disabled:hover:border-gris not-disabled:hover:bg-caja2 disabled:border-linea aria-pressed:border-celeste"
           >
             <Pantalla className={cn("size-6", p.proyector ? "text-celeste" : "text-tenue")} strokeWidth={1.5} />
             <span className="mt-1 font-semibold text-blanco">{t("pantalla.n", i + 1)}</span>

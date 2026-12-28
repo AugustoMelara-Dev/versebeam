@@ -109,7 +109,8 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::IrMusica { .. }
         | Accion::PararMusica
         | Accion::VolumenMusica { .. }
-        | Accion::MusicaDeHimno { .. } => false,
+        | Accion::MusicaDeHimno { .. }
+        | Accion::ComoAgregar { .. } => false,
     }
 }
 
@@ -170,6 +171,7 @@ fn accion(r: &mut Azar) -> Accion {
         46 => Accion::PrepararHimno { numero: r.hasta(4) as u16 },
         47 => Accion::PrepararMostrado { cual: r.hasta(4) },
         48 => Accion::LoDeAntes,
+        49 if seccion == 0 => Accion::ComoAgregar { seccion },
         49 => Accion::Agregar { seccion: Some(seccion).filter(|s| *s > 0) },
         50 => Accion::AgregarHallado { cual: r.hasta(4), seccion: None },
         51 => match r.hasta(4) {

@@ -2,6 +2,7 @@
 // que ve la iglesia.
 import { Pause, Play, Square, Volume2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { reloj } from "@/cuadro";
 import { haz, medir, type Tiempos, urlDe, usar, usarDe } from "@/nucleo";
@@ -41,8 +42,8 @@ export function Musica() {
   return (
     <div className="flex min-w-0 items-center gap-1 text-sm whitespace-nowrap text-tenue" role="group" aria-label={t("musica")}>
       <Sonido key={m.envio} m={m} volumen={volumen} />
-      <BotonDibujo icono={m.corre ? Pause : Play} nombre={t(m.corre ? "musica.pausar" : "musica.seguir")} lado="top" className="text-blanco" onClick={() => haz({ tipo: "pausaMusica" })} />
-      <BotonDibujo icono={Square} nombre={t("musica.parar")} lado="top" onClick={() => haz({ tipo: "pararMusica" })} />
+      <BotonDibujo icono={m.corre ? Pause : Play} nombre={t(m.corre ? "musica.pausar" : "musica.seguir")} tecla="Ctrl Espacio" lado="top" className="text-blanco" onClick={() => haz({ tipo: "pausaMusica" })} />
+      <Button variant="outline" size="sm" className="h-7" onClick={() => haz({ tipo: "pararMusica" })}><Square strokeWidth={1.75} />{t("musica.parar_corto")}</Button>
       <span className="max-w-40 truncate text-tinta">{m.titulo}</span>
       <span className="ml-1 tabular-nums">{m.total !== null && reloj(m.total - m.segundos)}</span>
       <Volume2 className="ml-2 size-4 shrink-0" strokeWidth={1.75} aria-hidden />

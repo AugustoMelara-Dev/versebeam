@@ -62,6 +62,10 @@ module.exports = async () => {
   await tecla('Shift+F8');
   await p.getByRole('button', { name: 'Negro' }).click();
   ok('el botón Negro', await llega('negro'));
+  await c.espera(900);
+  await p.getByRole('button', { name: 'Negro' }).click();
+  await c.espera(300);
+  ok('otro clic en Negro no muestra nada', await llega('negro'), '');
   await p.getByRole('button', { name: 'Volver' }).click();
   ok('el botón Volver', await llega(/Juan 14:/));
 
@@ -132,6 +136,9 @@ module.exports = async () => {
   await c.proyeccion.bringToFront();
   await c.proyeccion.keyboard.press('b');
   ok('el control remoto apaga', await llega('negro'));
+  await c.proyeccion.keyboard.press('b');
+  await quieto('dos toques pegados son uno: sigue en negro', 'negro');
+  await espera(1500);
   await c.proyeccion.keyboard.press('b');
   ok('y vuelve', await llega(/Salmos? 23/));
   await c.proyeccion.keyboard.press('PageDown');
