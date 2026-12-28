@@ -45,7 +45,8 @@ Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1
 ## Cómo está armado
 
 - `crates/versebeam-core`: la lógica, sin interfaz ni sistema operativo: citas, la Biblia, cómo se reparte un versículo en la pantalla, el estado de la app. Una prueba falla si este crate pasa a depender de la interfaz o del sistema.
-- `crates/versebeam`: la app que se usa hoy (iced). Todo lo que toca el sistema operativo está en `src/sistema.rs`.
+- `crates/versebeam-sistema`: lo que toca el sistema operativo, sin interfaz: archivos, pantallas y ventanas, versiones nuevas, imágenes y micrófono. Lo usan las dos apps.
+- `crates/versebeam`: la app que se usa hoy (iced). Los diálogos y lo que le llega como mensaje están en `src/sistema.rs`.
 - `crates/versebeam-app`: la app que la va a reemplazar (Tauri), sobre el mismo núcleo. Abre el panel y la proyección; todavía es un esqueleto. Ver [`docs/adr/0009`](docs/adr/0009-el-culto-entero.md) y [`docs/estado.md`](docs/estado.md).
 - `interfaz`: las páginas de esa app (React, TypeScript, Tailwind). Solo dibujan: la búsqueda y el estado están en Rust.
 - `xtask`: las tareas de arriba.

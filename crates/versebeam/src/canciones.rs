@@ -11,6 +11,8 @@ use versebeam_core::cancion::{Cancion, MAX_LETRA};
 use versebeam_core::estado::{Hoja, Mensaje};
 use versebeam_core::textos::{t, tf};
 
+pub use versebeam_sistema::archivos::Traidas;
+
 /// Una canción que se está escribiendo.
 pub struct Borrador {
     /// La que se corrige, por su título; `None` si es nueva.
@@ -64,14 +66,6 @@ pub enum Escrito {
     Autor(String),
     Letra(Action),
     Pie(bool),
-}
-
-/// Lo que trajeron los archivos elegidos.
-#[derive(Debug, Clone, Default)]
-pub struct Traidas {
-    pub canciones: Vec<Arc<Cancion>>,
-    /// El archivo y por qué no entró.
-    pub fallidas: Vec<(String, String)>,
 }
 
 /// Las mismas canciones, sin comparar letra por letra: se mira en cada tecla.
