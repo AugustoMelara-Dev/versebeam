@@ -192,10 +192,22 @@ fn acciones_sueltas(yml: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Los renglones de `git log` (autor, committer y trailers) que nombran a una
+/// herramienta. Los commits son de personas: es una regla fija del dueño.
+fn herramienta_como_autora(historial: &str) -> Vec<&str> {
+    historial
+        .lines()
+        .filter(|l| {
+            let l = l.to_lowercase();
+            ["claude", "anthropic"].iter().any(|n| l.contains(n))
+        })
+        .collect()
+}
+
 pub fn reglas(raiz: &Path) -> Result<(), String> {
     let leer = |r: &str| std::fs::read_to_string(raiz.join(r)).map_err(|e| format!("{r}: {e}"));
     let mut lista = Vec::new();
-    for d in ["crates/versebeam/src", "crates/versebeam-core/src"] {
+    for d in ["crates/versebeam/src", "crates/versebeam-app/src", "crates/versebeam-core/src"] {
         archivos_rs(&raiz.join(d), &mut lista);
     }
     if lista.len() < 15 {
@@ -216,6 +228,17 @@ pub fn reglas(raiz: &Path) -> Result<(), String> {
         for u in acciones_sueltas(&leer(&nombre)?) {
             fallas.push(format!("{nombre}: `{u}` va por su código de 40 letras, no por etiqueta"));
         }
+    }
+    let log = std::process::Command::new("git")
+        .args(["log", "--format=%h %an %ae %cn %ce%n%(trailers)"])
+        .current_dir(raiz)
+        .output()
+        .map_err(|e| format!("git log: {e}"))?;
+    if !log.status.success() || log.stdout.is_empty() {
+        return Err(format!("no se pudo leer el historial: {}", String::from_utf8_lossy(&log.stderr)));
+    }
+    for l in herramienta_como_autora(&String::from_utf8_lossy(&log.stdout)) {
+        fallas.push(format!("un commit lleva a una herramienta como autora o coautora: «{l}»"));
     }
     // Cada imagen del repo dice de dónde viene.
     let fuentes = leer("laminas/laminas.toml")?;
@@ -275,6 +298,20 @@ mod pruebas {
         assert_eq!(mensajes_sin_probar(estado, prueba), Ok(vec!["Nuevo".to_owned()]));
         assert!(mensajes_sin_probar("enum X {}", prueba).is_err());
         assert!(mensajes_sin_probar(estado, "fn x() {}").is_err());
+    }
+
+    #[test]
+    fn una_herramienta_como_autora_se_nombra() {
+        let limpio =
+            "abc123 Ana Pérez ana@ejemplo.org GitHub noreply@github.com\nCo-authored-by: Luis <l@ejemplo.org>\n";
+        assert!(herramienta_como_autora(limpio).is_empty());
+        for malo in [
+            "abc Claude noreply@anthropic.com GitHub noreply@github.com",
+            "Co-Authored-By: Claude <noreply@anthropic.com>",
+            "claude-session: https://ejemplo.org/x",
+        ] {
+            assert_eq!(herramienta_como_autora(&format!("{limpio}{malo}\n")), [malo]);
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::Instant;
 
 /// Archivos que un clon limpio necesita.
-const NECESARIOS: [&str; 19] = [
+const NECESARIOS: [&str; 20] = [
     "README.md",
     "deny.toml",
     "_typos.toml",
@@ -25,6 +25,7 @@ const NECESARIOS: [&str; 19] = [
     "laminas/laminas.toml",
     "laminas/CREDITOS.md",
     "docs/adr",
+    "docs/estado.md",
     "comparacion/RESULTADOS.md",
 ];
 
@@ -32,7 +33,8 @@ const NECESARIOS: [&str; 19] = [
 const PRIVADOS: [&str; 8] =
     ["PROMPT.md", "CLAUDE.md", "bible.md", "ESTADO.md", "tareas.json", "informe.md", ".claude", ".trabajo"];
 
-/// Límite del `.exe`, con las láminas adentro.
+/// Límite del `.exe`, con las láminas adentro. Se mide solo en Windows, que es
+/// donde se publica: el de Linux pesa más y no lo baja nadie.
 const MAX_MB: f64 = 45.0;
 
 fn exe(raiz: &Path) -> PathBuf {
@@ -101,6 +103,16 @@ fn archivos(raiz: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Las páginas de `interfaz/`. Hace falta Node y haber corrido `pnpm install`.
+fn tipos_de_la_interfaz(raiz: &Path) -> Result<(), String> {
+    let tsc = "interfaz/node_modules/typescript/bin/tsc";
+    if !raiz.join(tsc).exists() {
+        println!("   falta `pnpm install` en interfaz/: se saltan los tipos");
+        return Ok(());
+    }
+    correr(raiz, "node", &[tsc, "--noEmit", "--project", "interfaz"])
+}
+
 /// Un paso que solo mira la carpeta del proyecto.
 type Paso = fn(&Path) -> Result<(), String>;
 
@@ -130,11 +142,12 @@ fn a_la_vez(raiz: &Path, pasos: &[(&str, Paso)]) -> Result<(), String> {
 }
 
 /// Los pasos que solo leen.
-const LECTURAS: [(&str, Paso); 7] = [
+const LECTURAS: [(&str, Paso); 8] = [
     ("Archivos del proyecto", archivos),
     ("Formato", |r| correr(r, "cargo", &["fmt", "--all", "--", "--check"])),
     ("Reglas del proyecto", crate::reglas::reglas),
     ("Comparación al día", crate::comparar::al_dia),
+    ("Tipos de la interfaz (tsc)", tipos_de_la_interfaz),
     ("Erratas (typos)", |r| herramienta(r, "typos", None, &[])),
     ("Dependencias sin usar (cargo machete)", |r| herramienta(r, "cargo-machete", None, &[])),
     ("Licencias y avisos de seguridad (cargo deny)", |r| {
@@ -202,12 +215,12 @@ fn compilar_y_probar(raiz: &Path, exe: &Path, rapido: bool) -> Result<(), String
             println!("   {} DLL del sistema, sin VCRUNTIME140.dll", dlls.len());
             Ok(())
         })?;
+        paso(&format!("Tamaño del ejecutable (menos de {MAX_MB} MB)"), || {
+            let mb = std::fs::metadata(exe).map_err(|e| e.to_string())?.len() as f64 / 1024.0 / 1024.0;
+            println!("   {mb:.1} MB");
+            if mb < MAX_MB { Ok(()) } else { Err(format!("{mb:.1} MB")) }
+        })?;
     }
-    paso(&format!("Tamaño del ejecutable (menos de {MAX_MB} MB)"), || {
-        let mb = std::fs::metadata(exe).map_err(|e| e.to_string())?.len() as f64 / 1024.0 / 1024.0;
-        println!("   {mb:.1} MB");
-        if mb < MAX_MB { Ok(()) } else { Err(format!("{mb:.1} MB")) }
-    })?;
     Ok(())
 }
 
