@@ -15,11 +15,14 @@
   <a href="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <img alt="macOS 11 or later" src="https://img.shields.io/badge/macOS-11%2B-555555">
   <a href="https://github.com/AugustoMelara-Dev/versebeam/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/AugustoMelara-Dev/versebeam/total"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe"><strong>Download for Windows</strong></a>
+  ·
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg"><strong>Download for Mac</strong></a>
   ·
   <a href="https://augustomelara-dev.github.io/versebeam/">Website</a>
   ·
@@ -30,7 +33,7 @@
   <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
-The interface follows the Windows language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909 (public domain), are in Spanish.
+The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909 (public domain), are in Spanish.
 
 ## Why Versebeam
 
@@ -55,7 +58,7 @@ The interface follows the Windows language: Spanish, or English for any other (`
 
 ## Download and install
 
-Windows 10 or 11.
+Windows 10 or 11, or macOS 11 or later (one file for Apple silicon and Intel). On a Mac, open **[Versebeam-mac.dmg](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg)**, drag Versebeam to Applications and open it; the first time, allow it in **System Settings → Privacy & Security → Open Anyway** ([Apple explains why](https://support.apple.com/guide/mac-help/mh40616/mac)). <kbd>Ctrl</kbd> is <kbd>⌘</kbd> there.
 
 1. Download **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. The link always points to the latest version.
 2. Run it. It installs for your user, without administrator rights, and adds a Start menu shortcut.

@@ -253,7 +253,7 @@ enum Renglon<'a> {
 /// la llevan antes de los que la llevan después.
 fn entender(texto: &str, base: &Biblia) -> Result<BTreeMap<Lugar, String>, String> {
     let sola = |c: &Cita| sin_version(c.resto).is_empty();
-    let mut grupos: Vec<Vec<Renglon>> = vec![Vec::new()];
+    let mut grupos: Vec<Vec<Renglon>> = Vec::new();
     for r in texto.lines().map(|r| r.trim().trim_start_matches('\u{feff}')) {
         if r.is_empty() {
             grupos.push(Vec::new());
@@ -262,7 +262,10 @@ fn entender(texto: &str, base: &Biblia) -> Result<BTreeMap<Lugar, String>, Strin
                 Some(c) => Renglon::Adelante(c),
                 None => al_final(r).map_or(Renglon::Texto(r), |(x, c, p)| Renglon::Atras(x, c, p)),
             };
-            grupos.last_mut().expect("empieza con uno").push(que);
+            match grupos.last_mut() {
+                Some(g) => g.push(que),
+                None => grupos.push(vec![que]),
+            }
         }
     }
     grupos.retain(|g| !g.is_empty());

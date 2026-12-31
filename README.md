@@ -15,11 +15,14 @@
   <a href="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-3b82f6"></a>
   <img alt="Windows 10 y 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <img alt="macOS 11 o más nuevo" src="https://img.shields.io/badge/macOS-11%20o%20m%C3%A1s-555555">
   <a href="https://github.com/AugustoMelara-Dev/versebeam/releases"><img alt="Descargas" src="https://img.shields.io/github/downloads/AugustoMelara-Dev/versebeam/total?label=descargas"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe"><strong>Descargar para Windows</strong></a>
+  ·
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg"><strong>Descargar para Mac</strong></a>
   ·
   <a href="https://augustomelara-dev.github.io/versebeam/">Sitio web</a>
   ·
@@ -35,6 +38,7 @@
 - **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. Los himnos, igual: `h331`.
 - **Todo el sábado en un lugar.** El programa por secciones, con himnos, videos, PDF y cuenta regresiva. Se arma una vez y la semana que viene se cambia solo lo que cambió.
 - **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada, y un video no suena hasta que lo mandás. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
+- **Pensado para iglesias adventistas.** Escuela Sabática y culto por secciones, himnario, material de la semana, puesta de sol y los versículos que quieras en Reina-Valera 1995.
 - **Se lee desde el último banco.** Letra grande, con un contraste de 7 a 1 o más en los 31.102 versículos, sobre un grabado de Gustave Doré, un fondo oscuro, uno claro o el tuyo.
 - **Hecho para el culto.** Funciona sin internet, con el control remoto del proyector, con el celular y con una, dos o tres pantallas. Si se desconecta el cable, vuelve en negro.
 - **Gratis y abierto.** Sin cuentas, sin publicidad y sin telemetría. Licencia MIT.
@@ -53,7 +57,7 @@
 
 ## Descargar e instalar
 
-Hace falta Windows 10 u 11.
+### Windows 10 u 11
 
 1. Bajá **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. El enlace siempre lleva a la última versión.
 2. Abrilo. Se instala en tu usuario, sin pedir permisos de administrador, y deja un acceso directo en el menú Inicio.
@@ -65,6 +69,18 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 
 > [!NOTE]
 > **Si Windows dice «Windows protegió su PC».** Mientras el instalador no esté firmado, Windows muestra ese aviso con cualquier programa nuevo que todavía bajó poca gente. Hacé clic en **Más información** y después en **Ejecutar de todas formas**. Bajalo solo de este repositorio o de su sitio. La firma está en trámite con [SignPath Foundation](docs/firma.md).
+
+### Mac
+
+Hace falta macOS 11 o más nuevo. Es el mismo archivo para las Mac con Apple M1 o posterior y para las de Intel.
+
+1. Bajá **[Versebeam-mac.dmg](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg)**, abrilo y arrastrá Versebeam a Aplicaciones.
+2. Abrilo desde Aplicaciones. La primera vez, macOS dice que no puede comprobar quién lo hizo: tocá **Listo**.
+3. Andá a **Ajustes del Sistema → Privacidad y seguridad**, bajá hasta el final y tocá **Abrir igualmente**. Es una sola vez ([la explicación de Apple](https://support.apple.com/es-es/guide/mac-help/mh40616/mac)).
+
+Ese aviso sale porque el programa no tiene la firma paga de Apple. Bajalo solo de este repositorio o de su sitio.
+
+En las teclas de abajo, <kbd>Ctrl</kbd> es <kbd>⌘</kbd> en una Mac, menos <kbd>Ctrl</kbd> <kbd>Espacio</kbd>. Para las F puede hacer falta <kbd>fn</kbd>. F1 las muestra con su nombre de Mac.
 
 ## Cómo se usa
 
@@ -101,6 +117,8 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **Videos, música, imágenes y PDF.** Se eligen de la computadora. Un video espera listo, en silencio, hasta que lo mandás; al terminar, la pantalla queda en negro. El negro también lo calla. Versebeam no baja videos ni muestra los de YouTube, porque sus condiciones no permiten pasarlos en público.
 
+**La puesta de sol.** Elegís tu ciudad y queda en el programa un aviso con la hora del viernes y la del sábado. Se calcula en tu computadora, sin internet.
+
 **El material de la semana.** Si bajaste el informativo misionero, el repaso o Probad y Ved, Versebeam los encuentra en Descargas y los propone. Elegís cuáles van y a qué sección.
 
 **La plataforma.** Una tercera pantalla, o una tablet, para quien está adelante: la hora, el tiempo que le queda, lo que se ve, lo que sigue y tus mensajes.
@@ -117,15 +135,17 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **Resaltar.** Hacé clic en una palabra de lo que está en vivo, o arrastrá hasta otra, y se marca en amarillo en el proyector. La marca se va al cambiar de versículo.
 
-**Tu iglesia.** El nombre, la ciudad y el logo salen en la portada y, si querés, el logo va chico en una esquina de cada versículo. En Ajustes se eligen también la letra (clásica o moderna, a la izquierda o al centro) y el fondo: un color o una foto, que la app oscurece si hace falta para que se lea. Todo queda en esa computadora (`%APPDATA%\Versebeam`), y con Exportar e Importar lo pasás a otra.
+**Tu iglesia.** El nombre, la ciudad y el logo salen en la portada y, si querés, el logo va chico en una esquina de cada versículo. En Ajustes se eligen también la letra (clásica o moderna, a la izquierda o al centro) y el fondo: un color o una foto, que la app oscurece si hace falta para que se lea. Todo queda en esa computadora (`%APPDATA%\Versebeam`, o `~/Library/Application Support/Versebeam` en una Mac), y con Exportar e Importar lo pasás a otra.
 
 Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo endereza, le quita el margen vacío y, si se confunde con el fondo, le pone una placa detrás. La app no trae ningún logo.
 
 **Pantallas.** Con el proyector como pantalla extendida, la proyección va a ese monitor y el panel queda en la laptop. Si las pantallas están duplicadas, la app avisa y ofrece extenderlas. Si se desconecta el cable, vuelve en negro.
 
-**Idioma.** La interfaz sigue el idioma de Windows: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
+**Idioma.** La interfaz sigue el idioma de la computadora: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
 
-**Otra Biblia.** Viene con la Reina-Valera 1909, de dominio público. El nombre de la versión, arriba de la página, abre otro archivo:
+**Reina-Valera 1995.** Tiene dueño, así que no puede venir en el programa. Podés pegar los versículos que vas a leer: salen en esa versión, con su sigla, y se buscan como cualquier otro. Las tres formas de usarla, y la carta para pedir el permiso, en [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
+
+**Otra Biblia.** Viene con la Reina-Valera 1909, de dominio público. En Ajustes → Himnario y Biblia se abre otro archivo:
 
 - **Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 
@@ -135,7 +155,7 @@ Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo 
   Juan 3:16	Porque de tal manera amó Dios al mundo…
   ```
 
-- **USFX** (XML), el formato que publican muchos proyectos de Biblias libres.
+- **XML**: USFX, OSIS, Zefania u OpenSong, los formatos que publican muchos proyectos de Biblias libres.
 
 Si el archivo tiene un error, la app dice qué está mal y sigue con la Biblia que tenía. Usá solo versiones que tengas derecho a usar.
 
@@ -163,7 +183,7 @@ cd ..
 cargo build --release --locked -p versebeam-app
 ```
 
-El programa queda en `target/release/versebeam-app.exe`; el instalador lo llama `versebeam.exe`. Para saber qué tan rápido anda en tu computadora: `versebeam-app --medir video.mp4`. Abre sus ventanas unas cuantas veces durante un minuto y escribe una tabla en `medicion.txt`.
+El programa queda en `target/release/versebeam-app.exe`; el instalador lo llama `versebeam.exe`. El de Mac se arma con `empaque/mac.sh`. Para saber qué tan rápido anda en tu computadora: `versebeam-app --medir video.mp4`. Abre sus ventanas unas cuantas veces durante un minuto y escribe una tabla en `medicion.txt`.
 
 ## Contribuir
 

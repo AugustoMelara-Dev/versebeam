@@ -4,7 +4,9 @@
 # «releases/latest/download/Versebeam-win-Setup.exe» del sitio baja esta versión.
 # Si una prueba falla, no se publica nada.
 #
-# Son dos trabajos: el que compila y corre herramientas de otros no tiene
+# El de Mac se arma aparte, en una Mac, con `empaque/mac.sh`.
+#
+# Los trabajos van separados: el que compila y corre herramientas de otros no tiene
 # permiso para publicar; el que publica no corre nada de otros, salvo bajar lo
 # que dejó el primero. Las acciones van por su código exacto (`cargo xtask
 # reglas` lo exige): una etiqueta se puede mover, un código no.
@@ -91,8 +93,27 @@ jobs:
             publicar/
             notas.md
           if-no-files-found: error
+  armar-mac:
+    runs-on: macos-latest
+    env:
+      VPK_VERSION: "1.2.161"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: rustup toolchain install
+      - run: npm install --global pnpm@10.28.0
+      - run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: interfaz
+      - run: dotnet tool install -g vpk --version "$VPK_VERSION"
+      - run: empaque/mac.sh
+      - run: empaque/probar-mac.sh
+      - run: cd publicar && shasum -a 256 -- * > ../sumas && mv ../sumas SHA256SUMS-mac.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: publicar-mac
+          path: publicar/
+          if-no-files-found: error
   publicar:
-    needs: armar
+    needs: [armar, armar-mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,8 +121,18 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: publicar
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: publicar-mac
+          path: publicar
       - name: Lo que llegó es lo que se armó
-        run: cd publicar && sha256sum --check <(tr -d '\r' < SHA256SUMS.txt | sed '1s/^\xEF\xBB\xBF//')
+        run: |
+          cd publicar
+          tr -d '\r' < SHA256SUMS.txt | sed '1s/^\xEF\xBB\xBF//' > sumas
+          cat SHA256SUMS-mac.txt >> sumas
+          rm SHA256SUMS-mac.txt
+          mv sumas SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
       - name: Publicar la Release
         env:
           GH_TOKEN: ${{ github.token }}

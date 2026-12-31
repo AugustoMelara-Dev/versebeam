@@ -114,8 +114,8 @@ mod pruebas {
         assert_eq!(dice, "Viernes 1 de enero: 17:32\nSábado 2 de enero: 17:32");
         // En Madrid cambia la hora a la madrugada del domingo 28: el sábado, no.
         let madrid = |d: &str| puestas(lugar("Madrid"), d.parse().unwrap(), &zona("Europe/Madrid")).unwrap();
-        assert!(madrid("2027-03-27").contains("27 de marzo: 19:2"), "{}", madrid("2027-03-27"));
-        assert!(madrid("2027-04-03").contains("3 de abril: 20:3"), "{}", madrid("2027-04-03"));
+        assert!(madrid("2027-03-27").contains("27 de marzo: 19:34"), "{}", madrid("2027-03-27"));
+        assert!(madrid("2027-04-03").contains("3 de abril: 20:41"), "{}", madrid("2027-04-03"));
     }
 
     #[test]

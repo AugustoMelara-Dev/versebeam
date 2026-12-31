@@ -19,6 +19,7 @@ pub mod estado;
 pub mod himnario;
 pub mod icono;
 pub mod iglesia;
+mod importar;
 pub mod laminas;
 pub mod libros;
 pub mod maqueta;

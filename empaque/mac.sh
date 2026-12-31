@@ -28,6 +28,8 @@ for n in 16 32 128 256; do
 done
 iconutil -c icns "$iconos" -o "$app/Contents/Resources/versebeam.icns"
 
+# vpk pide un .NET de antes: anda también con el que haya.
+export DOTNET_ROLL_FORWARD=Major
 # Sin cuenta de Apple la firma es «de uno mismo» (-): el sistema avisa la
 # primera vez, pero el programa se puede abrir. Sin ninguna, diría que está dañado.
 vpk pack --packId Versebeam --packTitle Versebeam --packAuthors Versebeam \

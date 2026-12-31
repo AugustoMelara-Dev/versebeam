@@ -15,6 +15,11 @@ El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva la
 - El material de la semana: lo que bajaste estos días aparece propuesto. Nada entra al programa sin que lo elijas.
 - La pantalla de la plataforma: hora, tiempo para hablar, lo que sigue y mensajes, en un tercer monitor o en una tablet.
 - Control desde el celular por el wifi de la iglesia. Está apagado cada vez que se abre la app, pide un PIN, y manda o vuelve del negro solo manteniendo apretado.
+- **Para Mac**, además de Windows: un `.dmg` para los dos procesadores, desde macOS 11, con las teclas de Mac.
+- Reina-Valera 1995, 1960, DHH y TLA: pegás los versículos que vas a leer y salen con su sigla. La 1909 sigue siendo la que viene. Cómo usar la 1995 entera: [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
+- Se abren más archivos de Biblia: OSIS, Zefania y OpenSong, además de USFX y texto.
+- La puesta de sol del viernes y del sábado de tu ciudad, como un aviso del programa. Se calcula sin internet.
+- La computadora y el proyector no se duermen mientras se proyecta.
 - Shift F8 vuelve a mostrar lo que había antes del negro. F2 corrige una fila del programa y Supr la quita.
 
 ### Cambiado

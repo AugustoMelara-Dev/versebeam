@@ -6,8 +6,9 @@ Imprimila y dejala al lado de la computadora.
 
 1. Conectá el proyector y abrí Versebeam. El proyector espera en negro: está bien.
 2. Armá el programa, a la izquierda. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos o una cuenta regresiva. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
-3. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
-4. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
+3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**. La hora de la puesta de sol se agrega con **+ → Puesta de sol**.
+4. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
+5. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
 
 ## Durante el culto
 
@@ -27,7 +28,7 @@ Imprimila y dejala al lado de la computadora.
 | Volver a lo que estaba | **Shift F8** |
 | Deshacer un cambio del programa | **Ctrl Z** |
 
-Todas las teclas: **F1**. Todo se puede hacer con el mouse.
+En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. Todo se puede hacer con el mouse.
 
 ## Si algo pasa
 

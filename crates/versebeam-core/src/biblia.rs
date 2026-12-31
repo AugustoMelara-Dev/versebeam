@@ -178,7 +178,7 @@ impl Biblia {
         Ok(())
     }
 
-    fn terminar(self) -> Result<Self, String> {
+    pub(crate) fn terminar(self) -> Result<Self, String> {
         // Sin ninguna letra que se vea (una tilde suelta, un guion
         // invisible), es como vacío.
         if !self.nombre.chars().any(char::is_alphanumeric) {
@@ -335,29 +335,32 @@ impl Biblia {
         b.terminar()
     }
 
-    /// Lee un archivo en cualquiera de los dos formatos.
+    /// Lee un archivo en cualquiera de los formatos: texto, USFX o los otros XML.
     pub fn leer(bytes: &[u8]) -> Result<Self, String> {
         let texto = std::str::from_utf8(bytes).map_err(|_| "El archivo no es texto UTF-8.".to_owned())?;
         if texto.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
-            Self::leer_usfx(texto)
+            match crate::importar::raiz(texto) {
+                Some("usfx") | None => Self::leer_usfx(texto),
+                _ => crate::importar::leer_xml(texto),
+            }
         } else {
             Self::leer_texto(texto)
         }
     }
 }
 
-fn atributo(etiqueta: &str, nombre: &str) -> Option<String> {
+pub(crate) fn atributo(etiqueta: &str, nombre: &str) -> Option<String> {
     let i = etiqueta.find(&format!(" {nombre}=\""))? + nombre.len() + 3;
     let fin = etiqueta[i..].find('"')? + i;
     Some(etiqueta[i..fin].to_owned())
 }
 
-fn numero_inicial(s: &str) -> Option<u16> {
+pub(crate) fn numero_inicial(s: &str) -> Option<u16> {
     let fin = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
     s[..fin].parse().ok()
 }
 
-fn entidades(s: &str) -> String {
+pub(crate) fn entidades(s: &str) -> String {
     if !s.contains('&') {
         return s.to_owned();
     }

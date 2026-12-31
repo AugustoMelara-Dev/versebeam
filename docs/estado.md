@@ -85,11 +85,20 @@ Pasaron todas las pruebas de Rust en los dos sistemas. [EJECUTADO] En Windows el
 
 Con `VERSEBEAM_FRENO=6 VERSEBEAM_LENTA=20 node interfaz/pruebas/todas.cjs` se corre todo como en una computadora lenta.
 
+## Mac, Reina-Valera 1995 y puesta de sol
+
+- **Mac.** MEDICION_MAC
+- **Versículos pegados.** [EJECUTADO] `app-iglesia`: pegar, proyectar, buscar y quitar, con textos inventados. [NO VERIFICADO] con lo que copia cada sitio de la Biblia hoy.
+- **Puesta de sol.** [EJECUTADO] Comparada con la biblioteca de astronomía `astral` en ocho ciudades y fechas: a un minuto o menos.
+
 ## Lo que no se hizo, y por qué
+
+- **La Reina-Valera 1995 entera.** Hace falta un permiso de sus dueños: [cómo pedirlo](reina-valera-1995.md).
+- **El logo adventista.** Es una marca de la Iglesia: cada congregación autorizada carga el suyo.
 
 - **YouTube.** Sus condiciones no permiten pasar los videos en público, tampoco con el reproductor oficial (decisión [0010](adr/0010-las-paginas-y-el-nucleo.md)). El material se baja de donde su dueño lo ofrece y se agrega como archivo.
 - **La app de antes** (`crates/versebeam`) sigue en el repositorio y pasa sus pruebas, pero ya no va en el instalador. Conviene sacarla cuando la nueva haya pasado unos sábados.
-- **El sitio** (`web/`) sigue contando la 0.5.0: cambiarlo es del dueño.
+- **El sitio** (`web/`) nombra Mac y la 1995; las capturas siguen siendo las de la 0.5.0.
 
 ## Lo que hay que probar en Windows
 
