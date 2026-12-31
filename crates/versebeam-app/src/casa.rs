@@ -1,0 +1,330 @@
+//! Las ventanas de Tauri: lo que `central` manda llega a las páginas, y lo que
+//! pide el culto se hace en Windows, Mac o Linux.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::window::Color;
+use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use versebeam_app::central::{Casa, Central};
+use versebeam_app::culto::{Para, Que, Salida, Tarea};
+use versebeam_app::red::Servidor;
+use versebeam_core::estado::Pantalla;
+use versebeam_core::programa::Clase;
+use versebeam_core::textos::{t, tf};
+use versebeam_sistema::imagen::EXTENSIONES as IMAGENES;
+use versebeam_sistema::{medicion, oido, ventanas, versiones};
+
+pub const PANEL: &str = "panel";
+pub const PROYECCION: &str = "proyeccion";
+pub const PLATAFORMA: &str = "plataforma";
+
+/// Lo que WebView2 recibe al abrir. Reemplaza a lo de fábrica de wry, así que
+/// lo repite. Lo demás: el video suena sin que nadie haga clic en esa ventana,
+/// y Windows no la da por tapada ni le frena los relojes (el operador trabaja
+/// en otra).
+const NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
+     --autoplay-policy=no-user-gesture-required --disable-backgrounding-occluded-windows \
+     --disable-background-timer-throttling --disable-renderer-backgrounding";
+
+pub struct Ventanas {
+    app: AppHandle,
+    /// Hay un diálogo abierto: otro clic no abre un segundo.
+    eligiendo: Arc<AtomicBool>,
+    /// Dónde va la ventana de la plataforma.
+    plataforma: Arc<Mutex<Option<Pantalla>>>,
+    red: Arc<Servidor>,
+}
+
+impl Ventanas {
+    pub fn new(app: AppHandle) -> Self {
+        // Las mismas páginas que van adentro del programa.
+        let archivos = app.clone();
+        let paginas = move |r: &str| archivos.asset_resolver().get(r.to_owned()).map(|a| (a.bytes, a.mime_type));
+        let red = Servidor::new(Box::new(paginas), None);
+        Self { app, eligiendo: Arc::default(), plataforma: Arc::default(), red }
+    }
+
+    fn elegir(&self, que: Que, central: &Arc<Central>) {
+        if self.eligiendo.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let (eligiendo, central) = (self.eligiendo.clone(), central.clone());
+        // El diálogo no se cuelga del panel: con él abierto, el operador
+        // todavía puede apagar el proyector.
+        let abrir = move || {
+            tauri::async_runtime::spawn(async move {
+                let rutas = dialogo(que).await;
+                eligiendo.store(false, Ordering::Relaxed);
+                central.con(move |c| c.elegido(que, rutas));
+            });
+        };
+        if self.app.run_on_main_thread(abrir).is_err() {
+            self.eligiendo.store(false, Ordering::Relaxed);
+        }
+    }
+
+    fn proyectar(&self, donde: Option<Pantalla>) {
+        let app = self.app.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            let Some(w) = app.get_webview_window(PROYECCION) else { return };
+            let r = match donde {
+                None => w.hide(),
+                Some(p) => colocar(&w, &p),
+            };
+            if let Err(e) = r {
+                eprintln!("la ventana de proyección no se pudo mover: {e}");
+            }
+            // Las teclas siguen yendo al panel.
+            if let Some(p) = app.get_webview_window(PANEL) {
+                let _ = p.set_focus();
+            }
+        });
+    }
+}
+
+/// La ventana de la plataforma se crea la primera vez que se pide.
+impl Ventanas {
+    fn mostrar_plataforma(&self, donde: Option<Pantalla>) {
+        self.plataforma.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&donde);
+        if donde.is_none() && self.app.get_webview_window(PLATAFORMA).is_none() {
+            return;
+        }
+        let (app, donde) = (self.app.clone(), self.plataforma.clone());
+        // Crear una ventana desde el hilo principal traba a WebView2.
+        std::thread::spawn(move || {
+            if app.get_webview_window(PLATAFORMA).is_none()
+                && let Err(e) = ventana(&app, PLATAFORMA, "plataforma.html", "ventana.plataforma").build()
+            {
+                eprintln!("la ventana de la plataforma no se pudo abrir: {e}");
+                return;
+            }
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let Some(w) = a.get_webview_window(PLATAFORMA) else { return };
+                // Dónde va ahora: pudo cambiar mientras se creaba.
+                let r = match &*donde.lock().unwrap_or_else(PoisonError::into_inner) {
+                    None => w.hide(),
+                    Some(p) => colocar(&w, p),
+                };
+                if let Err(e) = r {
+                    eprintln!("la ventana de la plataforma no se pudo mover: {e}");
+                }
+                if let Some(p) = a.get_webview_window(PANEL) {
+                    let _ = p.set_focus();
+                }
+            });
+        });
+    }
+}
+
+impl Casa for Ventanas {
+    fn mandar(&self, s: Salida) {
+        self.red.mandar(&s);
+        if s.para == Para::Celular {
+            return;
+        }
+        let a = EventTarget::webview_window(s.para.nombre());
+        if let Err(e) = self.app.emit_str_to(a, s.parte, s.json) {
+            eprintln!("no se pudo avisar «{}»: {e}", s.parte);
+        }
+    }
+
+    fn hacer(&self, t: Tarea, central: &Arc<Central>) {
+        match t {
+            Tarea::Elegir(que) => self.elegir(que, central),
+            Tarea::Proyeccion(p) => self.proyectar(p),
+            Tarea::Plataforma(p) => self.mostrar_plataforma(p),
+            Tarea::Red(p) => self.red.hacer(p, central),
+            Tarea::Extender => ventanas::extender(),
+            Tarea::BajarVoz(turno) => {
+                let central = central.clone();
+                oido::bajar(move |a| {
+                    let (sigue, turno) = (turno.sigue(), turno.clone());
+                    central.con(move |c| c.oir(a, &turno));
+                    sigue
+                });
+            }
+            Tarea::Escuchar(turno) => {
+                let central = central.clone();
+                oido::escuchar(move |a| {
+                    let sigue = turno.sigue();
+                    // «Sigue» solo pregunta si hay que cortar: llega muchas
+                    // veces por segundo.
+                    if sigue && !matches!(a, oido::Aviso::Sigue) {
+                        let turno = turno.clone();
+                        central.con(move |c| c.oir(a, &turno));
+                    }
+                    sigue
+                });
+            }
+            Tarea::Instalar(b) => match versiones::instalar(&b) {
+                Ok(()) => self.app.exit(0),
+                Err(e) => central.con(move |c| {
+                    c.mesa.avisar_problema(tf("error.actualizar", &[&e]));
+                    Vec::new()
+                }),
+            },
+            Tarea::Salir => self.app.exit(0),
+            // De los hilos se ocupa `central`.
+            Tarea::EnHilo(_) => {}
+        }
+    }
+}
+
+/// La proyección cubre su pantalla entera, encima de todo y sin quitarle el
+/// teclado al panel. En píxeles de verdad: cada pantalla puede tener otra escala.
+fn colocar(w: &WebviewWindow, p: &Pantalla) -> tauri::Result<()> {
+    #[cfg(windows)]
+    {
+        w.show()?;
+        if ventanas::poner_encima(w.hwnd()?.0 as u64, p) {
+            return Ok(());
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if ventanas::poner_encima(w.ns_window()? as u64, p) {
+        return Ok(());
+    }
+    w.set_position(tauri::PhysicalPosition::new(p.x, p.y))?;
+    w.set_size(tauri::PhysicalSize::new(p.ancho, p.alto))?;
+    w.show()?;
+    w.set_always_on_top(true)?;
+    Ok(())
+}
+
+async fn dialogo(que: Que) -> Vec<PathBuf> {
+    let d = rfd::AsyncFileDialog::new();
+    let medios = Clase::todas_las_extensiones();
+    let (titulo, filtro, tipos): (_, _, &[&str]) = match que {
+        Que::Logo => ("dialogo.logo", "dialogo.imagen_filtro", &IMAGENES),
+        Que::Foto => ("dialogo.foto", "dialogo.imagen_filtro", &IMAGENES),
+        Que::Canciones => ("dialogo.canciones", "dialogo.texto_filtro", &["txt"]),
+        Que::Segunda => ("dialogo.biblia", "dialogo.biblia_filtro", &["xml", "usfx", "osis", "txt"]),
+        Que::Exportar => ("dialogo.exportar", "dialogo.config_filtro", &["config"]),
+        Que::Importar => ("dialogo.importar", "dialogo.config_filtro", &["config"]),
+        Que::Archivos(_) => ("dialogo.medios", "dialogo.medios_filtro", &medios),
+        Que::Himnario => ("dialogo.himnario", "", &[]),
+        Que::Semana => ("dialogo.semana", "", &[]),
+    };
+    let d = d.set_title(t(titulo));
+    let d = if tipos.is_empty() { d } else { d.add_filter(t(filtro), tipos) };
+    let uno = match que {
+        Que::Canciones | Que::Archivos(_) => {
+            let varios = d.pick_files().await.unwrap_or_default();
+            return varios.iter().map(|a| a.path().to_path_buf()).collect();
+        }
+        Que::Exportar => d.set_file_name("versebeam.config").save_file().await,
+        Que::Himnario | Que::Semana => d.pick_folder().await,
+        _ => d.pick_file().await,
+    };
+    uno.iter().map(|a| a.path().to_path_buf()).collect()
+}
+
+/// Con `--medir`, las páginas se usan solas y se toman el tiempo.
+fn al_empezar() -> &'static str {
+    if std::env::var_os(medicion::DONDE).is_some() { "window.MIDIENDO = true" } else { "" }
+}
+
+/// Una ventana para otra pantalla: sin bordes, escondida, y sin quitarle el
+/// teclado al panel.
+fn ventana<'a, M: Manager<tauri::Wry>>(
+    app: &'a M,
+    etiqueta: &str,
+    pagina: &str,
+    titulo: &str,
+) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    WebviewWindowBuilder::new(app, etiqueta, WebviewUrl::App(pagina.into()))
+        .title(t(titulo))
+        .background_color(Color(0, 0, 0, 255))
+        .decorations(false)
+        .resizable(false)
+        .shadow(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .additional_browser_args(NAVEGADOR)
+        .initialization_script(al_empezar())
+}
+
+/// El panel va primero: es lo que se está esperando para escribir. La
+/// proyección se crea también al abrir y espera en negro: mandar no abre nada. Sin
+/// proyector queda escondida.
+pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
+    let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
+        .title("Versebeam")
+        .background_color(Color(11, 11, 13, 255))
+        // La barra del título, oscura como el panel: en una Mac salía blanca.
+        .theme(Some(tauri::Theme::Dark))
+        .inner_size(1366.0, 768.0)
+        .min_inner_size(960.0, 600.0)
+        .maximized(true)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .additional_browser_args(NAVEGADOR)
+        .initialization_script(al_empezar())
+        .build()?;
+    #[cfg(windows)]
+    ventanas::recordar_panel(panel.hwnd()?.0 as u64);
+    let _ = panel;
+    ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?;
+    Ok(())
+}
+
+/// Mira las pantallas cada medio segundo: Tauri no avisa cuando se enchufa o
+/// se suelta un cable.
+pub fn vigilar(app: AppHandle, central: Arc<Central>) {
+    std::thread::spawn(move || {
+        let mut vigia = ventanas::Vigia::default();
+        loop {
+            #[cfg(target_os = "macos")]
+            if let Some(Ok(Some(m))) = app.get_webview_window(PANEL).map(|p| p.current_monitor()) {
+                let p = m.position().to_logical::<i32>(m.scale_factor());
+                ventanas::recordar_lugar_del_panel(p.x, p.y);
+            }
+            ventanas::despierta(app.get_webview_window(PROYECCION).is_some_and(|p| p.is_visible().unwrap_or(false)));
+            if let Some(p) = vigia.mirar(ventanas::pantallas()) {
+                central.con(move |c| c.pantallas(p));
+            }
+            // Con una duda se vuelve a mirar enseguida.
+            std::thread::sleep(Duration::from_millis(if vigia.duda { 150 } else { 500 }));
+        }
+    });
+}
+
+/// Otra copia que se abre es el operador buscando esta ventana.
+pub fn esperar_otra_copia(app: AppHandle) {
+    std::thread::spawn(move || {
+        while ventanas::otra_copia() {
+            if let Some(p) = app.get_webview_window(PANEL) {
+                let _ = p.unminimize();
+                let _ = p.set_focus();
+            }
+        }
+    });
+}
+
+/// El menú de arriba de una Mac. Sin «Ocultar» ni «Minimizar»: ⌘H y ⌘M son del
+/// panel, y ⌘Q pregunta como la X si hay algo en el proyector.
+#[cfg(target_os = "macos")]
+pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let salir = MenuItemBuilder::with_id(SALIR, t("menu.salir")).accelerator("Cmd+Q").build(app)?;
+    let programa = SubmenuBuilder::new(app, "Versebeam").item(&salir).build()?;
+    // Sin esto, ⌘C y ⌘V no andan en los campos.
+    let editar = SubmenuBuilder::new(app, t("menu.editar"))
+        .undo_with_text(t("menu.deshacer"))
+        .redo_with_text(t("menu.rehacer"))
+        .separator()
+        .cut_with_text(t("menu.cortar"))
+        .copy_with_text(t("menu.copiar"))
+        .paste_with_text(t("menu.pegar"))
+        .select_all_with_text(t("menu.todo"))
+        .build()?;
+    MenuBuilder::new(app).items(&[&programa, &editar]).build()
+}
+
+#[cfg(target_os = "macos")]
+pub const SALIR: &str = "salir";

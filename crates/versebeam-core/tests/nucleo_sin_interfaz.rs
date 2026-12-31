@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 /// Bibliotecas de ventanas, dibujo en pantalla, diálogos o API del sistema.
-const PROHIBIDAS: [&str; 14] = [
+const PROHIBIDAS: [&str; 17] = [
     "iced",
     "winit",
     "wgpu",
@@ -19,6 +19,9 @@ const PROHIBIDAS: [&str; 14] = [
     "display-info",
     "velopack",
     "x11rb",
+    "tauri",
+    "wry",
+    "tao",
 ];
 
 fn prohibida(nombre: &str) -> bool {

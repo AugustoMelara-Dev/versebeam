@@ -78,7 +78,7 @@ videopsalm = { valor = "Windows", como = "documentado", fuente = "https://myvide
 grupo = "Instalar"
 nombre = "Instalador para Windows (MB)"
 mejor = "menor"
-versebeam = { valor = "27.3", como = "documentado", fuente = "https://github.com/AugustoMelara-Dev/versebeam/releases/tag/v0.2.0" }
+# El de la 1.0 lleva WebView2 y todavía no se armó en Windows.
 freeshow = { valor = "128.8", como = "documentado", fuente = "https://api.github.com/repos/ChurchApps/FreeShow/releases/latest" }
 openlp = { valor = "204.5", como = "documentado", fuente = "https://get.openlp.org/3.1.7/" }
 quelea = { valor = "316.0", como = "documentado", fuente = "https://api.github.com/repos/quelea-projection/Quelea/releases?per_page=5" }
@@ -165,7 +165,7 @@ videopsalm = { valor = "sí", como = "documentado", fuente = "https://myvideopsa
 grupo = "Qué más hace"
 nombre = "Control desde el teléfono"
 mejor = "si"
-versebeam = { valor = "no", como = "documentado", fuente = "README.md" }
+versebeam = { valor = "sí", como = "documentado", fuente = "README.md" }
 freeshow = { valor = "sí", como = "documentado", fuente = "https://freeshow.app/docs/remote" }
 openlp = { valor = "sí", como = "documentado", fuente = "https://manual.openlp.org/web_remote.html" }
 quelea = { valor = "sí", como = "documentado", fuente = "https://quelea-projection.github.io/docs/Mobile_Remote" }

@@ -8,24 +8,18 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-cpal = "0.18"
-display-info = "0.5"
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "advanced", "canvas", "image-without-codecs", "svg"] }
 iced_runtime = "0.14"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "ico", "tiff"] }
-libloading = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 png = "0.18"
-resvg = "0.45"
 rfd = "0.15"
-sha2 = "0.10"
-sys-locale = "0.3"
-ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 velopack = "1.2.161"
 versebeam-core = { path = "../versebeam-core" }
-zip = { version = "8.6", default-features = false, features = ["deflate"] }
+versebeam-sistema = { path = "../versebeam-sistema" }
 
-[target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Devices_Display", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_Globalization", "Win32_Security", "Win32_System_Threading"] }
+# Para comprobar en Linux: a `softbuffer` le falta un sistema de ventanas.
+[target.'cfg(target_os = "linux")'.dependencies]
+iced = { version = "0.14", default-features = false, features = ["x11"] }
 
 [dev-dependencies]
 gif = "0.13"

@@ -99,3 +99,26 @@ fn ortografia_de_1909_y_texto_corrido() {
         assert!(!t.contains('<') && !t.contains('>') && !t.contains("  ") && t.trim() == &**t, "texto sucio: {t}");
     }
 }
+
+/// La otra Biblia incluida: entera, y sin restos de otro formato.
+#[test]
+fn la_sencilla_esta_entera() {
+    use versebeam_core::biblia::NOMBRE_SENCILLA;
+    let (b, rv) = (Biblia::sencilla().unwrap(), Biblia::rv1909());
+    assert_eq!((b.nombre.as_str(), b.total_versiculos()), (NOMBRE_SENCILLA, 31_102));
+    for (l, caps) in rv.libros.iter().enumerate() {
+        for (c, vs) in caps.iter().enumerate() {
+            let otros = b.capitulo(l, c as u16 + 1).unwrap();
+            assert_eq!(otros.len(), vs.len(), "{} {}", libros::LIBROS[l].nombre, c + 1);
+            assert!(
+                otros.iter().all(|t| t.chars().any(char::is_alphabetic) && !t.contains(['<', '>', '\\', '|', '&']))
+            );
+        }
+    }
+    let samuel = libros::por_codigo("1SA").unwrap();
+    assert_eq!(b.versiculo(samuel, 13, 1), rv.versiculo(samuel, 13, 1));
+    assert_eq!(b.nombre_en(samuel, 13, 1), "Reina-Valera 1909");
+    empieza(&b, "EXO", 20, 8, "Recuerda el sábado");
+    empieza(&b, "JHN", 14, 1, "No se turbe el corazón de ustedes");
+    termina(&b, "REV", 14, 12, "los que guardan los mandamientos de Dios y la fe de Jesús.");
+}

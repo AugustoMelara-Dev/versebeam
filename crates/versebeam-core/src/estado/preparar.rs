@@ -29,23 +29,44 @@ impl Estado {
         }
     }
 
+    /// La misma versión, con otros versículos pegados por la iglesia. Lo que ya
+    /// se ve queda como está.
+    pub fn renovar(&mut self, b: Arc<Biblia>) {
+        if self.biblia.nombre == b.nombre {
+            self.biblia = b;
+        } else if let Some(s) = self.segunda.as_mut().filter(|s| s.nombre == b.nombre) {
+            *s = b;
+        }
+        self.releer_sin_aviso();
+    }
+
     /// El versículo en la segunda versión, si se muestran las dos y lo tiene.
     pub(super) fn en_la_segunda(&self, libro: usize, cap: u16, vers: u16) -> Option<(String, String)> {
         let b = self.segunda.as_ref().filter(|_| self.doble)?;
-        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre.clone()))
+        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre_en(libro, cap, vers).to_owned()))
     }
 
     /// Busca la frase escrita en el versículo al aire y la marca.
     pub(super) fn marcar_frase(&mut self) {
         // El título de la canción lista lo puso la app: no es una búsqueda.
-        let buscada = if self.canto_listo.is_some() { Vec::new() } else { crate::buscar::palabras(&self.consulta) };
+        let frase = if self.canto_listo.is_some() { String::new() } else { self.consulta.clone() };
+        if self.marcar(&frase) {
+            self.consulta.clear();
+            self.releer();
+        }
+    }
+
+    /// Marca la frase en el versículo al aire; vacía, saca la marca. Devuelve
+    /// si la encontró.
+    pub(super) fn marcar(&mut self, frase: &str) -> bool {
+        let buscada = crate::buscar::palabras(frase);
         let Some(v) = self.sesion.as_mut().and_then(|s| s.vivo.as_mut()) else {
             self.aviso = Some(t("resaltar.sin_vivo").into());
-            return;
+            return false;
         };
         if buscada.is_empty() {
             v.resalte = None;
-            return;
+            return false;
         }
         // Cada palabra como se ve, con su puntuación pegada.
         let dice: Vec<String> = v.texto.split_whitespace().map(|p| crate::buscar::palabras(p).concat()).collect();
@@ -56,10 +77,12 @@ impl Estado {
         match lugar {
             Some(i) => {
                 v.resalte = Some((i, i + buscada.len() - 1));
-                self.consulta.clear();
-                self.releer();
+                true
             }
-            None => self.aviso = Some(t("resaltar.no_esta").into()),
+            None => {
+                self.aviso = Some(t("resaltar.no_esta").into());
+                false
+            }
         }
     }
 

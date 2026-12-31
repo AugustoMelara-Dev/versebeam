@@ -15,6 +15,8 @@ Fecha: 2026-12-22
 
 ## Qué no entra
 
+> La decisión [0009](0009-el-culto-entero.md) cambia esto: los videos y el control desde el teléfono entran.
+
 Videos de fondo, control desde el teléfono y bajar Biblias. Los dos últimos abren una conexión nueva, y eso está fuera de lo que el proyecto acepta (CONTRIBUTING).
 
 ## Cómo se prueba

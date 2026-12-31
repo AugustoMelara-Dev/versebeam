@@ -39,29 +39,31 @@ primera manda; el panel es una herramienta oscura y quieta que no compite con el
 
 ## Panel
 
-Los colores y para qué es cada uno están en el módulo `p` de
-`crates/versebeam/src/vista.rs`; los botones, los formularios y el dibujo de la
-proyección, en `src/vista/`. El celeste es lo que se toca o se elige; el rojo,
-lo que está en vivo; el ámbar, un problema.
+Los valores están en `interfaz/src/estilo.css` y son los de `web/index.html`; las
+piezas, en `interfaz/src/components/ui`. `componentes.html` las muestra todas
+juntas, con cada estado (`pnpm dev`).
 
-Los grises son los zinc del ícono: el panel y el ícono son de la misma familia.
-
-- Source Sans 3 para todo el panel salvo el capítulo y los títulos, que usan la
-  serifa de la proyección: el operador lee el versículo como lo va a ver la iglesia.
-- Botones de 38 px de alto, radio 7, sin píldoras. Iconos Lucide de trazo 1,75.
-- Tres zonas: la página del capítulo a la izquierda (todos los versículos enteros,
-  clic elige, Shift+clic extiende), el monitor «En vivo» a la derecha con
-  Anterior, Siguiente y Negro, y debajo «Sigue» con «Mandar». Si no hay nada que
-  seguir, esa zona no está.
+- Fondo `#0b0b0d`, cajas `#121215` y `#18181b`, líneas `#27272a`. Los grises son los
+  zinc del ícono: el panel y el ícono son de la misma familia.
+- El color dice una sola cosa: blanco, la acción; celeste, el foco y lo elegido;
+  verde, listo; rojo, en vivo; ámbar, un problema. Siempre va también la palabra.
+- Todo lo que se lee tiene 7 a 1 (prueba `app-contraste`). Sobre una caja clara el
+  gris sube, y la palabra «En vivo» usa un rojo más claro que su raya. Lo apagado
+  no cuenta: que se vea menos es el mensaje.
+- Source Sans 3 para el panel; la serifa de la proyección para el texto bíblico, las
+  letras y los títulos: el operador lee el versículo como lo va a ver la iglesia.
+  Mono para lo que se teclea.
+- Tres columnas fijas: el programa, lo que se está mirando y el proyector. Arriba
+  del proyector, lo que ve la iglesia; abajo, lo que está listo y «Mandar al
+  proyector», la única acción blanca. Nada se corre de lugar cuando cambia el estado.
 - Un botón de solo ícono dice qué hace al pasar el mouse. F1 abre todas las teclas.
-- Lo que salió bien se dice en el color del texto; el ámbar queda para problemas.
-- Las canciones usan la misma página que el capítulo: la lista por título y, adentro,
-  las estrofas. Un clic deja lista una estrofa, igual que un versículo. Borrar
-  pregunta en el mismo renglón, con «Cancelar» donde estaba «Borrar».
-- Todo tiene que entrar en 960×600: con la página angosta, los botones de abajo
-  quedan en ícono.
-- Cada versículo aparece una vez por zona. Los estados se dicen con una palabra en
-  la cabeza del monitor, no con cajas.
+- Iconos Lucide de trazo 1,75. Sin sombras, brillos ni degradados.
+- Transiciones de hasta 150 ms, solo de opacidad o de lugar. Negro es inmediato.
+- Todo entra en 1366×768. En una ventana más baja se corre cada columna, no la página.
+- En el celular, mandar es mantener apretado: el bolsillo no aprieta tan parejo.
+
+La app de antes (`crates/versebeam`) sigue sus propias reglas, escritas en el módulo
+`p` de `src/vista.rs`.
 
 ## Ícono y marca
 

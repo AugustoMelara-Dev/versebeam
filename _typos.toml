@@ -1,8 +1,19 @@
 # Versebeam está escrito en español: estas palabras son correctas.
 [files]
-extend-exclude = ["crates/versebeam-core/datos/", "*.png", "*.jpg", "*.ttf", "*.ico", "*.usfx", "Cargo.lock"]
+extend-exclude = ["crates/versebeam-core/datos/", "*.png", "*.jpg", "*.ttf", "*.ico", "*.usfx", "Cargo.lock", "interfaz/pnpm-lock.yaml", "interfaz/src/propuestas/capitulos.json", "interfaz/src/fuentes/"]
 
 [default.extend-words]
+materiales = "materiales"
+posible = "posible"
+Thess = "Thess"
+parentesis = "parentesis"
+vas = "vas"
+copie = "copie"
+protectores = "protectores"
+direccion = "direccion"
+mision = "mision"
+quites = "quites"
+informat = "informat"
 manifiesto = "manifiesto"
 varios = "varios"
 ine = "ine"
@@ -67,8 +78,21 @@ variantes = "variantes"
 vectores = "vectores"
 versiones = "versiones"
 visibles = "visibles"
+avance = "avance"
+clases = "clases"
+columnas = "columnas"
+controles = "controles"
+informativo = "informativo"
+momentos = "momentos"
+proporcion = "proporcion"
+reproduccion = "reproduccion"
+divisiones = "divisiones"
+discreto = "discreto"
+falso = "falso"
 
 [default.extend-identifiers]
 # Abreviaturas de libros (Abdías, Nahúm).
 abd = "abd"
 NAM = "NAM"
+# El evento «seeked» de HTML.
+onSeeked = "onSeeked"

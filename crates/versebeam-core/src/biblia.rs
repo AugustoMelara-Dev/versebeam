@@ -72,21 +72,43 @@ pub struct Biblia {
     /// `libros[l][c - 1][v - 1]`. Un libro sin capítulos no está en esta
     /// versión; un versículo vacío no existe en ella.
     pub libros: Vec<Vec<Vec<Box<str>>>>,
+    /// Los que la iglesia pegó de otra versión, y cómo se nombra cada uno.
+    prestados: std::collections::BTreeMap<(usize, u16, u16), Box<str>>,
     indice: crate::buscar::Perezoso,
 }
 
 /// La Reina-Valera 1909 que viene dentro del ejecutable.
 pub const RV1909: &str = include_str!("../datos/rv1909.txt");
 
+/// La otra que viene adentro, completa y en el español de hoy.
+const SENCILLA: &str = include_str!("../datos/sencilla.txt");
+pub const NOMBRE_SENCILLA: &str = "Biblia en Español Sencillo";
+
 impl Biblia {
     pub fn vacia(nombre: &str) -> Self {
-        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()], indice: Default::default() }
+        Self {
+            nombre: nombre.to_owned(),
+            libros: vec![Vec::new(); LIBROS.len()],
+            prestados: Default::default(),
+            indice: Default::default(),
+        }
     }
 
     /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si
     /// algún día no se pudiera, la app abre sin versículos en vez de caerse.
     pub fn rv1909() -> Self {
         Self::leer_texto(RV1909).unwrap_or_else(|_| Self::vacia("Reina-Valera 1909"))
+    }
+
+    /// La del español de hoy. Su fuente trae un solo versículo sin texto
+    /// (1 Samuel 13:1, «***»): ese se muestra de la 1909, y lo dice.
+    pub fn sencilla() -> Result<Self, String> {
+        let mut b = Self::leer_texto(SENCILLA)?;
+        if let Some(l) = libros::por_codigo("1SA") {
+            let de_la_1909 = "Había ya Saúl reinado un año; y reinado que hubo dos años sobre Israel,";
+            b.prestar((l, 13, 1), de_la_1909, "Reina-Valera 1909");
+        }
+        Ok(b)
     }
 
     /// Para buscar por palabras. La primera vez tarda: la app lo arma en el
@@ -111,11 +133,33 @@ impl Biblia {
         self.libros.get(libro).map_or(0, |l| l.len() as u16)
     }
 
+    /// Todavía no se leyó ningún libro.
+    pub fn esta_vacia(&self) -> bool {
+        self.libros.iter().all(Vec::is_empty)
+    }
+
     pub fn total_versiculos(&self) -> usize {
         self.libros.iter().flatten().flatten().filter(|t| !t.is_empty()).count()
     }
 
-    fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
+    /// La versión de ese versículo: la de la Biblia o, si la iglesia lo pegó de
+    /// otra, su sigla.
+    pub fn nombre_en(&self, libro: usize, cap: u16, vers: u16) -> &str {
+        self.prestados.get(&(libro, cap, vers)).map_or(&self.nombre, |n| n)
+    }
+
+    /// Pone el texto de otra versión en un versículo que esta tiene.
+    pub(crate) fn prestar(&mut self, (l, c, v): (usize, u16, u16), texto: &str, nombre: &str) {
+        let (c0, v0) = (usize::from(c).wrapping_sub(1), usize::from(v).wrapping_sub(1));
+        let caps = self.libros.get_mut(l).and_then(|l| l.get_mut(c0));
+        if let Some(x) = caps.and_then(|c| c.get_mut(v0)).filter(|x| !x.is_empty()) {
+            *x = texto.into();
+            self.prestados.insert((l, c, v), nombre.into());
+            self.indice = Default::default();
+        }
+    }
+
+    pub(crate) fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
         if cap == 0 || vers == 0 {
             return Err("capítulo y versículo empiezan en 1.".into());
         }
@@ -154,7 +198,7 @@ impl Biblia {
         Ok(())
     }
 
-    fn terminar(self) -> Result<Self, String> {
+    pub(crate) fn terminar(self) -> Result<Self, String> {
         // Sin ninguna letra que se vea (una tilde suelta, un guion
         // invisible), es como vacío.
         if !self.nombre.chars().any(char::is_alphanumeric) {
@@ -311,29 +355,32 @@ impl Biblia {
         b.terminar()
     }
 
-    /// Lee un archivo en cualquiera de los dos formatos.
+    /// Lee un archivo en cualquiera de los formatos: texto, USFX o los otros XML.
     pub fn leer(bytes: &[u8]) -> Result<Self, String> {
         let texto = std::str::from_utf8(bytes).map_err(|_| "El archivo no es texto UTF-8.".to_owned())?;
         if texto.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
-            Self::leer_usfx(texto)
+            match crate::importar::raiz(texto) {
+                Some("usfx") | None => Self::leer_usfx(texto),
+                _ => crate::importar::leer_xml(texto),
+            }
         } else {
             Self::leer_texto(texto)
         }
     }
 }
 
-fn atributo(etiqueta: &str, nombre: &str) -> Option<String> {
+pub(crate) fn atributo(etiqueta: &str, nombre: &str) -> Option<String> {
     let i = etiqueta.find(&format!(" {nombre}=\""))? + nombre.len() + 3;
     let fin = etiqueta[i..].find('"')? + i;
     Some(etiqueta[i..fin].to_owned())
 }
 
-fn numero_inicial(s: &str) -> Option<u16> {
+pub(crate) fn numero_inicial(s: &str) -> Option<u16> {
     let fin = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
     s[..fin].parse().ok()
 }
 
-fn entidades(s: &str) -> String {
+pub(crate) fn entidades(s: &str) -> String {
     if !s.contains('&') {
         return s.to_owned();
     }

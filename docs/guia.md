@@ -1,0 +1,45 @@
+# Un sábado con Versebeam
+
+Imprimila y dejala al lado de la computadora.
+
+## Antes de que llegue la gente
+
+1. Conectá el proyector y abrí Versebeam. El proyector espera en negro: está bien.
+2. Armá el programa, a la izquierda. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos o una cuenta regresiva. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
+3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**. La hora de la puesta de sol se agrega con **+ → Puesta de sol**.
+4. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
+5. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
+
+## Durante el culto
+
+**Escribí, y Enter.** A la pared siempre se llega en dos pasos: primero queda **Listo** (verde, abajo a la derecha) y Enter lo manda.
+
+| Quiero | Hago |
+|---|---|
+| Un versículo que pidieron recién | `jn316` y **Enter** |
+| Uno que no sé dónde está | algunas palabras: `no se turbe`. **Enter** elige, y otro **Enter** manda |
+| Un himno | `h331`, o su nombre |
+| La estrofa o el versículo que sigue | **↓** |
+| Volver atrás | **↑** |
+| Lo que sigue en el programa | **Ctrl ↓**, y **Enter** cuando sea el momento |
+| La música de un himno | el botón **Poner la música**, arriba de la letra: suena enseguida |
+| Pausar el video, o la música | **Ctrl Espacio** |
+| **Sacar todo de la pared** | **F8** o **Esc** |
+| Volver a lo que estaba | **Shift F8** |
+| Deshacer un cambio del programa | **Ctrl Z** |
+
+En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. Todo se puede hacer con el mouse.
+
+## Si algo pasa
+
+- **Salió algo que no era.** F8. Si es música, F8 no la calla: **Parar**, abajo al centro, o Ctrl Espacio.
+- **Se soltó el cable.** Conectalo. La pared vuelve en negro: Shift F8 sigue donde estabas.
+- **Una fila dice «No está».** El archivo se movió, o estaba en una memoria que ya no está puesta. **«No abre»**: el archivo está dañado; pedilo de nuevo.
+- **La computadora y el proyector muestran lo mismo.** Versebeam lo avisa arriba: tocá «Extender».
+- **Se cerró todo.** Abrilo de nuevo: el programa está como lo dejaste.
+
+## Además
+
+- **Celular** (menú **☰**). Escaneá el código con el celular, en el mismo wifi, y escribí el PIN. Pasar y poner en negro es un toque; mandar, o volver del negro, es **mantener apretado**. Si nadie lo toca se duerme: el primer toque solo lo despierta. Si se corta el wifi, la pared no cambia. Al cerrar Versebeam se apaga solo.
+- **Pantalla de la plataforma** (menú **☰**). Para quien habla, en una tercera pantalla o una tablet: la hora, su tiempo, lo que sigue y tus mensajes. La iglesia no la ve.
+- **Para otro sábado.** **⋮**, abajo a la izquierda: **Guardar con un nombre**, y la semana que viene **Abrir otro programa**.

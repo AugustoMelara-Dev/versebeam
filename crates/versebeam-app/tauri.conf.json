@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Versebeam",
+  "identifier": "io.github.augustomelara-dev.versebeam",
+  "build": {
+    "frontendDist": "../../interfaz/dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": { "script": "pnpm dev", "cwd": "../../interfaz" },
+    "beforeBuildCommand": { "script": "pnpm build", "cwd": "../../interfaz" }
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost medio: http://medio.localhost; img-src 'self' data: blob: medio: http://medio.localhost; media-src medio: http://medio.localhost; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../versebeam/assets/versebeam.ico", "../../web/img/icono-180.png"]
+  }
+}

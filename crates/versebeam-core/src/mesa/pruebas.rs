@@ -1,0 +1,881 @@
+//! Las reglas de la mesa, una por una. Las secuencias al azar están en
+//! `tests/nada_sale_de_la_mesa.rs`.
+
+use super::*;
+use crate::estado::Pantalla;
+use crate::himnario::Archivo;
+
+fn pantalla(id: u32) -> Pantalla {
+    Pantalla { id, x: id as i32 * 1920, y: 0, ancho: 1920, alto: 1080, escala: 1.0 }
+}
+
+fn pantallas(n: u32, duplicadas: bool) -> Pantallas {
+    Pantallas { lista: (0..n).map(pantalla).collect(), duplicadas, panel: Some(0) }
+}
+
+fn sin_proyector() -> Mesa {
+    let mut m = Mesa::new(Estado::new(Arc::new(Biblia::rv1909())));
+    let letra = b"Uno, dos\ntres\n\nCoro\nCanta, canta\n\nCuatro, cinco".to_vec();
+    let archivo = |n: &str, letra| Archivo { nombre: n.into(), ruta: format!("{n}.x"), letra };
+    let (h, _) = Himnario::de_archivos(vec![
+        archivo("331 - Firmes inventados", Some(letra)),
+        archivo("331", None),
+        archivo("005", None),
+    ]);
+    m.poner_himnario(h);
+    m.sumar_canciones(vec![Arc::new(Cancion::new("Sublime prueba", "", "Una letra\n\nOtra letra", true).unwrap())]);
+    m.pantallas(pantallas(1, false));
+    m
+}
+
+fn mesa() -> Mesa {
+    let mut m = sin_proyector();
+    m.pantallas(pantallas(2, false));
+    m
+}
+
+fn video(n: &str) -> Medio {
+    Medio { clase: Clase::Video, titulo: n.into(), ruta: format!("/{n}.mp4"), segundos: Some(60) }
+}
+
+fn escribir(m: &mut Mesa, q: &str) {
+    m.hacer(Accion::Escribir { texto: q.into() });
+}
+
+fn enter(m: &mut Mesa) {
+    m.tic(m.ahora() + 1000);
+    m.hacer(Accion::Enter);
+}
+
+fn mandar(m: &mut Mesa, q: &str) {
+    escribir(m, q);
+    enter(m);
+}
+
+fn ve(m: &Mesa) -> String {
+    match m.visible() {
+        Visible::Nada => "nada".into(),
+        Visible::Negro => "negro".into(),
+        Visible::Texto(c) => c.contenido().map(|(t, c)| if t.is_empty() { c } else { format!("{c}: {t}") }).unwrap(),
+        Visible::Medio(r) => format!("{} {} {}", r.cosa.titulo(), if r.corre { "corre" } else { "quieto" }, r.pagina),
+    }
+}
+
+fn aviso(m: &Mesa) -> &str {
+    m.aviso().map_or("", |a| &a.texto)
+}
+
+fn titulos(m: &Mesa) -> Vec<String> {
+    m.programa.filas().map(|f| f.cosa.titulo()).collect()
+}
+
+/// En la app de antes F6 mostraba la portada; en la mesa la deja lista.
+#[test]
+fn al_guardar_la_iglesia_dice_como_se_manda() {
+    let mut m = mesa();
+    m.hacer(Accion::PrepararPortada);
+    enter(&mut m);
+    assert!(m.aviso().unwrap().texto.contains("la deja lista"), "{:?}", m.aviso());
+    m.guardar_iglesia(Iglesia { nombre: "Iglesia del Valle".into(), ..Iglesia::default() });
+    assert!(m.aviso().unwrap().texto.ends_with("F6 y después Enter."), "{:?}", m.aviso());
+}
+
+#[test]
+fn con_proyector_espera_en_negro_y_una_cita_sale_con_un_enter() {
+    let mut m = mesa();
+    assert_eq!(ve(&m), "negro");
+    escribir(&mut m, "jn1415");
+    assert_eq!(ve(&m), "negro", "escribir no muestra");
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "Juan 14:15");
+    enter(&mut m);
+    assert_eq!(ve(&m), "Juan 14:15: Si me amáis, guardad mis mandamientos;");
+    assert!(m.listo().is_none() && m.consulta().is_empty());
+}
+
+#[test]
+fn lo_encontrado_por_palabras_se_mira_antes_de_mandarlo() {
+    let mut m = mesa();
+    escribir(&mut m, "no se turbe vuestro corazon");
+    m.hacer(Accion::Enter);
+    assert_eq!((ve(&m).as_str(), m.listo().unwrap().cosa.titulo().as_str()), ("negro", "Juan 14:1"));
+    // Un segundo Enter por nervios no lo manda.
+    m.tic(m.ahora() + 200);
+    m.hacer(Accion::Enter);
+    assert_eq!(ve(&m), "negro");
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Juan 14:1"));
+}
+
+#[test]
+fn el_negro_se_saca_solo_si_lo_piden() {
+    let mut m = mesa();
+    mandar(&mut m, "jn316");
+    let texto = ve(&m);
+    for _ in 0..3 {
+        m.hacer(Accion::Escape);
+        assert_eq!(ve(&m), "negro", "Esc repetido sigue en negro");
+        m.hacer(Accion::Apagar);
+        assert_eq!(ve(&m), "negro");
+        m.hacer(Accion::Paso { paso: 1 });
+        assert_eq!(ve(&m), "negro", "las flechas no sacan el negro");
+    }
+    m.hacer(Accion::Volver);
+    assert_eq!(ve(&m), texto);
+}
+
+#[test]
+fn escape_borra_lo_escrito_y_no_toca_el_proyector() {
+    let mut m = mesa();
+    mandar(&mut m, "jn316");
+    let texto = ve(&m);
+    escribir(&mut m, "sal 23");
+    m.hacer(Accion::Escape);
+    assert_eq!((ve(&m), m.consulta(), m.listo()), (texto, "", None));
+}
+
+#[test]
+fn borrar_lo_escrito_deja_listo_lo_de_antes() {
+    let mut m = mesa();
+    m.hacer(Accion::PrepararHimno { numero: 331 });
+    escribir(&mut m, "sal 23");
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "Salmos 23");
+    escribir(&mut m, "sal 23 pastor");
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "331. Firmes inventados");
+    escribir(&mut m, "");
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "331. Firmes inventados");
+    assert!(matches!(m.pagina(), Pagina::Cosa(Cosa::Himno { .. })));
+}
+
+#[test]
+fn un_himno_por_su_numero_o_por_su_nombre() {
+    let mut m = mesa();
+    for q in ["h331", "331", "himno 331", "H 331"] {
+        escribir(&mut m, q);
+        assert!(m.exacta(), "{q}");
+        assert_eq!(m.listo().unwrap().cosa.titulo(), "331. Firmes inventados", "{q}");
+    }
+    escribir(&mut m, "h999");
+    assert!(!m.exacta() && m.listo().is_none());
+    escribir(&mut m, "firmes");
+    assert_eq!(m.hallados()[0].cosa.titulo(), "331. Firmes inventados");
+    mandar(&mut m, "h331");
+    assert!(ve(&m).ends_with("Uno, dos tres"), "{}", ve(&m));
+    m.hacer(Accion::Paso { paso: 1 });
+    assert!(ve(&m).ends_with("Canta, canta"), "{}", ve(&m));
+    assert_eq!(m.vivo().unwrap().i, 1);
+}
+
+#[test]
+fn un_solo_buscador_encuentra_canciones_y_videos() {
+    let mut m = mesa();
+    m.biblioteca = vec![video("Informativo misionero")];
+    escribir(&mut m, "misione");
+    assert!(m.hallados().iter().any(|h| h.cosa.titulo() == "Informativo misionero"));
+    escribir(&mut m, "sublime");
+    assert_eq!(m.hallados()[0].cosa.titulo(), "Sublime prueba");
+    escribir(&mut m, "otra letra");
+    let h = m.hallados().iter().find(|h| h.cosa.titulo() == "Sublime prueba").unwrap();
+    assert_eq!((h.i, h.texto.as_str()), (1, "Otra letra"));
+}
+
+#[test]
+fn el_fondo_elegido_sale_con_lo_proximo() {
+    let mut m = mesa();
+    mandar(&mut m, "jn316");
+    m.hacer(Accion::ElegirFondo { fondo: "claro".into() });
+    assert_eq!((m.fondo(), m.estado().fondo), (Fondo::Claro, Fondo::Lamina), "lo que está en vivo no cambia");
+    mandar(&mut m, "jn317");
+    assert_eq!(m.estado().fondo, Fondo::Claro);
+    // Un envío que no sale tampoco cambia el fondo de lo que hay.
+    m.hacer(Accion::ElegirFondo { fondo: "oscuro".into() });
+    m.poner_iglesia(None);
+    m.hacer(Accion::PrepararPortada);
+    m.tic(m.ahora() + 1000);
+    assert_eq!(m.hacer(Accion::Mandar), [Pedido::AbrirAjustes]);
+    assert_eq!(m.estado().fondo, Fondo::Claro);
+}
+
+#[test]
+fn todo_cambio_del_programa_se_deshace_paso_por_paso() {
+    let mut m = mesa();
+    for q in ["jn316", "h331", "sal 23"] {
+        escribir(&mut m, q);
+        m.hacer(Accion::Agregar { seccion: None });
+    }
+    assert_eq!(titulos(&m), ["Juan 3:16", "331. Firmes inventados", "Salmos 23"]);
+    let ids: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+    m.hacer(Accion::Mover { id: ids[2], seccion: 0, antes_de: None });
+    m.hacer(Accion::Quitar { id: ids[0] });
+    m.hacer(Accion::VaciarPrograma);
+    assert!(m.programa.is_empty());
+    m.hacer(Accion::Deshacer);
+    assert_eq!(titulos(&m), ["Salmos 23", "331. Firmes inventados"]);
+    m.hacer(Accion::Deshacer);
+    m.hacer(Accion::Deshacer);
+    assert_eq!(titulos(&m), ["Juan 3:16", "331. Firmes inventados", "Salmos 23"]);
+}
+
+#[test]
+fn el_programa_sigue_por_donde_iba() {
+    let mut m = mesa();
+    m.hacer(Accion::PegarCitas { texto: "jn 3:16\nsal 23:1\nis 41:10".into(), seccion: Some(0) });
+    let ids: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+    let sigue = |m: &mut Mesa| {
+        m.hacer(Accion::DelPrograma { paso: 1 });
+        m.listo().map(|l| l.cosa.titulo()).unwrap_or_default()
+    };
+    assert_eq!(sigue(&mut m), "Juan 3:16");
+    enter(&mut m);
+    // Algo que no estaba en el programa no lo hace perder el lugar.
+    mandar(&mut m, "gn 1:1");
+    assert_eq!(sigue(&mut m), "Salmos 23:1");
+    enter(&mut m);
+    m.hacer(Accion::Quitar { id: ids[1] });
+    assert_eq!(sigue(&mut m), "Isaías 41:10");
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    assert_eq!(aviso(&m), t("programa.no_hay_mas"));
+}
+
+#[test]
+fn un_video_corre_y_el_negro_lo_pausa() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Informativo")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    assert_eq!(ve(&m), "negro", "agregarlo y prepararlo no lo muestra");
+    enter(&mut m);
+    assert_eq!(ve(&m), "Informativo corre 0");
+    let envio = m.rodando().unwrap().envio;
+    m.avance(envio, 12.0, 90.0);
+    assert_eq!(m.rodando().unwrap().falta(0), Some(78.0));
+    m.hacer(Accion::Apagar);
+    assert_eq!((ve(&m).as_str(), m.rodando().unwrap().corre), ("negro", false));
+    m.hacer(Accion::Volver);
+    assert_eq!(ve(&m), "Informativo corre 0");
+    m.hacer(Accion::Pausa);
+    m.hacer(Accion::Apagar);
+    m.hacer(Accion::Volver);
+    assert_eq!(ve(&m), "Informativo quieto 0", "estaba en pausa: vuelve en pausa");
+    m.hacer(Accion::Pausa);
+    m.termino(envio);
+    assert_eq!(ve(&m), "negro", "al terminar queda en negro");
+    assert_eq!(
+        m.programa.filas().next().map(|f| &f.cosa),
+        Some(&Cosa::Medio(Medio { segundos: Some(90), ..video("Informativo") }))
+    );
+}
+
+#[test]
+fn mandar_texto_saca_el_video_y_al_reves() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Uno")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    let envio = m.rodando().unwrap().envio;
+    mandar(&mut m, "jn1415");
+    assert!(ve(&m).starts_with("Juan 14:15") && m.rodando().is_none());
+    // Un aviso atrasado del video anterior no toca lo de ahora.
+    m.termino(envio);
+    m.fallo(envio);
+    assert!(ve(&m).starts_with("Juan 14:15"));
+    m.hacer(Accion::LoDeAntes);
+    enter(&mut m);
+    assert_eq!(ve(&m), "Uno corre 0");
+    m.hacer(Accion::Apagar);
+    m.hacer(Accion::Volver);
+    assert_eq!(ve(&m), "Uno corre 0", "el versículo de antes no reaparece");
+}
+
+#[test]
+fn un_video_que_no_abre_queda_en_negro_y_se_dice() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Roto")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.fallo(m.rodando().unwrap().envio);
+    assert_eq!(ve(&m), "negro");
+    assert!(aviso(&m).contains("Roto") && m.aviso().unwrap().problema && m.vivo().is_none());
+}
+
+#[test]
+fn la_musica_no_toca_la_pantalla() {
+    let mut m = mesa();
+    mandar(&mut m, "jn1415");
+    let texto = ve(&m);
+    m.hacer(Accion::MusicaDeHimno { numero: 331 });
+    assert_eq!((ve(&m), m.musica.as_ref().unwrap().medio.titulo.as_str()), (texto.clone(), "331. Firmes inventados"));
+    // Un himno del que solo está el audio: suena.
+    mandar(&mut m, "h5");
+    assert_eq!((ve(&m), m.musica.as_ref().unwrap().medio.ruta.as_str()), (texto, "005.x"));
+    m.hacer(Accion::Apagar);
+    assert!(m.musica.as_ref().unwrap().corre, "el negro no corta la música");
+    m.termino(m.musica.as_ref().unwrap().envio);
+    assert!(m.musica.is_none());
+}
+
+#[test]
+fn la_cuenta_regresiva() {
+    let mut m = mesa();
+    m.poner_medianoche(-1000 * 60 * 60 * 9);
+    m.hacer(Accion::AgregarCuenta { seccion: 0, titulo: String::new(), minutos: Some(5), hora: None });
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.tic(m.ahora() + 60_000);
+    assert_eq!(m.rodando().unwrap().falta(m.ahora()), Some(240.0));
+    m.hacer(Accion::Pausa);
+    m.tic(m.ahora() + 60_000);
+    assert_eq!(m.rodando().unwrap().falta(m.ahora()), Some(240.0));
+    m.hacer(Accion::Pausa);
+    m.tic(m.ahora() + 40_000);
+    assert_eq!(m.rodando().unwrap().falta(m.ahora()), Some(200.0));
+    // La app se abrió a las 9:00: a las 9:30 faltan casi treinta minutos.
+    let id = m.programa.filas().next().unwrap().id;
+    let hora =
+        |h| Accion::Corregir { id, titulo: "Empezamos".into(), texto: String::new(), minutos: None, hora: Some(h) };
+    m.hacer(hora(9 * 60 + 30));
+    m.hacer(Accion::TocarFila { id });
+    enter(&mut m);
+    let falta = m.rodando().unwrap().falta(m.ahora()).unwrap();
+    assert!((1500.0..1800.0).contains(&falta), "{falta}");
+    m.hacer(hora(8 * 60));
+    m.hacer(Accion::TocarFila { id });
+    enter(&mut m);
+    assert_eq!(aviso(&m), t("cuenta.ya_paso"));
+    assert!(ve(&m).starts_with("Empezamos corre"), "lo que estaba sigue");
+}
+
+#[test]
+fn las_paginas_de_un_pdf() {
+    let mut m = mesa();
+    let pdf = Medio { clase: Clase::Pdf, titulo: "Anuncios".into(), ruta: "/a.pdf".into(), segundos: None };
+    m.agregar_medios(vec![pdf], None);
+    m.paginas("/a.pdf", 3);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    m.hacer(Accion::Empezar { paso: 1 });
+    enter(&mut m);
+    assert_eq!(ve(&m), "Anuncios quieto 1");
+    for _ in 0..5 {
+        m.hacer(Accion::Paso { paso: 1 });
+    }
+    assert_eq!(ve(&m), "Anuncios quieto 2");
+}
+
+#[test]
+fn sin_proyector_no_se_dice_en_vivo_y_f5_usa_esta_pantalla() {
+    let mut m = sin_proyector();
+    mandar(&mut m, "jn1415");
+    assert_eq!((ve(&m).as_str(), aviso(&m)), ("nada", t("mandar.sin_proyector")));
+    assert!(m.vivo().is_none() && m.listo().is_some(), "lo listo no se pierde");
+    m.hacer(Accion::Presentar);
+    assert_eq!(ve(&m), "negro");
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Juan 14:15"));
+    m.hacer(Accion::Escape);
+    assert_eq!(ve(&m), "nada", "Esc deja ver el panel");
+    m.hacer(Accion::Escape);
+    assert!(ve(&m).starts_with("Juan 14:15"));
+    m.hacer(Accion::Presentar);
+    assert_eq!(m.pregunta(), Some(Pregunta::Terminar));
+    m.hacer(Accion::Confirmar);
+    assert!(!m.estado().presentando());
+}
+
+#[test]
+fn sacar_el_cable_deja_en_negro_y_no_reaparece_solo() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Uno")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.pantallas(pantallas(1, false));
+    assert!(ve(&m) == "nada" && m.estado().proyector_desconectado() && !m.rodando().unwrap().corre);
+    m.pantallas(pantallas(2, false));
+    assert_eq!(ve(&m), "negro");
+    m.hacer(Accion::Volver);
+    assert_eq!(ve(&m), "Uno corre 0");
+}
+
+#[test]
+fn f5_cierra_la_proyeccion_y_no_se_abre_sola() {
+    let mut m = mesa();
+    mandar(&mut m, "jn316");
+    m.hacer(Accion::Presentar);
+    assert!(m.al_aire(), "preguntar no cambia lo que se ve");
+    m.hacer(Accion::Confirmar);
+    m.pantallas(pantallas(1, false));
+    m.pantallas(pantallas(2, false));
+    assert_eq!(ve(&m), "nada");
+    mandar(&mut m, "jn316");
+    assert_eq!(aviso(&m), t("mandar.cerrada"));
+    m.hacer(Accion::Presentar);
+    assert_eq!(ve(&m), "negro", "se abre en negro, no con lo de antes");
+}
+
+#[test]
+fn con_las_pantallas_duplicadas_se_pregunta() {
+    let mut m = sin_proyector();
+    m.pantallas(pantallas(1, true));
+    m.hacer(Accion::Presentar);
+    assert_eq!((m.pregunta(), ve(&m).as_str()), (Some(Pregunta::Duplicadas), "nada"));
+    m.pantallas(pantallas(2, false));
+    assert_eq!((m.pregunta(), ve(&m).as_str()), (None, "negro"), "Windows las extendió");
+}
+
+#[test]
+fn la_voz_prepara_y_nunca_manda() {
+    let mut m = mesa();
+    mandar(&mut m, "sal 23");
+    let texto = ve(&m);
+    m.oido("vamos a leer juan capitulo catorce versiculo quince");
+    assert_eq!((ve(&m), m.listo().unwrap().cosa.titulo().as_str()), (texto.clone(), "Juan 14:15"));
+    m.hacer(Accion::Enter);
+    assert_eq!((ve(&m), aviso(&m)), (texto, t("voz.recien_cambio")));
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Juan 14:15"));
+    // Lo que el operador preparó no se toca.
+    m.hacer(Accion::PrepararHimno { numero: 331 });
+    m.oido("genesis capitulo uno versiculo uno");
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "331. Firmes inventados");
+}
+
+#[test]
+fn corregir_una_cancion_la_sigue_en_el_programa() {
+    let mut m = mesa();
+    m.hacer(Accion::PrepararCancion { titulo: "Sublime prueba".into(), estrofa: 1 });
+    m.hacer(Accion::Agregar { seccion: None });
+    enter(&mut m);
+    let texto = ve(&m);
+    let guardar = |antes: &str, titulo: &str, letra: &str| Accion::GuardarCancion {
+        antes: Some(antes.into()),
+        titulo: titulo.into(),
+        autor: String::new(),
+        letra: letra.into(),
+        pie: true,
+    };
+    m.hacer(guardar("Sublime prueba", "Otro nombre", "Letra nueva"));
+    assert_eq!((titulos(&m), ve(&m)), (vec!["Otro nombre".to_owned()], texto.clone()));
+    m.hacer(guardar("Otro nombre", "Otro nombre", ""));
+    assert!(m.aviso().unwrap().problema);
+    m.hacer(Accion::BorrarCancion { titulo: "otro nombre".into() });
+    assert!(m.programa.is_empty());
+    m.hacer(Accion::Deshacer);
+    assert!(m.programa.is_empty(), "no vuelve sin letra");
+    assert_eq!(ve(&m), texto, "lo que está en vivo sigue");
+}
+
+#[test]
+fn con_un_formulario_abierto_enter_no_manda() {
+    let mut m = mesa();
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Formulario { cual: 1 });
+    enter(&mut m);
+    m.hacer(Accion::Mandar);
+    assert_eq!(ve(&m), "negro");
+}
+
+#[test]
+fn clic_y_shift_clic_eligen_un_rango() {
+    let mut m = mesa();
+    escribir(&mut m, "jn 14");
+    m.hacer(Accion::Clic { versiculo: 3, extender: false });
+    m.hacer(Accion::Clic { versiculo: 1, extender: true });
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "Juan 14:1-3");
+    m.hacer(Accion::Clic { versiculo: 5, extender: true });
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "Juan 14:3-5", "el ancla no se mueve");
+    m.hacer(Accion::Empezar { paso: 1 });
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "Juan 14:4-5");
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Juan 14:4"));
+}
+
+#[test]
+fn las_flechas_pasan_de_capitulo_y_la_pagina_las_sigue() {
+    let mut m = mesa();
+    mandar(&mut m, "jn 13:38");
+    for _ in 0..4 {
+        m.hacer(Accion::Paso { paso: 1 });
+        if ve(&m).starts_with("Juan 14:1") {
+            assert_eq!(m.pagina(), &Pagina::Capitulo(42, 14));
+            assert_eq!(m.mostrados().last().unwrap().cosa.titulo(), "Juan 14:1");
+            return;
+        }
+    }
+    panic!("no llegó: {}", ve(&m));
+}
+
+#[test]
+fn una_frase_se_marca_en_vivo() {
+    let mut m = mesa();
+    mandar(&mut m, "jn1415");
+    escribir(&mut m, "guardad mis");
+    m.hacer(Accion::MarcarFrase);
+    assert_eq!((m.estado().vivo().unwrap().resalte, m.consulta()), (Some((3, 4)), ""));
+    m.hacer(Accion::QuitarMarca);
+    assert_eq!(m.estado().vivo().unwrap().resalte, None);
+    escribir(&mut m, "zanahoria");
+    m.hacer(Accion::MarcarFrase);
+    assert_eq!((aviso(&m), m.consulta()), (t("resaltar.no_esta"), "zanahoria"));
+}
+
+#[test]
+fn cerrar_con_algo_puesto_pregunta() {
+    let mut m = mesa();
+    assert_eq!(m.hacer(Accion::Cerrar), [Pedido::Salir]);
+    mandar(&mut m, "jn316");
+    assert!(m.hacer(Accion::Cerrar).is_empty());
+    assert_eq!(m.pregunta(), Some(Pregunta::Cerrar));
+    m.hacer(Accion::Escape);
+    assert!(m.pregunta().is_none() && m.al_aire(), "Esc cierra la pregunta y nada más");
+}
+
+#[test]
+fn la_version_nueva_no_se_ofrece_con_algo_puesto() {
+    let mut m = mesa();
+    m.poner_novedad(Some("1.1.0".into()));
+    assert_eq!(m.novedad(), Some("1.1.0"));
+    mandar(&mut m, "jn316");
+    m.hacer(Accion::Apagar);
+    assert_eq!(m.novedad(), None);
+}
+
+#[test]
+fn un_aviso_se_va_solo_y_un_problema_se_queda() {
+    let mut m = mesa();
+    let pasan = |m: &mut Mesa, ms: u64| (0..ms / 500).for_each(|_| m.tic(m.ahora() + 500));
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert!(!aviso(&m).is_empty());
+    pasan(&mut m, 8_000);
+    assert!(!aviso(&m).is_empty(), "da tiempo a leerlo y a deshacer");
+    // Otro aviso empieza su propia cuenta.
+    escribir(&mut m, "sal231");
+    m.hacer(Accion::Agregar { seccion: None });
+    pasan(&mut m, 5_000);
+    assert!(aviso(&m).contains("Salmos 23:1"), "{}", aviso(&m));
+    pasan(&mut m, 6_000);
+    assert_eq!(aviso(&m), "");
+
+    escribir(&mut m, "zzzz");
+    enter(&mut m);
+    assert!(m.aviso().unwrap().problema);
+    pasan(&mut m, 60_000);
+    assert!(!aviso(&m).is_empty(), "un problema espera a que alguien lo vea");
+}
+
+fn de_lejos(m: &mut Mesa, q: &str) -> Result<(), String> {
+    let h = m.buscar_aparte(q)?.into_iter().next().ok_or("nada")?;
+    m.mandar_de_lejos(Listo { cosa: h.cosa, i: h.i, fila: h.fila })
+}
+
+/// El celular manda lo suyo y el operador no pierde lo que estaba haciendo.
+#[test]
+fn lo_del_celular_no_toca_lo_del_operador() {
+    let mut m = mesa();
+    escribir(&mut m, "sal 23:1");
+    let (listo, pagina) = (m.listo().cloned(), m.pagina().clone());
+    de_lejos(&mut m, "jn316").unwrap();
+    assert!(ve(&m).starts_with("Juan 3:16"), "{}", ve(&m));
+    assert_eq!((m.listo().cloned(), m.pagina().clone(), m.consulta()), (listo, pagina, "sal 23:1"));
+    assert_eq!(m.mostrados().len(), 1, "queda en lo mostrado");
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Salmos 23:1"), "su Enter manda lo suyo: {}", ve(&m));
+}
+
+#[test]
+fn buscar_desde_el_celular_no_cambia_nada() {
+    let mut m = mesa();
+    mandar(&mut m, "h331");
+    let antes = (ve(&m), m.listo().cloned(), m.pagina().clone(), m.consulta().to_owned());
+    assert!(m.buscar_aparte("h331").unwrap()[0].cosa.titulo().contains("331"));
+    assert_eq!(m.buscar_aparte("sublime").unwrap()[0].cosa, Cosa::Canto("Sublime prueba".into()));
+    assert!(m.buscar_aparte("no se turbe").unwrap().len() > 1);
+    assert!(m.buscar_aparte("juan 90").is_err());
+    assert_eq!(m.buscar_aparte("").unwrap(), []);
+    assert_eq!((ve(&m), m.listo().cloned(), m.pagina().clone(), m.consulta().to_owned()), antes);
+}
+
+#[test]
+fn lo_que_no_sale_desde_el_celular_dice_por_que() {
+    let mut m = mesa();
+    m.avisar("algo del operador");
+    let falta = Listo { cosa: Cosa::Himno { numero: 99, nombre: "No está".into() }, i: 0, fila: None };
+    assert!(m.mandar_de_lejos(falta).unwrap_err().contains("99"));
+    let portada = Listo { cosa: Cosa::Portada, i: 0, fila: None };
+    assert!(!m.mandar_de_lejos(portada).unwrap_err().is_empty());
+    assert_eq!(ve(&m), "negro");
+    assert_eq!(m.aviso().unwrap().texto, "algo del operador");
+    let mut m = sin_proyector();
+    assert!(!de_lejos(&mut m, "jn316").unwrap_err().is_empty());
+    assert_eq!(ve(&m), "nada");
+}
+
+/// Un audio desde el celular suena y la pantalla no cambia.
+#[test]
+fn la_musica_desde_el_celular_no_toca_la_pantalla() {
+    let mut m = mesa();
+    mandar(&mut m, "jn316");
+    let antes = ve(&m);
+    de_lejos(&mut m, "5").unwrap();
+    assert!(m.musica.is_some());
+    assert_eq!(ve(&m), antes);
+}
+
+// ---- Lo que encontró el primer revisor ----
+
+fn cartel(m: &mut Mesa, titulo: &str) {
+    m.hacer(Accion::AgregarAviso { seccion: 0, titulo: titulo.into(), texto: format!("Cartel {titulo}") });
+}
+
+#[test]
+fn despues_de_la_musica_sigue_lo_que_sigue() {
+    let mut m = mesa();
+    cartel(&mut m, "Uno");
+    let llamado = Medio { clase: Clase::Audio, titulo: "Llamado".into(), ruta: "/l.mp3".into(), segundos: Some(60) };
+    m.agregar_medios(vec![llamado], None);
+    cartel(&mut m, "Dos");
+    let mut listos = Vec::new();
+    for _ in 0..3 {
+        m.hacer(Accion::DelPrograma { paso: 1 });
+        listos.push(m.listo().unwrap().cosa.titulo());
+        enter(&mut m);
+    }
+    assert_eq!(listos, ["Uno", "Llamado", "Dos"]);
+}
+
+#[test]
+fn escribir_lo_que_seguia_avanza_el_programa() {
+    let mut m = mesa();
+    m.hacer(Accion::PegarCitas { texto: "Juan 3:16\nSalmos 23:1".into(), seccion: Some(0) });
+    mandar(&mut m, "jn316");
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "Salmos 23:1");
+}
+
+#[test]
+fn ctrl_abajo_y_enter_de_apuro_manda() {
+    let mut m = mesa();
+    cartel(&mut m, "Uno");
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    m.hacer(Accion::Enter);
+    assert_eq!(ve(&m), ": Cartel Uno");
+    // Tocar la fila con el mouse, también.
+    m.hacer(Accion::Apagar);
+    let id = m.programa.filas().next().unwrap().id;
+    m.hacer(Accion::TocarFila { id });
+    m.hacer(Accion::Enter);
+    assert_eq!(ve(&m), ": Cartel Uno");
+}
+
+#[test]
+fn lo_pegado_no_pierde_lecturas() {
+    let mut m = mesa();
+    let pegar = |m: &mut Mesa, texto: &str| {
+        m.hacer(Accion::VaciarPrograma);
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        titulos(m)
+    };
+    let texto = "Hoy usamos Juan 3:16, Salmo 23, 1 Corintios 13:4-7 y Romanos 8.28. También Apoc 3:20.";
+    let hay = pegar(&mut m, texto);
+    assert_eq!(hay, ["Juan 3:16", "Salmos 23", "1 Corintios 13:4-7", "Romanos 8:28", "Apocalipsis 3:20"]);
+    assert_eq!(pegar(&mut m, "Juan 3:16; 4:24"), ["Juan 3:16", "Juan 4:24"]);
+    // Lo que no se entiende se dice.
+    assert_eq!(pegar(&mut m, "Leer Juan 3:16-18, 20 juntos"), ["Juan 3:16-18"]);
+    assert!(aviso(&m).contains("Juan 3:16-18, 20"), "{}", aviso(&m));
+    assert!(m.se_puede_deshacer());
+}
+
+#[test]
+fn los_himnos_tambien_se_pegan() {
+    let mut m = mesa();
+    let texto = "Himno 331\nJuan 3:16\nFirmes inventados\nCerramos con el himno N° 5 y Salmo 23\nHimno 500";
+    m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+    assert_eq!(titulos(&m), ["331. Firmes inventados", "Juan 3:16", "331. Firmes inventados", "5", "Salmos 23"]);
+    assert!(aviso(&m).contains("500"), "{}", aviso(&m));
+}
+
+#[test]
+fn los_himnos_se_pegan_como_los_escribe_cada_uno() {
+    let como = [
+        "Himno inicial: 331",
+        "Himno inicial 331 \"Firmes inventados\"",
+        "Himno de apertura: Firmes inventados",
+        "Himno Firmes inventados",
+        "HA 331",
+        "H. 331",
+        "h 331",
+        "h331",
+        "- H331.",
+    ];
+    for texto in como {
+        let mut m = mesa();
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        assert_eq!(titulos(&m), ["331. Firmes inventados"], "{texto}");
+        assert!(!m.aviso().unwrap().problema, "{texto}: {}", aviso(&m));
+    }
+    // El que no se entiende se nombra: callarlo es perderlo.
+    let mut m = mesa();
+    m.hacer(Accion::PegarCitas { texto: "Himno final: Uno que no está\nJuan 3:16".into(), seccion: Some(0) });
+    assert_eq!(titulos(&m), ["Juan 3:16"]);
+    assert!(aviso(&m).contains("Himno final: Uno que no está"), "{}", aviso(&m));
+    // Nada de esto es un himno.
+    for texto in ["Himno, Salmos 23", "Himno y Salmos 23", "Él ha 40 años que vino. Salmos 23"] {
+        let mut m = mesa();
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        assert_eq!(titulos(&m), ["Salmos 23"], "{texto}");
+    }
+}
+
+#[test]
+fn versiculos_sueltos_separados_por_comas() {
+    let pegar = |texto: &str| {
+        let mut m = mesa();
+        m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+        assert!(!m.aviso().unwrap().problema, "{texto}: {}", aviso(&m));
+        titulos(&m)
+    };
+    assert_eq!(pegar("Romanos 8:28,31"), ["Romanos 8:28", "Romanos 8:31"]);
+    assert_eq!(pegar("Leer Ro 8:28,31-33 juntos"), ["Romanos 8:28", "Romanos 8:31-33"]);
+    assert_eq!(pegar("2 Timoteo 3:16 y 17"), ["2 Timoteo 3:16-17"]);
+}
+
+#[test]
+fn lo_que_estorbaba_deja_de_decirse_cuando_se_arregla() {
+    // Sin proyector, y después se enchufa.
+    let mut m = sin_proyector();
+    mandar(&mut m, "jn316");
+    assert!(m.aviso().unwrap().problema);
+    m.pantallas(pantallas(2, false));
+    assert_eq!(m.aviso(), None);
+    // Cerrada, y después se abre.
+    m.hacer(Accion::Presentar);
+    enter(&mut m);
+    assert!(m.aviso().unwrap().problema);
+    m.hacer(Accion::Presentar);
+    assert_eq!(m.aviso(), None);
+}
+
+#[test]
+fn ctrl_espacio_calla_la_musica_si_no_hay_un_video() {
+    let mut m = mesa();
+    m.hacer(Accion::MusicaDeHimno { numero: 331 });
+    let suena = |m: &Mesa| m.musica.as_ref().unwrap().corre;
+    m.hacer(Accion::Apagar);
+    m.hacer(Accion::Pausa);
+    assert!(!suena(&m));
+    m.hacer(Accion::Pausa);
+    assert!(suena(&m));
+    // Con un video, es del video.
+    m.agregar_medios(vec![video("Uno")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.hacer(Accion::Pausa);
+    assert_eq!((ve(&m).as_str(), suena(&m)), ("Uno quieto 0", false));
+}
+
+#[test]
+fn un_archivo_danado_se_dice_antes_de_mandarlo() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Uno"), video("Roto")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.no_abre("/Roto.mp4");
+    let roto = m.programa.filas().last().unwrap().id;
+    m.hacer(Accion::TocarFila { id: roto });
+    assert!(aviso(&m).contains("Roto") && m.aviso().unwrap().problema, "{}", aviso(&m));
+    assert_eq!(ve(&m), "Uno corre 0", "lo que se ve sigue");
+    // Si se arregló, no se dice más.
+    m.duracion(Clase::Video, "/Roto.mp4", 30.0);
+    m.hacer(Accion::TocarFila { id: roto });
+    assert_eq!(m.aviso(), None);
+}
+
+#[test]
+fn un_himno_que_no_esta_se_dice() {
+    let mut m = mesa();
+    for q in ["h500", "himno 500", "#500"] {
+        escribir(&mut m, q);
+        assert_eq!(m.problema(), Some(tf("himno.no_esta", &[&500]).as_str()), "{q}");
+        assert_eq!(m.buscar_aparte(q), Err(tf("himno.no_esta", &[&500])), "{q}");
+    }
+}
+
+#[test]
+fn los_problemas_de_un_anuncio_hablan_del_anuncio() {
+    let mut m = mesa();
+    for (titulo, texto) in [("a".repeat(200), "x"), ("A".into(), "Hola 🎉"), ("A".into(), "\n\n")] {
+        m.hacer(Accion::AgregarAviso { seccion: 0, titulo, texto: texto.into() });
+        let a = aviso(&m).to_lowercase();
+        assert!(m.aviso().unwrap().problema && !a.contains("canción") && !a.contains("autor"), "{a}");
+    }
+}
+
+#[test]
+fn un_video_calla_la_musica() {
+    let mut m = mesa();
+    m.hacer(Accion::MusicaDeHimno { numero: 331 });
+    m.agregar_medios(vec![video("Uno")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    assert!(!m.musica.as_ref().unwrap().corre, "dos sonidos a la vez no los pidió nadie");
+}
+
+#[test]
+fn un_archivo_que_ya_no_esta_no_se_manda() {
+    let mut m = mesa();
+    m.agregar_medios(vec![video("Uno"), video("Dos")], None);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    // Se saca la memoria USB con «Dos» listo.
+    assert!(m.poner_faltan(["/Dos.mp4".to_owned()].into()));
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Uno corre"), "lo que estaba sigue: {}", ve(&m));
+    assert!(aviso(&m).contains("Dos"), "{}", aviso(&m));
+    // Vuelve la memoria: se puede.
+    m.poner_faltan(Default::default());
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    assert!(ve(&m).starts_with("Dos corre"), "{}", ve(&m));
+}
+
+#[test]
+fn se_sabe_si_hay_algo_antes_y_despues() {
+    let mut m = mesa();
+    let hay = |m: &Mesa| (m.hay_mas(false), m.hay_mas(true));
+    mandar(&mut m, "gn 1:1");
+    assert_eq!(hay(&m), (false, true));
+    mandar(&mut m, "ap 22:21");
+    assert_eq!(hay(&m), (true, false));
+    mandar(&mut m, "sublime prueba");
+    enter(&mut m);
+    assert_eq!(hay(&m), (false, true));
+    m.hacer(Accion::Paso { paso: 1 });
+    assert_eq!(hay(&m), (true, false));
+    // Un anuncio de una sola estrofa que no entra en una pantalla.
+    let largo = "Un renglón para ocupar lugar\n".repeat(16);
+    m.hacer(Accion::AgregarAviso { seccion: 0, titulo: "Largo".into(), texto: largo });
+    assert_eq!(aviso(&m), tf("programa.agregado", &[&"Largo", &m.programa.secciones[0].nombre]));
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    assert_eq!(hay(&m), (false, true));
+    for _ in 0..20 {
+        m.hacer(Accion::Paso { paso: 1 });
+    }
+    assert_eq!(hay(&m), (true, false));
+    m.hacer(Accion::Apagar);
+    assert_eq!(hay(&m), (false, false));
+}
+
+#[test]
+fn el_mas_de_una_seccion_lleva_ahi_lo_que_se_busca() {
+    let mut m = mesa();
+    assert!(m.programa.secciones.len() > 1);
+    m.hacer(Accion::ComoAgregar { seccion: 0 });
+    assert!(aviso(&m).contains("Ctrl L") && aviso(&m).contains(&m.programa.secciones[0].nombre), "{}", aviso(&m));
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(m.programa.secciones[0].filas.len(), 1);
+    // Vale una vez.
+    m.hacer(Accion::VaciarPrograma);
+    escribir(&mut m, "h331");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(m.programa.secciones[0].filas.len(), 0);
+}

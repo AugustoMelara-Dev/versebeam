@@ -653,14 +653,17 @@ impl Estado {
     /// Pantalla donde tiene que estar la ventana de proyección, si tiene que estar.
     pub fn destino(&self) -> Option<&Pantalla> {
         let s = self.sesion.as_ref()?;
-        let p = &self.pantallas;
         if s.superpuesta {
             return s.superpuesta_visible.then(|| self.pantalla_panel()).flatten();
         }
-        if p.duplicadas {
-            return None;
-        }
-        let otras = || p.lista.iter().filter(|s| Some(s.id) != p.panel);
+        self.pantalla_de_la_iglesia()
+    }
+
+    /// El proyector, esté abierta la proyección o no: la pantalla elegida, u
+    /// otra que no sea la del panel.
+    pub fn pantalla_de_la_iglesia(&self) -> Option<&Pantalla> {
+        let p = &self.pantallas;
+        let otras = || p.lista.iter().filter(|s| Some(s.id) != p.panel && !p.duplicadas);
         otras().find(|s| Some(s.id) == self.elegida).or_else(|| otras().next())
     }
 
@@ -695,11 +698,7 @@ impl Estado {
     /// lo sería (la elegida, otra que no sea la del panel o, con una sola, la
     /// del panel, que la proyección tapa); sin pantallas, 1920×1080.
     pub fn resolucion(&self) -> (u32, u32) {
-        let p = self.destino().or_else(|| {
-            let p = &self.pantallas;
-            let otras = || p.lista.iter().filter(|s| Some(s.id) != p.panel && !p.duplicadas);
-            otras().find(|s| Some(s.id) == self.elegida).or_else(|| otras().next()).or_else(|| self.pantalla_panel())
-        });
+        let p = self.destino().or_else(|| self.pantalla_de_la_iglesia()).or_else(|| self.pantalla_panel());
         p.map_or((1920, 1080), |s| (s.ancho.max(1), s.alto.max(1)))
     }
 
@@ -728,15 +727,22 @@ impl Estado {
     /// Cómo se vería «Listo» en el proyector.
     pub fn vista_listo(&mut self) -> Option<Diapositiva> {
         if let Some((cancion, estrofa)) = self.canto_listo.clone() {
-            return self.maquetar_canto(&cancion, estrofa, self.apariencia).into_iter().next();
+            return self.vista_canto(&cancion, estrofa);
         }
-        let p = self.listo?;
+        self.vista_pasaje(self.listo?)
+    }
+
+    fn vista_canto(&mut self, c: &Cancion, estrofa: usize) -> Option<Diapositiva> {
+        self.maquetar_canto(c, estrofa, self.apariencia).into_iter().next()
+    }
+
+    fn vista_pasaje(&mut self, p: Pasaje) -> Option<Diapositiva> {
         let v = Vivo {
             pasaje: p,
             versiculo: p.desde,
             parte: 0,
             texto: self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned(),
-            biblia: self.biblia.nombre.clone(),
+            biblia: self.biblia.nombre_en(p.libro, p.capitulo, p.desde).to_owned(),
             apariencia: self.apariencia,
             segundo: self.en_la_segunda(p.libro, p.capitulo, p.desde),
             resalte: None,
@@ -1252,7 +1258,7 @@ impl Estado {
             return;
         };
         let Some(texto) = self.biblia.versiculo(p.libro, p.capitulo, p.desde) else { return };
-        let (texto, biblia) = (texto.to_owned(), self.biblia.nombre.clone());
+        let (texto, biblia) = (texto.to_owned(), self.biblia.nombre_en(p.libro, p.capitulo, p.desde).to_owned());
         let segundo = self.en_la_segunda(p.libro, p.capitulo, p.desde);
         let Some(s) = self.sesion.as_mut() else {
             self.aviso = Some(t("aviso.presionar_f5").into());
@@ -1306,6 +1312,26 @@ impl Estado {
         }
     }
 
+    /// En una Biblia parcial faltan versículos y capítulos: se salta al
+    /// próximo que hay, en este capítulo o en los que siguen.
+    fn versiculo_que_sigue(&self, v: &Vivo, adelante: bool) -> Option<(u16, u16)> {
+        let b = &self.biblia;
+        let (l, c) = (v.pasaje.libro, v.pasaje.capitulo);
+        let hay = |c: u16, n: u16| b.versiculo(l, c, n).is_some();
+        let largo = |c: u16| b.capitulo(l, c).map_or(0, |vs| vs.len() as u16);
+        if adelante {
+            (v.versiculo + 1..=largo(c)).find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
+                (c + 1..=b.capitulos(l)).find_map(|nc| (1..=largo(nc)).find(|&n| hay(nc, n)).map(|n| (nc, n)))
+            })
+        } else {
+            (1..v.versiculo)
+                .rev()
+                .find(|&n| hay(c, n))
+                .map(|n| (c, n))
+                .or_else(|| (1..c).rev().find_map(|pc| (1..=largo(pc)).rev().find(|&n| hay(pc, n)).map(|n| (pc, n))))
+        }
+    }
+
     fn mover(&mut self, adelante: bool) {
         if self.canto().is_some() {
             return self.mover_canto(adelante);
@@ -1325,26 +1351,12 @@ impl Estado {
         } else {
             let b = &self.biblia;
             let (l, c) = (v.pasaje.libro, v.pasaje.capitulo);
-            // En una Biblia parcial faltan versículos y capítulos: se salta
-            // al próximo que hay, en este capítulo o en los que siguen.
-            let hay = |c: u16, n: u16| b.versiculo(l, c, n).is_some();
-            let largo = |c: u16| b.capitulo(l, c).map_or(0, |vs| vs.len() as u16);
-            let capitulos = b.capitulos(l);
-            let destino = if adelante {
-                (v.versiculo + 1..=largo(c)).find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
-                    (c + 1..=capitulos).find_map(|nc| (1..=largo(nc)).find(|&n| hay(nc, n)).map(|n| (nc, n)))
-                })
-            } else {
-                (1..v.versiculo).rev().find(|&n| hay(c, n)).map(|n| (c, n)).or_else(|| {
-                    (1..c).rev().find_map(|pc| (1..=largo(pc)).rev().find(|&n| hay(pc, n)).map(|n| (pc, n)))
-                })
-            };
-            let Some((nc, nv)) = destino else { return };
+            let Some((nc, nv)) = self.versiculo_que_sigue(&v, adelante) else { return };
             let Some(texto) = b.versiculo(l, nc, nv) else { return };
             v.pasaje = if nc == c { v.pasaje } else { Pasaje::versiculo(l, nc, nv) };
             v.versiculo = nv;
             v.texto = texto.to_owned();
-            v.biblia = self.biblia.nombre.clone();
+            v.biblia = b.nombre_en(l, nc, nv).to_owned();
             v.segundo = self.en_la_segunda(l, nc, nv);
             v.apariencia = self.apariencia;
             v.resalte = None;
@@ -1679,6 +1691,7 @@ fn suave(t: f32) -> f32 {
 }
 
 mod cantos;
+mod directo;
 mod preparar;
 
 pub use cantos::Hallazgo;

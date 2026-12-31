@@ -18,7 +18,8 @@ ni desde la computadora de nadie.
 
 Versebeam no manda datos a ningún lado. Se conecta para dos cosas: al abrir, la consulta
 a las Releases de este repositorio para saber si hay una versión nueva (se apaga en
-Ajustes) y, si el usuario lo pide, la bajada del reconocedor de voz. Ver «Privacidad» en el README.
+Ajustes) y, si el usuario lo pide, la bajada del reconocedor de voz. El control desde el celular
+usa solo el wifi del salón y está apagado hasta que se lo enciende. Ver «Privacidad» en el README.
 
 ## Estado
 

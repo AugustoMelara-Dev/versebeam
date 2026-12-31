@@ -1,0 +1,34 @@
+[package]
+publish = false
+name = "versebeam-sistema"
+description = "Lo que Versebeam le pide al sistema operativo, sin interfaz: lo usan sus dos apps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+cpal = "0.18"
+dirs = "7.0"
+display-info = "0.5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "ico", "tiff"] }
+libloading = "0.8"
+resvg = "0.45"
+sha2 = "0.10"
+sys-locale = "0.3"
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+velopack = "1.2.161"
+versebeam-core = { path = "../versebeam-core" }
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Devices_Display", "Win32_UI_WindowsAndMessaging", "Win32_System_Console", "Win32_Globalization", "Win32_Security", "Win32_System_Threading", "Win32_System_Power"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow", "NSGraphics", "objc2-core-foundation"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "libc", "CGDirectDisplay", "CGDisplayConfiguration", "CGError", "objc2"] }
+
+[lints]
+workspace = true

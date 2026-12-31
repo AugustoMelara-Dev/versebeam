@@ -1,0 +1,121 @@
+//! El programa del culto en el disco: el de hoy, que se guarda solo, y los
+//! guardados con nombre para repetirlos otra semana.
+
+use crate::archivos::{carpeta_config, carpeta_lista, escribir, leer_lista};
+use crate::reloj;
+use std::path::{Path, PathBuf};
+use versebeam_core::Biblia;
+use versebeam_core::programa::Programa;
+use versebeam_core::textos::{t, tf};
+
+/// El programa de la última vez, y lo que haya que avisar. Sin uno, la lista
+/// de la versión anterior, que queda como está. Que haya un archivo y no se
+/// pueda leer es un error: no hay que pisarlo.
+pub fn leer(biblia: &Biblia) -> Result<(Programa, Option<String>), String> {
+    let Some(ruta) = carpeta_config().map(|d| d.join("programa.txt")) else { return Ok(Default::default()) };
+    match std::fs::read_to_string(&ruta) {
+        Ok(texto) => abrir_texto(&texto, &ruta),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Programa::de_lista(leer_lista(biblia)?), None)),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Lo que se entiende; de lo que no, queda una copia al lado.
+fn abrir_texto(texto: &str, ruta: &Path) -> Result<(Programa, Option<String>), String> {
+    let (p, malos) = Programa::de_texto(texto).ok_or(t("programa.no_es"))?;
+    if malos == 0 {
+        return Ok((p, None));
+    }
+    let copia = ruta.with_file_name("programa-con-errores.txt");
+    escribir(&[(copia.clone(), texto.as_bytes().to_vec())])?;
+    let aviso = match malos {
+        1 => tf("programa.renglon_roto", &[&copia.display()]),
+        n => tf("programa.renglones_rotos", &[&n, &copia.display()]),
+    };
+    Ok((p, Some(aviso)))
+}
+
+pub fn guardar(p: &Programa) -> Result<(), String> {
+    escribir(&[(carpeta_lista()?.join("programa.txt"), p.a_texto().into_bytes())])
+}
+
+fn carpeta() -> Result<PathBuf, String> {
+    let dir = carpeta_lista()?.join("programas");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// El nombre como archivo: sin lo que Windows no acepta.
+fn archivo(nombre: &str) -> Option<String> {
+    let limpio: String =
+        nombre.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).take(80).collect();
+    let limpio = limpio.split_whitespace().collect::<Vec<_>>().join(" ");
+    let limpio = limpio.trim_matches(['.', ' ']);
+    let base = limpio.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    // «con», «nul», «com1»… son de Windows, con cualquier extensión.
+    let reservado = matches!(&*base, "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT")));
+    (!limpio.is_empty()).then(|| if reservado { format!("_{limpio}") } else { limpio.to_owned() })
+}
+
+/// Guarda el programa con un nombre. Devuelve con cuál quedó.
+pub fn guardar_como(p: &Programa, nombre: &str) -> Result<String, String> {
+    let nombre = archivo(nombre).ok_or(t("programa.sin_nombre"))?;
+    escribir(&[(carpeta()?.join(format!("{nombre}.txt")), p.a_texto().into_bytes())])?;
+    Ok(nombre)
+}
+
+/// Los guardados, el más nuevo primero: nombre y fecha en que se guardó.
+pub fn guardados() -> Vec<(String, String)> {
+    let Ok(dir) = carpeta() else { return Vec::new() };
+    let mut hay: Vec<(std::time::SystemTime, String, String)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|f| {
+            let r = f.path();
+            let nombre =
+                r.extension().is_some_and(|x| x == "txt").then(|| r.file_stem()?.to_str().map(str::to_owned))??;
+            let cuando = f.metadata().and_then(|m| m.modified()).ok()?;
+            Some((cuando, nombre, reloj::fecha_de(&r)?))
+        })
+        .collect();
+    hay.sort_by(|a, b| b.cmp(a));
+    hay.into_iter().map(|(_, n, f)| (n, f)).collect()
+}
+
+pub fn abrir(nombre: &str) -> Result<(Programa, Option<String>), String> {
+    let ruta = ruta_de(nombre)?;
+    abrir_texto(&std::fs::read_to_string(&ruta).map_err(|_| t("error.leer"))?, &ruta)
+}
+
+pub fn borrar(nombre: &str) -> Result<(), String> {
+    std::fs::remove_file(ruta_de(nombre)?).map_err(|e| e.to_string())
+}
+
+/// Solo adentro de la carpeta de programas.
+fn ruta_de(nombre: &str) -> Result<PathBuf, String> {
+    let limpio = archivo(nombre).filter(|n| n == nombre).ok_or(t("error.leer"))?;
+    Ok(carpeta()?.join(format!("{limpio}.txt")))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_nombre_sirve_de_archivo() {
+        for (nombre, queda) in [
+            ("Sábado 2 de enero", Some("Sábado 2 de enero")),
+            ("Culto 9:00 / mañana", Some("Culto 9 00 mañana")),
+            ("../../fuera", Some("fuera")),
+            ("nul", Some("_nul")),
+            ("Com1.x", Some("_Com1.x")),
+            (" . ", None),
+            ("", None),
+        ] {
+            assert_eq!(archivo(nombre).as_deref(), queda, "{nombre}");
+        }
+        assert!(ruta_de("../secreto").is_err());
+    }
+}

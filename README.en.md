@@ -6,8 +6,8 @@
 </h1>
 
 <p align="center">
-  <strong>Bible verses on the church projector, without a mouse and without surprises.</strong><br>
-  Type <code>ex208</code>, press Enter, and Exodus 20:8 fills the screen.
+  <strong>The whole service on the church projector, without surprises.</strong><br>
+  Verses, hymns, videos and the service program. Type <code>ex208</code>, press Enter, and Exodus 20:8 fills the screen.
 </p>
 
 <p align="center">
@@ -15,11 +15,14 @@
   <a href="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AugustoMelara-Dev/versebeam/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4">
+  <img alt="macOS 11 or later" src="https://img.shields.io/badge/macOS-11%2B-555555">
   <a href="https://github.com/AugustoMelara-Dev/versebeam/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/AugustoMelara-Dev/versebeam/total"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe"><strong>Download for Windows</strong></a>
+  ·
+  <a href="https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg"><strong>Download for Mac</strong></a>
   ·
   <a href="https://augustomelara-dev.github.io/versebeam/">Website</a>
   ·
@@ -30,23 +33,24 @@
   <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
-The interface follows the Windows language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909 (public domain), are in Spanish.
+The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909, are in Spanish; a complete one in today's Spanish is also included. Both are public domain.
 
 ## Why Versebeam
 
-- **Fast.** Type the reference however it comes out (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) and Enter sends it. No menus, no slides to prepare.
-- **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything. On every change, 100,000 random sequences and a test that walks every state of a service check it.
+- **Fast.** Type the reference however it comes out (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) and Enter sends it. Hymns too: `h331`.
+- **The whole service in one place.** A program in sections, with hymns, videos, PDFs and a countdown. Build it once and next week change only what changed.
+- **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything, and a video makes no sound until you send it. On every change, 100,000 random sequences and a test that walks every state of a service check it.
 - **Readable from the back row.** Large type with a contrast of 7:1 or more on all 31,102 verses, over a Gustave Doré engraving, a dark background, a light one or your own.
-- **Made for the service.** Works offline, with the projector's presenter remote, on one or two screens. If the cable comes loose, it comes back on black.
+- **Made for the service.** Works offline, with the projector's presenter remote, with a phone, and on one, two or three screens. If the cable comes loose, it comes back on black.
 - **Free and open.** No accounts, no ads, no telemetry. MIT licensed.
 
 ## Screenshots
 
-| The operator panel | Searching while presenting |
+| The service program | A hymn, live |
 |---|---|
-| ![The panel: Exodus 20 on the left; on the right, what the church sees, with a highlighted phrase, and the service list](docs/panel.png) | ![Searching "no se turbe vuestro corazon": the panel offers John 14:1 and other verses, without touching the projector](docs/capturas/buscar.png) |
-| **A song, live** | **What the church sees** |
-| ![The hymn "Firmes y adelante": the stanzas on the left; on the right, the live one and the chorus ready to send](docs/capturas/canciones.png) | ![The first stanza of "Firmes y adelante" in large type, with title and author below](docs/capturas/estrofa.png) |
+| ![The panel: the program in sections on the left, a hymn ready in the middle and Revelation 14:12 live on the right](docs/capturas/app/vivo.webp) | ![A hymn: the stanzas in the middle, with the chorus live, and what the church sees on the right](docs/capturas/app/himno.webp) |
+| **Searching while presenting** | **A video, live** |
+| ![Searching "no se turbe vuestro corazon": the panel offers John 14:1 and other verses, without touching the projector](docs/capturas/app/buscar.webp) | ![A live video: the panel shows in large type how long is left](docs/capturas/app/video.webp) |
 | **Engraving background** | **Dark background** |
 | ![Revelation 21:4 over the engraving of the New Jerusalem](docs/capturas/grabado.jpg) | ![Revelation 14:12 on a dark background](docs/capturas/fondo-oscuro.png) |
 | **Light background** | **Your color or photo** |
@@ -54,7 +58,7 @@ The interface follows the Windows language: Spanish, or English for any other (`
 
 ## Download and install
 
-Windows 10 or 11.
+Windows 10 or 11, or macOS 11 or later (one file for Apple silicon and Intel). On a Mac, open **[Versebeam-mac.dmg](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg)**, drag Versebeam to Applications and open it; the first time, allow it in **System Settings → Privacy & Security → Open Anyway** ([Apple explains why](https://support.apple.com/guide/mac-help/mh40616/mac)). <kbd>Ctrl</kbd> is <kbd>⌘</kbd> there.
 
 1. Download **[Versebeam-win-Setup.exe](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-win-Setup.exe)**. The link always points to the latest version.
 2. Run it. It installs for your user, without administrator rights, and adds a Start menu shortcut.
@@ -70,35 +74,36 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | Key | What it does |
 |---|---|
 | <kbd>F1</kbd> | Show every key |
-| <kbd>F5</kbd> | Start or stop presenting |
-| Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7` |
-| <kbd>Enter</kbd> | Send what comes next to the projector |
-| <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse or stanza |
-| <kbd>Esc</kbd> | Clears what you typed; if you typed nothing, black screen, and Esc again brings it back |
-| <kbd>F8</kbd> | Always black, even with text in the search box or Settings open |
+| Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h331`, words from the text |
+| <kbd>Enter</kbd> | Send what is ready to the projector. With a list of matches, first gets the chosen one ready |
+| <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse or stanza; with something typed, choose among the matches |
+| <kbd>Esc</kbd> | Clears what you typed; if you typed nothing, black screen |
+| <kbd>F8</kbd> | Always black. <kbd>Shift</kbd> <kbd>F8</kbd> brings back what was there |
 | <kbd>B</kbd> or <kbd>.</kbd> (the remote's black-screen button) | Black screen and back, with the projection in front |
-| <kbd>F7</kbd> | From the Bible to the songs, and back |
-| <kbd>F6</kbd> | Title screen: church name, city and logo |
+| <kbd>Ctrl</kbd> <kbd>Space</kbd> | Pause or resume the video |
+| <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Gets the next or previous item of the program ready |
+| <kbd>Shift</kbd> <kbd>↓</kbd> / <kbd>Shift</kbd> <kbd>↑</kbd> | Start at another verse or stanza |
+| <kbd>Ctrl</kbd> <kbd>L</kbd> | Adds what is ready to the program |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Undoes the last change to the program |
+| <kbd>Ctrl</kbd> <kbd>H</kbd> | Gets what was shown before ready |
+| <kbd>F7</kbd> | Hymns and songs |
+| <kbd>F6</kbd> | Gets the title screen ready: church name, city and logo |
+| <kbd>F5</kbd> | Open or close the projection |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Smaller or larger text |
-| <kbd>Ctrl</kbd> <kbd>T</kbd> | Background: engraving, dark, light or your own |
-| <kbd>Tab</kbd> | When searching by words, moves to the next match; Enter gets it ready |
-| <kbd>Ctrl</kbd> <kbd>L</kbd> | Adds what is ready to the service list |
-| <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Gets the next or previous item on the list ready |
-| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Gets what was shown before ready |
-| <kbd>Ctrl</kbd> <kbd>M</kbd> | Highlights the words you typed on the projector; again, removes it |
-| <kbd>Ctrl</kbd> <kbd>D</kbd> | One or two versions at once, from the next verse on |
-| <kbd>Ctrl</kbd> <kbd>B</kbd> | Swaps the first and second version |
+| <kbd>Ctrl</kbd> <kbd>T</kbd> | Background of the next item: engraving, dark, light or your own |
+| <kbd>Ctrl</kbd> <kbd>M</kbd> | Highlights the words you typed on the projector |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> / <kbd>Ctrl</kbd> <kbd>B</kbd> | One or two versions at once / swap them |
 
-The projector only changes with Enter, ↓ ↑, Esc, F5, F6, F8, Ctrl − / Ctrl +, Ctrl T, Ctrl M (or a click on the live monitor, to highlight) and the remote's black-screen button. Typing (including «b» or «.» in the search box), searching, clicking the page, loading another Bible or plugging in the projector never shows anything new.
+## What it does
 
-## Songs and announcements
-
-F7 (or **Songs**) opens your church's songs. **New** asks for the title and the lyrics: a blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several text files at once, one per song. They are found in the same search box as the verses, by title or by a piece of the lyrics, and ↓ ↑ move between stanzas. Announcements work the same way. The app ships no lyrics: use the ones you have the right to project.
-
-## Preparing the service
-
-- **Search by words.** If you don't remember the reference, type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
-- **Service list.** Copy the outline or the references and press **Paste references**: the app picks them out of the text and keeps them in order. A line with the title of one of your songs adds it too.
+- **Program.** In sections, on the left. The **+** of each one adds verses, hymns, videos, images, PDFs, announcements or a countdown, and it understands a pasted list of references. It saves itself, and with a name you can open it again another week.
+- **Hymnal.** Pick the folder where your church keeps its lyrics (`001 Title.txt`) and audio (`001.mp3`), and `h1` finds the hymn. The app ships no lyrics or audio: use what you have the right to project.
+- **Videos, music, images and PDFs.** From your computer. A video waits, silent, until you send it, and the screen goes black when it ends. No downloads and no YouTube: its terms do not allow public screenings.
+- **This week's material.** What you downloaded these days is suggested. Nothing enters the program until you choose it.
+- **Stage display.** A third screen or a tablet for whoever is speaking: the time, how long they have left, what is next and your messages.
+- **Phone.** Turn it on from the menu, scan the code and type the PIN. Sending something new takes a long press. If the Wi-Fi drops, the projector does not change. It is off every time the app opens.
+- **Songs and announcements.** F7. A blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several text files at once.
+- **Search by words.** Type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
 - **Two versions.** Open a second Bible file and each verse shows in both, side by side.
 - **Highlight.** Click a word on the live monitor, or drag to another, and it is marked in yellow on the projector.
 
@@ -112,18 +117,18 @@ Almost any logo works: PNG, JPG, SVG, WebP, GIF, BMP, ICO or TIFF. The app strai
 
 ## Next to other programs
 
-[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) (in Spanish) puts Versebeam beside FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter and VideoPsalm, with a source for every fact. In short: Versebeam comes with a Spanish Bible and understands `jn316`; the others have video backgrounds, and several can be controlled from a phone; Versebeam does neither.
+[`comparacion/RESULTADOS.md`](comparacion/RESULTADOS.md) (in Spanish) puts Versebeam beside FreeShow, OpenLP, Quelea, EasyWorship, ProPresenter and VideoPsalm, with a source for every fact. In short: Versebeam comes with a Spanish Bible and understands `jn316`; the others can play video behind the lyrics, and Versebeam cannot.
 
 ## Updates and privacy
 
-When the app opens, and only if it is not presenting, it asks this repository's [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) whether there is a newer version. If there is, the panel says so in one line and one click installs it. It never shows on the projector, and it can be turned off in Settings. The only other network request is the speech recognizer, once, if you ask for it. The microphone stays off until you press «Listen», and audio is never stored or sent. No telemetry.
+When the app opens, and only if it is not presenting, it asks this repository's [Releases](https://github.com/AugustoMelara-Dev/versebeam/releases) whether there is a newer version. If there is, the panel says so in one line and one click installs it. It never shows on the projector, and it can be turned off in Settings. The only other internet request is the speech recognizer, once, if you ask for it. The phone remote does not use the internet: it works on the building's Wi-Fi, with a PIN, only while it is turned on. The microphone stays off until you press «Listen», and audio is never stored or sent. No telemetry.
 
 ## Build and contribute
 
 ```
 git clone https://github.com/AugustoMelara-Dev/versebeam
-cd versebeam
-cargo build --release --locked -p versebeam
+cd versebeam/interfaz && pnpm install && pnpm build && cd ..
+cargo build --release --locked -p versebeam-app
 cargo xtask check
 ```
 

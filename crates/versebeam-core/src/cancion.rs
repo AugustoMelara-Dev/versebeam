@@ -54,7 +54,7 @@ pub fn clave(titulo: &str) -> String {
 
 /// Los espacios raros pasan a espacio, los finales de renglón a `\n` y lo que
 /// no ocupa lugar (la marca del comienzo de un archivo, un corte invisible) se va.
-fn limpiar(texto: &str) -> String {
+pub(crate) fn limpiar(texto: &str) -> String {
     texto
         .replace("\r\n", "\n")
         .chars()
@@ -640,6 +640,18 @@ enum Donde {
     Letra(usize),
 }
 
+/// Por qué no se puede armar. Cada formulario lo dice con sus palabras.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Falla {
+    Titulo,
+    TituloLargo,
+    Letra,
+    LetraLarga,
+    /// Las fuentes no lo tienen.
+    Signo(char),
+    Marcas,
+}
+
 impl Cancion {
     /// En qué orden salen las estrofas: «uno… · Coro (Canta…) · dos…». El
     /// formulario lo muestra: así se ve si un rótulo repitió otra cosa.
@@ -662,6 +674,17 @@ impl Cancion {
 
     /// Revisa y arma. El error dice qué cambiar.
     pub fn new(titulo: &str, autor: &str, letra: &str, pie: bool) -> Result<Self, String> {
+        Self::revisar(titulo, autor, letra, pie).map_err(|f| match f {
+            Falla::Titulo => t("cancion.falta_titulo").into(),
+            Falla::TituloLargo => tf("cancion.titulo_largo", &[&MAX_TITULO]),
+            Falla::Letra => t("cancion.falta_letra").into(),
+            Falla::LetraLarga => tf("cancion.letra_larga", &[&MAX_LETRA]),
+            Falla::Signo(c) => tf("cancion.letra_rara", &[&c.to_string()]),
+            Falla::Marcas => t("cancion.marcas").into(),
+        })
+    }
+
+    pub(crate) fn revisar(titulo: &str, autor: &str, letra: &str, pie: bool) -> Result<Self, Falla> {
         let (titulo, autor) = (un_renglon(titulo), un_renglon(autor));
         let letra = limpiar(letra)
             .lines()
@@ -671,33 +694,65 @@ impl Cancion {
             .trim_matches('\n')
             .to_owned();
         if titulo.is_empty() {
-            return Err(t("cancion.falta_titulo").into());
+            return Err(Falla::Titulo);
         }
         if letras(&titulo) > MAX_TITULO || letras(&autor) > MAX_TITULO {
-            return Err(tf("cancion.titulo_largo", &[&MAX_TITULO]));
+            return Err(Falla::TituloLargo);
         }
         if letra.chars().count() > MAX_LETRA {
-            return Err(tf("cancion.letra_larga", &[&MAX_LETRA]));
+            return Err(Falla::LetraLarga);
         }
         for x in [&titulo, &autor, &letra] {
             if let Some(c) = x.chars().find(|&c| c != '\n' && !se_puede_dibujar(c)) {
-                return Err(tf("cancion.letra_rara", &[&c.to_string()]));
+                return Err(Falla::Signo(c));
             }
             if marcas_apiladas(x) {
-                return Err(t("cancion.marcas").into());
+                return Err(Falla::Marcas);
             }
         }
         let se_ve = |x: &str| x.chars().any(|c| !c.is_whitespace() && !es_marca(c));
         if !se_ve(&titulo) {
-            return Err(t("cancion.falta_titulo").into());
+            return Err(Falla::Titulo);
         }
         let (estrofas, sueltos) = partir(&letra);
         if !estrofas.iter().flat_map(|e| &e.renglones).any(|r| se_ve(r)) {
-            return Err(t("cancion.falta_letra").into());
+            return Err(Falla::Letra);
         }
         let clave = clave(&titulo);
         let buscable = estrofas.iter().map(|e| format!(" {}", palabras(&e.renglones.join(" ")).join(" "))).collect();
         Ok(Self { titulo, autor, letra, pie, estrofas, sueltos, clave, buscable })
+    }
+
+    /// Los himnarios escriben el coro una vez y se canta después de cada
+    /// estrofa: acá se lo repite. Si la letra ya dice dónde va, o trae partes
+    /// con otro nombre, queda como está.
+    pub(crate) fn con_el_coro(self) -> Self {
+        let coro = |e: &Estrofa| COROS.contains(&llamada(&e.rotulo).nombre.as_str());
+        let estrofa = |e: &Estrofa| {
+            e.rotulo.is_empty()
+                || es_numero(&e.rotulo)
+                || palabras(&e.rotulo).first().is_some_and(|p| nombra_a_cualquiera(p))
+        };
+        let Some(k) = self.estrofas.iter().position(coro) else { return self };
+        let resto = self.estrofas.get(k + 1..).unwrap_or_default();
+        if resto.is_empty() || !self.estrofas.iter().enumerate().all(|(i, e)| i == k || estrofa(e)) {
+            return self;
+        }
+        let (mut letra, mut espero) = (Vec::new(), Vec::new());
+        for (i, e) in self.estrofas.iter().enumerate() {
+            let rotulo = if e.rotulo.is_empty() { String::new() } else { format!("[{}]\n", e.rotulo) };
+            letra.push(rotulo + &e.renglones.join("\n"));
+            espero.push(&e.renglones);
+            // Un «Amén» suelto cierra el himno.
+            if i > k && !(i + 1 == self.estrofas.len() && palabras(&e.renglones.join(" ")) == ["amen"]) {
+                letra.push("[Coro]".into());
+                espero.push(&self.estrofas[k].renglones);
+            }
+        }
+        match Self::new(&self.titulo, &self.autor, &letra.join("\n\n"), self.pie) {
+            Ok(c) if c.estrofas.iter().map(|e| &e.renglones).eq(espero) => c,
+            _ => self,
+        }
     }
 
     /// La canción de un archivo de texto suelto: el nombre del archivo es el
@@ -953,15 +1008,26 @@ pub fn texto_de_archivo(bytes: &[u8]) -> String {
     }
 }
 
+const ALTOS_1252: [char; 32] = [
+    '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘', '’', '“', '”', '•', '–',
+    '—', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
+];
+
 fn de_1252(b: u8) -> char {
-    const ALTOS: [char; 32] = [
-        '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘', '’', '“', '”', '•',
-        '–', '—', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
-    ];
     match b {
-        0x80..=0x9F => ALTOS[usize::from(b - 0x80)],
+        0x80..=0x9F => ALTOS_1252[usize::from(b - 0x80)],
         b => char::from(b),
     }
+}
+
+/// El camino de vuelta. `None`: esa letra no está en ese alfabeto.
+pub(crate) fn a_1252(c: char) -> Option<u8> {
+    if c != ' '
+        && let Some(i) = ALTOS_1252.iter().position(|x| *x == c)
+    {
+        return u8::try_from(0x80 + i).ok();
+    }
+    u8::try_from(u32::from(c)).ok()
 }
 
 /// Una cosa de la lista del culto: un pasaje o una canción (por su título: la
@@ -973,7 +1039,7 @@ pub enum Item {
 }
 
 /// Cómo empieza el renglón de una canción en la lista guardada.
-const CANTO: &str = "canción: ";
+pub(crate) const CANTO: &str = "canción: ";
 
 impl Item {
     pub fn titulo(&self) -> String {
