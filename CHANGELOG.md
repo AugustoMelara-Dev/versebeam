@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
-## [1.0.0] - sin publicar
+## [1.0.0] - 2026-12-31
 
 El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva las canciones, la lista, la portada y los ajustes. La guía de una página para el sábado está en [`docs/guia.md`](docs/guia.md).
 
