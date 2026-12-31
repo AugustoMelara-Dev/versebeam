@@ -37,7 +37,7 @@ iconutil -c icns "$iconos" -o "$app/Contents/Resources/versebeam.icns"
 # primera vez, pero el programa se puede abrir. Sin ninguna, diría que está dañado.
 vpk pack --packId Versebeam --packTitle Versebeam --packAuthors Versebeam \
   --packVersion "$version" --packDir "$app" --mainExe versebeam \
-  --signAppIdentity "${FIRMA_DE_APPLE:--}" --signEntitlements empaque/permisos.plist \
+  --signAppIdentity "${FIRMA_DE_APPLE:--}" --signEntitlements empaque/versebeam.entitlements \
   --noInst --outputDir publicar
 
 # El .dmg lleva la app como la dejó vpk, con lo que necesita para actualizarse.
