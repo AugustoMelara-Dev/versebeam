@@ -42,9 +42,9 @@ function Opcion({ icono: I, tecla, children, className, ...props }: { icono?: Lu
 }
 
 /** Una de varias: la elegida lleva un punto celeste. */
-function Eleccion({ si, muestra, children, ...props }: { si: boolean; muestra?: ReactNode } & ComponentProps<typeof M.CheckboxItem>) {
+function Eleccion({ si, muestra, children, className, ...props }: { si: boolean; muestra?: ReactNode } & ComponentProps<typeof M.CheckboxItem>) {
   return (
-    <M.CheckboxItem checked={si} className={FILA} {...props}>
+    <M.CheckboxItem checked={si} className={cn(FILA, className)} {...props}>
       {muestra}
       <span className="flex-1 truncate">{children}</span>
       <i className={cn("size-2 rounded-full", si && "bg-celeste")} />

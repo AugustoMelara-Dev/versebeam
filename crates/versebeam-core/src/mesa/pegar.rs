@@ -27,7 +27,7 @@ impl Mesa {
 
     fn leer_pegado(&self, texto: &str) -> (Vec<Cosa>, Vec<String>) {
         let titulos: HashMap<String, u16> =
-            self.himnario.himnos().iter().map(|h| (cancion::clave(&h.nombre), h.numero)).collect();
+            self.himnario.todos().iter().map(|h| (cancion::clave(&h.nombre), h.numero)).collect();
         let (mut hay, mut dudas) = (Vec::<Cosa>::new(), Vec::new());
         for r in cancion::limpiar(texto).split(['\n', '\t']) {
             let r = r.trim().trim_start_matches(['-', '*', '•', '–']).trim();

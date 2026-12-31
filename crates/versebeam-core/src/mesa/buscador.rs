@@ -21,7 +21,8 @@ fn numero_de_himno(consulta: &str) -> Option<(u16, bool)> {
     let q = consulta.trim().to_lowercase();
     let dicho = ["himno", "hymn", "h", "#"].iter().find_map(|p| q.strip_prefix(p));
     let n = dicho.unwrap_or(&q).trim_start_matches(['.', ' ']);
-    Some((n.parse().ok()?, dicho.is_some()))
+    let n = n.parse().ok()?;
+    Some((n, dicho.is_some()))
 }
 
 impl Mesa {

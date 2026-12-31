@@ -33,7 +33,7 @@
   <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
-The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909, are in Spanish; a complete one in today's Spanish is also included. Both are public domain.
+The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names are in Spanish. Five complete Bibles are included: Reina-Valera 1909, Reina Valera Gómez, Biblia en Español Sencillo and Versión Biblia Libre in Spanish, and the King James Version in English.
 
 ## Why Versebeam
 
@@ -97,14 +97,15 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 ## What it does
 
 - **Program.** In sections, on the left. The **+** of each one adds verses, hymns, videos, images, PDFs, announcements or a countdown, and it understands a pasted list of references. It saves itself, and with a name you can open it again another week.
-- **Hymnal.** Pick the folder where your church keeps its lyrics (`001 Title.txt`) and audio (`001.mp3`), and `h1` finds the hymn. The app ships no lyrics or audio: use what you have the right to project.
+- **Right now.** No program needed: type `jn316` or `h61` and press Enter, or double-click a verse or a hymn.
+- **Hymnal.** 35 hymns of the Spanish Adventist hymnal that are in the public domain come inside, with their number, lyrics and instrumental music; the words advance with the music. For the rest, pick the folder where your church keeps its lyrics (`001 Title.txt` or `.pptx`), audio (`001.mp3`) and videos. Use what you have the right to project.
 - **Videos, music, images and PDFs.** From your computer. A video waits, silent, until you send it, and the screen goes black when it ends. No downloads and no YouTube: its terms do not allow public screenings.
 - **This week's material.** What you downloaded these days is suggested. Nothing enters the program until you choose it.
 - **Stage display.** A third screen or a tablet for whoever is speaking: the time, how long they have left, what is next and your messages.
 - **Phone.** Turn it on from the menu, scan the code and type the PIN. Sending something new takes a long press. If the Wi-Fi drops, the projector does not change. It is off every time the app opens.
 - **Songs and announcements.** F7. A blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several text files at once.
 - **Search by words.** Type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
-- **Two versions.** Open a second Bible file and each verse shows in both, side by side.
+- **Two versions.** Any two of the Bibles inside, or your own file, side by side.
 - **Highlight.** Click a word on the live monitor, or drag to another, and it is marked in yellow on the projector.
 
 ## Your logo, type and background
@@ -136,6 +137,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) (in Spanish) and the design decisions in 
 
 ## Credits
 
-Engravings by Gustave Doré (public domain, sources in [`laminas/CREDITOS.md`](laminas/CREDITOS.md)); Source Serif 4 and Source Sans 3 by Adobe (SIL OFL 1.1); Reina-Valera 1909 (public domain); [Lucide](https://lucide.dev) icons (ISC). Details in [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). Versebeam itself is [MIT](LICENSE) licensed.
+Engravings by Gustave Doré (public domain, sources in [`laminas/CREDITOS.md`](laminas/CREDITOS.md)); Source Serif 4 and Source Sans 3 by Adobe (SIL OFL 1.1); Reina-Valera 1909, Biblia en Español Sencillo and King James (public domain); Reina Valera Gómez, © Humberto Gómez Caballero, free distribution only; Versión Biblia Libre, © Jonathan Gallagher and Shelly Barrios de Avila (CC BY-SA 4.0); hymn music with FluidR3 GM by Frank Wen (MIT); [Lucide](https://lucide.dev) icons (ISC). Details in [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). Versebeam itself is [MIT](LICENSE) licensed.
 
 The examples are meant for Adventist churches, its main users; it works in any church. Versebeam is an independent project, not affiliated with any church or denomination.

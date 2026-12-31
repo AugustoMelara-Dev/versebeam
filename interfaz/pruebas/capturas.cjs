@@ -28,7 +28,7 @@ async function recorrer(mirar, tam = [1366, 768]) {
   await p.getByRole('dialog').getByRole('button', { name: /Himnario/ }).click();
   await c.elegira(m.himnario);
   await p.getByRole('dialog').getByRole('button', { name: /[Ee]legir/ }).first().click();
-  await p.getByText('3 letras y 3 audios', { exact: true }).waitFor();
+  await p.getByText('3 letras, 3 audios y 0 videos', { exact: true }).waitFor();
   await foto('ajustes-himnario');
   await tecla('Escape');
   await p.getByRole('dialog').waitFor({ state: 'hidden' });
@@ -57,8 +57,9 @@ async function recorrer(mirar, tam = [1366, 768]) {
   await escribir('no se turbe vuestro corazon');
   await foto('buscar');
   await tecla('Escape');
-  await tecla('F7'); await foto('canciones'); await tecla('F7');
-  await fila('Firmes en la ribera').click(); await espera(700); await tecla('Enter'); await tecla('ArrowDown');
+  await tecla('F7'); await foto('canciones');
+  await tecla('F3'); await foto('biblia'); await tecla('F4'); await foto('himnos'); await tecla('F7');
+  await escribir('h302'); await espera(150); await tecla('Enter'); await espera(700); await tecla('ArrowDown'); await tecla('ArrowDown');
   await foto('himno');
   await fila('Informativo').click(); await espera(800); await tecla('Enter'); await espera(1800);
   await foto('video');

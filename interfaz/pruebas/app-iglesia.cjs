@@ -1,5 +1,5 @@
-// Lo que pide una iglesia adventista: citar otra versión y anunciar la puesta
-// de sol. Los versículos son inventados: los de verdad tienen dueño.
+// Lo que pide una iglesia: citar otra versión y elegir con qué Biblia se lee.
+// Los versículos pegados son inventados: los de verdad tienen dueño.
 const fs = require('node:fs');
 const path = require('node:path');
 const { abrir, cuenta } = require('./casa.cjs');
@@ -55,30 +55,13 @@ module.exports = async () => {
   await ok('se quita', async () => (await dialogo.locator('li').count()) === 2 && !/remos/.test(archivo()));
   await tecla('Escape');
 
-  // La puesta de sol.
-  const sol = async () => { await p.getByRole('button', { name: /^Agregar a / }).first().click(); await p.getByRole('menuitem', { name: 'Puesta de sol' }).click(); };
-  await sol();
-  const agregar = dialogo.getByRole('button', { name: 'Agregar', exact: true });
-  await dialogo.getByLabel('Ciudad').fill('Un lugar que no existe'); await espera(150);
-  ok('sin lugar no se agrega', await agregar.isDisabled());
-  await dialogo.getByLabel('Ciudad').fill('tegucigalpa');
-  await ok('dice las dos horas', async () => /Viernes \d+ de .+: \d+:\d\d\s+Sábado \d+ de .+: \d+:\d\d/.test(await dialogo.innerText()), () => dialogo.innerText());
-  await agregar.click();
-  await ok('queda en el programa', async () => (await p.locator('[data-titulo="Puesta de sol"]').count()) === 1);
-  ok('y nada salió', await llega(/Juan 14:3/), await ve());
-  await p.locator('[data-titulo="Puesta de sol"]').dblclick(); await espera(650); await tecla('Enter');
-  ok('la iglesia ve de qué es la hora', await llega(/Puesta de sol Viernes .+ Sábado/), await ve());
-  await sol();
-  await ok('recuerda la ciudad', async () => /Tegucigalpa/.test(await dialogo.getByLabel('Ciudad').inputValue()));
-  await tecla('Escape');
-
   // La Biblia en español de hoy, sin pegar nada.
   await escribir('ap 14:12'); await espera(80); await tecla('Enter');
   ok('con la de siempre', await llega(/Aquí está la paciencia.*1909/), await ve());
   const conLaDeSiempre = await ve();
-  const version = async (cual) => { await p.getByRole('button', { name: /^Fondo: / }).click(); await p.getByRole('menuitemcheckbox', { name: cual, exact: true }).click(); };
+  const version = async (cual) => { await p.getByRole('button', { name: /^Versión: / }).click(); await p.getByRole('menuitemcheckbox', { name: cual, exact: true }).click(); };
   await version('Biblia en Español Sencillo');
-  await ok('avisa cuál quedó', async () => /Ahora la primera versión es Biblia en Español Sencillo/.test(await p.locator('body').innerText()));
+  await ok('avisa cuál quedó', async () => /Ahora se lee con la Biblia en Español Sencillo/.test(await p.locator('body').innerText()));
   ok('elegirla no cambia lo que se ve', (await ve()) === conLaDeSiempre, await ve());
   await escribir('ap 14:12'); await espera(80); await tecla('Enter');
   ok('sale en el español de hoy', await llega(/perseverancia de los santos.*Biblia en Español Sencillo/), await ve());

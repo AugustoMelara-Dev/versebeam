@@ -11,7 +11,7 @@ const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_
 // Entre el 20000 y el 30000 Chrome no bloquea ninguno, como hace con el 6000.
 let puertos = 20000 + (process.pid % 2500) * 4;
 
-/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number, mac?: boolean, midiendo?: string}} o */
+/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, programa?: boolean, antes?: (carpeta: string) => void, escala?: number, mac?: boolean, midiendo?: string}} o */
 async function abrir(o = {}) {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
   o.antes?.(carpeta);
@@ -61,6 +61,12 @@ async function abrir(o = {}) {
   for (let i = 0; (await (await fetch(`${url}/prueba/leida`)).text()) !== 'true'; i++) {
     if (i > 400) throw new Error('la Biblia no se leyó en diez segundos');
     await new Promise((r) => setTimeout(r, 25));
+  }
+  // Vacío, el programa está escondido. Casi todas las pruebas lo usan.
+  if (o.programa !== false && !o.guia) {
+    const mostrar = panel.locator('header').getByRole('button', { name: /^Programa/ });
+    if (await mostrar.count()) await mostrar.click();
+    await panel.locator('[data-seccion]').first().waitFor();
   }
   const pedir = (ruta, cuerpo) => fetch(`${url}/${ruta}`, { method: 'POST', body: cuerpo === undefined ? '' : JSON.stringify(cuerpo) });
   const casa = {

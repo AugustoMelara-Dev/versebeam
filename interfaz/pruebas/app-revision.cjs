@@ -96,7 +96,7 @@ module.exports = async () => {
   await p.getByRole('dialog').getByRole('button', { name: /Himnario/ }).click();
   await c.elegira(m.himnario);
   await p.getByRole('button', { name: /^Elegir la carpeta/ }).click();
-  await p.getByText('3 letras y 3 audios', { exact: true }).waitFor();
+  await p.getByText('3 letras, 3 audios y 0 videos', { exact: true }).waitFor();
   await tecla('Escape');
   await p.getByRole('dialog').waitFor({ state: 'hidden' });
   // Un aviso de tamaño puede llegar justo cuando la lista se está yendo: lo
@@ -114,8 +114,11 @@ module.exports = async () => {
       disconnect() { this.que = null; this.mira.disconnect(); super.disconnect(); }
     };
   });
-  await tecla('F7');
+  await tecla('F4');
+  await p.locator('[data-himno="1"]').waitFor();
+  await p.locator('[data-himno="1"]').evaluate((x) => x.parentElement.parentElement.parentElement.scrollTo(0, 1e4));
   await p.getByText('Firmes en la ribera').waitFor();
+  await tecla('F7');
   await c.elegira(m.cancion);
   await boton('Importar').click();
   await hasta('la canción importada se ve', () => p.getByRole('main').getByText('Cancion de prueba').isVisible().catch(() => false));

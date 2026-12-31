@@ -16,10 +16,11 @@ use crate::maqueta::{Apariencia, Diapositiva};
 use crate::programa::{Clase, Cosa, Hasta, MAX_AVISO, Medio, Programa};
 use crate::textos::{t, tf};
 use crate::{Biblia, preferencias::Preferencias};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 mod buscador;
+mod cantar;
 mod lejos;
 mod medios;
 mod pegar;
@@ -62,6 +63,10 @@ pub enum Accion {
     Mandar,
     ElegirHallado {
         cual: usize,
+    },
+    /// Ahora: lo escrito, lo marcado o ese encontrado sale sin mirarlo antes.
+    Ya {
+        cual: Option<usize>,
     },
 
     /// Lo que sigue (+1) o lo de antes (-1) de lo que está en vivo.
@@ -193,6 +198,15 @@ pub enum Accion {
     },
     /// F7: de la Biblia a las canciones y al revés.
     VerCanciones,
+    /// Las pestañas de arriba. No tocan lo que está listo ni lo que se ve.
+    Ver {
+        que: Hoja,
+    },
+    /// Un capítulo elegido con el mouse, para leerlo.
+    AbrirCapitulo {
+        libro: usize,
+        capitulo: u16,
+    },
     AbrirCancion {
         titulo: String,
     },
@@ -249,6 +263,18 @@ pub enum Accion {
     MusicaDeHimno {
         numero: u16,
     },
+    /// Su video, si la iglesia lo tiene.
+    VideoDeHimno {
+        numero: u16,
+    },
+    /// Los himnos salen con su música, o solo la letra.
+    ConMusica {
+        si: bool,
+    },
+    /// La letra pasa de estrofa con la música.
+    SeguirMusica {
+        si: bool,
+    },
 }
 
 /// Lo que la app tiene que hacer afuera de la mesa.
@@ -284,12 +310,27 @@ impl Listo {
     }
 }
 
+/// Las pestañas del panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "camelCase"))]
+pub enum Hoja {
+    Inicio,
+    /// El capítulo por donde iba.
+    Biblia,
+    /// Todos los libros, para elegir uno.
+    Libros,
+    Himnos,
+    Canciones,
+}
+
 /// Qué se lee en el medio del panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pagina {
     /// Nadie buscó nada todavía.
     Inicio,
     Capitulo(usize, u16),
+    Libros,
+    Himnos,
     Canciones,
     /// La letra de una canción o de un himno, o lo que haya que mirar.
     Cosa(Cosa),
@@ -320,6 +361,8 @@ pub enum Visible<'a> {
 pub struct Cambios {
     pub programa: u64,
     pub canciones: u64,
+    /// Los tiempos de las estrofas de la música de la iglesia.
+    pub aprendidos: u64,
 }
 
 pub struct Mesa {
@@ -351,6 +394,9 @@ pub struct Mesa {
     pub musica: Option<Musica>,
     pub volumen: u8,
     pub volumen_musica: u8,
+    /// Mandar un himno hace sonar su música.
+    pub con_musica: bool,
+    aprendidos: BTreeMap<String, Vec<f64>>,
     envios: u64,
     /// Cuántas páginas tiene cada PDF ya abierto.
     paginas_de: HashMap<String, usize>,
@@ -412,6 +458,8 @@ impl Mesa {
             musica: None,
             volumen: 100,
             volumen_musica: 60,
+            con_musica: true,
+            aprendidos: BTreeMap::new(),
             envios: 0,
             paginas_de: HashMap::new(),
             faltan: HashSet::new(),
@@ -750,6 +798,16 @@ impl Mesa {
         }
     }
 
+    /// Con qué Biblias se lee desde ahora, las dos a la vez o solo la primera.
+    /// Lo que está en vivo no cambia.
+    pub fn leer_con(&mut self, primera: Arc<Biblia>, segunda: Option<Arc<Biblia>>, doble: bool) {
+        self.e.doble = doble && segunda.is_some();
+        self.e.segunda = segunda;
+        self.e.biblia = primera.clone();
+        self.e.renovar(primera);
+        self.releer();
+    }
+
     /// La segunda versión de la última vez, como había quedado. No avisa nada.
     pub fn segunda_de_antes(&mut self, b: Arc<Biblia>, primera: bool, doble: bool) {
         let aviso = self.aviso.take();
@@ -917,6 +975,7 @@ impl Mesa {
             Accion::Enter => self.enter(&mut pedidos),
             Accion::Mandar => self.mandar(&mut pedidos),
             Accion::ElegirHallado { cual } => self.elegir(cual),
+            Accion::Ya { cual } => self.ya(cual, &mut pedidos),
 
             Accion::Paso { paso } => self.paso(paso),
             Accion::Apagar => self.apagar(),
@@ -1073,6 +1132,24 @@ impl Mesa {
                     _ => Pagina::Canciones,
                 };
             }
+            Accion::Ver { que } => {
+                self.limpiar_busqueda();
+                self.pagina = match que {
+                    Hoja::Inicio => Pagina::Inicio,
+                    Hoja::Biblia => Pagina::Capitulo(self.capitulo.0, self.capitulo.1),
+                    Hoja::Libros => Pagina::Libros,
+                    Hoja::Himnos => Pagina::Himnos,
+                    Hoja::Canciones => Pagina::Canciones,
+                };
+            }
+            Accion::AbrirCapitulo { libro, capitulo } => {
+                if self.e.biblia.capitulo(libro, capitulo).is_some() {
+                    self.limpiar_busqueda();
+                    self.capitulo = (libro, capitulo);
+                    self.pagina = Pagina::Capitulo(libro, capitulo);
+                    self.ancla = None;
+                }
+            }
             Accion::AbrirCancion { titulo } => {
                 if self.e.cancion(&titulo).is_some() {
                     self.pagina = Pagina::Cosa(Cosa::Canto(titulo));
@@ -1134,10 +1211,19 @@ impl Mesa {
             Accion::PararMusica => self.musica = None,
             Accion::VolumenMusica { volumen } => self.volumen_musica = volumen.min(100),
             Accion::MusicaDeHimno { numero } => {
-                if let Some(m) = self.himnario.himno(numero).and_then(|h| h.musica()) {
-                    self.poner_musica(m);
+                let en_vivo = |v: &&Listo| matches!(v.cosa, Cosa::Himno { numero: n, .. } if n == numero);
+                let estrofa = self.vivo().filter(en_vivo).map_or(0, |v| v.i);
+                if self.himnario.himno(numero).is_some_and(|h| h.audio.is_some()) {
+                    self.cantar(numero, estrofa, false);
                 }
             }
+            Accion::VideoDeHimno { numero } => {
+                if let Some(v) = self.himnario.himno(numero).and_then(|h| h.pelicula()) {
+                    self.preparar(Listo::de(Cosa::Medio(v)));
+                }
+            }
+            Accion::ConMusica { si } => self.con_musica = si,
+            Accion::SeguirMusica { si } => self.poner_a_seguir(si),
         }
         pedidos
     }
@@ -1157,6 +1243,22 @@ impl Mesa {
         }
         self.elegir(self.marcado);
         self.elegido_en = Some(self.ahora);
+    }
+
+    /// Un solo gesto: lo deja listo y lo manda. Si no hay nada escrito, manda
+    /// lo que esté listo.
+    fn ya(&mut self, cual: Option<usize>, pedidos: &mut Vec<Pedido>) {
+        if self.formulario != 0 {
+            return;
+        }
+        if !self.consulta.is_empty() && !self.exacta {
+            if self.hallados.is_empty() {
+                return self.enter(pedidos);
+            }
+            self.listo = None;
+            self.elegir(cual.unwrap_or(self.marcado));
+        }
+        self.mandar(pedidos);
     }
 
     fn elegir(&mut self, i: usize) {
@@ -1282,6 +1384,7 @@ impl Mesa {
                     self.recoger_aviso(true);
                     if hay_donde {
                         self.vivo = Some(l.clone());
+                        self.musica_de_lo_mandado(l);
                         // Dos sonidos a la vez no los pidió nadie.
                         if let (Cosa::Medio(Medio { clase: Clase::Video, .. }), Some(m)) = (&l.cosa, &mut self.musica) {
                             m.corre = false;
@@ -1299,6 +1402,7 @@ impl Mesa {
         if salio {
             self.rodando = None;
             self.vivo = Some(l.clone());
+            self.musica_de_lo_mandado(l);
         }
         salio
     }
@@ -1363,7 +1467,8 @@ impl Mesa {
         // El versículo pudo pasar a otro capítulo: la página y lo mostrado lo siguen.
         let Some(v) = self.e.vivo() else {
             if let (Some(c), Some(v)) = (self.e.canto(), &mut self.vivo) {
-                v.i = c.estrofa;
+                let antes = std::mem::replace(&mut v.i, c.estrofa);
+                self.aprender(antes);
             }
             return;
         };

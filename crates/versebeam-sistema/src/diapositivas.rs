@@ -1,0 +1,164 @@
+//! Las letras que ya están en PowerPoint: cada diapositiva es una estrofa. Es
+//! como las tiene casi toda iglesia, y nadie las va a escribir de nuevo.
+//!
+//! Se lee solo el texto de los `.pptx`. Los `.ppt` de antes de 2007 tienen otro
+//! formato: hay que guardarlos otra vez desde PowerPoint.
+
+use std::io::{Cursor, Read as _};
+use std::path::Path;
+use versebeam_core::buscar::palabras;
+use versebeam_core::cancion::Cancion;
+use versebeam_core::textos::t;
+
+/// Lo que puede pesar el texto de una parte: más es otra cosa.
+const MAX_PARTE: u64 = 4 << 20;
+const MAX_DIAPOSITIVAS: usize = 400;
+
+type Zip<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
+
+pub fn es(r: &Path) -> bool {
+    r.extension().is_some_and(|x| x.eq_ignore_ascii_case("pptx"))
+}
+
+fn parte(z: &mut Zip<'_>, nombre: &str) -> Option<String> {
+    let mut s = String::new();
+    z.by_name(nombre).ok()?.take(MAX_PARTE).read_to_string(&mut s).ok()?;
+    Some(s)
+}
+
+/// Lo que dice `nombre="…"` en una etiqueta.
+fn atributo<'a>(etiqueta: &'a str, nombre: &str) -> Option<&'a str> {
+    let desde = etiqueta.find(&format!(" {nombre}=\""))? + nombre.len() + 3;
+    etiqueta.get(desde..)?.split('"').next()
+}
+
+/// Las etiquetas de un XML, cada una con el texto que la sigue.
+fn etiquetas(xml: &str) -> impl Iterator<Item = (&str, &str)> {
+    xml.split('<').skip(1).filter_map(|x| x.split_once('>'))
+}
+
+fn limpio(s: &str) -> String {
+    let s = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'");
+    s.replace("&amp;", "&").replace(['\u{b}', '\u{a0}'], " ")
+}
+
+/// Las diapositivas en el orden en que se pasan, no en el de los archivos.
+fn en_orden(z: &mut Zip<'_>) -> Option<Vec<String>> {
+    let presentacion = parte(z, "ppt/presentation.xml")?;
+    let relaciones = parte(z, "ppt/_rels/presentation.xml.rels")?;
+    let destino = |id: &str| {
+        let r =
+            etiquetas(&relaciones).find(|(e, _)| e.starts_with("Relationship ") && atributo(e, "Id") == Some(id))?;
+        let t = atributo(r.0, "Target")?;
+        Some(t.strip_prefix('/').map_or_else(|| format!("ppt/{t}"), str::to_owned))
+    };
+    let ids =
+        etiquetas(&presentacion).filter(|(e, _)| e.starts_with("p:sldId ")).filter_map(|(e, _)| atributo(e, "r:id"));
+    Some(ids.take(MAX_DIAPOSITIVAS).filter_map(destino).collect())
+}
+
+/// Los renglones de una diapositiva. Vacío: está oculta o no tiene texto.
+fn renglones(xml: &str) -> Vec<String> {
+    let mut hay: Vec<String> = Vec::new();
+    let (mut este, mut salta) = (String::new(), false);
+    for (e, texto) in etiquetas(xml) {
+        let nombre = e.split([' ', '/']).find(|x| !x.is_empty()).unwrap_or_default();
+        match (nombre, e.starts_with('/')) {
+            ("p:sld", false) if matches!(atributo(e, "show"), Some("0" | "false")) => return Vec::new(),
+            ("p:sp", false) => salta = false,
+            // El número de la diapositiva, la fecha y el pie no son letra.
+            ("p:ph", false) => salta |= matches!(atributo(e, "type"), Some("sldNum" | "dt" | "ftr")),
+            ("a:t", false) if !salta && !e.ends_with('/') => este += &limpio(texto),
+            ("a:br", _) if !e.starts_with('/') => hay.push(std::mem::take(&mut este)),
+            ("a:p", true) => hay.push(std::mem::take(&mut este)),
+            _ => {}
+        }
+    }
+    hay.iter().map(|r| r.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|r| !r.is_empty()).collect()
+}
+
+/// La diapositiva del comienzo que solo dice cómo se llama: «Himno 331».
+fn es_portada(renglones: &[String], nombre: &str) -> bool {
+    let (dice, archivo) = (palabras(&renglones.join(" ")), palabras(nombre));
+    let suelta =
+        |p: &String| matches!(p.as_str(), "himno" | "hymn" | "n" | "no" | "num" | "numero" | "himnario" | "adventista");
+    renglones.len() <= 3
+        && dice.iter().all(|p| suelta(p) || p.chars().all(|c| c.is_ascii_digit()) || archivo.contains(p))
+}
+
+/// La letra, con una estrofa por diapositiva.
+pub fn letra(nombre: &str, datos: &[u8]) -> Result<String, String> {
+    let mal = || t("diapositivas.no_se_lee").to_owned();
+    let mut z = Zip::new(Cursor::new(datos)).map_err(|_| mal())?;
+    let orden = en_orden(&mut z).ok_or_else(mal)?;
+    let mut hojas: Vec<Vec<String>> = orden.iter().filter_map(|n| parte(&mut z, n)).map(|x| renglones(&x)).collect();
+    hojas.retain(|h| !h.is_empty());
+    if hojas.len() > 1 && hojas.first().is_some_and(|h| es_portada(h, nombre)) {
+        hojas.remove(0);
+    }
+    if hojas.is_empty() {
+        return Err(t("diapositivas.sin_texto").to_owned());
+    }
+    Ok(hojas.iter().map(|h| h.join("\n")).collect::<Vec<_>>().join("\n\n"))
+}
+
+/// Una presentación suelta, como canción de la iglesia.
+pub fn cancion(nombre: &str, datos: &[u8]) -> Result<Cancion, String> {
+    Cancion::de_archivo(nombre, &letra(nombre, datos)?)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::io::Write as _;
+
+    /// Una presentación de verdad por dentro, con el texto inventado.
+    fn pptx(hojas: &[&str]) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default();
+        let mut poner = |n: &str, s: String| {
+            z.start_file(n, o).unwrap();
+            z.write_all(s.as_bytes()).unwrap();
+        };
+        // La primera es el archivo de número más alto: el orden lo dice la lista.
+        let n = hojas.len();
+        let ids: String = (0..n).map(|i| format!(r#"<p:sldId id="{}" r:id="rId{i}"/>"#, 256 + i)).collect();
+        poner("ppt/presentation.xml", format!("<p:presentation><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>"));
+        let rels: String = (0..n)
+            .map(|i| format!(r#"<Relationship Id="rId{i}" Type="x" Target="slides/slide{}.xml"/>"#, n - i))
+            .collect();
+        poner("ppt/_rels/presentation.xml.rels", format!("<Relationships>{rels}</Relationships>"));
+        for (i, h) in hojas.iter().enumerate() {
+            poner(&format!("ppt/slides/slide{}.xml", n - i), (*h).to_owned());
+        }
+        z.finish().unwrap().into_inner()
+    }
+
+    const NUMERO: &str =
+        r#"<p:sp><p:nvPr><p:ph type="sldNum" idx="4"/></p:nvPr><a:p><a:r><a:t>7</a:t></a:r></a:p></p:sp>"#;
+
+    #[test]
+    fn cada_diapositiva_es_una_estrofa() {
+        let sp = |s: &str| format!("<p:sld><p:sp>{s}</p:sp>{NUMERO}</p:sld>");
+        let uno = sp("<a:p><a:r><a:t>Himno 31</a:t></a:r></a:p><a:p><a:r><a:t>Canto inventado</a:t></a:r></a:p>");
+        let dos = sp(
+            "<a:p><a:r><a:t>Canto &amp; </a:t></a:r><a:r><a:rPr/><a:t>sigo</a:t></a:r><a:br/><a:r><a:t>¿así?</a:t></a:r></a:p>",
+        );
+        let coro = sp(
+            "<a:p><a:r><a:t>CORO</a:t></a:r></a:p><a:p><a:r><a:t>Gloria</a:t></a:r></a:p><a:p><a:endParaRPr/></a:p>",
+        );
+        let oculta = r#"<p:sld show="0"><p:sp><a:p><a:r><a:t>No va</a:t></a:r></a:p></p:sp></p:sld>"#;
+        let datos = pptx(&[&uno, &dos, oculta, &coro]);
+        let letra = letra("031 - Canto inventado", &datos).unwrap();
+        assert_eq!(letra, "Canto & sigo\n¿así?\n\nCORO\nGloria");
+        let c = cancion("Canto inventado", &datos).unwrap();
+        assert_eq!((c.titulo(), c.estrofas().len()), ("Canto inventado", 2));
+        assert_eq!(c.estrofas()[1].rotulo, "CORO");
+    }
+
+    #[test]
+    fn lo_que_no_es_una_presentacion_se_dice() {
+        assert!(letra("x", b"nada").is_err());
+        assert_eq!(letra("x", &pptx(&["<p:sld/>"])), Err(t("diapositivas.sin_texto").to_owned()));
+    }
+}

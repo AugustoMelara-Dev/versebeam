@@ -140,6 +140,8 @@ mod pruebas {
             include_str!("cita.rs"),
             include_str!("mesa.rs"),
             include_str!("mesa/medios.rs"),
+            include_str!("mesa/buscador.rs"),
+            include_str!("mesa/cantar.rs"),
             include_str!("programa.rs"),
             include_str!("../../versebeam/src/vista.rs"),
             include_str!("../../versebeam/src/vista/botones.rs"),
@@ -153,6 +155,7 @@ mod pruebas {
             include_str!("../../versebeam-app/src/culto/orden.rs"),
             include_str!("../../versebeam-app/src/vista.rs"),
             include_str!("../../versebeam-sistema/src/himnario.rs"),
+            include_str!("../../versebeam-sistema/src/diapositivas.rs"),
             include_str!("../../versebeam-sistema/src/programas.rs"),
         ];
         let tablas = tablas();

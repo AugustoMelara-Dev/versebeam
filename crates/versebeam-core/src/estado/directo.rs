@@ -88,6 +88,29 @@ impl Estado {
         }
     }
 
+    /// La estrofa y la parte que se están cantando. Dice si había una canción.
+    pub fn canto_en(&mut self, estrofa: usize, parte: usize) -> bool {
+        let a = self.apariencia;
+        let Some(c) = self.sesion.as_mut().and_then(|s| s.canto.as_mut()) else { return false };
+        if estrofa >= c.cancion.estrofas().len() {
+            return false;
+        }
+        if c.estrofa != estrofa {
+            c.apariencia = a;
+        }
+        (c.estrofa, c.parte, c.palabra) = (estrofa, parte, None);
+        self.mandados += 1;
+        self.refrescar();
+        true
+    }
+
+    /// Cuántas letras tiene cada pantalla de una estrofa.
+    pub fn largos_de(&mut self, c: &Cancion, estrofa: usize) -> Vec<usize> {
+        let a = self.apariencia;
+        let pantallas = self.maquetar_canto(c, estrofa, a);
+        pantallas.into_iter().filter_map(|d| Cuadro::Diapositiva(d).contenido()).map(|(t, _)| t.len()).collect()
+    }
+
     /// Si lo que está al aire tiene algo más para ese lado: otra pantalla,
     /// otra estrofa u otro versículo.
     pub fn hay_mas(&self, adelante: bool) -> bool {

@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import {
   AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
-  Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X, Sunset,
+  PanelLeftClose, Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import { MAC } from "@/teclas";
 import { type KeyboardEvent, memo, useDeferredValue, useEffect, useRef } from "react";
@@ -12,7 +12,7 @@ import { t } from "@/textos";
 import { type Arrastre, usarArrastre } from "./arrastre";
 import { abrir } from "./dialogos";
 import { AvisoSemana } from "./semana";
-import { alBuscador, BotonDibujo, duracion, fecha, Icono, nombre, Titulo } from "./piezas";
+import { alBuscador, BotonDibujo, duracion, fecha, hoy, Icono, nombre, Titulo } from "./piezas";
 
 /** Qué dice una fila de sí misma. */
 const comoEsta = (e: Estado, id: number) =>
@@ -83,7 +83,6 @@ function Sumar({ seccion }: { seccion: number }) {
       <Opcion icono={Paperclip} onSelect={() => haz({ tipo: "agregarArchivos", seccion })}>{t("agregar.archivos")}</Opcion>
       <Opcion icono={Megaphone} onSelect={() => abrir({ que: "aviso", seccion })}>{t("agregar.aviso")}</Opcion>
       <Opcion icono={AlarmClock} onSelect={() => abrir({ que: "cuenta", seccion })}>{t("agregar.cuenta")}</Opcion>
-      <Opcion icono={Sunset} onSelect={() => abrir({ que: "sol", seccion })}>{t("sol")}</Opcion>
       <Opcion icono={ClipboardPaste} onSelect={() => abrir({ que: "citas", seccion })}>{t("agregar.citas")}</Opcion>
       <Opcion icono={Church} onSelect={() => haz({ tipo: "agregarPortada", seccion })}>{t("agregar.portada")}</Opcion>
     </>
@@ -137,7 +136,7 @@ function Medidor({ programa }: { programa: LaSeccion[] }) {
 }
 
 /** Con el programa vacío, lo más útil es el de la última vez. */
-function Repetir() {
+export function Repetir() {
   const guardados = usar("guardados");
   useEffect(() => haz({ tipo: "verGuardados" }), []);
   const ultimo = guardados?.[0]?.[0];
@@ -145,6 +144,17 @@ function Repetir() {
   return (
     <Button variant="outline" className="justify-start" onClick={() => haz({ tipo: "abrirPrograma", nombre: ultimo })}>
       <RotateCcw strokeWidth={1.75} /><span className="truncate">{t("programa.repetir", fecha(ultimo))}</span>
+    </Button>
+  );
+}
+
+/** Hay una versión nueva del programa. */
+export function Novedad() {
+  const novedad = usarDe("estado", (e) => e.novedad);
+  if (!novedad) return null;
+  return (
+    <Button variant="outline" className="justify-start" onClick={() => haz({ tipo: "actualizar" })}>
+      <ArrowUpCircle strokeWidth={1.75} /><span className="truncate">{t("version.instalar", novedad)}</span>
     </Button>
   );
 }
@@ -157,6 +167,16 @@ const comienzo = (p: LaSeccion[], van = 40) =>
     return { ...s, filas };
   });
 
+/** El programa está a la vista si se lo pidió, o si ya tiene algo. */
+export function usarALaVista() {
+  const pedido = usarDe("ajustes", (a) => a.verPrograma);
+  const tiene = usarDe("programa", (p) => p.some((s) => s.filas.length > 0));
+  // Vaciarlo no lo cierra en la cara.
+  const hubo = useRef(false);
+  if (tiene) hubo.current = true;
+  return pedido ?? (tiene || hubo.current);
+}
+
 export function Programa() {
   // Una lista larga se dibuja después de lo demás, y sin frenar una tecla: al
   // abrir, primero se puede escribir.
@@ -165,7 +185,6 @@ export function Programa() {
   const seccion = usarDe("estado", (e) => e.seccion);
   const enVivo = usarDe("estado", (e) => e.vivo?.fila ?? null);
   const listo = usarDe("estado", (e) => e.listo?.fila ?? null);
-  const novedad = usarDe("estado", (e) => e.novedad);
   const caja = useRef<HTMLDivElement>(null);
   const arrastre = usarArrastre(caja);
   const vacio = programa.every((s) => !s.filas.length);
@@ -184,15 +203,15 @@ export function Programa() {
 
   return (
     <aside className="flex flex-col border-r border-linea bg-caja" aria-label={t("programa")}>
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-linea pr-2 pl-5">
+        <h2 className="flex-1 truncate font-semibold text-blanco">{hoy()}</h2>
+        <BotonDibujo icono={PanelLeftClose} nombre={t("programa.esconder")} onClick={() => haz({ tipo: "verPrograma", si: false })} />
+      </header>
       <div ref={caja} className="flex-1 overflow-y-auto p-3">
         {programa.map((s, k) => <Seccion key={k} s={s} k={k} cuantas={programa.length} arrastre={arrastre} />)}
       </div>
       <div className="grid gap-2 border-t border-linea p-3">
-        {novedad && (
-          <Button variant="outline" className="justify-start" onClick={() => haz({ tipo: "actualizar" })}>
-            <ArrowUpCircle strokeWidth={1.75} /><span className="truncate">{t("version.instalar", novedad)}</span>
-          </Button>
-        )}
+        <Novedad />
         <AvisoSemana />
         {vacio && <Repetir />}
         <div className="flex gap-2">

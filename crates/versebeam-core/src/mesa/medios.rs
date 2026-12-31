@@ -98,12 +98,37 @@ pub struct Musica {
     pub total: Option<f64>,
     pub saltos: u32,
     pub salto_a: f64,
+    /// Es la de este himno.
+    pub himno: Option<u16>,
+    /// Empezó sola, al mandar el himno: se va cuando se manda otra cosa.
+    pub(super) sola: bool,
+    /// La letra pasa de estrofa con ella.
+    pub sigue: bool,
+    /// La última estrofa y parte que puso la música.
+    pub(super) puesta: Option<(usize, usize)>,
+    /// Cuándo pasó de estrofa el operador, y si todavía sirve para aprender.
+    pub(super) oidas: Vec<f64>,
+    pub(super) aprende: bool,
 }
 
 impl Musica {
     pub(super) fn nueva(envio: u64, medio: Medio) -> Self {
         let total = medio.segundos.map(f64::from);
-        Self { envio, medio, corre: true, segundos: 0.0, total, saltos: 0, salto_a: 0.0 }
+        Self {
+            envio,
+            medio,
+            corre: true,
+            segundos: 0.0,
+            total,
+            saltos: 0,
+            salto_a: 0.0,
+            himno: None,
+            sola: false,
+            sigue: true,
+            puesta: None,
+            oidas: Vec::new(),
+            aprende: false,
+        }
     }
 
     pub(super) fn ir(&mut self, segundos: f64) {
@@ -184,12 +209,16 @@ impl Mesa {
         if let Some(m) = self.musica.as_mut().filter(|m| m.envio == envio && bien(segundos)) {
             m.segundos = segundos;
             m.total = total.or(m.total);
-            if let Some(t) = total {
+            // Lo del programa no es un archivo de la iglesia: no se anota.
+            if let Some(t) = total.filter(|_| m.himno.is_none()) {
                 dura = Some((m.medio.clase, m.medio.ruta.clone(), t));
             }
         }
         if let Some((clase, ruta, t)) = dura {
             self.duracion(clase, &ruta, t);
+        }
+        if self.musica.as_ref().is_some_and(|m| m.envio == envio) {
+            self.seguir_la_musica();
         }
     }
 

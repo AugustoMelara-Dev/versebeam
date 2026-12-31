@@ -22,7 +22,7 @@ Qué está hecho, qué falta y qué no se pudo comprobar. Se actualiza al cerrar
 | 1 | Todo lo de la 0.5.0, sin perder datos | [EJECUTADO] `app-culto`, `app-ajustes` y `crates/versebeam-app/tests`. Lee los mismos archivos de `%APPDATA%\Versebeam` |
 | 2 | Un buscador para todo | [EJECUTADO] Biblia, himnos, canciones, archivos y programa |
 | 3 | Programa por secciones | [EJECUTADO] `app-programa`: ordenar, guardar, abrir, deshacer |
-| 4 | Himnario desde una carpeta | [EJECUTADO] Con himnos inventados. [NO VERIFICADO] con la carpeta de una iglesia |
+| 4 | Himnario | [EJECUTADO] 35 himnos adentro, con letra y música, en `app-ahora`; desde una carpeta, con himnos inventados. [NO VERIFICADO] con la carpeta de una iglesia |
 | 5 | Video, audio, imágenes, PDF, cuenta y llamado | [EJECUTADO] `app-medios`, con WebM. [NO VERIFICADO] MP4 y sonido por HDMI |
 | 6 | Material de la semana | [EJECUTADO] `app-semana`: propone y nunca agrega solo |
 | 7 | Pantalla de plataforma | [EJECUTADO] `app-plataforma`, con tres monitores simulados |
@@ -85,7 +85,7 @@ Pasaron todas las pruebas de Rust en los dos sistemas. [EJECUTADO] En Windows el
 
 Con `VERSEBEAM_FRENO=6 VERSEBEAM_LENTA=20 node interfaz/pruebas/todas.cjs` se corre todo como en una computadora lenta.
 
-## Mac, Reina-Valera 1995 y puesta de sol
+## Mac y Reina-Valera 1995
 
 - **Mac.** [EJECUTADO] En una Mac de GitHub (M1, macOS, una pantalla) se arma el `.dmg`, se instala, abre, proyecta y pasa un video. [NO VERIFICADO] un proyector de verdad, dos pantallas y el micrófono.
 
@@ -98,11 +98,11 @@ Con `VERSEBEAM_FRENO=6 VERSEBEAM_LENTA=20 node interfaz/pruebas/todas.cjs` se co
 
   Abrir tarda mucho más que en las otras. Puede ser la máquina virtual: hay que medirlo en una de verdad.
 - **Versículos pegados.** [EJECUTADO] `app-iglesia`: pegar, proyectar, buscar y quitar, con textos inventados. [NO VERIFICADO] con lo que copia cada sitio de la Biblia hoy.
-- **Puesta de sol.** [EJECUTADO] Comparada con la biblioteca de astronomía `astral` en ocho ciudades y fechas: a un minuto o menos.
 
 ## Lo que no se hizo, y por qué
 
 - **La Reina-Valera 1995 entera.** Hace falta un permiso de sus dueños: [cómo pedirlo](reina-valera-1995.md).
+- **El Himnario Adventista entero.** La edición de 2009 tiene dueño: vienen los 35 himnos que ya son libres (decisión [0014](adr/0014-ahora.md)). [NO VERIFICADO] que las tonadas de 1, 304 y 394 sean las del himnario impreso.
 - **El logo adventista.** Es una marca de la Iglesia: cada congregación autorizada carga el suyo.
 
 - **YouTube.** Sus condiciones no permiten pasar los videos en público, tampoco con el reproductor oficial (decisión [0010](adr/0010-las-paginas-y-el-nucleo.md)). El material se baja de donde su dueño lo ofrece y se agrega como archivo.

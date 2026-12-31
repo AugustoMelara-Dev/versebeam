@@ -1,15 +1,16 @@
-// El panel del operador. Tres zonas fijas: el programa, lo que se lee y lo que
-// ve la iglesia. No decide nada: dibuja lo que manda Rust y le cuenta qué se tocó.
+// El panel del operador: arriba, qué se mira y el buscador; en el medio, lo que
+// se lee; a la derecha, lo que ve la iglesia. El programa del culto va a la
+// izquierda y solo si se usa: no hace falta para poner un versículo. No decide nada: dibuja lo que manda Rust y le cuenta qué se tocó.
 import { cn } from "cn";
-import { AArrowDown, AArrowUp, ChevronDown, History, Library, Menu as Rayas, Music2, Settings, Church, Keyboard, MonitorSpeaker, MonitorUp, Smartphone } from "lucide-react";
+import { AArrowDown, AArrowUp, BookOpen, ChevronDown, History, Menu as Rayas, Music, Music2, PanelLeftOpen, Settings, Church, Keyboard, MonitorSpeaker, MonitorUp, Smartphone } from "lucide-react";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "@/estilo.css";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Eleccion, Menu, Opcion, Raya, Titulo as Rotulo } from "@/components/ui/menu";
-import { Pistas } from "@/components/ui/tooltip";
-import { alCambiar, conectar, haz, leer, medir, midiendo, SENCILLA, usar, usarDe } from "@/nucleo";
+import { Pista, Pistas } from "@/components/ui/tooltip";
+import { alCambiar, conectar, haz, leer, medir, midiendo, type Pagina as LaPagina, usar, usarDe } from "@/nucleo";
 import icono from "@/pieza/icono.svg";
 import { elegirIdioma, t } from "@/textos";
 import { Ajustes } from "./ajustes";
@@ -20,8 +21,8 @@ import { Guia } from "./guia";
 import { hayLejos, SenalesLejos } from "./lejos";
 import { Musica } from "./musica";
 import { Pagina } from "./pagina";
-import { BotonDibujo, hoy, Titulo } from "./piezas";
-import { Programa } from "./programa";
+import { BotonDibujo, Titulo } from "./piezas";
+import { Programa, usarALaVista } from "./programa";
 import { Proyector } from "./proyector";
 import { escucharTeclado } from "./teclado";
 
@@ -48,15 +49,12 @@ const MUESTRA = { lamina: "bg-[linear-gradient(90deg,#05090d_55%,#8a8a86_55%)]",
 function Aspecto() {
   const fondo = usarDe("estado", (e) => e.fondo);
   const propio = usarDe("estado", (e) => e.tienePropio);
-  const biblia = usarDe("estado", (e) => e.biblia);
-  const segunda = usarDe("estado", (e) => e.segunda);
-  const doble = usarDe("estado", (e) => e.doble);
   const color = usarDe("ajustes", (a) => a.color);
   const cuadro = (f: keyof typeof MUESTRA) => (
     <i className={cn("h-4 w-6 shrink-0 rounded-[3px] border border-linea2", MUESTRA[f])} style={f === "propio" ? { background: color ?? "#3f3f46" } : undefined} />
   );
   return (
-    <>
+    <div className="-mt-1 mb-2.5 flex h-8 items-center">
       <BotonDibujo icono={AArrowDown} nombre={t("letra.menos")} tecla="Ctrl −" onClick={() => haz({ tipo: "letra", paso: -1 })} />
       <BotonDibujo icono={AArrowUp} nombre={t("letra.mas")} tecla="Ctrl +" onClick={() => haz({ tipo: "letra", paso: 1 })} />
       <span className="flex-1" />
@@ -67,18 +65,8 @@ function Aspecto() {
         {(["lamina", "oscuro", "claro", ...(propio ? (["propio"] as const) : [])] as const).map((f) => (
           <Eleccion key={f} si={fondo === f} muestra={cuadro(f)} onSelect={() => haz({ tipo: "elegirFondo", fondo: f })}>{t(`fondo.${f}`)}</Eleccion>
         ))}
-        <Raya />
-        <Rotulo>{t("biblia.version")}</Rotulo>
-        <Eleccion si onSelect={() => {}}>{biblia}</Eleccion>
-        {segunda && <Eleccion si={false} onSelect={() => haz({ tipo: "intercambiar" })}>{segunda}</Eleccion>}
-        {biblia !== SENCILLA && segunda !== SENCILLA && <Eleccion si={false} onSelect={() => haz({ tipo: "usarSencilla" })}>{SENCILLA}</Eleccion>}
-        {segunda && (
-          <>
-            <Eleccion si={doble} muestra={<Library className="size-4" strokeWidth={1.75} />} onSelect={() => haz({ tipo: "doble" })}>{t("segunda.con_las_dos", segunda)}</Eleccion>
-          </>
-        )}
       </Menu>
-    </>
+    </div>
   );
 }
 
@@ -110,12 +98,14 @@ function Pie() {
         <span className="flex-1 tabular-nums text-tinta">{t("voz.bajando", va)}</span>
       ) : (
         <>
-          <Mostrados />
-          <span className="hidden items-center gap-2 min-[1500px]:flex"><Kbd>Ctrl ↓</Kbd> {t("pie.lo_que_sigue")}</span>
-          {/* La música necesita el lugar más que las teclas. */}
-          <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>Ctrl L</Kbd> {t("pie.al_programa")}</span>
-          <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>Esc</Kbd> {t("pie.negro")}</span>
-          <span className="flex-1" />
+          <span className={cn("shrink-0", suena && "@max-[480px]:hidden")}><Mostrados /></span>
+          <div className="flex h-7 flex-1 flex-wrap items-center gap-x-5 gap-y-2 overflow-hidden *:h-7 *:whitespace-nowrap">
+            <span className="hidden items-center gap-2 min-[1500px]:flex"><Kbd>Ctrl ↓</Kbd> {t("pie.lo_que_sigue")}</span>
+            {/* La música necesita el lugar más que las teclas. */}
+            <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>Ctrl L</Kbd> {t("pie.al_programa")}</span>
+            <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>{t("pie.dos_clics")}</Kbd> {t("pie.proyecta")}</span>
+            <span className={cn("flex items-center gap-2", suena && "max-[1500px]:hidden")}><Kbd>Esc</Kbd> {t("pie.negro")}</span>
+          </div>
         </>
       )}
       <Musica />
@@ -123,33 +113,61 @@ function Pie() {
   );
 }
 
-/** El día, y al lado lo que está encendido afuera del panel. */
-function Encabezado() {
-  const senales = usarDe("lejos", hayLejos);
+const HOJA: Partial<Record<LaPagina["tipo"], string>> = { capitulo: "biblia", libros: "biblia", himnos: "himnos", canciones: "canciones", inicio: "inicio" };
+const HOJAS = [["biblia", BookOpen, "F3"], ["himnos", Music, "F4"], ["canciones", Music2, "F7"]] as const;
+
+/** Qué se mira. Tocarla otra vez en la Biblia abre la lista de los libros. */
+function Pestanas() {
+  const hoja = usarDe("pagina", (p) => (p.tipo === "letra" ? (p.cosa.clase === "himno" ? "himnos" : "canciones") : (HOJA[p.tipo] ?? "")));
+  const enCapitulo = usarDe("pagina", (p) => p.tipo === "capitulo");
   return (
-    <div className="flex items-center gap-1 border-r border-b border-linea bg-caja pr-3 pl-4">
-      <img src={icono} alt="Versebeam" className="mr-2 size-7" />
-      <span className="flex-1 truncate font-semibold text-blanco">{hoy(senales > 0)}</span>
+    <nav className="flex items-center gap-1" aria-label={t("hojas")}>
+      {HOJAS.map(([que, I, tecla]) => (
+        <Pista key={que} texto={t(`hoja.${que}.ayuda`)} tecla={tecla}>
+          <Button variant="ghost" size="sm" aria-current={hoja === que ? "page" : undefined}
+            onClick={() => haz({ tipo: "ver", que: que === "biblia" ? (hoja === que && !enCapitulo ? "biblia" : "libros") : que })}
+            className="h-9 px-3 text-[15px] aria-[current=page]:bg-caja3 aria-[current=page]:font-semibold aria-[current=page]:text-blanco">
+            <I strokeWidth={1.75} />{t(`hoja.${que}`)}
+          </Button>
+        </Pista>
+      ))}
+    </nav>
+  );
+}
+
+/** Todo lo de arriba: qué se mira, el buscador y lo que está encendido afuera. */
+function Arriba({ programa }: { programa: boolean }) {
+  const senales = usarDe("lejos", hayLejos);
+  const filas = usarDe("programa", (p) => p.reduce((n, s) => n + s.filas.length, 0));
+  return (
+    <header className="col-span-full flex items-center gap-3 border-b border-linea bg-caja px-4">
+      <button type="button" aria-label={t("inicio")} onClick={() => haz({ tipo: "ver", que: "inicio" })} className="shrink-0 rounded-lg"><img src={icono} alt="" className="size-8" /></button>
+      {!programa && (
+        <Button variant="outline" size="sm" className="h-9" onClick={() => haz({ tipo: "verPrograma", si: true })}>
+          <PanelLeftOpen strokeWidth={1.75} />{t("programa")}{filas > 0 && <span className="text-tenue tabular-nums">{filas}</span>}
+        </Button>
+      )}
+      <Pestanas />
+      <Buscador />
       {senales > 0 && <SenalesLejos />}
       <MenuGeneral />
-    </div>
+    </header>
   );
 }
 
 function Panel() {
+  const programa = usarALaVista();
   // Recién con el panel dibujado se puede decir que abrió.
   useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => medir({ tipo: "pintado", cuadro: 0 })));
   }, []);
   return (
     <Pistas>
-      <div className="grid h-full grid-cols-[272px_minmax(0,1fr)_clamp(392px,31vw,600px)] grid-rows-[60px_minmax(0,1fr)]">
-        <Encabezado />
-        <div className="flex items-center border-b border-linea px-5"><Buscador /></div>
-        <div className="flex items-center border-b border-l border-linea bg-caja px-3"><Aspecto /></div>
-        <Programa />
-        <main className="flex flex-col"><Pagina /><Pie /></main>
-        <Proyector />
+      <div className={cn("grid h-full grid-rows-[60px_minmax(0,1fr)]", programa ? "grid-cols-[clamp(220px,20vw,272px)_minmax(0,1fr)_clamp(340px,30vw,600px)]" : "grid-cols-[minmax(0,1fr)_clamp(392px,33vw,640px)]")}>
+        <Arriba programa={programa} />
+        {programa && <Programa />}
+        <main className="@container flex flex-col"><Pagina /><Pie /></main>
+        <Proyector arriba={<Aspecto />} />
       </div>
       <Cuadros />
       <Ajustes />
@@ -159,7 +177,7 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "mostrados", "voz", "guardados", "pegados", "sol", "guia", "ajustes", "semana", "lejos", "fotograma", ...(midiendo ? (["medicion"] as const) : [])],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", ...(midiendo ? (["medicion"] as const) : [])],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();

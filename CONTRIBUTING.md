@@ -63,9 +63,9 @@ Un guion es un culto escrito, una acción por línea: `pantallas 1366x768 1920x1
 
 ## Qué no se acepta
 
-- Otras traducciones de la Biblia dentro del programa, salvo de dominio público. Cada iglesia puede abrir la suya con su licencia.
+- Otras traducciones de la Biblia dentro del programa, salvo de dominio público o con permiso escrito para repartirlas gratis. Cada iglesia puede abrir la suya con su licencia.
 - Telemetría, cuentas, publicidad o cualquier conexión nueva a internet. La red del celular (decisión 0009) es la wifi del salón, apagada al abrir y con PIN.
-- Letras o audios del himnario, u otro material con dueño. La iglesia carga lo suyo.
+- Letras o audios con dueño, como los del himnario de 2009. Los himnos que vienen son de dominio público, con su fuente en `crates/versebeam-core/datos/himnos/LEEME.md`. La iglesia carga lo demás.
 - Descargar videos.
 - Cosas que puedan mostrar algo en el proyector sin que el operador lo mande.
 - Logos o marcas de iglesias o denominaciones.

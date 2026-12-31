@@ -1,7 +1,7 @@
 // La derecha del panel: lo que ve la iglesia y lo que está listo.
 import { cn } from "cn";
 import { ArrowDown, ArrowUp, Eraser, Eye, EyeOff, Pause, Play, Volume2 } from "lucide-react";
-import { type PointerEvent, useRef } from "react";
+import { type PointerEvent, type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Slider } from "@/components/ui/slider";
@@ -50,7 +50,7 @@ function EnVivo() {
           if (desde.current) haz({ tipo: "resaltarEn", desde: desde.current, hasta: donde(ev) });
           desde.current = null;
         }}
-        className={cn("mt-2.5", alAire && "border-vivo/60", mal && "border-aviso/60", marcable && "cursor-text")}
+        className={cn("mx-auto mt-2.5 w-full max-w-[calc((100vh-460px)*16/9)] shrink-0", alAire && "border-vivo/60", mal && "border-aviso/60", marcable && "cursor-text")}
       >
         <div className={cn("absolute inset-0", !alAire && "opacity-25")}><CuadroDibujado cuadro={e.vivo ? monitor : null} fotograma={fotograma} /></div>
         {mal && (
@@ -120,6 +120,7 @@ function Listo() {
   const sigue = usar("estado").sigue;
   const porVoz = usarDe("estado", (e) => e.porVoz);
   const previa = usar("previa");
+  const conMusica = usarDe("estado", (e) => e.conMusica && !!e.listo?.conMusica);
   const audio = listo?.cosa.clase === "audio" || (listo?.cosa.clase === "himno" && !previa);
   return (
     <div className="mt-auto border-t border-linea pt-4">
@@ -151,16 +152,17 @@ function Listo() {
         )}
       </div>
       <Button size="lg" className="mt-4 w-full" disabled={!listo} onClick={() => haz({ tipo: "mandar" })}>
-        {t(audio ? "mandar.musica" : "mandar")}
+        {t(audio ? "mandar.musica" : conMusica ? "mandar.con_musica" : "mandar")}
         <Kbd className={listo ? "border-negro/30 bg-transparent text-negro" : "border-linea bg-transparent text-gris"}>Enter</Kbd>
       </Button>
     </div>
   );
 }
 
-export function Proyector() {
+export function Proyector({ arriba }: { arriba: ReactNode }) {
   return (
     <aside className="flex flex-col overflow-y-auto border-l border-linea bg-caja p-4" aria-label={t("proyector")}>
+      {arriba}
       <EnVivo />
       <Listo />
     </aside>

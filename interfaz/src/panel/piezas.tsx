@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import {
-  AlarmClock, BookOpen, Church, Clapperboard, FileText, Image, type LucideIcon, Megaphone, Music, Music2, Volume2,
+  AlarmClock, BookOpen, Church, Clapperboard, FileText, Image, type LucideIcon, Megaphone, MonitorUp, Music, Music2, Volume2,
 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -80,5 +80,18 @@ export function BotonDibujo({ icono: I, nombre, tecla, lado, ...p }: {
     <Pista texto={nombre} tecla={tecla} lado={lado}>
       <Button variant="ghost" size="icon-sm" aria-label={nombre} {...p}><I strokeWidth={1.75} /></Button>
     </Pista>
+  );
+}
+
+/** Sale ya, con un solo clic. Va al final de cada renglón que se puede mandar. */
+export function Proyectar({ alTocar, siempre, deQue }: { alTocar: () => void; siempre?: boolean; deQue?: string }) {
+  return (
+    <Button
+      variant="outline" size="sm" tabIndex={-1} aria-label={deQue ? t("proyectar.esto", deQue) : undefined}
+      onClick={(ev) => { ev.stopPropagation(); alTocar(); }} onDoubleClick={(ev) => ev.stopPropagation()}
+      className={cn("h-7 shrink-0 text-blanco", !siempre && "hidden group-hover/uno:inline-flex")}
+    >
+      <MonitorUp strokeWidth={1.75} />{t("proyectar")}
+    </Button>
   );
 }

@@ -46,7 +46,7 @@ const EQUIVALEN: [(&str, &str); 26] = [
 ];
 
 /// Las palabras de un texto, en minúscula y sin tildes.
-pub(crate) fn palabras(texto: &str) -> Vec<String> {
+pub fn palabras(texto: &str) -> Vec<String> {
     normalizar(texto).split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).map(str::to_owned).collect()
 }
 

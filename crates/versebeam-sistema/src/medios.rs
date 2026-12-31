@@ -47,7 +47,7 @@ fn tipo(r: &Path) -> &'static str {
 #[derive(Clone, Debug)]
 pub enum Fuente {
     Archivo(std::path::PathBuf),
-    /// Una imagen armada acá: el logo, un fondo.
+    /// Algo armado acá: el logo, un fondo, la música de un himno del programa.
     Datos(&'static str, std::sync::Arc<Vec<u8>>),
 }
 
@@ -60,11 +60,15 @@ pub struct Tabla {
 
 impl Tabla {
     /// El número de un archivo: el mismo cada vez.
+    /// La música de los himnos del programa se arma la primera vez.
     pub fn de_archivo(&mut self, ruta: &str) -> String {
         let nuevo = self.archivos.len() as u64;
         let n = *self.archivos.entry(ruta.to_owned()).or_insert(nuevo);
         let id = format!("a{n}");
-        self.fuentes.entry(id.clone()).or_insert_with(|| Fuente::Archivo(ruta.into()));
+        self.fuentes.entry(id.clone()).or_insert_with(|| match versebeam_core::clasicos::mp3(ruta) {
+            Some(m) => Fuente::Datos("audio/mpeg", std::sync::Arc::new(m)),
+            None => Fuente::Archivo(ruta.into()),
+        });
         id
     }
 
@@ -112,11 +116,21 @@ fn rango(pedido: &str, total: u64) -> Option<(u64, u64)> {
     (desde <= hasta && desde < total).then_some((desde, hasta))
 }
 
+/// Sin `Range` no se puede mover la música a otro punto.
+fn de_datos(tipo: &'static str, d: &[u8], pedido: Option<&str>) -> Respuesta {
+    let total = d.len() as u64;
+    let Some((desde, hasta)) = pedido.and_then(|p| rango(p, total)) else {
+        return Respuesta { estado: 200, tipo, rango: None, cuerpo: d.to_vec() };
+    };
+    let cuerpo = d.get(desde as usize..=hasta as usize).unwrap_or_default().to_vec();
+    Respuesta { estado: 206, tipo, rango: Some(format!("bytes {desde}-{hasta}/{total}")), cuerpo }
+}
+
 /// Lee lo pedido. Con `Range`, de a un trozo por vez: un video entero no entra
 /// en la memoria. Sin `Range` va entero (las páginas lo piden solo con fotos).
 pub fn servir(f: &Fuente, pedido: Option<&str>) -> Respuesta {
     let (tipo, total) = match f {
-        Fuente::Datos(tipo, d) => return Respuesta { estado: 200, tipo, rango: None, cuerpo: d.to_vec() },
+        Fuente::Datos(tipo, d) => return de_datos(tipo, d, pedido),
         Fuente::Archivo(r) => match std::fs::metadata(r) {
             Ok(m) if m.is_file() => (tipo(r), m.len()),
             _ => return Respuesta::no_esta(),

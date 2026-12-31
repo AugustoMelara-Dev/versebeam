@@ -201,8 +201,8 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
     let (titulo, filtro, tipos): (_, _, &[&str]) = match que {
         Que::Logo => ("dialogo.logo", "dialogo.imagen_filtro", &IMAGENES),
         Que::Foto => ("dialogo.foto", "dialogo.imagen_filtro", &IMAGENES),
-        Que::Canciones => ("dialogo.canciones", "dialogo.texto_filtro", &["txt"]),
-        Que::Segunda => ("dialogo.biblia", "dialogo.biblia_filtro", &["xml", "usfx", "osis", "txt"]),
+        Que::Canciones => ("dialogo.canciones", "dialogo.texto_filtro", &["txt", "pptx"]),
+        Que::Biblia { .. } => ("dialogo.biblia", "dialogo.biblia_filtro", &["xml", "usfx", "osis", "txt"]),
         Que::Exportar => ("dialogo.exportar", "dialogo.config_filtro", &["config"]),
         Que::Importar => ("dialogo.importar", "dialogo.config_filtro", &["config"]),
         Que::Archivos(_) => ("dialogo.medios", "dialogo.medios_filtro", &medios),

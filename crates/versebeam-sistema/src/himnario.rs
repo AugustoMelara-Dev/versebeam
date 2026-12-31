@@ -1,6 +1,6 @@
 //! Lee la carpeta del himnario que eligió la iglesia.
 
-use crate::medios;
+use crate::{diapositivas, medios};
 use std::path::{Path, PathBuf};
 use versebeam_core::himnario::{Archivo, Himnario, Informe};
 use versebeam_core::programa::Clase;
@@ -37,16 +37,23 @@ pub fn leer(carpeta: &Path) -> Result<(Himnario, Informe), String> {
     archivos(carpeta, 2, &mut rutas);
     let hay = rutas.into_iter().filter_map(|r| {
         let es_txt = r.extension().is_some_and(|x| x.eq_ignore_ascii_case("txt"));
-        if !es_txt && medios::clase(&r) != Some(Clase::Audio) {
+        let clase = medios::clase(&r);
+        let video = clase == Some(Clase::Video);
+        if !es_txt && !diapositivas::es(&r) && !video && clase != Some(Clase::Audio) {
             return None;
         }
         let nombre = r.file_stem()?.to_string_lossy().into_owned();
+        if diapositivas::es(&r) {
+            let texto = std::fs::read(&r).ok().and_then(|d| diapositivas::letra(&nombre, &d).ok()).unwrap_or_default();
+            let ruta = r.to_string_lossy().into_owned();
+            return Some(Archivo { nombre, ruta, letra: Some(texto.into_bytes()), video: false });
+        }
         let letra = es_txt.then(|| {
             // Lo que no se puede leer entra vacío: el informe lo nombra.
             let entra = std::fs::metadata(&r).is_ok_and(|m| m.len() <= MAX_LETRA);
             if entra { std::fs::read(&r).unwrap_or_default() } else { Vec::new() }
         });
-        Some(Archivo { nombre, ruta: r.to_string_lossy().into_owned(), letra })
+        Some(Archivo { nombre, ruta: r.to_string_lossy().into_owned(), letra, video })
     });
     let (h, informe) = Himnario::de_archivos(hay.collect());
     if h.himnos().is_empty() && informe.rotas.is_empty() {

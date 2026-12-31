@@ -4,6 +4,7 @@
 use super::ajustes::jpg_de;
 use super::orden::en_hilo;
 use super::*;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use versebeam_core::cancion::Cancion;
 use versebeam_core::preferencias::Preferencias;
@@ -23,6 +24,7 @@ struct Escritura {
     de_hoy: Option<(u64, String)>,
     segunda: Option<Option<SegundaGuardada>>,
     opciones: Option<Opciones>,
+    tiempos: Option<(u64, BTreeMap<String, Vec<f64>>)>,
 }
 
 impl Escritura {
@@ -52,6 +54,9 @@ impl Escritura {
         if let Some(o) = &self.opciones {
             o.guardar()?;
         }
+        if let Some((_, t)) = &self.tiempos {
+            archivos::guardar_tiempos(t)?;
+        }
         Ok(())
     }
 }
@@ -68,6 +73,7 @@ pub struct Guardado {
     de_hoy: Option<u64>,
     segunda: Option<Option<SegundaGuardada>>,
     opciones: Option<Opciones>,
+    tiempos: u64,
     /// De qué archivo salió la segunda versión: nombre y lugar.
     pub archivo_segunda: Option<(String, PathBuf)>,
     en_curso: bool,
@@ -98,6 +104,9 @@ impl Culto {
         c.guardado.primera_vez = archivos::primera_vez();
         c.opciones = Opciones::leer();
         (c.mesa.volumen, c.mesa.volumen_musica) = (c.opciones.volumen, c.opciones.volumen_musica);
+        c.mesa.con_musica = c.opciones.con_musica;
+        c.mesa.poner_aprendidos(archivos::leer_tiempos());
+        c.opciones.biblia_propia = c.opciones.biblia_propia.take().filter(|_| archivos::hay_propia());
         c.guardado.opciones = Some(c.opciones.clone());
         let logo = match archivos::leer_iglesia() {
             Some((i, logo)) => {
@@ -224,9 +233,11 @@ impl Culto {
             (true, None) => self.mesa.callar(),
         }
         self.cambio_ajustes();
-        let mut tareas = vec![en_hilo(|| {
+        let companera = self.opciones.companera.clone();
+        let mut tareas = vec![en_hilo(move || {
             let s = archivos::segunda_guardada();
-            Box::new(move |c| c.segunda_guardada(s))
+            let otra = companera.and_then(|id| archivos::leer_incluida(&id).ok());
+            Box::new(move |c| c.segunda_guardada(s, otra))
         })];
         if let Some(r) = self.opciones.himnario.clone() {
             tareas.push(Self::leer_himnario(r, false));
@@ -235,7 +246,11 @@ impl Culto {
         tareas
     }
 
-    fn segunda_guardada(&mut self, s: Option<Result<(SegundaGuardada, Arc<Biblia>), String>>) -> Vec<Tarea> {
+    fn segunda_guardada(
+        &mut self,
+        s: Option<Result<(SegundaGuardada, Arc<Biblia>), String>>,
+        otra: Option<Arc<Biblia>>,
+    ) -> Vec<Tarea> {
         // Mientras se leía, el operador abrió otra o ya mandó algo.
         let tarde = self.mesa.estado().segunda.is_some() || self.mesa.vivo().is_some();
         match s {
@@ -244,7 +259,16 @@ impl Culto {
             Some(Err(nombre)) => self.mesa.avisar_problema(tf("segunda.perdida", &[&nombre])),
             Some(Ok((g, b))) => {
                 self.guardado.archivo_segunda = Some((b.nombre.clone(), g.ruta.clone()));
-                self.mesa.segunda_de_antes(b, g.primera, g.doble);
+                // Guardada por una versión que no anotaba su nombre.
+                if archivos::hay_propia() && !g.ruta.starts_with("incluida:") && self.opciones.biblia_propia.is_none() {
+                    self.opciones.biblia_propia = Some(b.nombre.clone());
+                    self.ajustes.cambio();
+                }
+                match otra {
+                    Some(o) if g.primera => self.mesa.leer_con(b, Some(o), g.doble),
+                    Some(o) => self.mesa.leer_con(o, Some(b), g.doble),
+                    None => self.mesa.segunda_de_antes(b, g.primera, g.doble),
+                }
                 self.guardado.segunda = Some(Some(g));
                 self.vuelta += 1;
             }
@@ -292,9 +316,13 @@ impl Culto {
             x.segunda = Some(segunda);
         }
         let (volumen, volumen_musica) = (self.mesa.volumen, self.mesa.volumen_musica);
-        let opciones = Opciones { volumen, volumen_musica, ..self.opciones.clone() };
+        let con_musica = self.mesa.con_musica;
+        let opciones = Opciones { volumen, volumen_musica, con_musica, ..self.opciones.clone() };
         if g.opciones.as_ref().is_some_and(|o| *o != opciones) {
             x.opciones = Some(opciones);
+        }
+        if g.tiempos != c.aprendidos {
+            x.tiempos = Some((c.aprendidos, self.mesa.aprendidos().clone()));
         }
         x
     }
@@ -309,6 +337,7 @@ impl Culto {
         g.de_hoy = x.de_hoy.map(|(n, _)| n).or(g.de_hoy);
         g.segunda = x.segunda.or(g.segunda.take());
         g.opciones = x.opciones.or(g.opciones.take());
+        g.tiempos = x.tiempos.map_or(g.tiempos, |(n, _)| n);
         (g.fallo, g.avisado) = (None, false);
     }
 
