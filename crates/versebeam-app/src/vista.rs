@@ -591,6 +591,7 @@ pub struct EstadoVista {
     fondo: &'static str,
     tiene_propio: bool,
     tamano: i8,
+    biblia: String,
     segunda: Option<String>,
     doble: bool,
     /// Hay palabras marcadas en vivo.
@@ -638,6 +639,7 @@ impl EstadoVista {
             fondo: m.fondo().clave(),
             tiene_propio: e.propio.is_some(),
             tamano: e.tamano,
+            biblia: e.biblia.nombre.clone(),
             segunda: e.segunda.as_ref().map(|b| b.nombre.clone()),
             doble: e.doble,
             marcado: e.vivo().is_some_and(|v| v.resalte.is_some()),

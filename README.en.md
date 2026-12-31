@@ -33,7 +33,7 @@
   <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
-The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909 (public domain), are in Spanish.
+The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names and the bundled Bible, the Reina-Valera 1909, are in Spanish; a complete one in today's Spanish is also included. Both are public domain.
 
 ## Why Versebeam
 

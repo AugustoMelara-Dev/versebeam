@@ -58,6 +58,9 @@ export interface Proxima {
   medio: Medio | null;
 }
 
+/** La otra Biblia que viene en el programa. */
+export const SENCILLA = "Biblia en Español Sencillo";
+
 export type TipoCosa = "biblia" | "cancion" | "himno" | "portada" | "aviso" | "cuenta" | Clase;
 
 export interface Cosa {
@@ -105,6 +108,7 @@ export interface Estado {
   fondo: "lamina" | "oscuro" | "claro" | "propio";
   tienePropio: boolean;
   tamano: number;
+  biblia: string;
   segunda: string | null;
   doble: boolean;
   marcado: boolean;
@@ -273,7 +277,7 @@ export type Orden =
   | Accion
   | Simple<
       | "elegirLogo" | "quitarLogo" | "elegirFoto" | "quitarFondo" | "exportar" | "importar" | "importarCanciones"
-      | "elegirSegunda" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
+      | "elegirSegunda" | "usarSencilla" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
       | "cerrarGuia" | "microfono" | "actualizar" | "verSemana" | "noSemana" | "elegirCarpetaSemana" | "semanaEnDescargas"
       | "echarCelulares" | "verPegados"
     >

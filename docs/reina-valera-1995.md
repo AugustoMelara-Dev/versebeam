@@ -2,6 +2,8 @@
 
 Versebeam trae la Reina-Valera 1909, que es de dominio público. La 1995 tiene dueño, las Sociedades Bíblicas Unidas, y por eso **no puede venir adentro** del programa ni bajarse desde él. Hay tres formas de usarla.
 
+¿Solo querés un español más fácil de entender? No hace falta la 1995: el programa trae también la **Biblia en Español Sencillo 2026**, completa y de dominio público. Se elige arriba a la derecha, en el menú del fondo, y no hay que pegar nada.
+
 ## 1. Pegar los versículos que vas a leer
 
 Para casi cualquier sábado alcanza con esto, y no hace falta pedir permiso.

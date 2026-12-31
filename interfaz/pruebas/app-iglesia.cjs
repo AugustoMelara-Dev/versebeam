@@ -72,6 +72,23 @@ module.exports = async () => {
   await ok('recuerda la ciudad', async () => /Tegucigalpa/.test(await dialogo.getByLabel('Ciudad').inputValue()));
   await tecla('Escape');
 
+  // La Biblia en español de hoy, sin pegar nada.
+  await escribir('ap 14:12'); await espera(80); await tecla('Enter');
+  ok('con la de siempre', await llega(/Aquí está la paciencia.*1909/), await ve());
+  const conLaDeSiempre = await ve();
+  const version = async (cual) => { await p.getByRole('button', { name: /^Fondo: / }).click(); await p.getByRole('menuitemcheckbox', { name: cual, exact: true }).click(); };
+  await version('Biblia en Español Sencillo');
+  await ok('avisa cuál quedó', async () => /Ahora la primera versión es Biblia en Español Sencillo/.test(await p.locator('body').innerText()));
+  ok('elegirla no cambia lo que se ve', (await ve()) === conLaDeSiempre, await ve());
+  await escribir('ap 14:12'); await espera(80); await tecla('Enter');
+  ok('sale en el español de hoy', await llega(/perseverancia de los santos.*Biblia en Español Sencillo/), await ve());
+  await espera(900);
+  const segunda = () => { try { return fs.readFileSync(path.join(c.carpeta, 'segunda.txt'), 'utf8'); } catch { return ''; } };
+  await ok('se recuerda para la próxima vez', () => /incluida:sencilla\s+primera/.test(segunda()), segunda);
+  await version('Reina-Valera 1909');
+  await escribir('ap 14:12'); await espera(80); await tecla('Enter');
+  ok('y se vuelve con un clic', await llega(/Aquí está la paciencia.*1909/), await ve());
+
   ok('sin errores en las páginas', !c.errores.length, c.errores.join('\n'));
   await c.cerrar();
   return fin();

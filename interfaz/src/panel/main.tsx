@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Eleccion, Menu, Opcion, Raya, Titulo as Rotulo } from "@/components/ui/menu";
 import { Pistas } from "@/components/ui/tooltip";
-import { alCambiar, conectar, haz, leer, medir, midiendo, usar, usarDe } from "@/nucleo";
+import { alCambiar, conectar, haz, leer, medir, midiendo, SENCILLA, usar, usarDe } from "@/nucleo";
 import icono from "@/pieza/icono.svg";
 import { elegirIdioma, t } from "@/textos";
 import { Ajustes } from "./ajustes";
@@ -48,6 +48,7 @@ const MUESTRA = { lamina: "bg-[linear-gradient(90deg,#05090d_55%,#8a8a86_55%)]",
 function Aspecto() {
   const fondo = usarDe("estado", (e) => e.fondo);
   const propio = usarDe("estado", (e) => e.tienePropio);
+  const biblia = usarDe("estado", (e) => e.biblia);
   const segunda = usarDe("estado", (e) => e.segunda);
   const doble = usarDe("estado", (e) => e.doble);
   const color = usarDe("ajustes", (a) => a.color);
@@ -66,9 +67,13 @@ function Aspecto() {
         {(["lamina", "oscuro", "claro", ...(propio ? (["propio"] as const) : [])] as const).map((f) => (
           <Eleccion key={f} si={fondo === f} muestra={cuadro(f)} onSelect={() => haz({ tipo: "elegirFondo", fondo: f })}>{t(`fondo.${f}`)}</Eleccion>
         ))}
+        <Raya />
+        <Rotulo>{t("biblia.version")}</Rotulo>
+        <Eleccion si onSelect={() => {}}>{biblia}</Eleccion>
+        {segunda && <Eleccion si={false} onSelect={() => haz({ tipo: "intercambiar" })}>{segunda}</Eleccion>}
+        {biblia !== SENCILLA && segunda !== SENCILLA && <Eleccion si={false} onSelect={() => haz({ tipo: "usarSencilla" })}>{SENCILLA}</Eleccion>}
         {segunda && (
           <>
-            <Raya />
             <Eleccion si={doble} muestra={<Library className="size-4" strokeWidth={1.75} />} onSelect={() => haz({ tipo: "doble" })}>{t("segunda.con_las_dos", segunda)}</Eleccion>
           </>
         )}

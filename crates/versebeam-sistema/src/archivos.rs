@@ -145,6 +145,16 @@ pub fn leer_biblia(datos: &[u8]) -> Result<Arc<Biblia>, String> {
     Ok(Arc::new(b))
 }
 
+/// La del español de hoy, que viene en el programa.
+pub fn leer_sencilla() -> Result<Arc<Biblia>, String> {
+    let b = Biblia::sencilla()?;
+    b.indice();
+    Ok(Arc::new(b))
+}
+
+/// En lugar de un archivo: la Biblia sencilla, que viene en el programa.
+pub const INCLUIDA: &str = "incluida:sencilla";
+
 /// La segunda versión que se usó la última vez.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SegundaGuardada {
@@ -164,6 +174,9 @@ pub fn segunda_guardada() -> Option<Result<(SegundaGuardada, Arc<Biblia>), Strin
     let ruta = PathBuf::from(renglones.next()?);
     let como = renglones.next().unwrap_or_default();
     let g = SegundaGuardada { ruta, primera: como.contains("primera"), doble: como.contains("doble") };
+    if g.ruta.as_os_str() == INCLUIDA {
+        return Some(leer_sencilla().map(|b| (g, b)));
+    }
     let leer = |r: &std::path::Path| {
         let datos = std::fs::read(r).ok()?;
         leer_biblia(&datos).ok().map(|b| (b, datos))

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Campo, Elegir, Interruptor } from "@/components/ui/campo";
 import { Dialogo } from "@/components/ui/dialogo";
 import { CuadroDibujado } from "@/cuadro";
-import { type Ajustes as LosAjustes, type Cuadro, haz, urlDe, usar, usarDe } from "@/nucleo";
+import { type Ajustes as LosAjustes, type Cuadro, haz, urlDe, SENCILLA, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { abrir } from "./dialogos";
 import { Monitor } from "./piezas";
@@ -110,6 +110,7 @@ function Aspecto({ a }: { a: LosAjustes }) {
 const cuales = (n: number[]) => n.slice(0, 12).join(", ") + (n.length > 12 ? t("y_mas", n.length - 12) : "");
 
 function Libros({ a }: { a: LosAjustes }) {
+  const biblia = usarDe("estado", (e) => e.biblia);
   const segunda = usarDe("estado", (e) => e.segunda);
   const doble = usarDe("estado", (e) => e.doble);
   const h = a.himnario;
@@ -130,6 +131,10 @@ function Libros({ a }: { a: LosAjustes }) {
           {h && <Button variant="ghost" onClick={() => haz({ tipo: "leerHimnario" })}>{t("himnario.de_nuevo")}</Button>}
           {h && <Button variant="ghost" onClick={() => haz({ tipo: "quitarHimnario" })}>{t("ajustes.quitar")}</Button>}
         </div>
+      </Parte>
+      <Parte titulo={t("biblia.version")} ayuda={t("biblia.version.ayuda", biblia)}>
+        {biblia !== SENCILLA && <div><Button variant="outline" onClick={() => haz({ tipo: "usarSencilla" })}>{t("biblia.usar", SENCILLA)}</Button></div>}
+        {biblia === SENCILLA && segunda && <div><Button variant="outline" onClick={() => haz({ tipo: "intercambiar" })}>{t("biblia.usar", segunda)}</Button></div>}
       </Parte>
       <Parte titulo={t("pegados")} ayuda={t("pegados.ayuda", "Reina-Valera 1909")}>
         <div><Button variant="outline" onClick={() => { haz({ tipo: "verAjustes", si: false }); abrir({ que: "pegados" }); }}><ClipboardPaste strokeWidth={1.75} />{t("pegados.pegar")}</Button></div>

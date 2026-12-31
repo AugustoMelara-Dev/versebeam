@@ -740,6 +740,14 @@ impl Mesa {
         self.al_estado(Mensaje::SegundaLeida(r));
     }
 
+    /// La que trae el programa vuelve a ser la primera, si no lo era.
+    pub fn volver_a_la_base(&mut self, nombre: &str) {
+        if self.e.biblia.nombre != nombre && self.e.segunda.as_ref().is_some_and(|b| b.nombre == nombre) {
+            self.al_estado(Mensaje::Intercambiar);
+            self.releer();
+        }
+    }
+
     /// La segunda versión de la última vez, como había quedado. No avisa nada.
     pub fn segunda_de_antes(&mut self, b: Arc<Biblia>, primera: bool, doble: bool) {
         let aviso = self.aviso.take();

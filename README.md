@@ -145,9 +145,11 @@ Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo 
 
 **Idioma.** La interfaz sigue el idioma de la computadora: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
 
+**Dos Biblias completas.** La Reina-Valera 1909 y la Biblia en Español Sencillo 2026, en el español de hoy («No se turbe el corazón de ustedes. Crean en Dios»). Las dos son de dominio público. Se cambia arriba a la derecha, o en Ajustes → Himnario y Biblia. La Sencilla es una traducción nueva, de AudioBiblia.org: leé antes lo que vas a proyectar.
+
 **Reina-Valera 1995.** Tiene dueño, así que no puede venir en el programa. Podés pegar los versículos que vas a leer: salen en esa versión, con su sigla, y se buscan como cualquier otro. Las tres formas de usarla, y la carta para pedir el permiso, en [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
 
-**Otra Biblia.** Viene con la Reina-Valera 1909, de dominio público. En Ajustes → Himnario y Biblia se abre otro archivo:
+**Otra Biblia.** En Ajustes → Himnario y Biblia se abre otro archivo:
 
 - **Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 
@@ -197,7 +199,7 @@ Para avisar de un problema de seguridad, mirá [SECURITY.md](SECURITY.md).
 
 - Grabados: Gustave Doré, *La Sainte Bible* (1866) y la Biblia de 1874, de dominio público. Cada lámina, con su fuente, en [`laminas/CREDITOS.md`](laminas/CREDITOS.md).
 - Fuentes: Source Serif 4 y Source Sans 3, de Adobe (SIL Open Font License 1.1).
-- Texto bíblico: Reina-Valera 1909, de dominio público.
+- Texto bíblico: Reina-Valera 1909 y Biblia en Español Sencillo 2026 ([eBible.org](https://ebible.org/spabes/)), de dominio público.
 - Iconos: [Lucide](https://lucide.dev) (ISC).
 
 El detalle de cada licencia está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). El código de Versebeam tiene licencia [MIT](LICENSE).

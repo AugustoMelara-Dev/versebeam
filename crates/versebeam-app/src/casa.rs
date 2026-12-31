@@ -257,6 +257,8 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
         .title("Versebeam")
         .background_color(Color(11, 11, 13, 255))
+        // La barra del título, oscura como el panel: en una Mac salía blanca.
+        .theme(Some(tauri::Theme::Dark))
         .inner_size(1366.0, 768.0)
         .min_inner_size(960.0, 600.0)
         .maximized(true)

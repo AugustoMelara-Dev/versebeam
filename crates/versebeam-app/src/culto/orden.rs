@@ -3,6 +3,7 @@
 use super::*;
 use serde::Deserialize;
 use std::path::PathBuf;
+use versebeam_core::biblia::NOMBRE_SENCILLA;
 use versebeam_core::mesa::{Accion, Pedido};
 use versebeam_core::pegados::Lugar;
 use versebeam_core::textos::tf;
@@ -44,6 +45,8 @@ pub enum Orden {
 
     ImportarCanciones,
     ElegirSegunda,
+    /// La Biblia en el español de hoy, que viene adentro, como primera.
+    UsarSencilla,
     AgregarArchivos {
         seccion: Option<usize>,
     },
@@ -210,6 +213,11 @@ impl Culto {
         self.escrito.al_dia(vistos);
         self.escrito.mirar(self.mesa.consulta());
         match o {
+            Orden::Mesa(Accion::QuitarSegunda) => {
+                // Se quita la agregada, aunque estuviera de primera.
+                self.mesa.volver_a_la_base(&self.base.nombre);
+                return self.de_la_mesa(Accion::QuitarSegunda);
+            }
             Orden::Mesa(Accion::Escribir { texto }) => {
                 let texto = self.escrito.leer(texto, vistos);
                 let tareas = self.de_la_mesa(Accion::Escribir { texto });
@@ -252,6 +260,7 @@ impl Culto {
             Orden::Importar => return vec![Tarea::Elegir(Que::Importar)],
 
             Orden::ImportarCanciones => return vec![Tarea::Elegir(Que::Canciones)],
+            Orden::UsarSencilla => return self.usar_sencilla(),
             Orden::ElegirSegunda => return vec![Tarea::Elegir(Que::Segunda)],
             Orden::AgregarArchivos { seccion } => return vec![Tarea::Elegir(Que::Archivos(seccion))],
             Orden::ElegirHimnario => return vec![Tarea::Elegir(Que::Himnario)],
@@ -439,6 +448,33 @@ impl Culto {
         }
     }
 
+    fn usar_sencilla(&mut self) -> Vec<Tarea> {
+        let e = self.mesa.estado();
+        if e.biblia.nombre == NOMBRE_SENCILLA {
+            return Vec::new();
+        }
+        if e.segunda.as_ref().is_some_and(|b| b.nombre == NOMBRE_SENCILLA) {
+            return self.de_la_mesa(Accion::Intercambiar);
+        }
+        vec![en_hilo(|| {
+            let b = archivos::leer_sencilla();
+            Box::new(move |c| {
+                match b {
+                    Ok(b) => {
+                        // Si otra versión estaba de primera, vuelve la de siempre.
+                        c.mesa.volver_a_la_base(&c.base.nombre);
+                        c.guardado.archivo_segunda = Some((b.nombre.clone(), archivos::INCLUIDA.into()));
+                        c.mesa.segunda_de_antes(b, true, false);
+                        c.mesa.avisar(tf("segunda.ahora", &[&NOMBRE_SENCILLA]));
+                    }
+                    Err(e) => c.mesa.avisar_problema(e),
+                }
+                c.vuelta += 1;
+                Vec::new()
+            })
+        })]
+    }
+
     /// Lo elegido en un diálogo. Vacío: se canceló.
     pub fn elegido(&mut self, que: Que, rutas: Vec<PathBuf>) -> Vec<Tarea> {
         let Some(ruta) = rutas.first().cloned() else { return Vec::new() };
@@ -462,6 +498,9 @@ impl Culto {
                 Box::new(move |c| {
                     if let Ok(b) = &b {
                         c.guardado.archivo_segunda = Some((b.nombre.clone(), ruta));
+                    }
+                    if b.is_ok() {
+                        c.mesa.volver_a_la_base(&c.base.nombre);
                     }
                     c.mesa.segunda_leida(b);
                     c.vuelta += 1;

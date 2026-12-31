@@ -21,7 +21,9 @@ Gustave Doré, de *La Sainte Bible* (1866) y de ediciones posteriores con sus gr
 
 ## Texto bíblico
 
-**Reina-Valera 1909**, de dominio público. La fuente es la edición USFX del proyecto open-bibles. La división de capítulos y versículos se corrigió contra Wikisource en once capítulos (ver `docs/adr/0003-biblia-y-citas.md`), sin tocar las palabras. No se incluye ninguna otra versión.
+**Reina-Valera 1909**, de dominio público. La fuente es la edición USFX del proyecto open-bibles. La división de capítulos y versículos se corrigió contra Wikisource en once capítulos (ver `docs/adr/0003-biblia-y-citas.md`), sin tocar las palabras.
+
+**La Biblia en Español Sencillo 2026**, de Irma Flores ([AudioBiblia.org](https://audiobiblia.org)), de dominio público. La fuente es la edición USFX de [eBible.org](https://ebible.org/spabes/) del 25 de diciembre de 2026, sin tocar las palabras: solo se quitaron títulos y notas. Su 1 Samuel 13:1 viene sin texto: se muestra el de la 1909, con su nombre. No se incluye ninguna otra versión.
 
 ## Reconocedor de voz (no va en el programa)
 

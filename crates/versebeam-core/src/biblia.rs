@@ -80,6 +80,10 @@ pub struct Biblia {
 /// La Reina-Valera 1909 que viene dentro del ejecutable.
 pub const RV1909: &str = include_str!("../datos/rv1909.txt");
 
+/// La otra que viene adentro, completa y en el español de hoy.
+const SENCILLA: &str = include_str!("../datos/sencilla.txt");
+pub const NOMBRE_SENCILLA: &str = "Biblia en Español Sencillo";
+
 impl Biblia {
     pub fn vacia(nombre: &str) -> Self {
         Self {
@@ -94,6 +98,17 @@ impl Biblia {
     /// algún día no se pudiera, la app abre sin versículos en vez de caerse.
     pub fn rv1909() -> Self {
         Self::leer_texto(RV1909).unwrap_or_else(|_| Self::vacia("Reina-Valera 1909"))
+    }
+
+    /// La del español de hoy. Su fuente trae un solo versículo sin texto
+    /// (1 Samuel 13:1, «***»): ese se muestra de la 1909, y lo dice.
+    pub fn sencilla() -> Result<Self, String> {
+        let mut b = Self::leer_texto(SENCILLA)?;
+        if let Some(l) = libros::por_codigo("1SA") {
+            let de_la_1909 = "Había ya Saúl reinado un año; y reinado que hubo dos años sobre Israel,";
+            b.prestar((l, 13, 1), de_la_1909, "Reina-Valera 1909");
+        }
+        Ok(b)
     }
 
     /// Para buscar por palabras. La primera vez tarda: la app lo arma en el

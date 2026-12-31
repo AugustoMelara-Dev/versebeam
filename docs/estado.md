@@ -87,7 +87,16 @@ Con `VERSEBEAM_FRENO=6 VERSEBEAM_LENTA=20 node interfaz/pruebas/todas.cjs` se co
 
 ## Mac, Reina-Valera 1995 y puesta de sol
 
-- **Mac.** MEDICION_MAC
+- **Mac.** [EJECUTADO] En una Mac de GitHub (M1, macOS, una pantalla) se arma el `.dmg`, se instala, abre, proyecta y pasa un video. [NO VERIFICADO] un proyector de verdad, dos pantallas y el micrófono.
+
+  | Qué, en esa Mac virtual sin placa de video | La mitad | 95 de 100 |
+  |---|---|---|
+  | Abrir hasta poder escribir | 4239 ms | 4922 ms |
+  | Enter hasta verlo | 29 ms | 52 ms |
+  | Negro con un versículo | 31 ms | 39 ms |
+  | Negro con un video | 32 ms | 36 ms |
+
+  Abrir tarda mucho más que en las otras. Puede ser la máquina virtual: hay que medirlo en una de verdad.
 - **Versículos pegados.** [EJECUTADO] `app-iglesia`: pegar, proyectar, buscar y quitar, con textos inventados. [NO VERIFICADO] con lo que copia cada sitio de la Biblia hoy.
 - **Puesta de sol.** [EJECUTADO] Comparada con la biblioteca de astronomía `astral` en ocho ciudades y fechas: a un minuto o menos.
 
