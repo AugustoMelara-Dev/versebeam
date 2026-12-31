@@ -3,6 +3,7 @@ import {
   AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
   Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X, Sunset,
 } from "lucide-react";
+import { MAC } from "@/teclas";
 import { type KeyboardEvent, memo, useDeferredValue, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Menu, Opcion, Raya } from "@/components/ui/menu";
@@ -30,7 +31,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
   const tecla = (ev: KeyboardEvent) => {
     const paso = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
     if (ev.target !== ev.currentTarget) return;
-    if (ev.key === "Delete") {
+    if (ev.key === "Delete" || (MAC && ev.key === "Backspace")) {
       // El foco pasa a la de al lado: se pueden quitar varias seguidas.
       const filas = [...document.querySelectorAll<HTMLElement>("[data-fila]")];
       const i = filas.indexOf(ev.currentTarget as HTMLElement);

@@ -1,7 +1,8 @@
 import { cn } from "cn"
+import { teclasDe } from "@/teclas"
 
 /** Una tecla dibujada como en la página: borde gris y base más gruesa. */
-function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
+function Kbd({ className, children, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
       data-slot="kbd"
@@ -10,7 +11,9 @@ function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
         className
       )}
       {...props}
-    />
+    >
+      {typeof children === "string" ? teclasDe(children) : children}
+    </kbd>
   )
 }
 

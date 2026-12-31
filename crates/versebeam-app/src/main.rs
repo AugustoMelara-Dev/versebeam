@@ -108,7 +108,16 @@ fn medio(central: &Central, pedido: &Request<Vec<u8>>, contesta: UriSchemeRespon
 }
 
 fn correr() -> tauri::Result<()> {
-    tauri::Builder::default()
+    let app = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let app = app.menu(casa::menu).on_menu_event(|app, e| {
+        if e.id() == casa::SALIR
+            && let Some(c) = app.try_state::<Arc<Central>>()
+        {
+            c.con(|c| c.de_la_mesa(Accion::Cerrar));
+        }
+    });
+    app
         .invoke_handler(tauri::generate_handler![ordenar, medir, conectar])
         .register_asynchronous_uri_scheme_protocol("medio", |ctx, pedido, contesta| {
             match ctx.app_handle().try_state::<Arc<Central>>() {
@@ -123,7 +132,7 @@ fn correr() -> tauri::Result<()> {
             central.con(move |_| tareas);
             app.manage(central.clone());
             casa::abrir(app)?;
-            casa::vigilar(central.clone());
+            casa::vigilar(app.handle().clone(), central.clone());
             casa::esperar_otra_copia(app.handle().clone());
             central.latir();
             Ok(())

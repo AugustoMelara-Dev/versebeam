@@ -1,12 +1,13 @@
 // Los textos son los del núcleo: una sola tabla por idioma, para toda la app.
 import en from "../../crates/versebeam-core/textos/en.toml?raw";
 import es from "../../crates/versebeam-core/textos/es.toml?raw";
+import { teclasDe } from "./teclas";
 
 function tabla(toml: string) {
   const t = new Map<string, string>();
   for (const l of toml.split("\n")) {
     const i = l.indexOf(" = ");
-    if (i > 0 && !l.startsWith("#")) t.set(l.slice(0, i), JSON.parse(l.slice(i + 3)) as string);
+    if (i > 0 && !l.startsWith("#")) t.set(l.slice(0, i), teclasDe(JSON.parse(l.slice(i + 3)) as string));
   }
   return t;
 }

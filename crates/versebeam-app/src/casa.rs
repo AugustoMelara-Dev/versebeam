@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use versebeam_app::central::{Casa, Central};
@@ -183,13 +184,14 @@ fn colocar(w: &WebviewWindow, p: &Pantalla) -> tauri::Result<()> {
             return Ok(());
         }
     }
+    #[cfg(target_os = "macos")]
+    if ventanas::poner_encima(w.ns_window()? as u64, p) {
+        return Ok(());
+    }
     w.set_position(tauri::PhysicalPosition::new(p.x, p.y))?;
     w.set_size(tauri::PhysicalSize::new(p.ancho, p.alto))?;
     w.show()?;
     w.set_always_on_top(true)?;
-    // En Mac, la pantalla completa común abre un escritorio nuevo y se lleva al panel.
-    #[cfg(target_os = "macos")]
-    w.set_simple_fullscreen(true)?;
     Ok(())
 }
 
@@ -243,6 +245,7 @@ fn ventana<'a, M: Manager<tauri::Wry>>(
         .skip_taskbar(true)
         .focused(false)
         .visible(false)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(NAVEGADOR)
         .initialization_script(al_empezar())
 }
@@ -257,6 +260,7 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
         .inner_size(1366.0, 768.0)
         .min_inner_size(960.0, 600.0)
         .maximized(true)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(NAVEGADOR)
         .initialization_script(al_empezar())
         .build()?;
@@ -269,10 +273,16 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
 
 /// Mira las pantallas cada medio segundo: Tauri no avisa cuando se enchufa o
 /// se suelta un cable.
-pub fn vigilar(central: Arc<Central>) {
+pub fn vigilar(app: AppHandle, central: Arc<Central>) {
     std::thread::spawn(move || {
         let mut vigia = ventanas::Vigia::default();
         loop {
+            #[cfg(target_os = "macos")]
+            if let Some(Ok(Some(m))) = app.get_webview_window(PANEL).map(|p| p.current_monitor()) {
+                let p = m.position().to_logical::<i32>(m.scale_factor());
+                ventanas::recordar_lugar_del_panel(p.x, p.y);
+            }
+            ventanas::despierta(app.get_webview_window(PROYECCION).is_some_and(|p| p.is_visible().unwrap_or(false)));
             if let Some(p) = vigia.mirar(ventanas::pantallas()) {
                 central.con(move |c| c.pantallas(p));
             }
@@ -293,3 +303,26 @@ pub fn esperar_otra_copia(app: AppHandle) {
         }
     });
 }
+
+/// El menú de arriba de una Mac. Sin «Ocultar» ni «Minimizar»: ⌘H y ⌘M son del
+/// panel, y ⌘Q pregunta como la X si hay algo en el proyector.
+#[cfg(target_os = "macos")]
+pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let salir = MenuItemBuilder::with_id(SALIR, t("menu.salir")).accelerator("Cmd+Q").build(app)?;
+    let programa = SubmenuBuilder::new(app, "Versebeam").item(&salir).build()?;
+    // Sin esto, ⌘C y ⌘V no andan en los campos.
+    let editar = SubmenuBuilder::new(app, t("menu.editar"))
+        .undo_with_text(t("menu.deshacer"))
+        .redo_with_text(t("menu.rehacer"))
+        .separator()
+        .cut_with_text(t("menu.cortar"))
+        .copy_with_text(t("menu.copiar"))
+        .paste_with_text(t("menu.pegar"))
+        .select_all_with_text(t("menu.todo"))
+        .build()?;
+    MenuBuilder::new(app).items(&[&programa, &editar]).build()
+}
+
+#[cfg(target_os = "macos")]
+pub const SALIR: &str = "salir";

@@ -57,6 +57,15 @@ struct Archivo<'a> {
 }
 
 const ARCHIVOS: [Archivo<'static>; 2] = [
+    #[cfg(target_os = "macos")]
+    Archivo {
+        // La última que publicaron para Mac: sirve en las dos clases de procesador.
+        url: "https://github.com/alphacep/vosk-api/releases/download/v0.3.42/vosk-osx-0.3.42.zip",
+        bytes: 4_702_506,
+        sha256: "65395f196c9d0583d79949142b25560acaf9c295f36284e18433097f3adb0ea1",
+        solo: &["libvosk.dylib"],
+    },
+    #[cfg(not(target_os = "macos"))]
     Archivo {
         url: "https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-win64-0.3.45.zip",
         bytes: 14_882_445,
@@ -71,11 +80,20 @@ const ARCHIVOS: [Archivo<'static>; 2] = [
     },
 ];
 
+/// El reconocedor en este sistema.
+pub const BIBLIOTECA: &str = if cfg!(target_os = "macos") { "libvosk.dylib" } else { "libvosk.dll" };
+
 /// Lo que tiene que haber en la carpeta, y cuánto mide.
-pub const PIEZAS: [(&str, u64); 16] = [
+pub const PIEZAS: [(&str, u64); if cfg!(target_os = "macos") { 13 } else { 16 }] = [
+    #[cfg(target_os = "macos")]
+    (BIBLIOTECA, 12_533_472),
+    #[cfg(not(target_os = "macos"))]
     ("libgcc_s_seh-1.dll", 606_425),
+    #[cfg(not(target_os = "macos"))]
     ("libstdc++-6.dll", 26_619_146),
-    ("libvosk.dll", 26_447_872),
+    #[cfg(not(target_os = "macos"))]
+    (BIBLIOTECA, 26_447_872),
+    #[cfg(not(target_os = "macos"))]
     ("libwinpthread-1.dll", 366_907),
     ("modelo/am/final.mdl", 16_098_256),
     ("modelo/conf/mfcc.conf", 155),
@@ -218,7 +236,7 @@ fn desempacar(datos: &[u8], a: &Archivo, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Escucha el micrófono de Windows en un hilo propio hasta que `avisar`
+/// Escucha el micrófono en un hilo propio hasta que `avisar`
 /// contesta `false`. Se le pregunta varias veces por segundo, haya o no algo
 /// que decir: así el micrófono se cierra enseguida al apagarlo.
 pub fn escuchar(mut avisar: impl FnMut(Aviso) -> bool + Send + 'static) {
@@ -577,7 +595,7 @@ mod pruebas {
             std::fs::File::create(ruta).and_then(|f| f.set_len(bytes)).expect("archivo");
         }
         assert!(completa(&dir));
-        std::fs::File::create(dir.join("libvosk.dll")).and_then(|f| f.set_len(9)).expect("cortar");
+        std::fs::File::create(dir.join(BIBLIOTECA)).and_then(|f| f.set_len(9)).expect("cortar");
         assert!(!completa(&dir));
         let _ = std::fs::remove_dir_all(&dir);
     }

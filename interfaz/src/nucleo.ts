@@ -2,6 +2,7 @@
 // y avisan lo que hizo el operador. Los tipos son los de
 // `crates/versebeam-app/src/vista.rs` y `culto/orden.rs`.
 import { useSyncExternalStore } from "react";
+import { teclasDe } from "./teclas";
 import { transporte } from "./transporte";
 
 // ───────── Lo que se dibuja ─────────
@@ -320,11 +321,15 @@ export interface Medido {
 const partes: Partial<Partes> = {};
 const oyentes = new Map<keyof Partes, Set<() => void>>();
 
+/** Los avisos de Rust nombran las teclas de Windows. */
+const nombrarTeclas = (e: Estado) => { if (e.aviso) e.aviso.texto = teclasDe(e.aviso.texto); };
+
 /** Escucha esas partes; `listo` corre la primera vez que están todas. */
 export function conectar(nombres: (keyof Partes)[], listo: () => void) {
   const faltan = new Set(nombres);
   transporte.escuchar(nombres, (p, v) => {
     const parte = p as keyof Partes;
+    if (parte === "estado") nombrarTeclas(v as Estado);
     (partes as Record<string, unknown>)[parte] = v;
     oyentes.get(parte)?.forEach((f) => f());
     if (faltan.delete(parte) && !faltan.size) listo();

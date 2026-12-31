@@ -16,11 +16,13 @@ use versebeam_core::{
     preferencias::Preferencias,
 };
 
-/// Carpeta donde esta computadora guarda la portada (`%APPDATA%\Versebeam`).
+/// Carpeta donde esta computadora guarda todo: `%APPDATA%\Versebeam`, o
+/// `~/Library/Application Support/Versebeam` en una Mac.
 pub fn carpeta_config() -> Option<PathBuf> {
     let base = std::env::var_os("VERSEBEAM_CONFIG")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Versebeam")))
+        .or_else(|| cfg!(target_os = "macos").then(dirs::config_dir)?.map(|d| d.join("Versebeam")))
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".versebeam")))?;
     Some(base)
 }

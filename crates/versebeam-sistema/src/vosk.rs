@@ -1,4 +1,5 @@
-//! `libvosk.dll`, con solo las funciones que se usan (`vosk_api.h`, 0.3.45).
+//! La biblioteca de Vosk, con solo las funciones que se usan (`vosk_api.h`:
+//! son las mismas en la 0.3.42 de Mac y en la 0.3.45 de Windows).
 
 use std::ffi::{CStr, CString, c_char, c_float, c_int, c_void};
 use std::path::Path;
@@ -48,7 +49,7 @@ impl Modelo {
         // SAFETY: la biblioteca salió del paquete con la huella esperada, y
         // las firmas son las de su `vosk_api.h`.
         unsafe {
-            let dll = abrir(&dir.join("libvosk.dll")).map_err(|e| e.to_string())?;
+            let dll = abrir(&dir.join(crate::oido::BIBLIOTECA)).map_err(|e| e.to_string())?;
             let falta = |e: libloading::Error| e.to_string();
             let nivel: unsafe extern "C" fn(c_int) = *dll.get(b"vosk_set_log_level").map_err(falta)?;
             let modelo_nuevo: unsafe extern "C" fn(*const c_char) -> Puntero =

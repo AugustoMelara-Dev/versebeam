@@ -58,7 +58,7 @@ pub fn unica() -> bool {
         || primera_copia(&carpeta_config().unwrap_or_default())
 }
 
-/// Las pantallas conectadas, en píxeles físicos; `None` si no se pudo leer.
+/// Las pantallas conectadas, en píxeles físicos (en una Mac, en puntos); `None` si no se pudo leer.
 pub fn pantallas() -> Option<Pantallas> {
     let lista = display_info::DisplayInfo::all().ok().filter(|l| !l.is_empty())?;
     let panel = monitor_del_panel();
@@ -79,6 +79,7 @@ mod win {
     use windows::Win32::Devices::Display::*;
     use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0};
     use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+    use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
     use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
     use windows::Win32::UI::WindowsAndMessaging::{
         ASFW_ANY, AllowSetForegroundWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
@@ -105,6 +106,14 @@ mod win {
             LLAMADO.get_or_init(|| aviso.0 as isize);
             true
         }
+    }
+
+    /// Mientras se proyecta, ni la pantalla ni la computadora se duermen.
+    /// Windows lo recuerda por hilo: se llama siempre desde el mismo.
+    pub fn despierta(si: bool) {
+        let que = if si { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS };
+        // SAFETY: no recibe memoria; solo cambia cómo se duerme la computadora.
+        unsafe { SetThreadExecutionState(que) };
     }
 
     /// Duerme hasta que otra copia avisa. `false` si no hay a quién esperar.
@@ -190,7 +199,137 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+/// En una Mac las pantallas se miden en puntos, y el origen es la esquina de
+/// arriba a la izquierda de la principal.
+#[cfg(target_os = "macos")]
+mod win {
+    use super::*;
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+    use objc2_core_foundation::{CFString, CGPoint, CGRect, CGSize};
+    use objc2_core_graphics::*;
+    use std::sync::Mutex;
+
+    /// El lugar de una pantalla en un solo número: 0 es la principal.
+    fn empacar(x: i32, y: i32) -> u64 {
+        (u64::from(x.cast_unsigned()) << 32) | u64::from(y.cast_unsigned())
+    }
+
+    /// Dónde empieza la pantalla que tiene el panel.
+    pub fn recordar_lugar_del_panel(x: i32, y: i32) {
+        recordar_panel(empacar(x, y));
+    }
+
+    pub fn manija(d: &display_info::DisplayInfo) -> isize {
+        empacar(d.x, d.y).cast_signed() as isize
+    }
+
+    pub fn monitor_del_panel() -> Option<isize> {
+        Some(PANEL.load(Ordering::Relaxed).cast_signed() as isize)
+    }
+
+    /// El sistema ya trae al frente la que estaba abierta.
+    pub fn primera_copia(_: &std::path::Path) -> bool {
+        true
+    }
+    pub fn otra_copia() -> bool {
+        false
+    }
+
+    fn conectadas() -> Vec<CGDirectDisplayID> {
+        let (mut ids, mut n) = ([0; 32], 0);
+        // SAFETY: caben 32 y se dice; `n` recibe cuántas hay.
+        let r = unsafe { CGGetOnlineDisplayList(32, ids.as_mut_ptr(), &raw mut n) };
+        if r == CGError::Success { ids[..(n as usize).min(32)].to_vec() } else { Vec::new() }
+    }
+
+    pub fn duplicadas() -> bool {
+        conectadas().into_iter().any(|d| CGDisplayIsInMirrorSet(d))
+    }
+
+    pub fn extender() {
+        let copias: Vec<_> = conectadas().into_iter().filter(|d| CGDisplayMirrorsDisplay(*d) != 0).collect();
+        let mut config: CGDisplayConfigRef = std::ptr::null_mut();
+        // SAFETY: `config` la da el sistema, y se termina o se cancela una vez.
+        unsafe {
+            if copias.is_empty() || CGBeginDisplayConfiguration(&raw mut config) != CGError::Success {
+                return;
+            }
+            // Que copie a la 0 es que no copie a ninguna.
+            if copias.iter().all(|d| CGConfigureDisplayMirrorOfDisplay(config, *d, 0) == CGError::Success) {
+                CGCompleteDisplayConfiguration(config, CGConfigureOption::Permanently);
+            } else {
+                CGCancelDisplayConfiguration(config);
+            }
+        }
+    }
+
+    /// La ventana cubre esa pantalla, con el menú y el Dock abajo, en todos los
+    /// escritorios. La pantalla completa común abriría un escritorio nuevo, y
+    /// las otras pantallas quedarían en negro. Se llama desde el hilo principal.
+    pub fn poner_encima(raw: u64, p: &Pantalla) -> bool {
+        // SAFETY: quien llama da su propia NSWindow, viva, en el hilo principal.
+        let Some(w) = (unsafe { (raw as *const NSWindow).as_ref() }) else { return false };
+        // Cocoa cuenta desde abajo de la pantalla principal.
+        let alto = CGDisplayBounds(CGMainDisplayID()).size.height;
+        let marco = CGRect {
+            origin: CGPoint { x: p.x.into(), y: alto - f64::from(p.y) - f64::from(p.alto) },
+            size: CGSize { width: p.ancho.into(), height: p.alto.into() },
+        };
+        /// El nivel de los protectores de pantalla: arriba del menú y del Dock.
+        const ARRIBA: isize = 1000;
+        w.setLevel(ARRIBA);
+        w.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::IgnoresCycle,
+        );
+        // «Ocultar Versebeam» no puede dejar a la iglesia mirando el escritorio.
+        w.setCanHide(false);
+        w.setFrame_display(marco, true);
+        w.orderFrontRegardless();
+        true
+    }
+
+    #[link(name = "IOKit", kind = "framework")]
+    unsafe extern "C" {
+        fn IOPMAssertionCreateWithName(tipo: &CFString, nivel: u32, nombre: &CFString, id: *mut u32) -> i32;
+        fn IOPMAssertionRelease(id: u32) -> i32;
+    }
+
+    pub fn despierta(si: bool) {
+        static PEDIDO: Mutex<Option<u32>> = Mutex::new(None);
+        let mut pedido = PEDIDO.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match *pedido {
+            None if si => {
+                let mut id = 0;
+                let (tipo, nombre) = ("PreventUserIdleDisplaySleep", "Versebeam");
+                // SAFETY: los textos viven hasta el final de la llamada; 255 es
+                // el nivel que enciende el pedido.
+                let r = unsafe {
+                    IOPMAssertionCreateWithName(&CFString::from_str(tipo), 255, &CFString::from_str(nombre), &raw mut id)
+                };
+                *pedido = (r == 0).then_some(id);
+            }
+            Some(id) if !si => {
+                // SAFETY: es el pedido de arriba, y se suelta una vez.
+                unsafe { IOPMAssertionRelease(id) };
+                *pedido = None;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn pagina_de_codigos() -> u32 {
+        65001
+    }
+    pub fn consola() {}
+}
+
+#[cfg(target_os = "macos")]
+pub use win::recordar_lugar_del_panel;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod win {
     use super::*;
 
@@ -213,13 +352,14 @@ mod win {
         false
     }
     pub fn extender() {}
+    pub fn despierta(_: bool) {}
     pub fn pagina_de_codigos() -> u32 {
         65001
     }
     pub fn consola() {}
 }
 
-pub use win::{consola, extender, otra_copia, pagina_de_codigos, poner_encima};
+pub use win::{consola, despierta, extender, otra_copia, pagina_de_codigos, poner_encima};
 use win::{duplicadas, manija, monitor_del_panel, primera_copia};
 
 #[cfg(test)]

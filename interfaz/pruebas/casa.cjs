@@ -11,7 +11,7 @@ const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_
 // Entre el 20000 y el 30000 Chrome no bloquea ninguno, como hace con el 6000.
 let puertos = 20000 + (process.pid % 2500) * 4;
 
-/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number, midiendo?: string}} o */
+/** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, antes?: (carpeta: string) => void, escala?: number, mac?: boolean, midiendo?: string}} o */
 async function abrir(o = {}) {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
   o.antes?.(carpeta);
@@ -32,6 +32,8 @@ async function abrir(o = {}) {
   const [width, height] = o.tam ?? [1366, 768];
   const contexto = await navegador.newContext({ viewport: { width, height }, deviceScaleFactor: o.escala ?? 1 });
   if (o.midiendo !== undefined) await contexto.addInitScript('window.MIDIENDO = true');
+  // Las teclas de una Mac, donde sea que corra la prueba.
+  if (o.mac) await contexto.addInitScript("Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })");
   // Una falla se sabe enseguida.
   contexto.setDefaultTimeout(4000);
   const errores = [];
