@@ -48,6 +48,8 @@
 | El programa del sábado | Un himno en vivo |
 |---|---|
 | ![El panel: el programa por secciones a la izquierda, un himno listo en el medio y Apocalipsis 14:12 en vivo a la derecha](docs/capturas/app/vivo.webp) | ![Un himno: las estrofas en el medio, con el coro en vivo, y lo que ve la iglesia a la derecha](docs/capturas/app/himno.webp) |
+| **La puesta de sol de tu ciudad** | **En el proyector** |
+| ![El cuadro «Puesta de sol»: se elige la ciudad y muestra la hora del viernes y del sábado](docs/capturas/app/puesta-de-sol.webp) | ![La puesta de sol del viernes y del sábado, proyectada](docs/capturas/app/puesta-de-sol-proyectada.webp) |
 | **Buscar mientras se presenta** | **Un video en vivo** |
 | ![Buscando «no se turbe vuestro corazon»: el panel ofrece Juan 14:1 y otros versículos, sin cambiar el proyector](docs/capturas/app/buscar.webp) | ![Un video en vivo: el panel muestra en grande cuánto falta para que termine](docs/capturas/app/video.webp) |
 | **Fondo con grabado** | **Fondo oscuro** |
