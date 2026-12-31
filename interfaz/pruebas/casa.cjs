@@ -33,7 +33,8 @@ async function abrir(o = {}) {
   const contexto = await navegador.newContext({ viewport: { width, height }, deviceScaleFactor: o.escala ?? 1 });
   if (o.midiendo !== undefined) await contexto.addInitScript('window.MIDIENDO = true');
   // Las teclas de una Mac, donde sea que corra la prueba.
-  if (o.mac) await contexto.addInitScript("Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })");
+  // Se dice siempre: corridas en una Mac, las demás también son de Windows.
+  await contexto.addInitScript(`Object.defineProperty(navigator, 'platform', { value: '${o.mac ? 'MacIntel' : 'Win32'}' })`);
   // Una falla se sabe enseguida.
   contexto.setDefaultTimeout(4000);
   const errores = [];
