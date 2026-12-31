@@ -40,7 +40,8 @@ impl Culto {
         let mut p = self.pegados.clone();
         match p.pegar(version, texto, &self.base) {
             Ok(n) => {
-                let dice = if n == 1 { tf("pegados.sumado", &[&version]) } else { tf("pegados.sumados", &[&n, &version]) };
+                let dice =
+                    if n == 1 { tf("pegados.sumado", &[&version]) } else { tf("pegados.sumados", &[&n, &version]) };
                 self.cambiar_pegados(p, dice)
             }
             Err(e) => {

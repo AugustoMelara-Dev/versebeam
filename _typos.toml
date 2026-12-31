@@ -3,6 +3,10 @@
 extend-exclude = ["crates/versebeam-core/datos/", "*.png", "*.jpg", "*.ttf", "*.ico", "*.usfx", "Cargo.lock", "interfaz/pnpm-lock.yaml", "interfaz/src/propuestas/capitulos.json", "interfaz/src/fuentes/"]
 
 [default.extend-words]
+parentesis = "parentesis"
+vas = "vas"
+copie = "copie"
+protectores = "protectores"
 direccion = "direccion"
 mision = "mision"
 quites = "quites"

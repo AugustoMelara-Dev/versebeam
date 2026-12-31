@@ -175,10 +175,12 @@ fn cita(r: &str) -> Option<Cita<'_>> {
             && r[i + 1..].starts_with(|c: char| c.is_ascii_digit())
     })?;
     let antes = &r[..dos.0];
-    let cap = antes.rfind(|c: char| !c.is_ascii_digit()).map(|i| i + antes[i..].chars().next().map_or(1, char::len_utf8))?;
+    let cap =
+        antes.rfind(|c: char| !c.is_ascii_digit()).map(|i| i + antes[i..].chars().next().map_or(1, char::len_utf8))?;
     let libro = libros::exacto(&libros::clave(antes[..cap].trim().trim_end_matches('.')))?;
     let (desde, resto) = numero(&r[dos.0 + 1..])?;
-    let (hasta, resto) = match resto.trim_start().strip_prefix(['-', '–', '—']).and_then(|x| numero(x.trim_start())) {
+    let (hasta, resto) = match resto.trim_start().strip_prefix(['-', '–', '—']).and_then(|x| numero(x.trim_start()))
+    {
         Some((h, x)) if h > desde => (h, x),
         _ => (desde, resto),
     };
@@ -189,9 +191,20 @@ fn cita(r: &str) -> Option<Cita<'_>> {
 /// puntuación que la separa del texto.
 fn sin_version(mut r: &str) -> &str {
     const NOMBRES: [&str; 14] = [
-        "reina-valera 1995", "reina valera 1995", "reina-valera 95", "reina-valera 1960", "reina valera 1960",
-        "dios habla hoy", "traducción en lenguaje actual", "rvr1995", "rvr95", "rvr 95", "rvr1960", "rvr 1960",
-        "dhh", "tla",
+        "reina-valera 1995",
+        "reina valera 1995",
+        "reina-valera 95",
+        "reina-valera 1960",
+        "reina valera 1960",
+        "dios habla hoy",
+        "traducción en lenguaje actual",
+        "rvr1995",
+        "rvr95",
+        "rvr 95",
+        "rvr1960",
+        "rvr 1960",
+        "dhh",
+        "tla",
     ];
     loop {
         r = r.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '-' | '–' | '—' | '|'));
@@ -382,11 +395,9 @@ mod pruebas {
 
     #[test]
     fn como_lo_copian_los_sitios_y_a_mano() {
-        let tres = juntos(&[("Juan 14:1", "Uno, con calma."), ("Juan 14:2", "Hay 12 casas."), ("Juan 14:3", "Vendrá.")]);
-        for texto in [
-            "Juan 14:1-3\nReina-Valera 1995\nUn título de sección\n",
-            "Juan 14:1-3",
-        ] {
+        let tres =
+            juntos(&[("Juan 14:1", "Uno, con calma."), ("Juan 14:2", "Hay 12 casas."), ("Juan 14:3", "Vendrá.")]);
+        for texto in ["Juan 14:1-3\nReina-Valera 1995\nUn título de sección\n", "Juan 14:1-3"] {
             assert!(pegar(texto).is_err(), "{texto}");
         }
         for texto in [

@@ -79,7 +79,9 @@ mod win {
     use windows::Win32::Devices::Display::*;
     use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0};
     use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
-    use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+    use windows::Win32::System::Power::{
+        ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+    };
     use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
     use windows::Win32::UI::WindowsAndMessaging::{
         ASFW_ANY, AllowSetForegroundWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
@@ -307,7 +309,12 @@ mod win {
                 // SAFETY: los textos viven hasta el final de la llamada; 255 es
                 // el nivel que enciende el pedido.
                 let r = unsafe {
-                    IOPMAssertionCreateWithName(&CFString::from_str(tipo), 255, &CFString::from_str(nombre), &raw mut id)
+                    IOPMAssertionCreateWithName(
+                        &CFString::from_str(tipo),
+                        255,
+                        &CFString::from_str(nombre),
+                        &raw mut id,
+                    )
                 };
                 *pedido = (r == 0).then_some(id);
             }

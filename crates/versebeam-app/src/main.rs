@@ -117,8 +117,7 @@ fn correr() -> tauri::Result<()> {
             c.con(|c| c.de_la_mesa(Accion::Cerrar));
         }
     });
-    app
-        .invoke_handler(tauri::generate_handler![ordenar, medir, conectar])
+    app.invoke_handler(tauri::generate_handler![ordenar, medir, conectar])
         .register_asynchronous_uri_scheme_protocol("medio", |ctx, pedido, contesta| {
             match ctx.app_handle().try_state::<Arc<Central>>() {
                 Some(c) => medio(&c, &pedido, contesta),

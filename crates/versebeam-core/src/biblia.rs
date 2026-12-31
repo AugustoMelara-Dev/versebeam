@@ -82,7 +82,12 @@ pub const RV1909: &str = include_str!("../datos/rv1909.txt");
 
 impl Biblia {
     pub fn vacia(nombre: &str) -> Self {
-        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()], prestados: Default::default(), indice: Default::default() }
+        Self {
+            nombre: nombre.to_owned(),
+            libros: vec![Vec::new(); LIBROS.len()],
+            prestados: Default::default(),
+            indice: Default::default(),
+        }
     }
 
     /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si

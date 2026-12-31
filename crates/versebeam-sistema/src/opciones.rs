@@ -68,7 +68,13 @@ mod pruebas {
 
     #[test]
     fn ida_y_vuelta() {
-        let o = Opciones { himnario: Some("C:\\Himnos y más".into()), semana: None, lugar: Some("Danlí, Honduras".into()), volumen: 80, volumen_musica: 5 };
+        let o = Opciones {
+            himnario: Some("C:\\Himnos y más".into()),
+            semana: None,
+            lugar: Some("Danlí, Honduras".into()),
+            volumen: 80,
+            volumen_musica: 5,
+        };
         assert_eq!(Opciones::de_texto(&o.a_texto()), o);
         assert_eq!(Opciones::de_texto("volumen\t300\nzzz\nmusica\tx"), Opciones::default());
     }
