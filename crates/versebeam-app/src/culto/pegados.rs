@@ -70,7 +70,6 @@ impl Culto {
             return Vec::new();
         }
         self.pegados = p.clone();
-        self.ver_pegados();
         let base = self.base.clone();
         vec![en_hilo(move || {
             let b = p.sobre(&base);
@@ -79,6 +78,8 @@ impl Culto {
                 // Dos cambios seguidos pueden terminar en otro orden.
                 if c.pegados == p {
                     c.mesa.renovar_biblia(Arc::new(b));
+                    // Recién ahora: lo que está en la lista ya sale al mandarlo.
+                    c.ver_pegados();
                     c.vuelta += 1;
                     c.ajustes.cambio();
                     c.mesa.avisar(dice);

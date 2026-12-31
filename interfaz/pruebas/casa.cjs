@@ -57,6 +57,11 @@ async function abrir(o = {}) {
   const proyeccion = await nueva('proyeccion.html', { width: 960, height: 540 });
   const panel = await nueva('index.html');
   await panel.locator('[data-buscador]').waitFor();
+  // La Biblia se lee aparte. Lo que pasa si se escribe antes lo mira `promesa.rs`.
+  for (let i = 0; (await (await fetch(`${url}/prueba/leida`)).text()) !== 'true'; i++) {
+    if (i > 400) throw new Error('la Biblia no se leyó en diez segundos');
+    await new Promise((r) => setTimeout(r, 25));
+  }
   const pedir = (ruta, cuerpo) => fetch(`${url}/${ruta}`, { method: 'POST', body: cuerpo === undefined ? '' : JSON.stringify(cuerpo) });
   const casa = {
     panel, proyeccion, errores, carpeta, descargas, url, nueva, navegador,

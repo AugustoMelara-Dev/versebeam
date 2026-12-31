@@ -181,6 +181,15 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
             tomar(&afuera.elegidas).push(serde_json::from_str(&texto).unwrap_or_default());
             contestar(&mut c, 200, "text/plain", "", b"");
         }
+        // Si ya se leyó la Biblia.
+        ["prueba", "leida"] => {
+            let (tx, rx) = channel();
+            central.mirar(move |c| {
+                let _ = tx.send(!c.mesa.estado().biblia.esta_vacia());
+            });
+            let si = rx.recv().unwrap_or_default();
+            contestar(&mut c, 200, "text/plain", "", si.to_string().as_bytes());
+        }
         ["prueba", "cerrar"] => {
             central.con(|c| c.de_la_mesa(Accion::Cerrar));
             contestar(&mut c, 200, "text/plain", "", b"");

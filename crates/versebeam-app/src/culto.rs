@@ -130,38 +130,52 @@ struct Enviado {
 struct Escrito {
     /// La última escritura de la página que se atendió.
     ultima: u64,
-    /// El campo tal como lo mandó la página.
-    campo: String,
     /// Lo que quedó escrito para la mesa.
     consulta: String,
-    /// Cuántas veces la app cambió el campo por su cuenta, y lo que decía.
+    /// Cuántas veces la app cambió el campo por su cuenta.
     cambios: u64,
-    antes: String,
+    /// Lo que se tecleó desde el último cambio.
+    tecleado: String,
+    /// Los cambios que la página todavía no mostró: cuál era el anterior, cómo
+    /// terminó el campo si ella ya lo tenía a la vista, y lo que se tecleó si no.
+    tramos: Vec<(u64, String, String)>,
 }
 
 impl Escrito {
     /// Anota si la app cambió lo escrito desde la última vez.
     fn mirar(&mut self, consulta: &str) {
         if self.consulta != consulta {
-            self.consulta = consulta.to_owned();
+            let fin = std::mem::replace(&mut self.consulta, consulta.to_owned());
+            self.tramos.push((self.cambios, fin, std::mem::take(&mut self.tecleado)));
             self.cambios += 1;
-            self.antes.clone_from(&self.campo);
         }
     }
 
-    /// Con todos los cambios a la vista, el campo dice lo mismo que la mesa.
+    /// La página ya mostró esos cambios: lo de antes no vuelve.
     fn al_dia(&mut self, vistos: u64) {
-        if vistos >= self.cambios {
-            self.campo.clone_from(&self.consulta);
-        }
+        self.tramos.retain(|t| t.0 >= vistos);
+    }
+
+    /// Lo que el campo todavía muestra y la app ya cambió. La página pudo ponerse
+    /// al día en el medio: su campo empieza en el último cambio que vio, y sigue
+    /// con todo lo que se tecleó después.
+    fn de_antes(&self, vistos: u64) -> Option<String> {
+        let ((desde, fin, _), despues) = self.tramos.split_first()?;
+        (*desde == vistos).then(|| despues.iter().fold(fin.clone(), |s, t| s + &t.2))
     }
 
     /// Lo que de verdad se escribió. `vistos`: los cambios que la página ya puso
     /// en el campo.
     fn leer(&mut self, texto: String, vistos: u64) -> String {
-        let nuevo = (vistos < self.cambios).then(|| texto.strip_prefix(&self.antes)).flatten().map(str::to_owned);
-        self.campo = texto;
-        nuevo.unwrap_or_else(|| self.campo.clone())
+        let nuevo = self.de_antes(vistos).and_then(|a| texto.strip_prefix(&a).map(str::to_owned));
+        self.tecleado = nuevo.unwrap_or_else(|| {
+            // Se borró hasta lo de antes: vale el campo entero, y se cuenta desde ahí.
+            if vistos < self.cambios {
+                self.tramos = vec![(vistos, String::new(), String::new())];
+            }
+            texto
+        });
+        self.tecleado.clone()
     }
 }
 
@@ -297,7 +311,7 @@ impl Culto {
             (self.enviado.programa, self.enviado.cantos) = (None, None);
             // La página cuenta de nuevo desde cero, con el campo vacío.
             self.escrito.ultima = 0;
-            self.escrito.campo.clear();
+            self.escrito.tramos.clear();
         }
         Vec::new()
     }

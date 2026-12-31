@@ -124,6 +124,78 @@ fn lo_que_se_escribe_de_apuro_no_se_pega_a_lo_que_ya_se_borro() {
     assert_eq!(escribir(&mut p, "gn12", vistos), "gn12");
 }
 
+/// En una computadora lenta la página puede enterarse de un cambio y no del
+/// siguiente. Mandando citas de corrido, cada una sale igual.
+#[test]
+fn de_apuro_cada_cita_sale_aunque_la_pagina_se_entere_tarde() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let orden = |p: &mut Paginas, json: &str, vistos| {
+        p.con_escritura(serde_json::from_str(json).unwrap(), Escritura(0, vistos));
+        p.panel["busca"][1]["consulta"].as_str().unwrap().to_owned()
+    };
+    let escribir =
+        |p: &mut Paginas, campo: &str, vistos| orden(p, &format!(r#"{{"tipo":"escribir","texto":"{campo}"}}"#), vistos);
+    let enter = |p: &mut Paginas, vistos| orden(p, r#"{"tipo":"enter"}"#, vistos);
+    escribir(&mut p, "jn316", 0);
+    enter(&mut p, 0);
+    assert_eq!(escribir(&mut p, "jn316sal231", 0), "sal231");
+    // Recién ahora ve el primer cambio: pone «sal231» en el campo. Y no llega a
+    // ver que ese Enter también lo borró.
+    let vistos = p.panel["busca"][2].as_u64().unwrap();
+    enter(&mut p, 0);
+    assert_eq!(escribir(&mut p, "sal231rom828", vistos), "rom828");
+    enter(&mut p, vistos);
+    assert!(p.proyectado.to_string().contains("Romanos 8:28"), "{}", p.proyectado);
+    assert_eq!(escribir(&mut p, "sal231rom828ex208", vistos), "ex208", "y otra más");
+    enter(&mut p, vistos);
+    assert!(p.proyectado.to_string().contains("xodo 20:8"), "{}", p.proyectado);
+    // Borrando para atrás hasta lo ya mandado, vale lo que se ve en el campo.
+    assert_eq!(escribir(&mut p, "sal23", vistos), "sal23");
+    enter(&mut p, vistos);
+    assert_eq!(escribir(&mut p, "sal23jn1", vistos), "jn1");
+}
+
+/// Recién abierta, la Biblia se está leyendo: se dice eso, y no que le faltan
+/// libros. Cuando está, Enter manda.
+#[test]
+fn si_la_biblia_se_esta_abriendo_se_dice() {
+    let mut p = Paginas::new(&Arc::new(Biblia::vacia("Reina-Valera 1909")), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"rom828"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    assert_eq!(p.panel["estado"]["aviso"]["texto"], "Cargando la Biblia…");
+    assert!(p.en_negro());
+    // El capítulo que quedó abierto tampoco «falta».
+    p.pedir(r#"{"tipo":"verCanciones"}"#);
+    p.pedir(r#"{"tipo":"verCanciones"}"#);
+    assert_eq!(p.panel["pagina"]["falta"], "Cargando la Biblia…", "{}", p.panel["pagina"]);
+    p.culto.mesa.biblia_leida(Ok(biblia()));
+    p.recibir();
+    assert!(p.en_negro(), "no sale sola");
+    assert!(p.pedir(r#"{"tipo":"enter"}"#).to_string().contains("Romanos 8:28"));
+}
+
+/// Lo pegado de otra versión aparece en la lista cuando ya sale al mandarlo, no
+/// antes: si no, en una computadora lenta sale el texto de siempre.
+#[test]
+fn lo_pegado_se_ve_en_la_lista_cuando_ya_se_puede_mandar() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let pegar = r#"{"tipo":"pegarVersiculos","version":"RVR 95","texto":"Juan 14:1\nLa barca azul espera."}"#;
+    let tareas = p.culto.ordenar(serde_json::from_str(pegar).unwrap(), Escritura(0, u64::MAX));
+    p.recibir();
+    let lista = |p: &Paginas| p.panel["pegados"].to_string();
+    assert!(!lista(&p).contains("Juan 14:1"), "{}", lista(&p));
+    for t in tareas {
+        if let Tarea::EnHilo(f) = t {
+            f()(&mut p.culto);
+        }
+    }
+    p.recibir();
+    assert!(lista(&p).contains("Juan 14:1"), "{}", lista(&p));
+    p.pedir(r#"{"tipo":"escribir","texto":"jn14:1"}"#);
+    let sale = p.pedir(r#"{"tipo":"enter"}"#).to_string();
+    assert!(sale.contains("barca azul") && sale.contains("RVR 95"), "{sale}");
+}
+
 /// Un himno que se buscó y después se agregó también se ve en vivo en el
 /// programa, y lo que sigue no se corre hasta ahí.
 #[test]

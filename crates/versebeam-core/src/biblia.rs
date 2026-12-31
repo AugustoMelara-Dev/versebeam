@@ -133,6 +133,11 @@ impl Biblia {
         self.libros.get(libro).map_or(0, |l| l.len() as u16)
     }
 
+    /// Todavía no se leyó ningún libro.
+    pub fn esta_vacia(&self) -> bool {
+        self.libros.iter().all(Vec::is_empty)
+    }
+
     pub fn total_versiculos(&self) -> usize {
         self.libros.iter().flatten().flatten().filter(|t| !t.is_empty()).count()
     }

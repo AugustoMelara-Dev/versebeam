@@ -460,6 +460,8 @@ impl Mesa {
     /// Por qué no se entiende lo escrito, si no hay nada que ofrecer.
     pub fn problema(&self) -> Option<&str> {
         match &self.lectura {
+            // Recién abierta, todavía se está leyendo: no le falta ningún libro.
+            Lectura::Problema(_) if self.e.biblia.esta_vacia() => Some(t("biblia.cargando")),
             Lectura::Problema(p) if self.hallados.is_empty() && !self.exacta => Some(p),
             _ => None,
         }

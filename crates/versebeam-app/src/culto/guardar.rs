@@ -176,7 +176,7 @@ impl Culto {
 
     fn leido(&mut self, x: Leido) -> Vec<Tarea> {
         self.leyendo = false;
-        let aviso = self.mesa.aviso().cloned();
+        let aviso = self.mesa.aviso().filter(|a| a.texto != t("biblia.cargando")).cloned();
         if let Some(g) = &mut self.guia {
             *g = guia::Guia::new(x.biblia.clone(), self.mesa.fondo());
         }
@@ -383,4 +383,30 @@ struct Leido {
     preferencias: Preferencias,
     canciones: Result<(Vec<Arc<Cancion>>, Option<String>), String>,
     programa: Result<(versebeam_core::programa::Programa, Option<String>), String>,
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use versebeam_core::mesa::Accion;
+
+    /// El aviso de que la Biblia se está leyendo se va cuando se leyó.
+    #[test]
+    fn el_aviso_de_que_carga_no_queda() {
+        let mut c = Culto::new(Arc::new(Biblia::vacia("Reina-Valera 1909")));
+        c.mesa.hacer(Accion::Escribir { texto: "rom828".into() });
+        c.mesa.hacer(Accion::Enter);
+        assert_eq!(c.mesa.aviso().map(|a| a.texto.as_str()), Some(t("biblia.cargando")));
+        let b = Arc::new(Biblia::rv1909());
+        c.leido(Leido {
+            biblia: b.clone(),
+            base: b,
+            pegados: Pegados::default(),
+            malos: Ok(0),
+            preferencias: Preferencias::default(),
+            canciones: Ok((Vec::new(), None)),
+            programa: Ok((Default::default(), None)),
+        });
+        assert_eq!(c.mesa.aviso(), None);
+    }
 }

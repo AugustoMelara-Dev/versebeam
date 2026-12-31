@@ -399,8 +399,7 @@ impl PaginaVista {
                 let versiculos: Vec<String> =
                     b.capitulo(*l, *c).map(|v| v.iter().map(|x| x.to_string()).collect()).unwrap_or_default();
                 let falta = versiculos.is_empty().then(|| {
-                    let sin_leer = b.libros.is_empty();
-                    if sin_leer {
+                    if b.esta_vacia() {
                         versebeam_core::textos::t("biblia.cargando").to_owned()
                     } else {
                         tf("biblia.sin_capitulo", &[&titulo])
