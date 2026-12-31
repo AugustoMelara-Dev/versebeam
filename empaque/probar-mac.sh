@@ -14,10 +14,11 @@ lipo -archs "$exe" | grep x86_64 | grep arm64
 [ "$("$exe" --version)" = "Versebeam $version" ]
 export VERSEBEAM_CONFIG=$(mktemp -d)
 # Si algo queda esperando, esta foto dice qué.
-(sleep 60 && screencapture -x midiendo.png) &
+(sleep 60 && screencapture -x midiendo.png) > /dev/null 2>&1 &
 "$exe" --medir "$@"
 cat medicion.txt
 "$exe" &
+abierto=$!
 sleep 12
 screencapture -x mac.png || echo "sin permiso para la foto"
-kill %1
+kill "$abierto"

@@ -62,7 +62,8 @@ jobs:
         working-directory: interfaz
       - run: dotnet tool install -g vpk --version "$VPK_VERSION"
       - run: empaque/mac.sh
-      - name: Usarlo, con un video de los que trae el sistema
+      - timeout-minutes: 8
+        name: Usarlo, con un video de los que trae el sistema
         run: |
           video=$(find /System/Library -type f \( -name "*.mp4" -o -name "*.m4v" -o -name "*.mov" \) -size +200k 2>/dev/null | head -1 || true)
           echo "video: $video"
