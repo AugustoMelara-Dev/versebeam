@@ -175,7 +175,7 @@ fn medir_en(carpeta: &Path, hay_video: bool) -> Result<String, String> {
     );
     s += &tabla(&filas);
     s += "\nCon 5.000 canciones y 500 elementos en el programa. Manda la columna «95 de 100».\n";
-    let sin_video = filas.iter().any(|f| f.meta.is_some() && f.valores.is_empty());
+    let sin_video = filas.iter().any(|f| f.que.contains("video") && f.valores.is_empty());
     if !hay_video {
         s += "El video no se midió: para eso, versebeam --medir y la ruta de un video.\n";
     } else if sin_video {

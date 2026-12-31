@@ -13,6 +13,8 @@ exe=target/instalada/Versebeam.app/Contents/MacOS/versebeam
 lipo -archs "$exe" | grep x86_64 | grep arm64
 [ "$("$exe" --version)" = "Versebeam $version" ]
 export VERSEBEAM_CONFIG=$(mktemp -d)
+# Si algo queda esperando, esta foto dice qué.
+(sleep 60 && screencapture -x midiendo.png) &
 "$exe" --medir "$@"
 cat medicion.txt
 "$exe" &

@@ -2,15 +2,21 @@
 // operador, y anota cuánto tarda. Se carga solo cuando se mide.
 import { alCambiar, escritura, haz, leer, medir, type Medido } from "@/nucleo";
 
-const cuadro = () => new Promise<number>((r) => requestAnimationFrame(r));
+/** El próximo cuadro. Con una sola pantalla la proyección tapa el panel, y en
+ *  una Mac una ventana tapada no dibuja: NaN, en vez de esperar para siempre. */
+const cuadro = () => new Promise<number>((r) => {
+  const reloj = setTimeout(() => r(NaN), 500);
+  requestAnimationFrame((t) => { clearTimeout(reloj); r(t); });
+});
 /** Lo dibujado ya está en la pantalla: el primer lugar libre después del cuadro. */
 const aLaVista = async () => {
-  await cuadro();
+  if (Number.isNaN(await cuadro())) return NaN;
   await new Promise((r) => {
     const c = new MessageChannel();
     c.port1.onmessage = r;
     c.port2.postMessage(0);
   });
+  return performance.now();
 };
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,6 +57,7 @@ async function bajar(caja: Element | undefined) {
   for (let i = 0; i < 240; i++) {
     caja.scrollTop += 90;
     const t = await cuadro();
+    if (Number.isNaN(t - antes)) return [];
     v.push(t - antes);
     antes = t;
   }
@@ -78,23 +85,32 @@ export async function medirTodo() {
     await espera(250);
   }
   await espera(1500);
-  if (!leer("estado").presentando) haz({ tipo: "presentar" });
-  await hasta("estado", () => leer("estado").presentando);
-  await espera(600);
+  const proyectar = async (si: boolean) => {
+    if (leer("estado").presentando !== si) haz({ tipo: "presentar" });
+    await hasta("estado", () => leer("estado").presentando === si);
+    await espera(600);
+  };
+  await proyectar(true);
+  /** Lo que se mide en el panel, con el panel a la vista. */
+  const tapado = Number.isNaN(await cuadro());
+  const enElPanel = async (que: () => Promise<void>) => {
+    if (tapado) await proyectar(false);
+    await que();
+    if (tapado) await proyectar(true);
+  };
 
   const respuesta: number[] = [];
   const vista: number[] = [];
-  for (const palabra of ["misericordia", "jn316", "canto 4321", "no se turbe", "porque de tal manera", "1 co 13:4-7", "segunda estrofa"]) {
+  await enElPanel(async () => { for (const palabra of ["misericordia", "jn316", "canto 4321", "no se turbe", "porque de tal manera", "1 co 13:4-7", "segunda estrofa"]) {
     for (let i = 1; i <= palabra.length; i++) {
       await espera(23);
       const t = performance.now();
       escribir(palabra.slice(0, i));
       if (!(await alDia())) continue;
       respuesta.push(performance.now() - t);
-      await aLaVista();
-      vista.push(performance.now() - t);
+      vista.push((await aLaVista()) - t);
     }
-  }
+  } });
   anotar("Letra hasta ver los resultados", "ms", 16, vista);
   anotar("  de eso, buscar", "ms", null, respuesta);
 
@@ -155,7 +171,9 @@ export async function medirTodo() {
   escribir("");
   tecla("F7");
   await espera(400);
-  anotar("Bajar por 5.000 canciones", "cps", 60, await bajar(laMasLarga("main")));
-  anotar("Bajar por 500 del programa", "cps", 60, await bajar(laMasLarga("aside")));
+  await enElPanel(async () => {
+    anotar("Bajar por 5.000 canciones", "cps", 60, await bajar(laMasLarga("main")));
+    anotar("Bajar por 500 del programa", "cps", 60, await bajar(laMasLarga("aside")));
+  });
   medir({ tipo: "medicion", filas });
 }
