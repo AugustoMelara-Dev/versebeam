@@ -23,9 +23,11 @@ pub mod laminas;
 pub mod libros;
 pub mod maqueta;
 pub mod mesa;
+pub mod pegados;
 pub mod preferencias;
 pub mod programa;
 pub mod semana;
+pub mod sol;
 pub mod textos;
 pub mod voz;
 

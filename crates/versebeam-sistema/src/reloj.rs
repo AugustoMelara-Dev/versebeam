@@ -2,6 +2,7 @@
 
 use jiff::civil::{Date, Weekday};
 use jiff::{Timestamp, ToSpan as _, ZonedDateTime};
+use versebeam_core::sol::Lugar;
 use versebeam_core::textos::{t, tf};
 
 /// Milisegundos desde 1970.
@@ -44,6 +45,29 @@ fn sabado_desde(d: Date) -> Date {
     d.checked_add(i64::from(falta).days()).unwrap_or(d)
 }
 
+/// A qué hora se pone el sol el viernes y el sábado que vienen, con la hora de
+/// esta computadora. `None`: ahí esos días no se pone.
+pub fn puestas_del_sabado(l: Lugar) -> Option<String> {
+    let s = sabado_desde(ZonedDateTime::now().date());
+    puestas(l, s, &jiff::tz::TimeZone::system())
+}
+
+fn puestas(l: Lugar, sabado: Date, zona: &jiff::tz::TimeZone) -> Option<String> {
+    let una = |d: Date| {
+        // Con el horario de verano, si ese día ya empezó.
+        let corrimiento = zona.to_zoned_datetime(d.at(18, 0, 0, 0)).ok()?.offset().seconds() / 60;
+        let m = versebeam_core::sol::puesta(l, (d.year().into(), d.month() as u32, d.day() as u32), corrimiento)?;
+        let dia = en_palabras_desde(&d.to_string(), d.year());
+        Some(tf("sol.renglon", &[&con_mayuscula(&dia), &format!("{}:{:02}", m / 60, m % 60)]))
+    };
+    Some(format!("{}\n{}", una(sabado.checked_sub(1.days()).ok()?)?, una(sabado)?))
+}
+
+fn con_mayuscula(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_else(String::new, |p| p.to_uppercase().chain(c).collect())
+}
+
 /// Hoy y el próximo sábado, en días desde 1970, y qué sábado del trimestre es.
 pub fn semana() -> (i64, i64, u32) {
     let hoy = ZonedDateTime::now().date();
@@ -80,6 +104,18 @@ mod pruebas {
         ] {
             assert_eq!(en_palabras_desde(f, 2027), dicho);
         }
+    }
+
+    #[test]
+    fn la_puesta_de_sol_con_la_hora_de_aca() {
+        let zona = |n| jiff::tz::TimeZone::get(n).unwrap();
+        let lugar = |n| versebeam_core::sol::lugar(n).unwrap().0;
+        let dice = puestas(lugar("Tegucigalpa"), "2027-01-02".parse().unwrap(), &zona("America/Tegucigalpa")).unwrap();
+        assert_eq!(dice, "Viernes 1 de enero: 17:32\nSábado 2 de enero: 17:32");
+        // En Madrid cambia la hora a la madrugada del domingo 28: el sábado, no.
+        let madrid = |d: &str| puestas(lugar("Madrid"), d.parse().unwrap(), &zona("Europe/Madrid")).unwrap();
+        assert!(madrid("2027-03-27").contains("27 de marzo: 19:2"), "{}", madrid("2027-03-27"));
+        assert!(madrid("2027-04-03").contains("3 de abril: 20:3"), "{}", madrid("2027-04-03"));
     }
 
     #[test]

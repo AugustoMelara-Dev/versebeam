@@ -119,14 +119,18 @@ impl Culto {
             c.abrir_guia();
         }
         let mut tareas = vec![en_hilo(move || {
-            let b = Biblia::rv1909();
+            let base = Arc::new(Biblia::rv1909());
+            let (pegados, malos) = archivos::leer_pegados();
+            let b = if pegados.is_empty() { base.clone() } else { Arc::new(pegados.sobre(&base)) };
             // La búsqueda por palabras, antes de la primera letra.
             b.indice();
-            let b = Arc::new(b);
             let guardados = Leido {
                 canciones: archivos::leer_canciones(),
                 programa: programas::leer(&b),
                 biblia: b,
+                base,
+                pegados,
+                malos,
                 preferencias: p,
             };
             Box::new(move |c| c.leido(guardados))
@@ -176,11 +180,20 @@ impl Culto {
         if let Some(g) = &mut self.guia {
             *g = guia::Guia::new(x.biblia.clone(), self.mesa.fondo());
         }
+        (self.base, self.pegados) = (x.base, x.pegados);
         self.mesa.biblia_leida(Ok(x.biblia));
         // El capítulo recordado se entiende recién con la Biblia leída.
         self.mesa.aplicar(&x.preferencias);
         self.guardado.preferencias = Some(self.mesa.preferencias());
         let mut problemas = Vec::new();
+        match x.malos {
+            Ok(0) => {}
+            Ok(n) => problemas.push(tf("pegados.rotos", &[&n])),
+            Err(e) => {
+                self.pegados_sin_leer = true;
+                problemas.push(tf("pegados.no_leidos", &[&e]));
+            }
+        }
         match x.canciones {
             Ok((c, rotas)) => {
                 if !c.is_empty() {
@@ -362,6 +375,11 @@ impl Culto {
 
 struct Leido {
     biblia: Arc<Biblia>,
+    /// La misma, sin lo pegado.
+    base: Arc<Biblia>,
+    pegados: Pegados,
+    /// Cuántos pegados no se entendieron, o por qué no se leyeron.
+    malos: Result<usize, String>,
     preferencias: Preferencias,
     canciones: Result<(Vec<Arc<Cancion>>, Option<String>), String>,
     programa: Result<(versebeam_core::programa::Programa, Option<String>), String>,

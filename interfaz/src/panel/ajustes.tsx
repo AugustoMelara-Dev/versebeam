@@ -1,7 +1,7 @@
 // Lo que elige cada iglesia. Se aplica y se guarda al tocarlo; el proyector no
 // cambia hasta que se mande otra cosa.
 import { cn } from "cn";
-import { Church, FolderOpen, Image, Monitor as Pantalla, MonitorCog, Palette, Upload, Download, type LucideIcon, Library, X } from "lucide-react";
+import { Church, ClipboardPaste, FolderOpen, Image, Monitor as Pantalla, MonitorCog, Palette, Upload, Download, type LucideIcon, Library, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Campo, Elegir, Interruptor } from "@/components/ui/campo";
@@ -9,6 +9,7 @@ import { Dialogo } from "@/components/ui/dialogo";
 import { CuadroDibujado } from "@/cuadro";
 import { type Ajustes as LosAjustes, type Cuadro, haz, urlDe, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
+import { abrir } from "./dialogos";
 import { Monitor } from "./piezas";
 
 const Parte = ({ titulo, ayuda, children }: { titulo: string; ayuda?: ReactNode; children: ReactNode }) => (
@@ -129,6 +130,9 @@ function Libros({ a }: { a: LosAjustes }) {
           {h && <Button variant="ghost" onClick={() => haz({ tipo: "leerHimnario" })}>{t("himnario.de_nuevo")}</Button>}
           {h && <Button variant="ghost" onClick={() => haz({ tipo: "quitarHimnario" })}>{t("ajustes.quitar")}</Button>}
         </div>
+      </Parte>
+      <Parte titulo={t("pegados")} ayuda={t("pegados.ayuda", "Reina-Valera 1909")}>
+        <div><Button variant="outline" onClick={() => { haz({ tipo: "verAjustes", si: false }); abrir({ que: "pegados" }); }}><ClipboardPaste strokeWidth={1.75} />{t("pegados.pegar")}</Button></div>
       </Parte>
       <Parte titulo={t("segunda.abrir")} ayuda={t("segunda.ayuda")}>
         {segunda && <Interruptor nombre={t("segunda.con_las_dos", segunda)} si={doble} alCambiar={() => haz({ tipo: "doble" })} />}

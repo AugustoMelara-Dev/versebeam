@@ -1,7 +1,7 @@
 // Los cuadros que se abren sobre el panel. Guardar es una orden a Rust: si
 // algo está mal lo dice acá mismo y no se pierde lo escrito.
 import { cn } from "cn";
-import { Trash2 } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Campo, CampoLargo, Elegir, Interruptor } from "@/components/ui/campo";
@@ -139,6 +139,78 @@ function CitasForm({ seccion }: { seccion: number | null }) {
   );
 }
 
+/** La puesta de sol del viernes y del sábado, para anunciarla. */
+function SolForm({ seccion }: { seccion: number }) {
+  const sol = usar("sol");
+  const [lugar, poner] = useState<string | null>(null);
+  // La primera vez, la ciudad que se usó la última.
+  useEffect(() => haz({ tipo: "verSol", lugar: "" }), []);
+  const escrito = lugar ?? sol?.lugar ?? "";
+  return (
+    <Formulario titulo={t("sol")} ayuda={t("sol.ayuda")} guardar={t("agregar")} puede={!!sol?.dice && sol.lugar === escrito} ancho="w-[460px]" orden={() => ({ tipo: "agregarSol", seccion, lugar: escrito })}>
+      <Campo
+        nombre={t("sol.lugar")} ayuda={t("sol.lugar_ayuda")} list="ciudades" value={escrito} autoFocus
+        onChange={(ev) => { poner(ev.target.value); haz({ tipo: "verSol", lugar: ev.target.value || " " }); }}
+      />
+      <datalist id="ciudades">{sol?.ciudades.map((c) => <option key={c} value={c} />)}</datalist>
+      <p role="status" className="min-h-14 font-serif text-[19px] leading-snug whitespace-pre-line text-blanco">{sol?.lugar === escrito && sol.dice}</p>
+    </Formulario>
+  );
+}
+
+const VERSIONES = [["RVR 95", "RV 1995"], ["RVR 1960", "RV 1960"], ["DHH", "DHH"], ["TLA", "TLA"]] as const;
+
+/** Versículos de una versión con dueño: los que se van a citar. */
+function PegadosForm() {
+  const hay = usar("pegados");
+  const [version, elegir] = useState<(typeof VERSIONES)[number][0]>("RVR 95");
+  const [texto, poner] = useState("");
+  const aviso = usarDe("estado", (e) => e.aviso?.texto ?? null);
+  const mal = usarDe("estado", (e) => !!e.aviso?.problema);
+  const cuantos = hay?.length ?? 0;
+  useEffect(() => haz({ tipo: "verPegados" }), []);
+  // Entraron: el campo queda libre para los que siguen.
+  const [mandado, mandar] = useState(false);
+  useEffect(() => {
+    if (mandado) { poner(""); mandar(false); }
+  }, [hay]);
+  // Esc se aprieta por costumbre: con algo pegado sin sumar, primero avisa.
+  const [avisado, avisar] = useState(false);
+  const enviar = () => { mandar(true); haz({ tipo: "pegarVersiculos", version, texto }); };
+  return (
+    <Dialogo titulo={t("pegados")} ayuda={t("pegados.ayuda", "Reina-Valera 1909")} alCerrar={cerrar} className="w-[680px]" onEscapeKeyDown={(ev) => { if (texto.trim() && !avisado) { ev.preventDefault(); avisar(true); } }}>
+      <Cuerpo>
+        <Elegir className="w-96" nombre={t("pegados.version")} valor={version} alElegir={elegir} opciones={VERSIONES} />
+        <CampoLargo
+          nombre={t("pegados.texto")} ayuda={t("pegados.como")} rows={7} className="font-serif text-[17px]" placeholder={t("pegados.ejemplo")} value={texto} autoFocus
+          onChange={(ev) => { poner(ev.target.value); avisar(false); mandar(false); }} onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && texto.trim()) { ev.preventDefault(); enviar(); } }}
+        />
+        {cuantos > 0 && (
+          <section>
+            <h3 className="mb-1 text-sm font-semibold text-blanco">{t("pegados.hay", cuantos)}</h3>
+            <ul className="max-h-44 overflow-y-auto">
+              {hay!.map((p) => (
+                <li key={p.lugar.join()} className="group/uno flex items-baseline gap-3 rounded-lg px-2 py-1 hover:bg-caja2">
+                  <span className="w-32 shrink-0 text-sm text-blanco">{p.cita}</span>
+                  <span className="w-16 shrink-0 text-[13px] text-tenue">{p.version}</span>
+                  <span className="flex-1 truncate font-serif text-tinta" title={p.texto}>{p.texto}</span>
+                  <Button variant="ghost" size="icon-sm" className="size-6 self-center" aria-label={t("pegados.quitar", p.cita)} onClick={() => { mandar(false); haz({ tipo: "quitarPegado", lugar: p.lugar }); }}><X strokeWidth={1.75} /></Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="text-sm text-tenue">{t("pegados.limite")}</p>
+      </Cuerpo>
+      <Botones>
+        <p role={avisado || mal ? "alert" : "status"} className={cn("flex-1 text-sm", avisado || mal ? "text-aviso" : "text-tinta")}>{avisado ? t("formulario.se_pierde") : aviso}</p>
+        <Button variant="outline" onClick={cerrar}>{t("cerrar")}</Button>
+        <Button disabled={!texto.trim()} onClick={enviar}>{t("agregar")}</Button>
+      </Botones>
+    </Dialogo>
+  );
+}
+
 function SeccionForm({ seccion }: { seccion: number | null }) {
   const antes = usar("programa")[seccion ?? -1];
   const [nombre, ponerNombre] = useState(antes?.nombre ?? "");
@@ -272,6 +344,8 @@ function ElAbierto() {
     case "aviso": return <AvisoForm d={d} />;
     case "cuenta": return <CuentaForm d={d} />;
     case "citas": return <CitasForm seccion={d.seccion} />;
+    case "sol": return <SolForm seccion={d.seccion} />;
+    case "pegados": return <PegadosForm />;
     case "seccion": return <SeccionForm seccion={d.seccion} />;
     case "guardar": return <GuardarForm />;
     case "abrir": return <AbrirForm />;

@@ -4,6 +4,7 @@ use super::*;
 use serde::Deserialize;
 use std::path::PathBuf;
 use versebeam_core::mesa::{Accion, Pedido};
+use versebeam_core::pegados::Lugar;
 use versebeam_core::textos::tf;
 use versebeam_sistema::medios;
 use versebeam_sistema::oido::{self, Aviso};
@@ -71,6 +72,25 @@ pub enum Orden {
     },
     BorrarPrograma {
         nombre: String,
+    },
+
+    /// Los versículos pegados de otra versión, para verlos.
+    VerPegados,
+    PegarVersiculos {
+        version: String,
+        texto: String,
+    },
+    QuitarPegado {
+        lugar: Lugar,
+    },
+
+    /// Cuándo se pone el sol en ese lugar; vacío, en el de la última vez.
+    VerSol {
+        lugar: String,
+    },
+    AgregarSol {
+        seccion: usize,
+        lugar: String,
     },
 
     AbrirGuia,
@@ -278,6 +298,12 @@ impl Culto {
             }
 
             // La guía explica Presentar: con algo en vivo no es el momento.
+            Orden::VerPegados => self.ver_pegados(),
+            Orden::PegarVersiculos { version, texto } => return self.pegar_versiculos(&version, &texto),
+            Orden::QuitarPegado { lugar } => return self.quitar_pegado(lugar),
+            Orden::VerSol { lugar } => self.ver_sol(lugar),
+            Orden::AgregarSol { seccion, lugar } => return self.agregar_sol(seccion, &lugar),
+
             Orden::AbrirGuia if self.mesa.al_aire() => self.mesa.avisar_problema(t("aviso.guia_presentando")),
             Orden::AbrirGuia => self.abrir_guia(),
             Orden::Practicar { accion } => {

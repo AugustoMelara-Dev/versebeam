@@ -10,13 +10,15 @@ pub struct Opciones {
     pub himnario: Option<PathBuf>,
     /// Dónde buscar el material de la semana, si no es Descargas.
     pub semana: Option<PathBuf>,
+    /// De dónde es la puesta de sol que se anuncia.
+    pub lugar: Option<String>,
     pub volumen: u8,
     pub volumen_musica: u8,
 }
 
 impl Default for Opciones {
     fn default() -> Self {
-        Self { himnario: None, semana: None, volumen: 100, volumen_musica: 60 }
+        Self { himnario: None, semana: None, lugar: None, volumen: 100, volumen_musica: 60 }
     }
 }
 
@@ -28,6 +30,7 @@ impl Opciones {
             match clave {
                 "himnario" => o.himnario = Some(valor.into()),
                 "semana" => o.semana = Some(valor.into()),
+                "lugar" => o.lugar = Some(valor.into()),
                 "volumen" => o.volumen = volumen().unwrap_or(o.volumen),
                 "musica" => o.volumen_musica = volumen().unwrap_or(o.volumen_musica),
                 _ => {}
@@ -42,6 +45,9 @@ impl Opciones {
             if let Some(r) = ruta {
                 s += &format!("{clave}\t{}\n", r.display());
             }
+        }
+        if let Some(l) = &self.lugar {
+            s += &format!("lugar\t{l}\n");
         }
         s
     }
@@ -62,7 +68,7 @@ mod pruebas {
 
     #[test]
     fn ida_y_vuelta() {
-        let o = Opciones { himnario: Some("C:\\Himnos y más".into()), semana: None, volumen: 80, volumen_musica: 5 };
+        let o = Opciones { himnario: Some("C:\\Himnos y más".into()), semana: None, lugar: Some("Danlí, Honduras".into()), volumen: 80, volumen_musica: 5 };
         assert_eq!(Opciones::de_texto(&o.a_texto()), o);
         assert_eq!(Opciones::de_texto("volumen\t300\nzzz\nmusica\tx"), Opciones::default());
     }

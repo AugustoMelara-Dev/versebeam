@@ -12,6 +12,7 @@ use versebeam_core::color;
 use versebeam_core::estado::{Cuadro, Estado, Fondo, Pantalla, Pantallas, Propio};
 use versebeam_core::maqueta::{Apariencia, Portada};
 use versebeam_core::mesa::{Listo, Mesa, Rodando, Visible};
+use versebeam_core::pegados::Pegados;
 use versebeam_core::programa::{Clase, Cosa};
 use versebeam_core::textos::t;
 use versebeam_sistema::imagen::LogoLeido;
@@ -26,7 +27,9 @@ mod guardar;
 mod guia;
 mod lejos;
 mod orden;
+mod pegados;
 mod semana;
+mod sol;
 
 pub use lejos::{DeLejos, OfrecidaVista, PedidoRed, Red, preguntar};
 pub use orden::{Medicion, Medida, Orden};
@@ -207,6 +210,14 @@ pub struct Culto {
     guardado: guardar::Guardado,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
+    /// La Biblia que trae el programa, sin nada pegado encima.
+    base: Arc<Biblia>,
+    pegados: Pegados,
+    /// Hay un archivo de pegados y no se pudo leer: no se pisa.
+    pegados_sin_leer: bool,
+    /// Si el panel los pidió.
+    pegados_vistos: Option<Vec<pegados::PegadoVista>>,
+    sol: Option<sol::SolVista>,
     /// Un cambio del himnario, para mandar la lista otra vez.
     himnarios: u64,
 
@@ -224,6 +235,11 @@ impl Culto {
     /// Un culto que no lee ni guarda nada en el disco.
     pub fn new(biblia: Arc<Biblia>) -> Self {
         Self {
+            base: biblia.clone(),
+            pegados: Pegados::default(),
+            pegados_sin_leer: false,
+            pegados_vistos: None,
+            sol: None,
             mesa: Mesa::new(Estado::new(biblia)),
             medios: Tabla::default(),
             nacimiento: reloj::ahora(),
@@ -496,6 +512,10 @@ impl Culto {
         self.anotar(&mut s, Para::Panel, "voz", &vista::VozVista::from(&self.voz));
         let guardados = self.guardados.clone();
         self.anotar(&mut s, Para::Panel, "guardados", &guardados);
+        let pegados = self.pegados_vistos.clone();
+        self.anotar(&mut s, Para::Panel, "pegados", &pegados);
+        let sol = self.sol.clone();
+        self.anotar(&mut s, Para::Panel, "sol", &sol);
         let guia = self.vista_de_la_guia();
         self.anotar(&mut s, Para::Panel, "guia", &guia);
         if let Some(a) = self.vista_de_ajustes() {

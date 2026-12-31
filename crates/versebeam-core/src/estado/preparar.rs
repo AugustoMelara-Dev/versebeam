@@ -29,10 +29,21 @@ impl Estado {
         }
     }
 
+    /// La misma versión, con otros versículos pegados por la iglesia. Lo que ya
+    /// se ve queda como está.
+    pub fn renovar(&mut self, b: Arc<Biblia>) {
+        if self.biblia.nombre == b.nombre {
+            self.biblia = b;
+        } else if let Some(s) = self.segunda.as_mut().filter(|s| s.nombre == b.nombre) {
+            *s = b;
+        }
+        self.releer_sin_aviso();
+    }
+
     /// El versículo en la segunda versión, si se muestran las dos y lo tiene.
     pub(super) fn en_la_segunda(&self, libro: usize, cap: u16, vers: u16) -> Option<(String, String)> {
         let b = self.segunda.as_ref().filter(|_| self.doble)?;
-        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre.clone()))
+        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre_en(libro, cap, vers).to_owned()))
     }
 
     /// Busca la frase escrita en el versículo al aire y la marca.

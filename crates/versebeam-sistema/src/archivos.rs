@@ -7,6 +7,7 @@ use std::sync::Arc;
 use versebeam_core::cancion::{self, Cancion, Item};
 use versebeam_core::cita::citas_en;
 use versebeam_core::estado::{MAX_LISTA, revisar_iglesia};
+use versebeam_core::pegados::Pegados;
 use versebeam_core::textos::{t, tf};
 use versebeam_core::{
     Biblia,
@@ -205,6 +206,28 @@ pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
             }
         },
     }
+}
+
+const PEGADOS: &str = "versiculos.txt";
+
+/// Los versículos que la iglesia pegó de otra versión, y cuántos no se
+/// entendieron. De un archivo con errores queda una copia: al guardar se pisa.
+pub fn leer_pegados() -> (Pegados, Result<usize, String>) {
+    let Some(ruta) = carpeta_config().map(|d| d.join(PEGADOS)) else { return (Pegados::default(), Ok(0)) };
+    let datos = match std::fs::read(&ruta) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Pegados::default(), Ok(0)),
+        Err(e) => return (Pegados::default(), Err(e.to_string())),
+        Ok(d) => d,
+    };
+    let (p, malos) = Pegados::de_texto(&String::from_utf8_lossy(&datos));
+    if malos > 0 {
+        let _ = escribir(&[(ruta.with_file_name("versiculos-con-errores.txt"), datos)]);
+    }
+    (p, Ok(malos))
+}
+
+pub fn guardar_pegados(p: &Pegados) -> Result<(), String> {
+    escribir(&[(carpeta_lista()?.join(PEGADOS), p.a_texto().into_bytes())])
 }
 
 /// Donde quedan las canciones de la iglesia.

@@ -742,7 +742,7 @@ impl Estado {
             versiculo: p.desde,
             parte: 0,
             texto: self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned(),
-            biblia: self.biblia.nombre.clone(),
+            biblia: self.biblia.nombre_en(p.libro, p.capitulo, p.desde).to_owned(),
             apariencia: self.apariencia,
             segundo: self.en_la_segunda(p.libro, p.capitulo, p.desde),
             resalte: None,
@@ -1258,7 +1258,7 @@ impl Estado {
             return;
         };
         let Some(texto) = self.biblia.versiculo(p.libro, p.capitulo, p.desde) else { return };
-        let (texto, biblia) = (texto.to_owned(), self.biblia.nombre.clone());
+        let (texto, biblia) = (texto.to_owned(), self.biblia.nombre_en(p.libro, p.capitulo, p.desde).to_owned());
         let segundo = self.en_la_segunda(p.libro, p.capitulo, p.desde);
         let Some(s) = self.sesion.as_mut() else {
             self.aviso = Some(t("aviso.presionar_f5").into());
@@ -1356,7 +1356,7 @@ impl Estado {
             v.pasaje = if nc == c { v.pasaje } else { Pasaje::versiculo(l, nc, nv) };
             v.versiculo = nv;
             v.texto = texto.to_owned();
-            v.biblia = self.biblia.nombre.clone();
+            v.biblia = b.nombre_en(l, nc, nv).to_owned();
             v.segundo = self.en_la_segunda(l, nc, nv);
             v.apariencia = self.apariencia;
             v.resalte = None;

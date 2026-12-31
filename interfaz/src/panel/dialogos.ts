@@ -12,6 +12,8 @@ export type Dialogo =
   | { que: "aviso" | "cuenta"; seccion: number; fila?: Fila }
   | { que: "citas"; seccion: number | null }
   | { que: "seccion"; seccion: number | null }
+  | { que: "sol"; seccion: number }
+  | { que: "pegados" }
   | { que: "guardar" }
   | { que: "abrir" }
   | { que: "semana" | "celular" | "plataforma" };

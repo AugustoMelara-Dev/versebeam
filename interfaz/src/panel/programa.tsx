@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import {
   AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
-  Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X,
+  Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X, Sunset,
 } from "lucide-react";
 import { type KeyboardEvent, memo, useDeferredValue, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -82,6 +82,7 @@ function Sumar({ seccion }: { seccion: number }) {
       <Opcion icono={Paperclip} onSelect={() => haz({ tipo: "agregarArchivos", seccion })}>{t("agregar.archivos")}</Opcion>
       <Opcion icono={Megaphone} onSelect={() => abrir({ que: "aviso", seccion })}>{t("agregar.aviso")}</Opcion>
       <Opcion icono={AlarmClock} onSelect={() => abrir({ que: "cuenta", seccion })}>{t("agregar.cuenta")}</Opcion>
+      <Opcion icono={Sunset} onSelect={() => abrir({ que: "sol", seccion })}>{t("sol")}</Opcion>
       <Opcion icono={ClipboardPaste} onSelect={() => abrir({ que: "citas", seccion })}>{t("agregar.citas")}</Opcion>
       <Opcion icono={Church} onSelect={() => haz({ tipo: "agregarPortada", seccion })}>{t("agregar.portada")}</Opcion>
     </>

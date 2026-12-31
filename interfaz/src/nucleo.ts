@@ -198,6 +198,9 @@ export interface Lejos {
   fin: number | null;
 }
 
+/** Libro, capítulo y versículo. */
+export type Lugar = [number, number, number];
+
 export interface Partes {
   cuadro: [number, Cuadro];
   proxima: Proxima | null;
@@ -212,6 +215,8 @@ export interface Partes {
   mostrados: Cosa[];
   voz: { como: "apagada" | "pregunta" | "bajando" | "escuchando"; texto: string; va: number };
   guardados: [string, string][] | null;
+  pegados: { lugar: Lugar; cita: string; version: string; texto: string }[] | null;
+  sol: { lugar: string; dice: string | null; ciudades: string[] } | null;
   guia: { consulta: string; hechas: number; cuadro: Cuadro; previa: Cuadro | null } | null;
   ajustes: Ajustes;
   semana: { carpeta: string; propia: boolean; nuevas: number; propuestas: Propuesta[] };
@@ -269,7 +274,7 @@ export type Orden =
       | "elegirLogo" | "quitarLogo" | "elegirFoto" | "quitarFondo" | "exportar" | "importar" | "importarCanciones"
       | "elegirSegunda" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
       | "cerrarGuia" | "microfono" | "actualizar" | "verSemana" | "noSemana" | "elegirCarpetaSemana" | "semanaEnDescargas"
-      | "echarCelulares"
+      | "echarCelulares" | "verPegados"
     >
   | { tipo: "iglesia"; nombre: string; ciudad: string }
   | { tipo: "esquina" | "novedades" | "verAjustes" | "bajarVoz" | "celular"; si: boolean }
@@ -279,6 +284,10 @@ export type Orden =
   | { tipo: "comoAgregar"; seccion: number }
   | { tipo: "guardarPrograma" | "abrirPrograma" | "borrarPrograma"; nombre: string }
   | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
+  | { tipo: "pegarVersiculos"; version: string; texto: string }
+  | { tipo: "quitarPegado"; lugar: Lugar }
+  | { tipo: "verSol"; lugar: string }
+  | { tipo: "agregarSol"; seccion: number; lugar: string }
   | { tipo: "otraDireccion"; ip: string }
   | { tipo: "plataforma"; id: number | null }
   | { tipo: "mensaje"; texto: string }

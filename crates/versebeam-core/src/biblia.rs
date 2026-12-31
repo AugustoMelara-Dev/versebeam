@@ -72,6 +72,8 @@ pub struct Biblia {
     /// `libros[l][c - 1][v - 1]`. Un libro sin capítulos no está en esta
     /// versión; un versículo vacío no existe en ella.
     pub libros: Vec<Vec<Vec<Box<str>>>>,
+    /// Los que la iglesia pegó de otra versión, y cómo se nombra cada uno.
+    prestados: std::collections::BTreeMap<(usize, u16, u16), Box<str>>,
     indice: crate::buscar::Perezoso,
 }
 
@@ -80,7 +82,7 @@ pub const RV1909: &str = include_str!("../datos/rv1909.txt");
 
 impl Biblia {
     pub fn vacia(nombre: &str) -> Self {
-        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()], indice: Default::default() }
+        Self { nombre: nombre.to_owned(), libros: vec![Vec::new(); LIBROS.len()], prestados: Default::default(), indice: Default::default() }
     }
 
     /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si
@@ -115,7 +117,24 @@ impl Biblia {
         self.libros.iter().flatten().flatten().filter(|t| !t.is_empty()).count()
     }
 
-    fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
+    /// La versión de ese versículo: la de la Biblia o, si la iglesia lo pegó de
+    /// otra, su sigla.
+    pub fn nombre_en(&self, libro: usize, cap: u16, vers: u16) -> &str {
+        self.prestados.get(&(libro, cap, vers)).map_or(&self.nombre, |n| n)
+    }
+
+    /// Pone el texto de otra versión en un versículo que esta tiene.
+    pub(crate) fn prestar(&mut self, (l, c, v): (usize, u16, u16), texto: &str, nombre: &str) {
+        let (c0, v0) = (usize::from(c).wrapping_sub(1), usize::from(v).wrapping_sub(1));
+        let caps = self.libros.get_mut(l).and_then(|l| l.get_mut(c0));
+        if let Some(x) = caps.and_then(|c| c.get_mut(v0)).filter(|x| !x.is_empty()) {
+            *x = texto.into();
+            self.prestados.insert((l, c, v), nombre.into());
+            self.indice = Default::default();
+        }
+    }
+
+    pub(crate) fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
         if cap == 0 || vers == 0 {
             return Err("capítulo y versículo empiezan en 1.".into());
         }

@@ -730,6 +730,12 @@ impl Mesa {
         self.releer();
     }
 
+    /// Lo que la iglesia pegó de otra versión, ya puesto en la de siempre.
+    pub fn renovar_biblia(&mut self, b: Arc<Biblia>) {
+        self.e.renovar(b);
+        self.releer();
+    }
+
     pub fn segunda_leida(&mut self, r: Result<Arc<Biblia>, String>) {
         self.al_estado(Mensaje::SegundaLeida(r));
     }
