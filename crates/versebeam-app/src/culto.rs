@@ -351,7 +351,7 @@ impl Culto {
         match para {
             Para::Proyeccion => self.mesa.se_cayo_la_proyeccion(antes > 0),
             Para::Panel => self.mesa.avisar_problema(t("caida.panel")),
-            Para::Plataforma | Para::Celular => {}
+            Para::Plataforma | Para::Celular | Para::Transmision => {}
         }
         // Si se cae apenas abre, cada vez se espera más.
         vec![Tarea::Recargar(para, Duration::from_millis(500 * antes.min(20) as u64))]
