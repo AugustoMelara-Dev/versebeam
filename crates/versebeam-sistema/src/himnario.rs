@@ -9,6 +9,8 @@ use versebeam_core::textos::t;
 
 /// Una letra pesa unos pocos KB.
 const MAX_LETRA: u64 = 1 << 20;
+/// Una presentación puede traer fotos y hasta la música.
+const MAX_PPTX: u64 = 256 << 20;
 const MAX_ARCHIVOS: usize = 10_000;
 /// Cuántas carpetas, una adentro de otra. El tope corta un acceso directo que
 /// da vueltas.
@@ -74,7 +76,9 @@ pub fn leer(carpeta: &Path) -> Result<(Himnario, Informe), String> {
         }
         let nombre = r.file_stem()?.to_string_lossy().into_owned();
         if diapositivas::es(&r) {
-            let texto = std::fs::read(&r).ok().and_then(|d| diapositivas::letra(&nombre, &d).ok()).unwrap_or_default();
+            let entra = std::fs::metadata(&r).is_ok_and(|m| m.len() <= MAX_PPTX);
+            let datos = if entra { std::fs::read(&r).unwrap_or_default() } else { Vec::new() };
+            let texto = diapositivas::letra(&nombre, &datos).unwrap_or_default();
             let ruta = r.to_string_lossy().into_owned();
             return Some(Archivo { nombre, ruta, letra: Some(texto.into_bytes()), video: false });
         }

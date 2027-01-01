@@ -7,12 +7,17 @@
 use std::io::{Cursor, Read as _};
 use std::path::Path;
 use versebeam_core::buscar::palabras;
-use versebeam_core::cancion::Cancion;
-use versebeam_core::textos::t;
+use versebeam_core::cancion::{Cancion, MAX_LETRA};
+use versebeam_core::textos::{t, tf};
 
 /// Lo que puede pesar el texto de una parte: más es otra cosa.
 const MAX_PARTE: u64 = 4 << 20;
 const MAX_DIAPOSITIVAS: usize = 400;
+/// Todas las partes juntas, ya descomprimidas: un archivo de pocos KB puede
+/// nombrar muchas veces la misma y pedir gigas.
+const MAX_TODO: usize = 64 << 20;
+/// El nombre de una parte, adentro del archivo.
+const MAX_NOMBRE: usize = 1000;
 
 type Zip<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
 
@@ -49,7 +54,7 @@ fn en_orden(z: &mut Zip<'_>) -> Option<Vec<String>> {
     let destino = |id: &str| {
         let r =
             etiquetas(&relaciones).find(|(e, _)| e.starts_with("Relationship ") && atributo(e, "Id") == Some(id))?;
-        let t = atributo(r.0, "Target")?;
+        let t = atributo(r.0, "Target").filter(|t| t.len() <= MAX_NOMBRE)?;
         Some(t.strip_prefix('/').map_or_else(|| format!("ppt/{t}"), str::to_owned))
     };
     let ids =
@@ -91,8 +96,24 @@ pub fn letra(nombre: &str, datos: &[u8]) -> Result<String, String> {
     let mal = || t("diapositivas.no_se_lee").to_owned();
     let mut z = Zip::new(Cursor::new(datos)).map_err(|_| mal())?;
     let orden = en_orden(&mut z).ok_or_else(mal)?;
-    let mut hojas: Vec<Vec<String>> = orden.iter().filter_map(|n| parte(&mut z, n)).map(|x| renglones(&x)).collect();
-    hojas.retain(|h| !h.is_empty());
+    let mut hojas: Vec<Vec<String>> = Vec::new();
+    let (mut leido, mut largo) = (0, 0);
+    for n in &orden {
+        let Some(x) = parte(&mut z, n) else { continue };
+        let h = renglones(&x);
+        leido += x.len();
+        largo += h.iter().map(String::len).sum::<usize>();
+        // Cada letra ocupa hasta cuatro bytes: lo que entra no se corta acá.
+        if largo > MAX_LETRA * 4 {
+            return Err(tf("cancion.letra_larga", &[&MAX_LETRA]));
+        }
+        if leido > MAX_TODO {
+            return Err(mal());
+        }
+        if !h.is_empty() {
+            hojas.push(h);
+        }
+    }
     if hojas.len() > 1 && hojas.first().is_some_and(|h| es_portada(h, nombre)) {
         hojas.remove(0);
     }
@@ -154,6 +175,34 @@ mod pruebas {
         let c = cancion("Canto inventado", &datos).unwrap();
         assert_eq!((c.titulo(), c.estrofas().len()), ("Canto inventado", 2));
         assert_eq!(c.estrofas()[1].rotulo, "CORO");
+    }
+
+    /// Pesa 6 KB y pedía gigas: la misma diapositiva, 400 veces.
+    #[test]
+    fn una_presentacion_que_pide_gigas_da_error_enseguida() {
+        let repetida = |hoja: String, destino: &str| {
+            let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            let ids: String = (0..400).map(|i| format!(r#"<p:sldId id="{i}" r:id="rId1"/>"#)).collect();
+            for (n, s) in [
+                ("ppt/presentation.xml", ids),
+                ("ppt/_rels/presentation.xml.rels", format!(r#"<Relationship Id="rId1" Target="{destino}"/>"#)),
+                ("ppt/slides/slide1.xml", hoja),
+            ] {
+                z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+                z.write_all(s.as_bytes()).unwrap();
+            }
+            z.finish().unwrap().into_inner()
+        };
+        let mucho = "canto ".repeat(600_000);
+        let con_letra = repetida(format!("<p:sld><a:p><a:t>{mucho}</a:t></a:p></p:sld>"), "slides/slide1.xml");
+        assert!(con_letra.len() < 20_000, "{}", con_letra.len());
+        assert_eq!(letra("x", &con_letra), Err(tf("cancion.letra_larga", &[&MAX_LETRA])));
+        // Sin letra, lo que se cuenta es lo descomprimido.
+        let sin_letra = repetida(format!("<p:sld>{mucho}</p:sld>"), "slides/slide1.xml");
+        assert_eq!(letra("x", &sin_letra), Err(t("diapositivas.no_se_lee").to_owned()));
+        // Ni el nombre de la parte puede pesar.
+        let z = repetida(String::new(), &mucho);
+        assert_eq!(en_orden(&mut Zip::new(Cursor::new(&z)).unwrap()), Some(Vec::new()));
     }
 
     #[test]
