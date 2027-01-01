@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+- Dos clics seguidos en «Proyectar» mandan una sola vez, también en una computadora lenta.
+- Dos clics en un himno, una canción o un versículo lo mandan siempre: en una computadora lenta, a veces solo se abría y no salía nada.
+
 ## [1.2.1] - 2027-01-01
 
 - Si leés con otra versión, o con dos, están puestas desde que se abre. Antes salía primero la Reina-Valera 1909 por un momento, y lo que se mandaba enseguida iba con esa.

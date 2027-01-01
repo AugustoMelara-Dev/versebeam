@@ -165,6 +165,8 @@ async function abrir(o = {}) {
     tardanzas: () => fetch(`${url}/prueba/tardanzas`).then((r) => r.json()),
     /** Lo que ocupa la parte de Rust, en MB. */
     memoria: () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${servidor.pid}/status`, 'utf8'))[1]) / 1024,
+    /** Ese rato y nada más: entre los dos clics de una mano. */
+    pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     /** Por lo menos ese rato, y hasta que lo pedido esté atendido. */
     async espera(ms) {
       await new Promise((r) => setTimeout(r, ms));
