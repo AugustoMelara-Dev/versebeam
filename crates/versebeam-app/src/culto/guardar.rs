@@ -218,7 +218,12 @@ impl Culto {
         if c.guardado.primera_vez {
             c.abrir_guia();
         }
+        let companera = c.opciones.companera.clone();
         let mut tareas = vec![en_hilo(move || {
+            // Las elegidas la última vez se leen a la vez que la 1909 y entran
+            // con ella: nunca se ve primero la que no es.
+            let segunda = std::thread::spawn(archivos::segunda_guardada);
+            let otra = companera.map(|id| std::thread::spawn(move || archivos::leer_incluida(&id).ok()));
             let base = Arc::new(Biblia::rv1909());
             let (pegados, malos) = archivos::leer_pegados();
             let b = if pegados.is_empty() { base.clone() } else { Arc::new(pegados.sobre(&base)) };
@@ -232,6 +237,8 @@ impl Culto {
                 pegados,
                 malos,
                 preferencias: p,
+                segunda: segunda.join().ok().flatten(),
+                companera: otra.and_then(|h| h.join().ok().flatten()),
             };
             Box::new(move |c| c.leido(guardados))
         })];
@@ -345,12 +352,8 @@ impl Culto {
             (true, None) => self.mesa.callar(),
         }
         self.cambio_ajustes();
-        let companera = self.opciones.companera.clone();
-        let mut tareas = vec![en_hilo(move || {
-            let s = archivos::segunda_guardada();
-            let otra = companera.and_then(|id| archivos::leer_incluida(&id).ok());
-            Box::new(move |c| c.segunda_guardada(s, otra))
-        })];
+        self.segunda_guardada(x.segunda, x.companera);
+        let mut tareas = Vec::new();
         let turno = de_antes(&self.elecciones.himnario);
         if let Some(r) = self.opciones.himnario.clone().filter(|_| turno.sigue()) {
             tareas.push(Self::leer_himnario(r, false, turno));
@@ -369,7 +372,7 @@ impl Culto {
         &mut self,
         s: Option<Result<(SegundaGuardada, Arc<Biblia>), String>>,
         otra: Option<Arc<Biblia>>,
-    ) -> Vec<Tarea> {
+    ) {
         // Mientras se leía, el operador eligió otra. Que haya algo en vivo no
         // importa: leer con otra no lo cambia.
         let elegida = ![&self.elecciones.biblia, &self.elecciones.segunda].iter().all(|e| de_antes(e).sigue());
@@ -392,7 +395,6 @@ impl Culto {
                 self.vuelta += 1;
             }
         }
-        Vec::new()
     }
 
     fn segunda_de_ahora(&self) -> Option<SegundaGuardada> {
@@ -614,6 +616,9 @@ struct Leido {
     preferencias: Preferencias,
     canciones: Result<(Vec<Arc<Cancion>>, Option<String>), String>,
     programa: Result<(versebeam_core::programa::Programa, Option<String>), String>,
+    /// La segunda versión de la última vez, y la que iba con ella.
+    segunda: Option<Result<(SegundaGuardada, Arc<Biblia>), String>>,
+    companera: Option<Arc<Biblia>>,
 }
 
 #[cfg(test)]
