@@ -12,6 +12,24 @@ const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_
 // El celular usa 10000 menos: desde 11000, porque Chrome no abre el 10080.
 let puertos = 21000 + (process.pid % 2250) * 4;
 
+// A una máquina prestada a veces la paran entera unos segundos. Ese rato no
+// corre para nadie, y no es que el programa tarde: no se cuenta. Si lo que se
+// traba es el programa o una página, este reloj sigue y la espera se vence.
+let parada = 0;
+let latido = Date.now();
+const latir = () => {
+  const ya = Date.now();
+  parada += Math.max(0, ya - latido - 250);
+  latido = ya;
+};
+setInterval(latir, 50).unref();
+/** Empieza a contar; lo que devuelve dice cuánto pasó con la máquina andando. */
+const contar = () => {
+  latir();
+  const [desde, antes] = [Date.now(), parada];
+  return () => { latir(); return Date.now() - desde - (parada - antes); };
+};
+
 /** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, programa?: boolean, antes?: (carpeta: string) => void, escala?: number, mac?: boolean, midiendo?: string}} o */
 async function abrir(o = {}) {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
@@ -118,10 +136,10 @@ async function abrir(o = {}) {
     },
     /** Espera a que algo sea cierto. Devuelve si pasó. */
     async hasta(cierto, ms = 3000) {
-      const fin = Date.now() + ms;
+      const van = contar();
       for (;;) {
         if (await cierto()) return true;
-        if (Date.now() > fin) return false;
+        if (van() > ms) return false;
         await new Promise((r) => setTimeout(r, 15));
       }
     },
@@ -149,11 +167,11 @@ async function abrir(o = {}) {
     }),
     /** Espera a que se vea eso. Devuelve si pasó. */
     async llega(que, ms = 3000) {
-      const fin = Date.now() + ms;
+      const van = contar();
       for (;;) {
         const v = await casa.ve();
         if (typeof que === 'string' ? v === que : que.test(v)) return true;
-        if (Date.now() > fin) return false;
+        if (van() > ms) return false;
         await new Promise((r) => setTimeout(r, 15));
       }
     },
@@ -191,17 +209,23 @@ function cuenta(nombre) {
     /** Con un valor, tiene que ser cierto ya. Con una función, tiene que llegar
      *  a serlo: para lo que se dibuja después de una orden. Lo que nunca tiene
      *  que pasar se mira con un valor. */
-    ok(que, si, mas = '') {
+    ok(que, si, mas = '', ms = 4000) {
       if (typeof si !== 'function') return anotar(que, si, mas);
       esperando++;
       return (async () => {
-        const fin = Date.now() + 4000;
+        const van = contar();
+        const antes = parada;
         for (;;) {
           let error = '';
           const v = await Promise.resolve().then(si).catch((e) => { error = e.message; });
-          if (v || Date.now() > fin) {
+          if (v || van() > ms) {
             esperando--;
-            return anotar(que, v, `${typeof mas === 'function' ? await Promise.resolve().then(mas).catch(String) : mas} ${error}`);
+            if (v) return anotar(que, v);
+            const dice = typeof mas === 'function' ? await Promise.resolve().then(mas).catch(String) : mas;
+            // Falló igual. Si llega tarde o nunca son dos problemas distintos.
+            while (van() < 12_000 && !(await Promise.resolve().then(si).catch(() => false))) await new Promise((r) => setTimeout(r, 50));
+            const tarde = van() < 12_000 ? `llegó a los ${van()} ms` : 'no llegó nunca';
+            return anotar(que, false, `${dice} ${error} · ${tarde}, con la máquina parada ${parada - antes} ms`);
           }
           await new Promise((r) => setTimeout(r, 15));
         }

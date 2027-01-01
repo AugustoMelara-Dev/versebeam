@@ -9,7 +9,7 @@ module.exports = async () => {
   const m = await medios();
   const c = await abrir({ guia: true });
   const { panel: p, tecla, escribir, llega, ve, espera } = c;
-  const dice = (texto) => p.getByText(texto).first().waitFor({ timeout: 2500 }).then(() => true, () => false);
+  const dice = (texto) => c.hasta(() => p.getByText(texto).first().isVisible(), 2500);
   const dialogo = p.getByRole('dialog');
   const menu = async (que) => { await p.getByRole('button', { name: 'Menú' }).click(); await p.getByRole('menuitem', { name: que }).click(); };
 
@@ -70,7 +70,7 @@ module.exports = async () => {
   await dialogo.locator('nav button').nth(2).click();
   await c.elegira(m.biblia);
   await dialogo.getByRole('button', { name: 'Elegir una Biblia' }).click();
-  ok('la segunda versión', await dice(/Biblia inventada/));
+  await ok('la segunda versión', async () => p.getByText(/Biblia inventada/).first().isVisible(), '', 2500);
   await tecla('Escape'); await espera(150);
   await escribir('jn316'); await espera(80); await tecla('Enter');
   ok('las dos versiones a la vez', await llega(/Porque de tal manera.*Una frase inventada/), await ve());

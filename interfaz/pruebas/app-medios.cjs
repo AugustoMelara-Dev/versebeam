@@ -14,7 +14,7 @@ module.exports = async () => {
   const suena = () => p.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused).length);
   // Cualquier cosa que suene en la proyección, aunque no se vea.
   const suenaAlla = () => q.evaluate(() => [...document.querySelectorAll('video,audio')].filter((a) => !a.paused && !a.muted).length);
-  const dice = (texto) => p.getByText(texto).first().waitFor({ timeout: 2500 }).then(() => true, () => false);
+  const dice = (texto) => c.hasta(() => p.getByText(texto).first().isVisible(), 2500);
   const pasa = async (f, ms = 2500) => { const h = Date.now() + ms; while (Date.now() < h) { if (await f()) return true; await espera(20); } return false; };
 
   await c.elegira(m.video, m.corto, m.roto, m.audio, m.imagen, m.pdf);
