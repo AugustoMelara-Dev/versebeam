@@ -8,6 +8,7 @@ import { Pista } from "@/components/ui/tooltip";
 import { reloj } from "@/cuadro";
 import type { Cosa, TipoCosa } from "@/nucleo";
 import { idioma, t } from "@/textos";
+import { UNA_VEZ } from "./clics";
 
 const ICONOS: Record<TipoCosa, LucideIcon> = {
   biblia: BookOpen, himno: Music, cancion: Music2, aviso: Megaphone, video: Clapperboard, audio: Volume2,
@@ -91,7 +92,7 @@ export function BotonDibujo({ icono: I, nombre, tecla, lado, ...p }: {
 export function Proyectar({ alTocar, siempre, deQue }: { alTocar: () => void; siempre?: boolean; deQue?: string }) {
   return (
     <Button
-      variant="outline" size="sm" tabIndex={-1} aria-label={deQue ? t("proyectar.esto", deQue) : undefined}
+      {...UNA_VEZ} variant="outline" size="sm" tabIndex={-1} aria-label={deQue ? t("proyectar.esto", deQue) : undefined}
       onClick={(ev) => { ev.stopPropagation(); alTocar(); }}
       className={cn("h-7 shrink-0 text-blanco", !siempre && "hidden group-hover/uno:inline-flex")}
     >

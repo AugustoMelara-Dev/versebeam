@@ -21,7 +21,7 @@ module.exports = async () => {
     await p.mouse.move(b.x + b.width * x, b.y + Math.min(b.height / 2, 20));
     for (let k = 1; k <= n; k++) {
       await p.mouse.down({ clickCount: k }); await p.mouse.up({ clickCount: k });
-      if (k < n) await espera(ms);
+      if (k < n) await c.pausa(ms);
     }
     await espera(250);
   };
@@ -42,6 +42,23 @@ module.exports = async () => {
       await salio(`dos clics en el himno ${n}`, bueno);
       ok('y no se tocó nada más', !pedidas.some((o) => o.tipo === 'conMusica'), JSON.stringify(pedidas));
     }
+  }
+
+  // Lenta: la letra se abre con el segundo clic apretado y sin soltar todavía.
+  // El renglón apretado ya no está, y el navegador no cuenta ese clic.
+  {
+    await hoja('Himnos'); await espera(120); await limpio();
+    const f = p.locator('[data-himno]').nth(4); const n = await f.getAttribute('data-himno');
+    const b = await f.boundingBox();
+    await p.mouse.move(b.x + b.width * 0.4, b.y + b.height / 2);
+    await c.conLoPedidoEnCamino(async () => {
+      await p.mouse.down({ clickCount: 1 }); await p.mouse.up({ clickCount: 1 });
+      await p.mouse.down({ clickCount: 2 });
+    });
+    await f.waitFor({ state: 'detached' });
+    await p.mouse.up({ clickCount: 2 }); await espera(250);
+    await salio(`si la letra se abre en medio del segundo clic, sale: himno ${n}`, new RegExp(` ${n}\\. `));
+    await limpio();
   }
 
   // Lo encontrado: el capítulo se abre y queda otro versículo debajo.
@@ -144,6 +161,10 @@ module.exports = async () => {
   // «Proyectar» con dos clics manda una vez.
   await limpio(); await p.locator('[data-i="8"]').hover(); await clics(p.locator('[data-i="8"]').getByRole('button', { name: 'Proyectar' }), { x: 0.5 });
   await salio('dos clics en Proyectar', /Juan 3:9 /);
+  // Y en una máquina lenta, que al segundo todavía muestra el botón.
+  await limpio(); await p.locator('[data-i="6"]').hover();
+  await c.conDemora(200, async () => { await clics(p.locator('[data-i="6"]').getByRole('button', { name: 'Proyectar' }), { x: 0.5, ms: 100 }); await c.pausa(900); });
+  await salio('y si tarda en salir, también una', /Juan 3:7 /);
   const errores = c.errores;
   await c.cerrar();
 
@@ -157,10 +178,13 @@ module.exports = async () => {
   const dedo = await p.context().newCDPSession(p);
   const toques = async (loc, { ms = 200, n = 2, x = 0.4 } = {}) => {
     const b = await loc.boundingBox();
+    // La hora de cada toque la pone el dedo, no lo cargada que esté la máquina.
+    const hora = Date.now() / 1000;
     for (let k = 0; k < n; k++) {
-      await dedo.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width * x + k * 6, y: b.y + Math.min(b.height / 2, 20) + k * 4 }] });
-      await dedo.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      if (k < n - 1) await espera(ms);
+      const timestamp = hora + (k * ms) / 1000;
+      await dedo.send('Input.dispatchTouchEvent', { type: 'touchStart', timestamp, touchPoints: [{ x: b.x + b.width * x + k * 6, y: b.y + Math.min(b.height / 2, 20) + k * 4 }] });
+      await dedo.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: timestamp + 0.02, touchPoints: [] });
+      if (k < n - 1) await c.pausa(ms);
     }
     await espera(300);
   };

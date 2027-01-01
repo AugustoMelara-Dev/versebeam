@@ -12,6 +12,24 @@ const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_
 // El celular usa 10000 menos: desde 11000, porque Chrome no abre el 10080.
 let puertos = 21000 + (process.pid % 2250) * 4;
 
+// A una máquina prestada a veces la paran entera unos segundos. Ese rato no
+// corre para nadie, y no es que el programa tarde: no se cuenta. Si lo que se
+// traba es el programa o una página, este reloj sigue y la espera se vence.
+let parada = 0;
+let latido = Date.now();
+const latir = () => {
+  const ya = Date.now();
+  parada += Math.max(0, ya - latido - 250);
+  latido = ya;
+};
+setInterval(latir, 50).unref();
+/** Empieza a contar; lo que devuelve dice cuánto pasó con la máquina andando. */
+const contar = () => {
+  latir();
+  const [desde, antes] = [Date.now(), parada];
+  return () => { latir(); return Date.now() - desde - (parada - antes); };
+};
+
 /** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, programa?: boolean, antes?: (carpeta: string) => void, escala?: number, mac?: boolean, midiendo?: string}} o */
 async function abrir(o = {}) {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'versebeam-'));
@@ -57,6 +75,24 @@ async function abrir(o = {}) {
   };
   const proyeccion = await nueva('proyeccion.html', { width: 960, height: 540 });
   const panel = await nueva('index.html');
+  // Lo que el panel pidió y todavía no le contestaron.
+  const viajan = new Set();
+  panel.on('request', (r) => DEMORA.test(r.url()) && viajan.add(r));
+  for (const fin of ['requestfinished', 'requestfailed']) panel.on(fin, (r) => viajan.delete(r));
+  let demorando = false;
+  /** Lo pedido ya se atendió y se ve. En una máquina cargada, seguir antes es
+   *  tocar lo que todavía no cambió. */
+  const quieto = async () => {
+    const fin = Date.now() + 3000;
+    for (let seguidas = 0; seguidas < 2 && Date.now() < fin; ) {
+      if (viajan.size) { seguidas = 0; await new Promise((r) => setTimeout(r, 5)); continue; }
+      await Promise.race([
+        panel.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1000)),
+      ]);
+      seguidas++;
+    }
+  };
   // Abrir no es lo que se prueba acá: en una máquina cargada tarda más que lo demás.
   await panel.locator('[data-buscador]').waitFor({ timeout: 30_000 });
   // La Biblia se lee aparte. Lo que pasa si se escribe antes lo mira `promesa.rs`.
@@ -80,7 +116,8 @@ async function abrir(o = {}) {
       const antes = lenta;
       lenta = ms;
       if (!antes) await panel.route(DEMORA, demorar);
-      await hacer();
+      demorando = true;
+      try { await hacer(); } finally { demorando = false; }
       if (!antes) await panel.unroute(DEMORA);
       lenta = antes;
     },
@@ -92,16 +129,17 @@ async function abrir(o = {}) {
       const salen = [];
       const detener = (r) => void salen.push(ya.then(() => r.continue()));
       await panel.route(DEMORA, detener);
-      try { await hacer(); } finally { soltar(); }
+      demorando = true;
+      try { await hacer(); } finally { demorando = false; soltar(); }
       await Promise.all(salen);
       await panel.unroute(DEMORA, detener);
     },
     /** Espera a que algo sea cierto. Devuelve si pasó. */
     async hasta(cierto, ms = 3000) {
-      const fin = Date.now() + ms;
+      const van = contar();
       for (;;) {
         if (await cierto()) return true;
-        if (Date.now() > fin) return false;
+        if (van() > ms) return false;
         await new Promise((r) => setTimeout(r, 15));
       }
     },
@@ -129,11 +167,11 @@ async function abrir(o = {}) {
     }),
     /** Espera a que se vea eso. Devuelve si pasó. */
     async llega(que, ms = 3000) {
-      const fin = Date.now() + ms;
+      const van = contar();
       for (;;) {
         const v = await casa.ve();
         if (typeof que === 'string' ? v === que : que.test(v)) return true;
-        if (Date.now() > fin) return false;
+        if (van() > ms) return false;
         await new Promise((r) => setTimeout(r, 15));
       }
     },
@@ -145,7 +183,13 @@ async function abrir(o = {}) {
     tardanzas: () => fetch(`${url}/prueba/tardanzas`).then((r) => r.json()),
     /** Lo que ocupa la parte de Rust, en MB. */
     memoria: () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${servidor.pid}/status`, 'utf8'))[1]) / 1024,
-    espera: (ms) => new Promise((r) => setTimeout(r, ms)),
+    /** Ese rato y nada más: entre los dos clics de una mano. */
+    pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
+    /** Por lo menos ese rato, y hasta que lo pedido esté atendido. */
+    async espera(ms) {
+      await new Promise((r) => setTimeout(r, ms));
+      if (!demorando) await quieto();
+    },
     async cerrar() {
       await navegador.close();
       servidor.kill();
@@ -165,17 +209,23 @@ function cuenta(nombre) {
     /** Con un valor, tiene que ser cierto ya. Con una función, tiene que llegar
      *  a serlo: para lo que se dibuja después de una orden. Lo que nunca tiene
      *  que pasar se mira con un valor. */
-    ok(que, si, mas = '') {
+    ok(que, si, mas = '', ms = 4000) {
       if (typeof si !== 'function') return anotar(que, si, mas);
       esperando++;
       return (async () => {
-        const fin = Date.now() + 4000;
+        const van = contar();
+        const antes = parada;
         for (;;) {
           let error = '';
           const v = await Promise.resolve().then(si).catch((e) => { error = e.message; });
-          if (v || Date.now() > fin) {
+          if (v || van() > ms) {
             esperando--;
-            return anotar(que, v, `${typeof mas === 'function' ? await Promise.resolve().then(mas).catch(String) : mas} ${error}`);
+            if (v) return anotar(que, v);
+            const dice = typeof mas === 'function' ? await Promise.resolve().then(mas).catch(String) : mas;
+            // Falló igual. Si llega tarde o nunca son dos problemas distintos.
+            while (van() < 12_000 && !(await Promise.resolve().then(si).catch(() => false))) await new Promise((r) => setTimeout(r, 50));
+            const tarde = van() < 12_000 ? `llegó a los ${van()} ms` : 'no llegó nunca';
+            return anotar(que, false, `${dice} ${error} · ${tarde}, con la máquina parada ${parada - antes} ms`);
           }
           await new Promise((r) => setTimeout(r, 15));
         }

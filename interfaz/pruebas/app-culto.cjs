@@ -8,7 +8,7 @@ module.exports = async () => {
   const c = await abrir();
   const { panel: p, tecla, escribir, llega, ve, espera } = c;
   const quieto = async (que, antes) => { await espera(200); const v = await ve(); ok(que, v === antes, `${antes} -> ${v}`); };
-  const dice = (texto) => p.getByText(texto, { exact: false }).first().waitFor({ timeout: 2000 }).then(() => true, () => false);
+  const dice = (texto) => c.hasta(() => p.getByText(texto, { exact: false }).first().isVisible(), 2000);
 
   ok('abre en negro', (await ve()) === 'negro');
   await ok('la proyección va al otro monitor', async () => (await c.hechos()).includes('proyeccion Some(2)'));
