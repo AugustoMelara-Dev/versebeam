@@ -225,17 +225,36 @@ foreach ($vuelta in 'primera', 'segunda') {
   if ($vuelta -eq 'segunda') { $p = Caidas $p }
   Cerrar $p
 }
-Remove-Item $llave -Recurse
-
+# Espera a que se vea el panel. Devuelve el programa que lo muestra: si no pudo
+# abrir las ventanas, es la copia que se abrió en su lugar.
+function Aparece($p) {
+  $t0 = Get-Date
+  do {
+    foreach ($x in @(Get-Process versebeam -ErrorAction SilentlyContinue)) {
+      if ([Ventanas]::Todas($x.Id) -match '\[Versebeam\]') {
+        Write-Host "     abrirlo: $([int]((Get-Date) - $t0).TotalMilliseconds) ms$(if ($x.Id -ne $p.Id) { ', con otra copia' })"
+        return $x
+      }
+    }
+    Start-Sleep -Milliseconds 50
+  } while (((Get-Date) - $t0).TotalSeconds -lt 60)
+  Foto 'no-aparecio'
+  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Format-List ProcessId, ParentProcessId, CommandLine | Out-Host
+  throw 'se abrió y no apareció ninguna ventana'
+}
 Write-Host '== Abrirlo y cerrarlo, diez veces'
 foreach ($i in 1..10) {
-  $p = Start-Process $exe -PassThru
-  for ($n = 0; $n -lt 200 -and [Ventanas]::Todas($p.Id) -notmatch '\[Versebeam\]'; $n++) { Start-Sleep -Milliseconds 50 }
+  $p = Aparece (Start-Process $exe -PassThru)
   # Apenas se ve, y también más tarde.
   Start-Sleep -Milliseconds (250 * $i)
   Cerrar $p
 }
-Write-Host 'bien · cierra siempre'
+Write-Host 'bien · abre y cierra siempre'
+# Con otras opciones para el navegador y el de antes todavía cerrándose, como
+# apenas se instala una versión nueva.
+Write-Host '== Abrirlo apenas cambió el navegador'
+Remove-Item $llave -Recurse
+Cerrar (Aparece (Start-Process $exe -PassThru))
 
 Write-Host '== Rapidez'
 $p = Start-Process $exe -ArgumentList '--medir', 'empaque\prueba.mp4' -PassThru

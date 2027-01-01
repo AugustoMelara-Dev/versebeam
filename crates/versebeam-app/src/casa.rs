@@ -342,6 +342,7 @@ fn ventana<'a, M: Manager<tauri::Wry>>(
 /// proyección se crea también al abrir y espera en negro: mandar no abre nada. Sin
 /// proyector queda escondida.
 pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
+    si_no_abre();
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
         .title("Versebeam")
         .background_color(Color(11, 11, 13, 255))
@@ -359,6 +360,36 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
     si_se_cae(&panel);
     si_se_cae(&ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?);
     Ok(())
+}
+
+/// La página del panel ya habló: se ve y se puede usar.
+static ANDA: AtomicBool = AtomicBool::new(false);
+
+pub fn anda() {
+    ANDA.store(true, Ordering::Relaxed);
+}
+
+/// WebView2 puede no dar nunca las ventanas que se le piden: con el navegador de
+/// la vez anterior todavía cerrándose, quedaba un programa sin nada a la vista,
+/// y abrirlo otra vez no hacía nada. Si el panel no aparece se abre de nuevo,
+/// una sola vez; si tampoco, se cierra, para que el próximo intento empiece de
+/// cero. La segunda espera es más larga: puede ser una computadora muy lenta.
+fn si_no_abre() {
+    std::thread::spawn(|| {
+        // De a poco: con la computadora dormida no corre el tiempo.
+        for _ in 0..if ventanas::reabierta() { 1200 } else { 300 } {
+            std::thread::sleep(Duration::from_millis(100));
+            if ANDA.load(Ordering::Relaxed) {
+                return;
+            }
+        }
+        if !ventanas::reabierta()
+            && let Err(e) = ventanas::reabrir()
+        {
+            eprintln!("no se pudo abrir de nuevo: {e}");
+        }
+        ventanas::terminar();
+    });
 }
 
 /// Mira las pantallas cada medio segundo: Tauri no avisa cuando se enchufa o
@@ -401,9 +432,8 @@ pub fn vigilar(app: AppHandle, central: Arc<Central>, lugares: [(&'static str, L
     });
 }
 
-/// Cierra el programa. WebView2 a veces se traba al cerrar sus páginas: las
-/// ventanas se iban, el proceso quedaba, y al abrir de nuevo no aparecía nada,
-/// porque esa copia invisible era «la que ya está abierta».
+/// Cierra el programa, aunque WebView2 se trabe al cerrar sus páginas: una copia
+/// que quedara sin verse sería «la que ya está abierta», y no se abriría otra.
 pub fn salir(app: &AppHandle) {
     app.exit(0);
     std::thread::spawn(|| {

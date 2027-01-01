@@ -51,6 +51,9 @@ fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida
 #[tauri::command]
 fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
     if let Some(p) = Para::de(window.label()) {
+        if p == Para::Panel {
+            casa::anda();
+        }
         central.con(move |c| c.conectar(p));
     }
 }
@@ -140,7 +143,15 @@ fn correr() -> tauri::Result<()> {
                 tareas
             });
             app.manage(central.clone());
-            casa::abrir(app)?;
+            if let Err(e) = casa::abrir(app) {
+                // El navegador de la vez anterior se está cerrando: en un rato sí.
+                if !ventanas::reabierta() {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    ventanas::reabrir()?;
+                    ventanas::terminar();
+                }
+                return Err(e.into());
+            }
             casa::vigilar(app.handle().clone(), central.clone(), lugares);
             casa::esperar_otra_copia(app.handle().clone());
             central.latir();
