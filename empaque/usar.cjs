@@ -21,10 +21,12 @@ async function hasta(f, ms = 10000) {
   let n;
   const conecto = await hasta(async () => (n = await chromium.connectOverCDP(`http://127.0.0.1:${puerto}`)), 60000);
   if (!conecto) throw new Error('el programa no abrió su ventana en un minuto');
-  const pagina = (que) => n.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes(que));
-  await hasta(() => pagina('index.html') && pagina('proyeccion.html'), 20000);
-  const p = pagina('index.html');
-  const q = pagina('proyeccion.html');
+  const pagina = (que) => n.contexts().flatMap((c) => c.pages()).find((p) => que.test(new URL(p.url()).pathname));
+  // En la app de verdad el panel es la raíz, sin `index.html`.
+  const PANEL = /^\/(index\.html)?$/, PARED = /^\/proyeccion\.html$/;
+  await hasta(() => pagina(PANEL) && pagina(PARED), 20000);
+  const p = pagina(PANEL);
+  const q = pagina(PARED);
   if (!p || !q) throw new Error(`faltan ventanas: ${n.contexts().flatMap((c) => c.pages()).map((x) => x.url())}`);
   p.setDefaultTimeout(8000);
   const errores = [];
