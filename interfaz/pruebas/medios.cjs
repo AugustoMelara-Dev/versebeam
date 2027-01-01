@@ -33,8 +33,9 @@ async function medios() {
   const m = {
     video: en('Informativo.webm'), corto: en('Corto.webm'), roto: en('Roto.mp4'), audio: en('Llamado.wav'), imagen: en('Cartel.png'),
     pdf: en('Sermon.pdf'), logo: en('logo.png'), himnario: en('himnario'), cancion: en('Cancion de prueba.txt'), biblia: en('biblia.txt'), programa: en('Notas.xyz'),
+    sinImagen: en('Sin imagen.webm'), diapositivas: en('Sermón.pptx'), viejo: en('Bautismo.avi'),
   };
-  if (fs.existsSync(en('hecho'))) return m;
+  if (fs.existsSync(en('hecho2'))) return m;
   fs.mkdirSync(m.himnario, { recursive: true });
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 640, height: 360 } });
@@ -55,6 +56,10 @@ async function medios() {
   await b.close();
   fs.writeFileSync(m.roto, 'esto no es un video');
   fs.writeFileSync(m.programa, 'nada');
+  fs.writeFileSync(m.diapositivas, 'nada');
+  fs.writeFileSync(m.viejo, 'nada');
+  // Como un MP4 en HEVC donde no hay con qué abrirlo: suena y no se ve.
+  fs.writeFileSync(m.sinImagen, wav(5));
   fs.writeFileSync(m.audio, wav(30));
   const himno = (n, nombre, letra, codificacion = 'utf8') => fs.writeFileSync(path.join(m.himnario, `${n} ${nombre}.txt`), letra, codificacion);
   himno('001', 'Canten los montes', 'Canten los montes la luz del alba\ny el valle la reciba.\n\nCoro\nLuz, luz en la mañana.\n\nCante la tierra sus campos verdes\ny el río que camina.');
@@ -64,7 +69,7 @@ async function medios() {
   for (const n of ['001', '331', '005']) fs.writeFileSync(path.join(m.himnario, `${n}.wav`), wav(20, 200 + Number(n) / 5));
   fs.writeFileSync(m.cancion, 'Una canción de prueba\ncon dos renglones\n\nY otra estrofa\npara pasar');
   fs.writeFileSync(m.biblia, '#nombre: Biblia inventada\nJuan 3:16\tUna frase inventada para probar dos versiones.\nJuan 3:17\tOtra frase inventada.\n');
-  fs.writeFileSync(en('hecho'), '');
+  fs.writeFileSync(en('hecho2'), '');
   return m;
 }
 

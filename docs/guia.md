@@ -36,7 +36,8 @@ En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. 
 
 - **Salió algo que no era.** F8. Si es música, F8 no la calla: **Parar**, abajo al centro, o Ctrl Espacio.
 - **Se soltó el cable.** Conectalo. La pared vuelve en negro: Shift F8 sigue donde estabas.
-- **Una fila dice «No está».** El archivo se movió, o estaba en una memoria que ya no está puesta. **«No abre»**: el archivo está dañado; pedilo de nuevo.
+- **Una fila dice «No está».** El archivo se movió, o estaba en una memoria que ya no está puesta. **«No abre»**: está dañado o en un formato que la computadora no reproduce; pedilo de nuevo o convertilo a MP4 (H.264).
+- **No se oye.** Ajustes, «Pantallas y sonido», «Probar sonido»: suena un tono corto y dice qué revisar.
 - **La computadora y el proyector muestran lo mismo.** Versebeam lo avisa arriba: tocá «Extender».
 - **Se cerró todo.** Abrilo de nuevo: el programa está como lo dejaste.
 

@@ -11,7 +11,7 @@ use versebeam_core::programa::Medio;
 use versebeam_core::textos::tf;
 use versebeam_sistema::medios;
 use versebeam_sistema::oido::{self, Aviso};
-use versebeam_sistema::{archivos, himnario, programas};
+use versebeam_sistema::{archivos, diapositivas, himnario, programas};
 
 /// Lo que puede pedir el panel, además de lo de la mesa.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -640,13 +640,17 @@ impl Culto {
                 })]
             }
             Que::Archivos(seccion) => {
-                let hay: Vec<_> = rutas.iter().filter_map(|r| medios::medio(r)).collect();
-                // Soltadas junto con los videos pueden venir letras.
-                let letras: Vec<_> = rutas.into_iter().filter(|r| archivos::es_de_canciones(r)).collect();
-                if hay.is_empty() && letras.is_empty() {
-                    self.mesa.avisar_problema(t("medio.que"));
-                } else if !hay.is_empty() {
+                // Junto con los videos pueden venir letras. Un PowerPoint acá es
+                // de quien predica, no una canción: se dice cómo pasarlo.
+                let es_letra = |r: &PathBuf| archivos::es_de_canciones(r) && !diapositivas::es(r);
+                let (letras, rutas): (Vec<_>, Vec<_>) = rutas.into_iter().partition(es_letra);
+                if !rutas.is_empty() {
+                    let (hay, no) = medios::separar(&rutas);
+                    self.mesa.callar();
                     self.mesa.agregar_medios(hay, seccion);
+                    if let Some(no) = no {
+                        self.mesa.sumar_problema(&no);
+                    }
                 }
                 if letras.is_empty() { Vec::new() } else { vec![Self::traer_canciones(letras)] }
             }

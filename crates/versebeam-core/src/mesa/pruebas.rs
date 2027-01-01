@@ -1152,3 +1152,86 @@ fn las_pestanas_no_tocan_lo_que_esta_listo() {
     assert_eq!(m.pagina(), &hay, "un capítulo que no existe no abre nada");
     assert_eq!(m.listo().cloned(), listo);
 }
+
+/// Enter después de elegir manda lo elegido o nada, nunca lo de antes.
+#[test]
+fn si_lo_elegido_ya_no_esta_no_queda_listo_lo_de_antes() {
+    for a in [
+        Accion::TocarFila { id: 999 },
+        Accion::PrepararHimno { numero: 613 },
+        Accion::PrepararMostrado { cual: 40 },
+        Accion::PrepararCancion { titulo: "No está".into(), estrofa: 0 },
+        Accion::ElegirHallado { cual: 40 },
+    ] {
+        let mut m = mesa();
+        m.hacer(Accion::PrepararHimno { numero: 331 });
+        assert!(m.listo().is_some());
+        m.hacer(a.clone());
+        m.tic(m.ahora() + 150);
+        m.hacer(Accion::Mandar);
+        assert_eq!(ve(&m), "negro", "{a:?}");
+    }
+}
+
+#[test]
+fn lo_corregido_mientras_se_busca_sale_corregido() {
+    let mut m = mesa();
+    let texto = |t: &str| Accion::AgregarAviso { seccion: 0, titulo: "Bienvenida".into(), texto: t.into() };
+    m.hacer(texto("Hola a todo"));
+    let id = m.programa.filas().next().unwrap().id;
+    m.hacer(Accion::TocarFila { id });
+    escribir(&mut m, "jn");
+    m.hacer(Accion::Corregir {
+        id,
+        titulo: "Bienvenida".into(),
+        texto: "Hola a todos".into(),
+        minutos: None,
+        hora: None,
+    });
+    escribir(&mut m, "");
+    enter(&mut m);
+    assert!(ve(&m).ends_with("Hola a todos"), "{}", ve(&m));
+}
+
+/// Se dice al agregarlo, cuando todavía hay tiempo de convertirlo.
+#[test]
+fn lo_que_no_abre_se_dice_apenas_se_sabe_y_con_que_hacer() {
+    let mut m = mesa();
+    let audio = Medio { clase: Clase::Audio, titulo: "Pista".into(), ruta: "/Pista.mp3".into(), segundos: None };
+    m.agregar_medios(vec![video("Uno"), video("Roto"), audio], None);
+    m.no_abre("/Roto.mp4");
+    let a = m.aviso().unwrap();
+    assert!(
+        a.problema && a.deshace && a.texto.contains("3") && a.texto.contains("«Roto»") && a.texto.contains("MP4"),
+        "{a:?}"
+    );
+    m.no_abre("/Pista.mp3");
+    let a = aviso(&m);
+    assert!(a.contains("3") && a.contains("«Roto» y «Pista»") && a.contains("MP3"), "{a}");
+    assert_eq!(a.matches("«Roto»").count(), 1, "{a}");
+    // Otra vez lo mismo no vuelve a avisar.
+    m.callar();
+    m.no_abre("/Roto.mp4");
+    assert_eq!(m.aviso(), None);
+}
+
+#[test]
+fn la_cancion_corregida_o_borrada_mientras_se_busca_tambien() {
+    let guardar = Accion::GuardarCancion {
+        antes: Some("Sublime prueba".into()),
+        titulo: "Otro nombre".into(),
+        autor: String::new(),
+        letra: "Letra nueva".into(),
+        pie: true,
+    };
+    for (a, queda) in
+        [(guardar, Some("Otro nombre")), (Accion::BorrarCancion { titulo: "Sublime prueba".into() }, None)]
+    {
+        let mut m = mesa();
+        m.hacer(Accion::PrepararCancion { titulo: "Sublime prueba".into(), estrofa: 0 });
+        escribir(&mut m, "jn");
+        m.hacer(a);
+        escribir(&mut m, "");
+        assert_eq!(m.listo().map(|l| l.cosa.titulo()).as_deref(), queda);
+    }
+}

@@ -50,7 +50,7 @@ function EnVivo() {
           if (desde.current) haz({ tipo: "resaltarEn", desde: desde.current, hasta: donde(ev) });
           desde.current = null;
         }}
-        className={cn("mx-auto mt-2.5 w-full max-w-[calc((100vh-460px)*16/9)] shrink-0", alAire && "border-vivo/60", mal && "border-aviso/60", marcable && "cursor-text")}
+        className={cn("mx-auto mt-2.5 w-full max-w-[calc((100vh-464px)*16/9)] bajo:max-w-[calc((100vh-410px)*16/9)] shrink-0", alAire && "border-vivo/60", mal && "border-aviso/60", marcable && "cursor-text")}
       >
         <div className={cn("absolute inset-0", !alAire && "opacity-25")}><CuadroDibujado cuadro={e.vivo ? monitor : null} fotograma={fotograma} /></div>
         {mal && (
@@ -67,7 +67,7 @@ function EnVivo() {
         )}
       </Monitor>
       <Avance e={e} />
-      <div className="mt-1.5 grid grid-cols-3 gap-2">
+      <div className="mt-1.5 mb-2 grid grid-cols-3 gap-2 bajo:mb-1.5">
         <Pista texto={t("anterior")} tecla="↑"><Button variant="outline" disabled={!e.vivo?.antes} onClick={() => haz({ tipo: "paso", paso: -1 })}><ArrowUp />{t("anterior")}</Button></Pista>
         <Pista texto={t("siguiente")} tecla="↓"><Button variant="outline" disabled={!e.vivo?.despues} onClick={() => haz({ tipo: "paso", paso: 1 })}><ArrowDown />{t("siguiente")}</Button></Pista>
         {/* Este botón nunca muestra nada: volver está en otro lado. */}
@@ -98,7 +98,7 @@ function Avance({ e }: { e: Estado }) {
   return (
     <div className={caja}>
       <BotonDibujo
-        icono={v.corre ? Pause : Play} nombre={t(v.corre ? "tiempo.pausar" : v.termino ? "tiempo.de_nuevo" : "tiempo.seguir")} tecla="Ctrl Espacio"
+        icono={v.corre ? Pause : Play} nombre={t(v.corre ? "tiempo.pausar" : v.termino ? "tiempo.de_nuevo" : "tiempo.seguir")} tecla={t("tecla.pausa")}
         disabled={e.negro} onClick={() => haz({ tipo: "pausa" })} className="-ml-1.5 text-blanco"
       />
       {esCuenta ? <span className="flex-1" /> : (
@@ -123,25 +123,25 @@ function Listo() {
   const conMusica = usarDe("estado", (e) => e.conMusica && !!e.listo?.conMusica);
   const audio = listo?.cosa.clase === "audio" || (listo?.cosa.clase === "himno" && !previa);
   return (
-    <div className="mt-auto border-t border-linea pt-4">
+    <div className="mt-auto border-t border-linea pt-4 bajo:pt-2.5">
       <div className="flex h-6 items-center gap-3">
         <Senal tipo={listo ? "listo" : "nada"} />
         {porVoz && listo && <span className="text-sm text-celeste">{t("voz.lo_oyo")}</span>}
       </div>
-      <div className="mt-2.5 flex h-[clamp(104px,19vh,220px)] gap-4">
+      <div className="mt-2.5 flex h-[clamp(104px,19vh,220px)] gap-4 bajo:mt-1.5 bajo:h-[68px]">
         {listo ? (
           <>
-            <Monitor className="h-full shrink-0 border-listo/60">
+            <Monitor className="w-[min(58%,calc(clamp(104px,19vh,220px)*16/9))] shrink-0 bajo:w-[121px] self-start border-listo/60">
               {previa ? <CuadroDibujado cuadro={previa} /> : <p className="absolute inset-0 flex items-center justify-center px-3 text-center text-sm text-tenue">{audio && t("audio.solo_suena")}</p>}
             </Monitor>
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-3 font-semibold text-blanco"><Titulo cosa={listo.cosa} /></p>
-              <p className="mt-0.5 mb-2 line-clamp-2 text-sm text-tenue">{listo.lugar}</p>
-              {listo.cuantas > 1 && <span className="flex flex-wrap items-center gap-1.5 text-sm leading-tight text-tenue"><Kbd>Shift ↓</Kbd> {t("listo.otra")}</span>}
+              <p className="line-clamp-3 font-semibold text-blanco bajo:line-clamp-2"><Titulo cosa={listo.cosa} /></p>
+              <p className="mt-0.5 mb-2 line-clamp-2 text-sm text-tenue bajo:mb-0 bajo:line-clamp-1">{listo.lugar}</p>
+              {listo.cuantas > 1 && <span className="flex flex-wrap items-center gap-1.5 text-sm leading-tight text-tenue bajo:hidden"><Kbd>Shift ↓</Kbd> {t("listo.otra")}</span>}
             </div>
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-linea2 px-5 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bajo:flex-row border-linea2 px-5 text-center">
             {sigue ? (
               <>
                 <p className="line-clamp-2 text-tenue">{t("sigue")} <span className="text-blanco"><Titulo cosa={sigue} /></span></p>
@@ -151,7 +151,7 @@ function Listo() {
           </div>
         )}
       </div>
-      <Button size="lg" className="mt-4 w-full" disabled={!listo} onClick={() => haz({ tipo: "mandar" })}>
+      <Button size="lg" className="mt-4 w-full bajo:mt-2.5 bajo:h-10" disabled={!listo} onClick={() => haz({ tipo: "mandar" })}>
         {t(audio ? "mandar.musica" : conMusica ? "mandar.con_musica" : "mandar")}
         <Kbd className={listo ? "border-negro/30 bg-transparent text-negro" : "border-linea bg-transparent text-gris"}>Enter</Kbd>
       </Button>
@@ -161,7 +161,7 @@ function Listo() {
 
 export function Proyector({ arriba }: { arriba: ReactNode }) {
   return (
-    <aside className="flex flex-col overflow-y-auto border-l border-linea bg-caja p-4" aria-label={t("proyector")}>
+    <aside className="flex flex-col overflow-y-auto border-l border-linea bg-caja p-4 bajo:py-3" aria-label={t("proyector")}>
       {arriba}
       <EnVivo />
       <Listo />

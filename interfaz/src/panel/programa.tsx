@@ -10,6 +10,7 @@ import { Menu, Opcion, Raya } from "@/components/ui/menu";
 import { type Estado, type Fila as LaFila, haz, medir, type Seccion as LaSeccion, urlDe, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { type Arrastre, usarArrastre } from "./arrastre";
+import { ELIGE } from "./clics";
 import { abrir } from "./dialogos";
 import { AvisoSemana } from "./semana";
 import { alBuscador, BotonDibujo, duracion, fecha, hoy, Icono, nombre, Titulo } from "./piezas";
@@ -49,7 +50,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
   };
   return (
     <div
-      data-fila={f.id} data-titulo={nombre(f)} tabIndex={0} role="button" aria-label={nombre(f)}
+      {...ELIGE} data-fila={f.id} data-titulo={nombre(f)} tabIndex={0} role="button" aria-label={nombre(f)}
       onClick={() => { haz({ tipo: "tocarFila", id: f.id }); alBuscador(); }} onKeyDown={tecla}
       className={cn(
         "group/fila relative flex h-9 items-center gap-2.5 rounded-lg border border-transparent px-2.5 outline-none hover:bg-caja2 focus-visible:border-celeste",
@@ -62,7 +63,7 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
       <span className={cn("flex-1 truncate", resalta ? "text-blanco" : "text-tinta")}><Titulo cosa={f} /></span>
       <span className="hidden shrink-0 items-center group-hover/fila:flex group-focus/fila:flex">
         {corregible && <BotonDibujo icono={Pencil} nombre={t("programa.corregir")} tecla="F2" tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); corregir(); }} />}
-        <BotonDibujo icono={X} nombre={t("programa.quitar")} tecla="Supr" tabIndex={-1} className="-mr-1 size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "quitar", id: f.id }); }} />
+        <BotonDibujo icono={X} nombre={t("programa.quitar")} tecla={t("tecla.supr")} tabIndex={-1} className="-mr-1 size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "quitar", id: f.id }); }} />
       </span>
       <span
         className={cn("shrink-0 text-[13px] tabular-nums", !como && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
@@ -93,13 +94,13 @@ function Seccion({ s, k, cuantas, arrastre }: { s: LaSeccion; k: number; cuantas
   const aca = arrastre?.seccion === k;
   return (
     <section data-seccion={k} className="group/seccion mb-4">
-      <h2 className="flex h-8 items-center gap-2 pl-2.5 text-sm font-semibold text-blanco">
+      <h2 className="flex h-8 items-center gap-1 pl-2.5 text-sm font-semibold text-blanco">
         <span className="truncate">{s.nombre}</span>
         <span className="flex-1 shrink-0 font-normal tabular-nums text-tenue">{s.hora}</span>
         <Menu align="end" boton={<Button variant="ghost" size="icon-sm" className="size-7" aria-label={t("agregar.a", s.nombre)}><Plus strokeWidth={1.75} /></Button>}>
           <Sumar seccion={k} />
         </Menu>
-        <Menu align="end" boton={<Button variant="ghost" size="icon-sm" className="-ml-2 size-7" aria-label={t("seccion.opciones", s.nombre)}><EllipsisVertical strokeWidth={1.75} /></Button>}>
+        <Menu align="end" boton={<Button variant="ghost" size="icon-sm" className="-ml-1 size-7" aria-label={t("seccion.opciones", s.nombre)}><EllipsisVertical strokeWidth={1.75} /></Button>}>
           <Opcion icono={Pencil} onSelect={() => abrir({ que: "seccion", seccion: k })}>{t("seccion.cambiar")}</Opcion>
           <Opcion icono={ArrowUp} disabled={k === 0} onSelect={() => haz({ tipo: "moverSeccion", seccion: k, paso: -1 })}>{t("seccion.subir")}</Opcion>
           <Opcion icono={ArrowDown} disabled={k === cuantas - 1} onSelect={() => haz({ tipo: "moverSeccion", seccion: k, paso: 1 })}>{t("seccion.bajar")}</Opcion>
@@ -117,7 +118,9 @@ function Seccion({ s, k, cuantas, arrastre }: { s: LaSeccion; k: number; cuantas
 /** Mide de a uno los videos y audios que todavía no se sabe cuánto duran. */
 function Medidor({ programa }: { programa: LaSeccion[] }) {
   const fallaron = useRef(new Set<string>());
-  const id = programa.flatMap((s) => s.filas).find((f) => f.medir && !fallaron.current.has(f.medir))?.medir;
+  const fila = programa.flatMap((s) => s.filas).find((f) => f.medir && !fallaron.current.has(f.medir));
+  const id = fila?.medir;
+  const video = fila?.clase === "video";
   useEffect(() => {
     if (!id) return;
     const v = document.createElement("video");
@@ -125,7 +128,9 @@ function Medidor({ programa }: { programa: LaSeccion[] }) {
     v.preload = "metadata";
     v.onloadedmetadata = () => {
       fallaron.current.add(id);
-      if (Number.isFinite(v.duration)) medir({ tipo: "duracion", id, segundos: v.duration });
+      // Sin con qué abrir la imagen (HEVC en Windows) se oye y no se ve.
+      if (video && !v.videoWidth) medir({ tipo: "roto", id });
+      else if (Number.isFinite(v.duration)) medir({ tipo: "duracion", id, segundos: v.duration });
       cerrar();
     };
     v.onerror = () => { fallaron.current.add(id); medir({ tipo: "roto", id }); cerrar(); };

@@ -89,7 +89,7 @@ export function Proyectar({ alTocar, siempre, deQue }: { alTocar: () => void; si
   return (
     <Button
       variant="outline" size="sm" tabIndex={-1} aria-label={deQue ? t("proyectar.esto", deQue) : undefined}
-      onClick={(ev) => { ev.stopPropagation(); alTocar(); }} onDoubleClick={(ev) => ev.stopPropagation()}
+      onClick={(ev) => { ev.stopPropagation(); alTocar(); }}
       className={cn("h-7 shrink-0 text-blanco", !siempre && "hidden group-hover/uno:inline-flex")}
     >
       <MonitorUp strokeWidth={1.75} />{t("proyectar")}

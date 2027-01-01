@@ -567,18 +567,38 @@ impl Mesa {
     /// Un archivo que está, pero no se puede abrir. Se dice al elegirlo, y no
     /// recién cuando la iglesia ve el negro.
     pub fn no_abre(&mut self, ruta: &str) {
-        self.cambios.programa += u64::from(self.rotos.insert(ruta.to_owned()));
+        let antes = self.no_abren();
+        if !self.rotos.insert(ruta.to_owned()) {
+            return;
+        }
+        self.cambios.programa += 1;
         let listo = self.listo.as_ref().and_then(|l| self.dudoso(&l.cosa));
         if let Some(d) = listo {
-            self.avisar_problema(d);
+            return self.avisar_problema(d);
         }
+        // Con un formulario abierto se leería como un error de lo que se escribe.
+        if let Some(todos) = self.no_abren().filter(|t| self.formulario == 0 && antes.as_ref() != Some(t)) {
+            match (&mut self.aviso, antes) {
+                (Some(a), Some(antes)) if a.texto.contains(&antes) => a.texto = a.texto.replace(&antes, &todos),
+                _ => self.sumar_problema(&todos),
+            }
+        }
+    }
+
+    /// Los del programa que no abren, y qué hacer.
+    fn no_abren(&self) -> Option<String> {
+        let m = self.programa.filas().filter_map(|f| match &f.cosa {
+            Cosa::Medio(m) if self.rotos.contains(&m.ruta) => Some(m),
+            _ => None,
+        });
+        no_se_abre(&m.collect::<Vec<_>>())
     }
 
     /// Parecía dañado y es que se sacó: cuando vuelva, se puede.
     pub fn no_estaba(&mut self, m: &Medio) {
         self.cambios.programa += u64::from(self.rotos.remove(&m.ruta));
         // Solo si todavía dice lo otro: no tapa un aviso más nuevo.
-        if self.aviso.as_ref().is_some_and(|a| a.texto == tf("medio.no_abre", &[&m.titulo])) {
+        if self.aviso.as_ref().is_some_and(|a| Some(&a.texto) == no_se_abre(&[m]).as_ref()) {
             self.avisar_problema(tf("medio.no_esta", &[&m.titulo, &m.ruta]));
         }
     }
@@ -588,7 +608,8 @@ impl Mesa {
     }
 
     fn dudoso(&self, c: &Cosa) -> Option<String> {
-        self.esta_roto(c).then(|| tf("medio.no_abre", &[&c.titulo()]))
+        let Cosa::Medio(m) = c else { return None };
+        no_se_abre(&[m]).filter(|_| self.esta_roto(c))
     }
 
     pub fn ultimo(&self) -> Option<u32> {
@@ -920,6 +941,17 @@ impl Mesa {
         self.aviso = Some(Aviso { texto: texto.into(), deshace: false, problema: true });
     }
 
+    /// Un problema de lo que se acaba de hacer: lo demás que se dijo sigue.
+    pub fn sumar_problema(&mut self, texto: &str) {
+        match &mut self.aviso {
+            Some(a) => {
+                a.texto = format!("{} {texto}", a.texto);
+                a.problema = true;
+            }
+            None => self.avisar_problema(texto),
+        }
+    }
+
     /// Lo que se estaba escribiendo en un formulario ya se guardó: se cierra.
     pub fn listo_el_formulario(&mut self) {
         self.formulario = 0;
@@ -1042,14 +1074,11 @@ impl Mesa {
                 self.preparar(Listo { cosa: Cosa::Canto(titulo), i: estrofa, fila: None });
             }
             Accion::PrepararHimno { numero } => {
-                if let Some(c) = self.himnario.himno(numero).map(|h| h.cosa()) {
-                    self.preparar(Listo::de(c));
-                }
+                let l = self.himnario.himno(numero).map(|h| Listo::de(h.cosa()));
+                self.preparar_si_esta(l);
             }
             Accion::PrepararMostrado { cual } => {
-                if let Some(l) = self.mostrados.get(cual).cloned() {
-                    self.preparar(l);
-                }
+                self.preparar_si_esta(self.mostrados.get(cual).cloned());
             }
             Accion::LoDeAntes => self.lo_de_antes(),
 
@@ -1272,9 +1301,16 @@ impl Mesa {
     }
 
     fn elegir(&mut self, i: usize) {
-        if let Some(h) = self.hallados.get(i) {
-            let l = Listo { cosa: h.cosa.clone(), i: h.i, fila: h.fila };
-            self.preparar(l);
+        let l = self.hallados.get(i).map(|h| Listo { cosa: h.cosa.clone(), i: h.i, fila: h.fila });
+        self.preparar_si_esta(l);
+    }
+
+    /// Lo que se tocó puede haberse ido mientras tanto. Entonces no queda nada
+    /// listo: el Enter o el segundo clic que viene no manda lo de antes.
+    fn preparar_si_esta(&mut self, l: Option<Listo>) {
+        match l {
+            Some(l) => self.preparar(l),
+            None => self.listo = None,
         }
     }
 
@@ -1328,8 +1364,8 @@ impl Mesa {
     }
 
     fn preparar_fila(&mut self, id: u32) {
-        let Some(cosa) = self.programa.fila(id).map(|f| f.cosa.clone()) else { return };
-        self.preparar(Listo { cosa, i: 0, fila: Some(id) });
+        let l = self.programa.fila(id).map(|f| Listo { cosa: f.cosa.clone(), i: 0, fila: Some(id) });
+        self.preparar_si_esta(l);
     }
 
     fn mandar(&mut self, pedidos: &mut Vec<Pedido>) {
@@ -1775,8 +1811,10 @@ impl Mesa {
         };
         let Some(nueva) = nueva else { return };
         self.formulario = 0;
-        // Lo listo de esa fila cambia con ella; lo que está en vivo, no.
-        if let Some(l) = self.listo.as_mut().filter(|l| l.fila == Some(id)) {
+        // Lo listo de esa fila cambia con ella, también lo que vuelve al borrar
+        // lo escrito; lo que está en vivo, no.
+        let antes = self.antes.as_mut().and_then(|(l, _)| l.as_mut());
+        for l in self.listo.as_mut().into_iter().chain(antes).filter(|l| l.fila == Some(id)) {
             l.cosa = nueva.clone();
         }
         let aviso = tf("programa.corregido", &[&nueva.titulo()]);
@@ -1809,7 +1847,8 @@ impl Mesa {
             let mut cambio = false;
             programas.for_each(|p| cambio |= p.renombrar_canto(&k, nombre));
             self.cambios.programa += u64::from(cambio);
-            for l in [&mut self.listo, &mut self.vivo].into_iter().flatten().chain(&mut self.mostrados) {
+            let previo = self.antes.as_mut().and_then(|(l, _)| l.as_mut());
+            for l in [&mut self.listo, &mut self.vivo].into_iter().flatten().chain(&mut self.mostrados).chain(previo) {
                 if l.cosa.es_canto(&k) {
                     l.cosa = Cosa::Canto(nombre.into());
                     l.i = l.i.min(nueva.estrofas().len().saturating_sub(1));
@@ -1832,8 +1871,8 @@ impl Mesa {
         }
         self.cambios.programa += u64::from(cambio);
         self.mostrados.retain(|l| !l.cosa.es_canto(&k));
-        if self.listo.as_ref().is_some_and(|l| l.cosa.es_canto(&k)) {
-            self.listo = None;
+        for l in [Some(&mut self.listo), self.antes.as_mut().map(|(l, _)| l)].into_iter().flatten() {
+            l.take_if(|l| l.cosa.es_canto(&k));
         }
         self.soltar_filas();
         self.cuidar_pagina();
@@ -1848,6 +1887,28 @@ impl Mesa {
             self.pagina = Pagina::Canciones;
         }
     }
+}
+
+/// Cuáles no abren, y qué hacer con cada clase.
+fn no_se_abre(medios: &[&Medio]) -> Option<String> {
+    if medios.is_empty() {
+        return None;
+    }
+    let mut titulos: Vec<&str> = medios.iter().map(|m| &*m.titulo).collect();
+    titulos.dedup();
+    let que = if titulos.len() == 1 { "medio.no_abre" } else { "medio.no_abren" };
+    let mut dice = tf(que, &[&crate::programa::nombrar(&titulos)]);
+    for (clase, que) in [
+        (Clase::Video, "medio.no_abre.video"),
+        (Clase::Audio, "medio.no_abre.audio"),
+        (Clase::Imagen, "medio.no_abre.imagen"),
+        (Clase::Pdf, "medio.no_abre.pdf"),
+    ] {
+        if medios.iter().any(|m| m.clase == clase) {
+            dice = format!("{dice} {}", t(que));
+        }
+    }
+    Some(dice)
 }
 
 fn armar_cuenta(titulo: &str, minutos: Option<u16>, hora: Option<u16>) -> Option<Cosa> {

@@ -43,13 +43,13 @@ export function Musica() {
   return (
     <div className="flex min-w-0 items-center gap-1 text-sm whitespace-nowrap text-tenue" role="group" aria-label={t("musica")}>
       <Sonido key={m.envio} m={m} volumen={volumen} />
-      <BotonDibujo icono={m.corre ? Pause : Play} nombre={t(m.corre ? "musica.pausar" : "musica.seguir")} tecla="Ctrl Espacio" lado="top" className="text-blanco" onClick={() => haz({ tipo: "pausaMusica" })} />
+      <BotonDibujo icono={m.corre ? Pause : Play} nombre={t(m.corre ? "musica.pausar" : "musica.seguir")} tecla={t("tecla.pausa")} lado="top" className="text-blanco" onClick={() => haz({ tipo: "pausaMusica" })} />
       <Button variant="outline" size="sm" className="h-7" onClick={() => haz({ tipo: "pararMusica" })}><Square strokeWidth={1.75} />{t("musica.parar_corto")}</Button>
       {m.puedeSeguir && (
         <BotonDibujo icono={ListMusic} nombre={t(m.sigue ? "musica.letra_sola" : "musica.letra_a_mano")} lado="top" aria-pressed={m.sigue}
           className={cn(m.sigue && "bg-caja3 text-celeste hover:text-celeste")} onClick={() => haz({ tipo: "seguirMusica", si: !m.sigue })} />
       )}
-      <span className="max-w-40 truncate text-tinta">{m.titulo}</span>
+      <span className="max-w-40 truncate text-tinta @max-[420px]:hidden">{m.titulo}</span>
       <span className="ml-1 shrink-0 tabular-nums">{m.total !== null && reloj(m.total - m.segundos)}</span>
       <Volume2 className="ml-2 size-4 shrink-0" strokeWidth={1.75} aria-hidden />
       <Slider value={volumen} alMover={(v) => haz({ tipo: "volumenMusica", volumen: v })} alSoltar={alBuscador} aria-label={t("musica.volumen")} className="w-16 shrink-0" />

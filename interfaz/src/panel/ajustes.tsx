@@ -11,6 +11,7 @@ import { type Ajustes as LosAjustes, type Cuadro, haz, urlDe, usar, usarDe } fro
 import { t } from "@/textos";
 import { abrir } from "./dialogos";
 import { Monitor } from "./piezas";
+import { ProbarSonido } from "./sonido";
 
 const Parte = ({ titulo, ayuda, children }: { titulo: string; ayuda?: ReactNode; children: ReactNode }) => (
   <section className="border-b border-linea py-5 first:pt-0 last:border-0 last:pb-0">
@@ -187,6 +188,13 @@ function Pantallas({ a }: { a: LosAjustes }) {
   );
 }
 
+const PantallasYSonido = ({ a }: { a: LosAjustes }) => (
+  <>
+    <Pantallas a={a} />
+    <Parte titulo={t("sonido")} ayuda={t("sonido.ayuda")}><ProbarSonido /></Parte>
+  </>
+);
+
 function Programa({ a }: { a: LosAjustes }) {
   return (
     <>
@@ -210,7 +218,7 @@ const HOJAS: [string, LucideIcon, (p: { a: LosAjustes }) => ReactNode][] = [
   ["ajustes.hoja.iglesia", Church, LaIglesia],
   ["ajustes.hoja.aspecto", Palette, Aspecto],
   ["ajustes.hoja.libros", Library, Libros],
-  ["ajustes.hoja.pantallas", Pantalla, Pantallas],
+  ["ajustes.hoja.pantallas", Pantalla, PantallasYSonido],
   ["ajustes.hoja.programa", MonitorCog, Programa],
 ];
 
@@ -239,8 +247,8 @@ function Abiertos({ a }: { a: LosAjustes }) {
         </nav>
         <div key={hoja} className="flex-1 overflow-y-auto px-6 py-5"><Hoja a={a} /></div>
       </div>
-      <footer className="flex h-12 shrink-0 items-center gap-3 border-t border-linea px-6 text-sm" role="status">
-        <span className={cn("flex-1 truncate", mal ? "text-aviso" : "text-tenue")}>{aviso ?? t("ajustes.se_guarda_solo")}</span>
+      <footer className="flex min-h-12 shrink-0 items-center gap-3 border-t border-linea px-6 py-2 text-sm" role="status">
+        <span className={cn("flex-1 leading-[1.3]", mal ? "text-aviso" : "text-tenue")}>{aviso ?? t("ajustes.se_guarda_solo")}</span>
         {mal && <X className="size-4 text-aviso" aria-hidden />}
       </footer>
     </Dialogo>

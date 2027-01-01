@@ -4,7 +4,7 @@
 
 use crate::cancion::{self, Item, limpiar};
 use crate::cita::Pasaje;
-use crate::textos::t;
+use crate::textos::{t, tf};
 
 /// Cuántas cosas entran en un programa.
 pub const MAX_FILAS: usize = 500;
@@ -52,6 +52,18 @@ impl Clase {
 
     fn de_clave(k: &str) -> Option<Self> {
         Self::TODAS.iter().find(|(_, x, _)| *x == k).map(|(c, ..)| *c)
+    }
+}
+
+/// «Uno», «Dos» y «Tres»; de muchos, los primeros y cuántos más.
+pub fn nombrar(nombres: &[&str]) -> String {
+    const A_LA_VISTA: usize = 3;
+    let entre: Vec<String> = nombres.iter().take(A_LA_VISTA).map(|n| tf("entre_comillas", &[n])).collect();
+    match (&entre[..], nombres.len().saturating_sub(A_LA_VISTA)) {
+        ([], _) => String::new(),
+        ([uno], _) => uno.clone(),
+        ([resto @ .., ultimo], 0) => tf("lista.y", &[&resto.join(", "), ultimo]),
+        (todos, mas) => todos.join(", ") + &tf("y_mas", &[&mas]),
     }
 }
 

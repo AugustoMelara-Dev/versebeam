@@ -15,7 +15,7 @@ import { Celular, Plataforma } from "./lejos";
 import { Semana } from "./semana";
 
 /** Un formulario que se guarda con el botón, con Ctrl Enter o, en un campo de
- *  un renglón, con Enter. */
+ *  un renglón, con Enter. Los tres revisan lo mismo antes. */
 function Formulario({ titulo, ayuda, guardar, orden, puede = true, ancho, izquierda, children }: {
   titulo: string; ayuda?: string; guardar: string; orden: () => Orden; puede?: boolean; ancho?: string; izquierda?: ReactNode; children: ReactNode;
 }) {
@@ -23,8 +23,8 @@ function Formulario({ titulo, ayuda, guardar, orden, puede = true, ancho, izquie
   // Esc se aprieta por costumbre: con algo escrito, el primero solo avisa.
   const [escrito, anotar] = useState(false);
   const [avisado, avisar] = useState(false);
-  const enviar = (ev?: FormEvent) => {
-    ev?.preventDefault();
+  const enviar = (ev: FormEvent) => {
+    ev.preventDefault();
     if (puede) haz(orden());
   };
   return (
@@ -34,7 +34,7 @@ function Formulario({ titulo, ayuda, guardar, orden, puede = true, ancho, izquie
     >
       <form
         onSubmit={enviar} onInput={() => { anotar(true); avisar(false); }} className="flex min-h-0 flex-1 flex-col"
-        onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(); } }}
+        onKeyDown={(ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ev.currentTarget.requestSubmit(); } }}
       >
         <Cuerpo>{children}</Cuerpo>
         <Botones>
@@ -125,7 +125,7 @@ function CuentaForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" }> })
       <Elegir nombre={t("cuenta.termina")} valor={como} alElegir={elegir} opciones={[["hora", t("cuenta.a_una_hora")], ["minutos", t("cuenta.en_minutos")]]} />
       {como === "hora"
         ? <Campo type="time" nombre={t("cuenta.hora")} value={h} onChange={(ev) => ponerH(ev.target.value)} className="w-36 font-mono" />
-        : <Campo type="number" min={1} max={600} nombre={t("cuenta.cuantos")} value={m} onChange={(ev) => ponerM(ev.target.value)} className="w-36 font-mono" />}
+        : <Campo type="number" min={1} max={600} nombre={t("cuenta.cuantos")} ayuda={t("cuenta.cuantos_ayuda")} value={m} onChange={(ev) => ponerM(ev.target.value)} className="w-36 font-mono" />}
     </Formulario>
   );
 }
@@ -254,9 +254,9 @@ function AbrirForm() {
 }
 
 const TECLAS: [string, [string, string][]][] = [
-  ["teclas.mostrar", [["Enter", "teclas.mandar"], ["Ctrl Enter", "teclas.ya"], ["↓ ↑", "teclas.flechas"], ["Esc", "teclas.esc"], ["F8", "teclas.negro"], ["Shift F8", "teclas.volver"], ["F6", "teclas.portada"], ["Ctrl Espacio", "teclas.pausa"], ["F5", "teclas.abrir"]]],
+  ["teclas.mostrar", [["Enter", "teclas.mandar"], ["Ctrl Enter", "teclas.ya"], ["↓ ↑", "teclas.flechas"], ["Esc", "teclas.esc"], ["F8", "teclas.negro"], ["Shift F8", "teclas.volver"], ["F6", "teclas.portada"], ["tecla.pausa", "teclas.pausa"], ["F5", "teclas.abrir"]]],
   ["teclas.preparar", [["Shift ↓", "teclas.empezar"], ["Ctrl ↓", "teclas.programa"], ["Ctrl L", "teclas.agregar"], ["Ctrl H", "teclas.antes"], ["Ctrl Z", "teclas.deshacer"], ["F3", "teclas.biblia"], ["F4", "teclas.himnos"], ["F7", "teclas.canciones"]]],
-  ["teclas.fila", [["Tab", "teclas.llegar"], ["Alt ↓", "teclas.mover"], ["Supr", "teclas.quitar"]]],
+  ["teclas.fila", [["Tab", "teclas.llegar"], ["Alt ↓", "teclas.mover"], ["tecla.supr", "teclas.quitar"]]],
   ["teclas.aspecto", [["Ctrl T", "teclas.fondo"], ["Ctrl + −", "teclas.letra"], ["Ctrl M", "teclas.marcar"], ["Ctrl D", "teclas.doble"], ["Ctrl B", "teclas.cambiar"]]],
 ];
 
@@ -269,7 +269,7 @@ function Teclas() {
             <h3 className="mb-1.5 text-sm font-semibold text-blanco">{t(grupo)}</h3>
             {teclas.map(([tecla, que]) => (
               <div key={tecla} className="flex items-baseline gap-3 py-1">
-                <span className="w-[92px] shrink-0"><Kbd>{tecla}</Kbd></span><span className="text-tinta">{t(que)}</span>
+                <span className="w-[92px] shrink-0"><Kbd>{t(tecla)}</Kbd></span><span className="text-tinta">{t(que)}</span>
               </div>
             ))}
           </section>

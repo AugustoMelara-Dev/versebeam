@@ -3,9 +3,9 @@ import { BookOpen, ListChecks, type LucideIcon, Music, Music2 } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { haz, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
+import { ELIGE, mandar } from "./clics";
 import { Icono, Proyectar, Titulo } from "./piezas";
 import { Novedad, Repetir, usarALaVista } from "./programa";
-import { mandar } from "./renglones";
 import { AvisoSemana } from "./semana";
 
 const TARJETAS: [string, LucideIcon, "libros" | "himnos" | "canciones", string[]][] = [
@@ -34,7 +34,7 @@ export function Inicio() {
               {ejemplos.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 px-4 pb-4">
                   {ejemplos.map((x) => (
-                    <button key={x} type="button" onClick={() => haz({ tipo: "escribir", texto: x })} className="h-7 shrink-0 rounded-md border border-linea2 px-2 font-mono text-[13px] whitespace-nowrap text-tinta hover:border-gris hover:bg-caja2 hover:text-blanco">{x}</button>
+                    <button key={x} type="button" onClick={() => haz({ tipo: "escribir", texto: x })} className="h-7 shrink-0 rounded-md border border-linea2 px-1.5 font-mono text-[13px] whitespace-nowrap text-tinta hover:border-gris hover:bg-caja2 hover:text-blanco">{x}</button>
                   ))}
                 </div>
               )}
@@ -45,7 +45,7 @@ export function Inicio() {
           <section className="mt-6" aria-label={t("lista.mostrados")}>
             <h2 className="mb-1 text-sm font-semibold text-tenue">{t("lista.mostrados")}</h2>
             {mostrados.map((c, i) => (
-              <div key={i} onClick={() => haz({ tipo: "prepararMostrado", cual: i })} className="group/uno flex h-10 items-center gap-3 rounded-lg px-3 hover:bg-caja2">
+              <div key={i} {...ELIGE} onClick={() => haz({ tipo: "prepararMostrado", cual: i })} className="group/uno flex h-10 items-center gap-3 rounded-lg px-3 hover:bg-caja2">
                 <Icono clase={c.clase} /><span className="flex-1 truncate text-tinta"><Titulo cosa={c} /></span>
                 <Proyectar alTocar={() => { haz({ tipo: "prepararMostrado", cual: i }); mandar(); }} />
               </div>

@@ -340,7 +340,7 @@ impl Mesa {
         } else {
             self.musica = None;
         }
-        self.avisar_problema(tf("medio.no_abre", &[&medio.titulo]));
+        self.avisar_problema(super::no_se_abre(&[&medio]).unwrap_or_default());
         Some(medio)
     }
 }
