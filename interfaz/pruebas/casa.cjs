@@ -56,7 +56,8 @@ async function abrir(o = {}) {
   };
   const proyeccion = await nueva('proyeccion.html', { width: 960, height: 540 });
   const panel = await nueva('index.html');
-  await panel.locator('[data-buscador]').waitFor();
+  // Abrir no es lo que se prueba acá: en una máquina cargada tarda más que lo demás.
+  await panel.locator('[data-buscador]').waitFor({ timeout: 30_000 });
   // La Biblia se lee aparte. Lo que pasa si se escribe antes lo mira `promesa.rs`.
   for (let i = 0; (await (await fetch(`${url}/prueba/leida`)).text()) !== 'true'; i++) {
     if (i > 400) throw new Error('la Biblia no se leyó en diez segundos');
