@@ -173,8 +173,12 @@ fn dos_versiones_caben() {
             for (v, t) in vs.iter().enumerate().filter(|(v, t)| (l + c + v) % 9 == 0 || t.len() > 420) {
                 let cita = cita::Pasaje::versiculo(l, c as u16 + 1, v as u16 + 1).titulo();
                 for (w, h, tam) in [(1920, 1080, 0), (1024, 768, 3)] {
-                    let ds =
-                        e.medidor().maquetar_doble([(t, "Reina-Valera 1909"), (t, "Otra versión")], &cita, w, h, tam);
+                    let ds = e.medidor().maquetar_doble(
+                        [(t, &cita, "Reina-Valera 1909"), (t, &cita, "Otra versión")],
+                        w,
+                        h,
+                        tam,
+                    );
                     let todo: Vec<String> = ds.iter().map(|d| d.texto()).collect();
                     assert_eq!(todo.join(" "), t.split_whitespace().collect::<Vec<_>>().join(" "), "{cita}");
                     for d in &ds {

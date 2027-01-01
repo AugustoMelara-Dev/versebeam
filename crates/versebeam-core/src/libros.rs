@@ -69,7 +69,7 @@ pub static LIBROS: [Libro; 66] = [
     l("2CO", "2 Corintios", &["2co", "2cor"]),
     l("GAL", "Gálatas", &["ga", "gal", "gl"]),
     l("EPH", "Efesios", &["ef", "efe", "efes"]),
-    l("PHP", "Filipenses", &["fil", "flp", "filip"]),
+    l("PHP", "Filipenses", &["fil", "flp", "filp", "filip"]),
     l("COL", "Colosenses", &["col", "cl"]),
     l("1TH", "1 Tesalonicenses", &["1ts", "1tes", "1te"]),
     l("2TH", "2 Tesalonicenses", &["2ts", "2tes", "2te"]),
@@ -87,6 +87,209 @@ pub static LIBROS: [Libro; 66] = [
     l("JUD", "Judas", &["jud", "jds"]),
     l("REV", "Apocalipsis", &["ap", "apoc", "apc", "rev"]),
 ];
+
+/// Cómo se llaman en otro idioma: el nombre y las abreviaturas que se agregan
+/// a las de `LIBROS`, en el mismo orden.
+type Nombres = [(&'static str, &'static [&'static str]); 66];
+
+static EN_INGLES: Nombres = [
+    ("Genesis", &["gen"]),
+    ("Exodus", &["exod"]),
+    ("Leviticus", &["lev"]),
+    ("Numbers", &["num", "numb", "nbrs"]),
+    ("Deuteronomy", &["deut"]),
+    ("Joshua", &["josh"]),
+    ("Judges", &["judg", "jdg", "jdgs"]),
+    ("Ruth", &["rth", "ru"]),
+    ("1 Samuel", &["1sam"]),
+    ("2 Samuel", &["2sam"]),
+    ("1 Kings", &["1kgs", "1ki", "1kin"]),
+    ("2 Kings", &["2kgs", "2ki", "2kin"]),
+    ("1 Chronicles", &["1chr", "1ch", "1chron"]),
+    ("2 Chronicles", &["2chr", "2ch", "2chron"]),
+    ("Ezra", &["ezr"]),
+    ("Nehemiah", &["neh"]),
+    ("Esther", &["esth"]),
+    ("Job", &[]),
+    ("Psalms", &["psalm", "psa", "pss"]),
+    ("Proverbs", &["prov", "prv"]),
+    ("Ecclesiastes", &["eccl", "ecc", "eccles"]),
+    ("Song of Solomon", &["song", "songofsongs", "songs", "sos", "canticles"]),
+    ("Isaiah", &["isa"]),
+    ("Jeremiah", &["jer"]),
+    ("Lamentations", &["lam"]),
+    ("Ezekiel", &["ezek", "ezk"]),
+    ("Daniel", &["dan"]),
+    ("Hosea", &["hos"]),
+    ("Joel", &[]),
+    ("Amos", &[]),
+    ("Obadiah", &["obad", "oba"]),
+    ("Jonah", &["jon"]),
+    ("Micah", &["mic"]),
+    ("Nahum", &["nah"]),
+    ("Habakkuk", &["hab"]),
+    ("Zephaniah", &["zeph", "zep"]),
+    ("Haggai", &["hag"]),
+    ("Zechariah", &["zech", "zec"]),
+    ("Malachi", &["mal"]),
+    ("Matthew", &["matt"]),
+    ("Mark", &["mk", "mrk"]),
+    ("Luke", &["lk", "luk"]),
+    ("John", &["jhn", "jhon", "joh"]),
+    ("Acts", &["act", "actsoftheapostles"]),
+    ("Romans", &["rom"]),
+    ("1 Corinthians", &["1cor"]),
+    ("2 Corinthians", &["2cor"]),
+    ("Galatians", &["gal"]),
+    ("Ephesians", &["eph"]),
+    ("Philippians", &["phil", "php"]),
+    ("Colossians", &["col"]),
+    ("1 Thessalonians", &["1thess", "1thes", "1th"]),
+    ("2 Thessalonians", &["2thess", "2thes", "2th"]),
+    ("1 Timothy", &["1tim"]),
+    ("2 Timothy", &["2tim"]),
+    ("Titus", &["tit"]),
+    ("Philemon", &["phlm", "phm"]),
+    ("Hebrews", &["heb"]),
+    ("James", &["jas", "jam"]),
+    ("1 Peter", &["1pet", "1pt"]),
+    ("2 Peter", &["2pet", "2pt"]),
+    ("1 John", &["1joh", "1jhn", "1jhon"]),
+    ("2 John", &["2joh", "2jhn", "2jhon"]),
+    ("3 John", &["3joh", "3jhn", "3jhon"]),
+    ("Jude", &[]),
+    ("Revelation", &["rev", "rv", "apocalypse"]),
+];
+
+static EN_FRANCES: Nombres = [
+    ("Genèse", &["gen"]),
+    ("Exode", &["exod"]),
+    ("Lévitique", &["lev"]),
+    ("Nombres", &["nb", "nbr", "nomb"]),
+    ("Deutéronome", &["deut"]),
+    ("Josué", &["jos"]),
+    ("Juges", &["jg", "jug"]),
+    ("Ruth", &["rt"]),
+    ("1 Samuel", &["1sam"]),
+    ("2 Samuel", &["2sam"]),
+    ("1 Rois", &["1r"]),
+    ("2 Rois", &["2r"]),
+    ("1 Chroniques", &["1ch", "1chr"]),
+    ("2 Chroniques", &["2ch", "2chr"]),
+    ("Esdras", &["esd"]),
+    ("Néhémie", &["neh"]),
+    ("Esther", &["esth"]),
+    ("Job", &[]),
+    ("Psaumes", &["psaume", "ps"]),
+    ("Proverbes", &["prov"]),
+    ("Ecclésiaste", &["eccl", "qohelet"]),
+    ("Cantique des Cantiques", &["cantique", "cantiques"]),
+    ("Ésaïe", &["isaie", "esa"]),
+    ("Jérémie", &["jer"]),
+    ("Lamentations", &["lam"]),
+    ("Ézéchiel", &["ezech"]),
+    ("Daniel", &["dan"]),
+    ("Osée", &["os"]),
+    ("Joël", &[]),
+    ("Amos", &[]),
+    ("Abdias", &["abd"]),
+    ("Jonas", &["jon"]),
+    ("Michée", &["mich"]),
+    ("Nahum", &["nah"]),
+    ("Habacuc", &[]),
+    ("Sophonie", &["soph"]),
+    ("Aggée", &["ag", "agg"]),
+    ("Zacharie", &["zach"]),
+    ("Malachie", &["mal"]),
+    ("Matthieu", &["matt"]),
+    ("Marc", &[]),
+    ("Luc", &[]),
+    ("Jean", &[]),
+    ("Actes", &["ac", "actesdesapotres"]),
+    ("Romains", &["rom"]),
+    ("1 Corinthiens", &["1cor"]),
+    ("2 Corinthiens", &["2cor"]),
+    ("Galates", &["gal"]),
+    ("Éphésiens", &["ep", "eph", "ephes"]),
+    ("Philippiens", &["ph", "phil"]),
+    ("Colossiens", &["col"]),
+    ("1 Thessaloniciens", &["1th", "1thess"]),
+    ("2 Thessaloniciens", &["2th", "2thess"]),
+    ("1 Timothée", &["1tim"]),
+    ("2 Timothée", &["2tim"]),
+    ("Tite", &[]),
+    ("Philémon", &["phm", "philem"]),
+    ("Hébreux", &["hebr"]),
+    ("Jacques", &["jac", "jacq", "jq"]),
+    ("1 Pierre", &["1pi"]),
+    ("2 Pierre", &["2pi"]),
+    ("1 Jean", &["1je"]),
+    ("2 Jean", &["2je"]),
+    ("3 Jean", &["3je"]),
+    ("Jude", &[]),
+    ("Apocalypse", &["apoc"]),
+];
+
+/// El idioma de una Biblia: en ese se nombran sus libros.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Idioma {
+    /// También el de las que no se reconocen.
+    #[default]
+    Espanol,
+    Ingles,
+    Frances,
+}
+
+impl Idioma {
+    /// El de un texto, por las palabras que más se repiten en cada uno.
+    pub fn de_textos<'a>(textos: impl Iterator<Item = &'a str>) -> Self {
+        let mut veces = [0u32; 3];
+        for p in textos.flat_map(str::split_whitespace) {
+            match p.to_lowercase().as_str() {
+                "y" | "el" | "los" | "del" | "las" | "por" => veces[0] += 1,
+                "and" | "the" | "of" | "unto" | "to" | "was" => veces[1] += 1,
+                "et" | "les" | "des" | "du" | "dans" | "une" => veces[2] += 1,
+                _ => {}
+            }
+        }
+        let [es, en, fr] = veces;
+        if en > es && en > fr {
+            Self::Ingles
+        } else if fr > es {
+            Self::Frances
+        } else {
+            Self::Espanol
+        }
+    }
+}
+
+/// El nombre del libro como se lo muestra junto a una Biblia en ese idioma.
+pub fn nombre(libro: usize, idioma: Idioma) -> &'static str {
+    match idioma {
+        Idioma::Espanol => LIBROS[libro].nombre,
+        Idioma::Ingles => EN_INGLES[libro].0,
+        Idioma::Frances => EN_FRANCES[libro].0,
+    }
+}
+
+/// Sus nombres en los otros idiomas, como `clave`.
+pub(crate) fn nombres_de_afuera(libro: usize) -> [String; 2] {
+    [&EN_INGLES, &EN_FRANCES].map(|t| clave(t[libro].0))
+}
+
+/// El libro que se llama o se abrevia exactamente así en inglés o en francés.
+/// Sin el número pueden ser varios: «peter» son dos.
+pub(crate) fn exactos_de_afuera(buscada: &str) -> Vec<usize> {
+    let es = |f: &str| f == buscada || f.strip_prefix(['1', '2', '3']).is_some_and(|f| f == buscada);
+    let hay = |t: &Nombres, es: &dyn Fn(&str) -> bool| -> Vec<usize> {
+        (0..t.len()).filter(|&l| es(&clave(t[l].0)) || t[l].1.iter().any(|a| es(a))).collect()
+    };
+    // «john» es Juan, no además 1 Juan.
+    let tablas = [&EN_INGLES, &EN_FRANCES];
+    let justo = tablas.iter().map(|t| hay(t, &|f| f == buscada));
+    let sin_numero = tablas.iter().map(|t| hay(t, &es));
+    justo.chain(sin_numero).find(|h| !h.is_empty()).unwrap_or_default()
+}
 
 /// Índice del libro con ese código USFX.
 pub fn por_codigo(codigo: &str) -> Option<usize> {
@@ -116,8 +319,16 @@ pub fn clave(nombre: &str) -> String {
     normalizar(nombre).chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Libro cuyo nombre completo o abreviatura es exactamente `clave`.
+/// Libro cuyo nombre completo o abreviatura es exactamente `clave`, en español
+/// o, si en español no es ninguno, en inglés o en francés.
 pub fn exacto(clave_buscada: &str) -> Option<usize> {
+    exacto_en_espanol(clave_buscada).or_else(|| match exactos_de_afuera(clave_buscada)[..] {
+        [l] => Some(l),
+        _ => None,
+    })
+}
+
+pub(crate) fn exacto_en_espanol(clave_buscada: &str) -> Option<usize> {
     LIBROS.iter().position(|l| clave(l.nombre) == clave_buscada || l.abreviaturas.contains(&clave_buscada))
 }
 
@@ -142,6 +353,30 @@ mod pruebas {
                 }
             }
         }
+    }
+
+    /// Una forma de afuera no nombra dos libros, ni otro que en español.
+    #[test]
+    fn los_nombres_de_afuera_no_chocan() {
+        let mut vistas: std::collections::HashMap<String, usize> = Default::default();
+        for tabla in [&EN_INGLES, &EN_FRANCES] {
+            for (l, (nombre, abreviaturas)) in tabla.iter().enumerate() {
+                for a in abreviaturas.iter().map(|a| a.to_string()).chain([clave(nombre)]) {
+                    assert_eq!(a, clave(&a), "«{a}» no está normalizada");
+                    assert!(exacto_en_espanol(&a).is_none_or(|e| e == l), "«{a}» ya es otro en español");
+                    assert_eq!(*vistas.entry(a.clone()).or_insert(l), l, "«{a}» es de dos libros");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn el_idioma_se_conoce_por_el_texto() {
+        let de = |t: &str| Idioma::de_textos([t].into_iter());
+        assert_eq!(de("Un renglón inventado que habla de los días y del pan."), Idioma::Espanol);
+        assert_eq!(de("An invented line of the bread and the days."), Idioma::Ingles);
+        assert_eq!(de("Une ligne inventée dans les jours et du pain."), Idioma::Frances);
+        assert_eq!(de("Uno."), Idioma::Espanol);
     }
 
     #[test]

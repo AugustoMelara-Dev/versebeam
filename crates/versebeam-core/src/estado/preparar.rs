@@ -41,9 +41,9 @@ impl Estado {
     }
 
     /// El versículo en la segunda versión, si se muestran las dos y lo tiene.
-    pub(super) fn en_la_segunda(&self, libro: usize, cap: u16, vers: u16) -> Option<(String, String)> {
+    pub(super) fn en_la_segunda(&self, libro: usize, cap: u16, vers: u16) -> Option<(String, String, Idioma)> {
         let b = self.segunda.as_ref().filter(|_| self.doble)?;
-        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre_en(libro, cap, vers).to_owned()))
+        Some((b.versiculo(libro, cap, vers)?.to_owned(), b.nombre_en(libro, cap, vers).to_owned(), b.idioma()))
     }
 
     /// Busca la frase escrita en el versículo al aire y la marca.

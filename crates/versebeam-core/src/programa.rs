@@ -4,6 +4,7 @@
 
 use crate::cancion::{self, Item, limpiar};
 use crate::cita::Pasaje;
+use crate::libros::Idioma;
 use crate::textos::{t, tf};
 
 /// Cuántas cosas entran en un programa.
@@ -123,9 +124,15 @@ pub enum Cosa {
 }
 
 impl Cosa {
+    /// Con los libros en español, como va en los archivos.
     pub fn titulo(&self) -> String {
+        self.titulo_en(Idioma::Espanol)
+    }
+
+    /// Como se muestra mientras se lee una Biblia en ese idioma.
+    pub fn titulo_en(&self, idioma: Idioma) -> String {
         match self {
-            Cosa::Pasaje(p) => p.titulo(),
+            Cosa::Pasaje(p) => p.titulo_en(idioma),
             Cosa::Canto(c) => c.clone(),
             Cosa::Himno { numero, nombre } if nombre.is_empty() => numero.to_string(),
             Cosa::Himno { numero, nombre } => format!("{numero}. {nombre}"),

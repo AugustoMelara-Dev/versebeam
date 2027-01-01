@@ -723,6 +723,176 @@ fn los_himnos_se_pegan_como_los_escribe_cada_uno() {
     }
 }
 
+/// Lo que carga un texto pegado, y lo que dice el aviso.
+fn pegado(texto: &str) -> (Vec<String>, String) {
+    let mut m = mesa();
+    m.hacer(Accion::PegarCitas { texto: texto.into(), seccion: Some(0) });
+    (titulos(&m), aviso(&m).to_owned())
+}
+
+#[test]
+fn la_numeracion_de_una_lista_no_es_el_numero_del_libro() {
+    for texto in [
+        "1. Juan 3:16\n2. Mateo 5:3\n3. Juan 1:1\n4. Salmo 23",
+        "1) Juan 3:16\n2) Mateo 5:3\n3) Juan 1:1\n4) Salmo 23",
+        "1.- Juan 3:16\n2.- Mateo 5:3\n3.- Juan 1:1\n4.- Salmo 23",
+        "1- Juan 3:16\n2- Mateo 5:3\n3- Juan 1:1\n4- Salmo 23",
+        "1.Juan 3:16\n2.Mateo 5:3\n3.Juan 1:1\n4.Salmo 23",
+        "Para el sermón:\n\n1. Juan 3:16\n2. Mateo 5:3\n\n3. Juan 1:1\n4. Salmo 23",
+    ] {
+        let (hay, dice) = pegado(texto);
+        assert_eq!(hay, ["Juan 3:16", "Mateo 5:3", "Juan 1:1", "Salmos 23"], "{texto}");
+        assert!(!dice.contains('«'), "{texto}: {dice}");
+    }
+    assert_eq!(pegado("1. 1 Juan 4:8\n2. 2 Corintios 5:17").0, ["1 Juan 4:8", "2 Corintios 5:17"]);
+    assert_eq!(pegado("1. Himno 331\n2. Juan 3:16").0, ["331. Firmes inventados", "Juan 3:16"]);
+    // En una lista no se sabe cuál Pedro: se nombra.
+    let (hay, dice) = pegado("1. Pedro 1:5\n2. Mateo 5:3");
+    assert_eq!(hay, ["Mateo 5:3"]);
+    assert!(dice.contains("«Pedro 1:5»"), "{dice}");
+    // Sola puede ser 1 Juan: se lee así, y se dice.
+    let (hay, dice) = pegado("1. Juan 4:8");
+    assert_eq!(hay, ["1 Juan 4:8"]);
+    assert!(dice.contains("«1. Juan 4:8»"), "{dice}");
+    // La que no puede ser otra cosa no molesta.
+    let (hay, dice) = pegado("1. Pedro 5:7");
+    assert_eq!(hay, ["1 Pedro 5:7"]);
+    assert!(!dice.contains('«'), "{dice}");
+    // Sin el punto no es una lista.
+    assert_eq!(pegado("1 Juan 4:8\n2 Juan 5").0, ["1 Juan 4:8", "2 Juan 5"]);
+}
+
+#[test]
+fn lo_que_no_se_entiende_al_pegar_se_nombra() {
+    for (texto, falta) in [
+        ("Juam Cris. 4:13", "Cris. 4:13"),
+        ("1Cor13", "1Cor13"),
+        ("Juan 30", "Juan 30"),
+        ("Corintios 13:4", "Corintios 13:4"),
+        ("Mateo 5:3-5, 7-9", "Mateo 5:3-5, 7-9"),
+        ("Romanos 6:3, 21-22", "Romanos 6:3, 21-22"),
+        ("Romanos 6:3, 7, 21-22", "Romanos 6:3, 7, 21-22"),
+        ("Isaias 53;5", "Isaias 53; 5"),
+        ("Juan 3:16; 18", "Juan 3:16; 18"),
+        ("Himno de la tarde", "Himno de la tarde"),
+        ("Marcos 16:15; vv. 17-18", "Marcos 16:15; vv. 17-18"),
+        ("Mateo 5:3-5, 7-9 y 11", "Mateo 5:3-5, 7-9 y 11"),
+        ("Lectura: Mateo 5-7", "Mateo 5-7"),
+    ] {
+        // Con otra que sí entra: sola, el cuadro queda abierto y ya lo dice.
+        let (hay, dice) = pegado(&format!("{texto}\nRomanos 8:28"));
+        assert_eq!(hay.last().map(String::as_str), Some("Romanos 8:28"), "{texto}");
+        assert!(dice.contains(&format!("«{falta}»")), "{texto}: {dice}");
+    }
+}
+
+#[test]
+fn mas_formas_de_escribir_la_cita_al_pegar() {
+    for (texto, es) in [
+        ("Filp. 4:13", "Filipenses 4:13"),
+        ("Juan 3 vv. 16-18", "Juan 3:16-18"),
+        ("Leer Juan 3 vv. 16-18 juntos", "Juan 3:16-18"),
+        ("Leer Juan capítulo 3, versículo 16, juntos", "Juan 3:16"),
+        ("Him. 331", "331. Firmes inventados"),
+        ("John 3:16", "Juan 3:16"),
+        ("Leer James 1:5 y orar", "Santiago 1:5"),
+    ] {
+        let (hay, dice) = pegado(texto);
+        assert_eq!(hay, [es], "{texto}");
+        assert!(!dice.contains('«'), "{texto}: {dice}");
+    }
+}
+
+#[test]
+fn una_hora_o_un_telefono_no_son_una_cita() {
+    for texto in [
+        "Culto 10:30",
+        "Una autora inventada, CC 45.2",
+        "Escuela Sabática 9:00",
+        "Ensayo el sábado 4:30 pm",
+        "Nos vemos a las 5:15",
+        "Llamar al 4555-1234",
+        "9:30 Bienvenida",
+        "Repaso 9:45 - 10:30",
+        "Bienvenida",
+        "RVR1960",
+        "Daniel cumple 10 años",
+    ] {
+        let (hay, dice) = pegado(&format!("{texto}\nRomanos 8:28"));
+        assert_eq!(hay, ["Romanos 8:28"], "{texto}");
+        assert!(!dice.contains('«'), "{texto}: {dice}");
+    }
+}
+
+#[test]
+fn el_buscador_entiende_el_himno_como_lo_entiende_pegar() {
+    let mut m = mesa();
+    for q in
+        ["himno #331", "himno: 331", "Himno No. 331", "himno n° 331", "himno número 331", "h. 331", "himno inicial 331"]
+    {
+        escribir(&mut m, q);
+        assert!(m.exacta(), "{q}: {:?}", m.problema());
+        assert_eq!(m.listo().unwrap().cosa.titulo(), "331. Firmes inventados", "{q}");
+    }
+    escribir(&mut m, "himno: 500");
+    assert!(m.problema().unwrap().contains("500"), "{:?}", m.problema());
+    // Dos himnos no son uno.
+    escribir(&mut m, "himnos 331 y 5");
+    assert!(!m.exacta());
+}
+
+#[test]
+fn un_anuncio_corregido_con_algo_escrito_no_vuelve_con_el_texto_viejo() {
+    for escrito in ["no se turbe", "jn 3:16", "ensayo"] {
+        let mut m = mesa();
+        m.hacer(Accion::AgregarAviso { seccion: 0, titulo: "Ensayo".into(), texto: "A las tres".into() });
+        let id = m.programa.filas().next().unwrap().id;
+        m.hacer(Accion::TocarFila { id });
+        escribir(&mut m, escrito);
+        let (titulo, texto) = ("Ensayo".into(), "A las cinco".into());
+        m.hacer(Accion::Corregir { id, titulo, texto, minutos: None, hora: None });
+        if escrito == "ensayo" {
+            assert!(m.hallados().iter().any(|h| h.texto == "A las cinco"), "{:?}", m.hallados());
+        }
+        escribir(&mut m, "");
+        let nueva = Cosa::Aviso { titulo: "Ensayo".into(), texto: "A las cinco".into() };
+        assert_eq!(m.listo().unwrap().cosa, nueva, "{escrito}");
+        assert_eq!(*m.pagina(), Pagina::Cosa(nueva), "{escrito}");
+    }
+}
+
+/// El rótulo sale en el idioma de la Biblia que se lee, en el proyector y en
+/// los avisos; con dos, cada una con el suyo.
+#[test]
+fn cada_biblia_rotula_en_su_idioma() {
+    let de = |id: &str| Arc::new(Biblia::incluida(id).unwrap());
+    let proyecta = |m: &Mesa| match m.visible() {
+        Visible::Texto(Cuadro::Diapositiva(d)) => {
+            (d.cita.texto.clone(), d.otra.as_ref().map(|o| o.cita.texto.clone()).unwrap_or_default())
+        }
+        otra => panic!("{otra:?}"),
+    };
+    let mut m = mesa();
+    m.hacer(Accion::PegarCitas { texto: "Santiago 1:5".into(), seccion: Some(0) });
+    m.leer_con(de("kjv"), None, false);
+    escribir(&mut m, "juan 3:16");
+    m.hacer(Accion::Enter);
+    assert_eq!(proyecta(&m), ("John 3:16".into(), String::new()));
+    escribir(&mut m, "judas 99");
+    assert_eq!(m.problema(), Some("Jude tiene 25 versículos."));
+    escribir(&mut m, "");
+    m.hacer(Accion::PegarCitas { texto: "Salmo 23".into(), seccion: Some(0) });
+    assert!(aviso(&m).contains("Psalms 23"), "{}", aviso(&m));
+    // Lo que está en vivo no cambia al cambiar de Biblia; lo próximo, sí.
+    m.leer_con(de("rv1909"), Some(de("kjv")), true);
+    assert_eq!(proyecta(&m).0, "John 3:16");
+    escribir(&mut m, "sal 23:1");
+    m.hacer(Accion::Enter);
+    assert_eq!(proyecta(&m), ("Salmos 23:1".into(), "Psalms 23:1".into()));
+    // El archivo del programa se escribe como siempre, con cualquier Biblia.
+    assert!(m.programa.a_texto().contains("pasaje\tSantiago 1:5\t"), "{}", m.programa.a_texto());
+}
+
 #[test]
 fn versiculos_sueltos_separados_por_comas() {
     let pegar = |texto: &str| {

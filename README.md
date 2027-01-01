@@ -35,7 +35,7 @@
 
 ## Por qué Versebeam
 
-- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. Los himnos, igual: `h331`.
+- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`), también en inglés o en francés (`john 3:16`), y Enter la manda. Los himnos, igual: `h61`.
 - **Todo el sábado en un lugar.** El programa por secciones, con himnos, videos, PDF y cuenta regresiva. Se arma una vez y la semana que viene se cambia solo lo que cambió.
 - **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada, y un video no suena hasta que lo mandás. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
 - **Pensado para iglesias adventistas.** Escuela Sabática y culto por secciones, himnario, material de la semana y los versículos que quieras en Reina-Valera 1995.
@@ -87,7 +87,7 @@ En las teclas de abajo, <kbd>Ctrl</kbd> es <kbd>⌘</kbd> en una Mac, menos <kbd
 | Tecla | Qué hace |
 |---|---|
 | <kbd>F1</kbd> | Muestra todas las teclas |
-| Escribir | Busca: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h331`, `no se turbe`, `misionero` |
+| Escribir | Busca: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h61`, `no se turbe`, `misionero` |
 | <kbd>Enter</kbd> | Manda al proyector lo que está listo. Con una lista de encontrados, primero deja listo el elegido |
 | <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo o estrofa siguiente o anterior; con algo escrito, eligen entre los encontrados |
 | <kbd>Esc</kbd> | Borra lo que escribiste; si no escribiste nada, negro |

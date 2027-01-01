@@ -6,6 +6,7 @@ use super::*;
 use serde::Deserialize;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use tokio::sync::oneshot;
+use versebeam_core::libros::Idioma;
 use versebeam_core::mesa::Accion;
 use versebeam_core::textos::tf;
 
@@ -50,7 +51,7 @@ pub struct Lejos {
     pub(super) celular: bool,
     red: Red,
     qr: Option<(String, Qr)>,
-    programa: Option<u64>,
+    programa: Option<(u64, Idioma)>,
     hora: Option<u64>,
 
     /// La pantalla que mira la plataforma.
@@ -180,8 +181,8 @@ fn huella(l: &Listo) -> String {
     format!("{:016x}", h.finish())
 }
 
-fn ofrecida(l: &Listo, texto: String) -> OfrecidaVista {
-    OfrecidaVista { id: l.fila, huella: huella(l), cosa: (&l.cosa).into(), texto }
+fn ofrecida(m: &Mesa, l: &Listo, texto: String) -> OfrecidaVista {
+    OfrecidaVista { id: l.fila, huella: huella(l), cosa: vista::CosaVista::de(m, &l.cosa), texto }
 }
 
 impl Culto {
@@ -297,7 +298,7 @@ impl Culto {
 
     fn mandar_de_lejos(&mut self, l: Option<Listo>, h: &str) -> Result<(), String> {
         let l = l.filter(|l| huella(l) == h).ok_or_else(|| t("celular.cambio").to_owned())?;
-        let titulo = l.cosa.titulo();
+        let titulo = l.cosa.titulo_en(self.mesa.estado().biblia.idioma());
         self.mesa.mandar_de_lejos(l)?;
         // El operador se entera de quién lo puso.
         self.mesa.avisar(tf("celular.mando", &[&titulo]));
@@ -307,7 +308,9 @@ impl Culto {
     /// Lo que ofrece el buscador del celular.
     pub fn buscar_de_lejos(&self, consulta: &str) -> Result<Vec<OfrecidaVista>, String> {
         let hay = self.mesa.buscar_aparte(consulta)?;
-        let una = |x: versebeam_core::mesa::Hallado| ofrecida(&Listo { cosa: x.cosa, i: x.i, fila: x.fila }, x.texto);
+        let una = |x: versebeam_core::mesa::Hallado| {
+            ofrecida(&self.mesa, &Listo { cosa: x.cosa, i: x.i, fila: x.fila }, x.texto)
+        };
         Ok(hay.into_iter().take(MAX_HALLADOS).map(una).collect())
     }
 
@@ -389,7 +392,8 @@ impl Culto {
             self.anotar(s, para, "tiempos", &tiempos);
         }
         let idioma = versebeam_core::textos::actual();
-        let sigue = self.mesa.programa.sigue(self.mesa.ultimo(), 1).map(|f| (f.id, vista::CosaVista::from(&f.cosa)));
+        let sigue =
+            self.mesa.programa.sigue(self.mesa.ultimo(), 1).map(|f| (f.id, vista::CosaVista::de(&self.mesa, &f.cosa)));
         if l.celular || l.abierta.is_some() {
             let v = PlataformaVista {
                 idioma,
@@ -417,11 +421,11 @@ impl Culto {
                 sigue: sigue.map(|(id, _)| id),
             };
             self.anotar(s, Para::Celular, "celular", &v);
-            let programa = self.mesa.cambios().programa;
+            let programa = (self.mesa.cambios().programa, self.mesa.estado().biblia.idioma());
             if l.programa != Some(programa) || !self.enviado.partes.contains_key(&(Para::Celular, "ofrecidas")) {
                 l.programa = Some(programa);
                 let fila = |f: &versebeam_core::programa::Fila| {
-                    ofrecida(&Listo { cosa: f.cosa.clone(), i: 0, fila: Some(f.id) }, String::new())
+                    ofrecida(&self.mesa, &Listo { cosa: f.cosa.clone(), i: 0, fila: Some(f.id) }, String::new())
                 };
                 let secciones = self.mesa.programa.secciones.iter();
                 let v: Vec<(String, Vec<OfrecidaVista>)> =

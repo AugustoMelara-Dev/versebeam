@@ -440,15 +440,14 @@ impl Medidor {
     /// pantallas, la otra se queda en la última suya hasta que termina.
     pub fn maquetar_doble(
         &mut self,
-        versiones: [(&str, &str); 2],
-        cita: &str,
+        versiones: [(&str, &str, &str); 2],
         ancho: u32,
         alto: u32,
         tamano: i8,
     ) -> Vec<Diapositiva> {
         let mitad = ancho / 2;
-        let [a, b] =
-            versiones.map(|(texto, biblia)| self.con_cache(texto, cita, biblia, mitad, alto, tamano, Lugar::Mitad));
+        let [a, b] = versiones
+            .map(|(texto, cita, biblia)| self.con_cache(texto, cita, biblia, mitad, alto, tamano, Lugar::Mitad));
         let (Some(ua), Some(ub)) = (a.last(), b.last()) else { return a };
         (0..a.len().max(b.len()))
             .map(|k| {

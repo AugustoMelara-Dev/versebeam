@@ -33,11 +33,11 @@
   <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
-The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names are in Spanish. Five complete Bibles are included: Reina-Valera 1909, Reina Valera Gómez, Biblia en Español Sencillo and Versión Biblia Libre in Spanish, and the King James Version in English.
+The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names follow the Bible on screen: the King James shows “John 3:16”, a Spanish Bible “Juan 3:16”. You can type them in Spanish, English or French. Five complete Bibles are included: Reina-Valera 1909, Reina Valera Gómez, Biblia en Español Sencillo and Versión Biblia Libre in Spanish, and the King James Version in English.
 
 ## Why Versebeam
 
-- **Fast.** Type the reference however it comes out (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) and Enter sends it. Hymns too: `h331`.
+- **Fast.** Type the reference however it comes out (`jn316`, `john 3 16`, `ps 23`, `1co 13:4-7`) and Enter sends it. Hymns too: `h61`.
 - **The whole service in one place.** A program in sections, with hymns, videos, PDFs and a countdown. Build it once and next week change only what changed.
 - **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything, and a video makes no sound until you send it. On every change, 100,000 random sequences and a test that walks every state of a service check it.
 - **Readable from the back row.** Large type with a contrast of 7:1 or more on all 31,102 verses, over a Gustave Doré engraving, a dark background, a light one or your own.
@@ -74,7 +74,7 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | Key | What it does |
 |---|---|
 | <kbd>F1</kbd> | Show every key |
-| Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h331`, words from the text |
+| Typing | Search: `jn316`, `john 3 16`, `ps 23`, `1co 13:4-7`, `h61`, words from the text |
 | <kbd>Enter</kbd> | Send what is ready to the projector. With a list of matches, first gets the chosen one ready |
 | <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse or stanza; with something typed, choose among the matches |
 | <kbd>Esc</kbd> | Clears what you typed; if you typed nothing, black screen |

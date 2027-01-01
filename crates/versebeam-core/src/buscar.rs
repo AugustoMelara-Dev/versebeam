@@ -4,7 +4,7 @@
 //! Cada palabra vale según lo rara que es (idf). Gana el versículo que junta
 //! más valor, y entre parecidos el que las tiene seguidas y en orden.
 
-use crate::{Biblia, cita::Pasaje, cita::distancia_hasta, libros::normalizar};
+use crate::{Biblia, cita::Pasaje, cita::distancia_hasta, libros::Idioma, libros::normalizar};
 use std::collections::HashMap;
 
 /// Palabras de la búsqueda que se miran.
@@ -14,9 +14,13 @@ const FINALISTAS: usize = 60;
 /// Parte del valor de lo buscado que un versículo tiene que juntar.
 const MINIMO: f32 = 0.42;
 
+/// Lo que vale una palabra que se dice por otra: casi lo mismo. Entre la que
+/// está así escrita y otra que la dice mejor en conjunto, gana el conjunto.
+const IGUAL: f32 = 0.98;
+
 /// Formas que otras traducciones o el habla de hoy usan por las de la
 /// Reina-Valera 1909. Palabras sueltas, no texto de otra versión.
-const EQUIVALEN: [(&str, &str); 26] = [
+const EQUIVALEN: &[(&str, &str)] = &[
     ("acuerdate", "acordarte"),
     ("senor", "jehova"),
     ("sabado", "reposo"),
@@ -43,6 +47,16 @@ const EQUIVALEN: [(&str, &str); 26] = [
     ("vayan", "id"),
     ("doctrinad", "discipulos"),
     ("ensenen", "doctrinad"),
+    ("discipulos", "doctrinad"),
+    ("haced", "doctrinad"),
+    ("hagan", "doctrinad"),
+    ("naciones", "gentiles"),
+    ("certeza", "sustancia"),
+    ("conviccion", "demostracion"),
+    ("espera", "esperan"),
+    ("confia", "fiate"),
+    ("reposo", "sabado"),
+    ("de", "del"),
 ];
 
 /// Las palabras de un texto, en minúscula y sin tildes.
@@ -124,8 +138,8 @@ impl Indice {
     fn formas(&self, p: &str, a_medio_escribir: bool, con_errores: bool) -> Vec<(usize, f32)> {
         let mut f: Vec<(usize, f32)> = self.exacta(p).map(|i| (i, 1.0)).into_iter().collect();
         for (dicha, escrita) in EQUIVALEN {
-            if dicha == p {
-                f.extend(self.exacta(escrita).map(|i| (i, 0.9)));
+            if *dicha == p {
+                f.extend(self.exacta(escrita).map(|i| (i, IGUAL)));
             }
         }
         // «sufrido» por «sufrida»: el género cambia con la palabra que se recuerda.
@@ -165,7 +179,19 @@ impl Indice {
 
     /// Los versículos que mejor responden a lo escrito, el mejor primero.
     pub fn buscar(&self, b: &Biblia, texto: &str, cuantos: usize) -> Vec<Pasaje> {
-        self.con_valor(b, texto, cuantos, true).into_iter().map(|(p, _)| p).collect()
+        let mut hay = self.con_valor(b, texto, cuantos, true);
+        if let Some((m, indice)) = memoria(b) {
+            for (p, v) in indice.con_valor(m, texto, cuantos, true) {
+                match hay.iter_mut().find(|(q, _)| *q == p) {
+                    Some((_, otro)) => *otro = otro.max(v),
+                    None if b.versiculo(p.libro, p.capitulo, p.desde).is_some() => hay.push((p, v)),
+                    None => {}
+                }
+            }
+            hay.sort_by(|a, b| b.1.total_cmp(&a.1));
+            hay.truncate(cuantos);
+        }
+        hay.into_iter().map(|(p, _)| p).collect()
     }
 
     /// Lo mismo para una frase oída, con el valor de cada uno. El reconocedor
@@ -221,7 +247,9 @@ impl Indice {
             .map(|(n, s)| {
                 let (l, c, v) = self.versos[n as usize];
                 let dice = palabras(b.versiculo(l.into(), c, v).unwrap_or_default());
-                let pares = pedidas.windows(2).filter(|w| dice.windows(2).any(|d| d == *w)).count();
+                let es = |p: &String, d: &String| p == d || EQUIVALEN.iter().any(|(x, y)| x == p && y == d);
+                let junto = |w: &[String]| dice.windows(2).any(|d| es(&w[0], &d[0]) && es(&w[1], &d[1]));
+                let pares = pedidas.windows(2).filter(|w| junto(w)).count();
                 let seguidas = pares as f32 / (pedidas.len().max(2) - 1) as f32;
                 // Entre dos iguales, el más corto: lo buscado es más parte de él.
                 (n, s / valor + 0.5 * seguidas - dice.len() as f32 * 0.001)
@@ -239,6 +267,18 @@ impl Indice {
     }
 }
 
+/// La gente aprendió los versículos en la Reina-Valera, aunque lea en otra
+/// versión en español: se busca también ahí, y se muestra el de la que se lee.
+fn memoria(b: &Biblia) -> Option<(&'static Biblia, &'static Indice)> {
+    static REINA_VALERA: std::sync::LazyLock<(Biblia, Indice)> = std::sync::LazyLock::new(|| {
+        let b = Biblia::rv1909();
+        let indice = Indice::new(&b);
+        (b, indice)
+    });
+    let otra = b.nombre != crate::biblia::BASE && b.idioma() == Idioma::Espanol && !b.esta_vacia();
+    otra.then(|| (&REINA_VALERA.0, &REINA_VALERA.1))
+}
+
 /// El índice de una Biblia, que se arma la primera vez que se usa. No cuenta
 /// al comparar dos Biblias: sale del texto.
 #[derive(Default)]
@@ -246,6 +286,8 @@ pub struct Perezoso(std::sync::OnceLock<Indice>);
 
 impl Perezoso {
     pub(crate) fn de(&self, b: &Biblia) -> &Indice {
+        // La de memoria, también ahora: la app llama acá desde el hilo que lee.
+        memoria(b);
         self.0.get_or_init(|| Indice::new(b))
     }
 }
@@ -334,6 +376,77 @@ mod pruebas {
         println!("{primero} primeros y {entre_seis} entre los seis, de {}", FRASES.len());
         assert_eq!(entre_seis, FRASES.len());
         assert!(primero * 10 >= FRASES.len() * 9);
+    }
+
+    /// Las que más se buscan en una iglesia adventista, como las dice la gente,
+    /// que las aprendió de la 1960.
+    const CONOCIDAS: &[(&str, &str)] = &[
+        ("id y haced discipulos", "Mateo 28:19"),
+        ("id y haced discipulos a todas las naciones", "Mateo 28:19"),
+        ("haced discipulos", "Mateo 28:19"),
+        ("vayan y hagan discipulos", "Mateo 28:19"),
+        ("la fe es la certeza", "Hebreos 11:1"),
+        ("certeza de lo que se espera", "Hebreos 11:1"),
+        ("es pues la fe la certeza de lo que se espera la conviccion de lo que no se ve", "Hebreos 11:1"),
+        ("la conviccion de lo que no se ve", "Hebreos 11:1"),
+        ("fiate de jehova de todo tu corazon", "Proverbios 3:5"),
+        ("confia en jehova con todo tu corazon", "Proverbios 3:5"),
+        ("acuerdate del dia de reposo", "Éxodo 20:8"),
+        ("acuerdate del dia de reposo para santificarlo", "Éxodo 20:8"),
+        ("acuerdate del sabado", "Éxodo 20:8"),
+        ("vi volar por en medio del cielo a otro angel que tenia el evangelio eterno", "Apocalipsis 14:6"),
+        ("temed a dios y dadle gloria", "Apocalipsis 14:7"),
+        ("ha caido babilonia porque ha hecho beber a todas las naciones", "Apocalipsis 14:8"),
+        ("aqui esta la paciencia de los santos", "Apocalipsis 14:12"),
+        ("los que guardan los mandamientos de dios y la fe de jesus", "Apocalipsis 14:12"),
+        ("el dragon se lleno de ira contra la mujer", "Apocalipsis 12:17"),
+        ("he aqui que viene con las nubes y todo ojo le vera", "Apocalipsis 1:7"),
+        ("he aqui yo estoy a la puerta y llamo", "Apocalipsis 3:20"),
+        ("enjugara dios toda lagrima de los ojos de ellos", "Apocalipsis 21:4"),
+        ("he aqui yo vengo pronto y mi galardon conmigo", "Apocalipsis 22:12"),
+        ("hasta dos mil trescientas tardes y mañanas", "Daniel 8:14"),
+        ("luego el santuario sera purificado", "Daniel 8:14"),
+        ("pensara en cambiar los tiempos y la ley", "Daniel 7:25"),
+        ("el dios del cielo levantara un reino que no sera jamas destruido", "Daniel 2:44"),
+        ("los que viven saben que han de morir pero los muertos nada saben", "Eclesiastés 9:5"),
+        ("el señor mismo con voz de mando con voz de arcangel", "1 Tesalonicenses 4:16"),
+        ("no se turbe vuestro corazon", "Juan 14:1"),
+        ("en la casa de mi padre muchas moradas hay", "Juan 14:2"),
+        ("escudriñad las escrituras", "Juan 5:39"),
+        ("si me amais guardad mis mandamientos", "Juan 14:15"),
+        ("este mismo jesus que ha sido tomado de vosotros al cielo", "Hechos 1:11"),
+        ("si retrajeres del dia de reposo tu pie", "Isaías 58:13"),
+        ("a la ley y al testimonio", "Isaías 8:20"),
+        ("bendijo dios al dia septimo y lo santifico", "Génesis 2:3"),
+        ("el dia de reposo fue hecho por causa del hombre", "Marcos 2:27"),
+        ("sera predicado este evangelio del reino en todo el mundo", "Mateo 24:14"),
+        ("toda la escritura es inspirada por dios", "2 Timoteo 3:16"),
+        ("por gracia sois salvos por medio de la fe", "Efesios 2:8"),
+        ("la paga del pecado es muerte", "Romanos 6:23"),
+        ("vuestro cuerpo es templo del espiritu santo", "1 Corintios 6:19"),
+        ("traed todos los diezmos al alfoli", "Malaquías 3:10"),
+        ("yo os envio el profeta elias", "Malaquías 4:5"),
+        ("revele su secreto a sus siervos los profetas", "Amós 3:7"),
+        ("instruye al niño en su camino", "Proverbios 22:6"),
+        ("porque de tal manera amo dios al mundo", "Juan 3:16"),
+        ("jehova es mi pastor nada me faltara", "Salmos 23:1"),
+        ("todo lo puedo en cristo que me fortalece", "Filipenses 4:13"),
+        ("venid a mi todos los que estais trabajados y cargados", "Mateo 11:28"),
+    ];
+
+    #[test]
+    fn las_mas_conocidas_salen_primeras_en_todas_las_biblias_en_espanol() {
+        let mut mal = Vec::new();
+        for id in ["rv1909", "gomez", "sencilla", "libre"] {
+            let b = Biblia::incluida(id).unwrap();
+            for (f, cita) in CONOCIDAS {
+                let r: Vec<String> = b.indice().buscar(&b, f, 6).iter().map(Pasaje::titulo).collect();
+                if r.first().is_none_or(|x| x != cita) {
+                    mal.push(format!("{id}: «{f}» es {cita}: {r:?}"));
+                }
+            }
+        }
+        assert!(mal.is_empty(), "{} mal:\n{}", mal.len(), mal.join("\n"));
     }
 
     #[test]

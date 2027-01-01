@@ -153,7 +153,7 @@ pub struct Midiendo {
 #[derive(Default)]
 struct Enviado {
     partes: HashMap<(Para, &'static str), String>,
-    programa: Option<u64>,
+    programa: Option<(u64, versebeam_core::libros::Idioma)>,
     cantos: Option<(u64, u64)>,
 }
 
@@ -584,8 +584,10 @@ impl Culto {
         let tiempos = vista::Tiempos::de(&self.mesa, self.nacimiento, |r| Self::id_de(medios, r));
         self.anotar(&mut s, Para::Panel, "tiempos", &tiempos);
         let cambios = self.mesa.cambios();
-        if self.enviado.programa != Some(cambios.programa) {
-            self.enviado.programa = Some(cambios.programa);
+        // Con una Biblia en otro idioma cambian los nombres de los libros.
+        let programa = (cambios.programa, self.mesa.estado().biblia.idioma());
+        if self.enviado.programa != Some(programa) {
+            self.enviado.programa = Some(programa);
             let medios = &mut self.medios;
             let programa = vista::programa(&self.mesa, |r| Self::id_de(medios, r));
             self.anotar(&mut s, Para::Panel, "programa", &programa);

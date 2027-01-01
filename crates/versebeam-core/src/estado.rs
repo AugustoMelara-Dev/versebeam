@@ -10,7 +10,7 @@ use crate::{
     cancion::{self, Cancion, Hallada, Item},
     cita::{self, Lectura, Pasaje},
     color::Rgb,
-    libros::LIBROS,
+    libros::{self, Idioma, LIBROS},
     maqueta::{Apariencia, Diapositiva, Medidor, TAMANOS},
 };
 use std::sync::Arc;
@@ -287,8 +287,10 @@ pub struct Vivo {
     /// La letra y la alineación con que se mandó: cambiarlas en Ajustes no
     /// toca lo que la iglesia está viendo.
     apariencia: Apariencia,
-    /// El mismo versículo en la segunda versión, y cómo se llama.
-    segundo: Option<(String, String)>,
+    /// En el de esa Biblia se nombra el libro.
+    pub idioma: Idioma,
+    /// El mismo versículo en la segunda versión, cómo se llama y su idioma.
+    segundo: Option<(String, String, Idioma)>,
     /// Las palabras marcadas, de la primera a la última.
     pub resalte: Option<(usize, usize)>,
     /// Primera palabra de la parte que se ve. Al cambiar la letra o la pantalla
@@ -328,7 +330,7 @@ const PIXELES_CON_TRANSICION: u32 = 2560 * 1600;
 /// Lo que define el cuadro: el texto entra también, porque el mismo pasaje en
 /// otra Biblia es otro cuadro.
 type ClaveCuadro = (Option<ClaveVivo>, Option<ClaveCanto>, Option<Iglesia>, bool, (u32, u32), i8, Fondo);
-type ClaveVivo = (Pasaje, u16, usize, String, Option<(String, String)>, Option<(usize, usize)>, Apariencia);
+type ClaveVivo = (Pasaje, u16, usize, String, Option<(String, String, Idioma)>, Option<(usize, usize)>, Apariencia);
 type ClaveCanto = (Arc<Cancion>, usize, usize, Apariencia);
 /// Cuántos versículos ya mostrados se recuerdan.
 const MAX_MOSTRADOS: usize = 40;
@@ -744,6 +746,7 @@ impl Estado {
             texto: self.biblia.versiculo(p.libro, p.capitulo, p.desde)?.to_owned(),
             biblia: self.biblia.nombre_en(p.libro, p.capitulo, p.desde).to_owned(),
             apariencia: self.apariencia,
+            idioma: self.biblia.idioma(),
             segundo: self.en_la_segunda(p.libro, p.capitulo, p.desde),
             resalte: None,
             palabra: None,
@@ -1272,6 +1275,7 @@ impl Estado {
             texto,
             biblia,
             apariencia: self.apariencia,
+            idioma: self.biblia.idioma(),
             segundo,
             resalte: None,
             palabra: None,
@@ -1302,12 +1306,14 @@ impl Estado {
     /// Las diapositivas de un versículo, en una versión o en las dos.
     fn maquetar_vivo(&mut self, v: &Vivo) -> Vec<Diapositiva> {
         let (w, h) = self.resolucion();
-        let (cita, tam) = (v.pasaje.cita(v.versiculo), self.tamano);
+        let (cita, tam) = (v.pasaje.cita_en(v.versiculo, v.idioma), self.tamano);
         self.medidor.apariencia = v.apariencia;
         self.medidor.turno = v.pasaje.turno(v.versiculo);
         let d = match &v.segundo {
-            Some((texto, biblia)) => {
-                self.medidor.maquetar_doble([(&v.texto, &v.biblia), (texto, biblia)], &cita, w, h, tam)
+            Some((texto, biblia, idioma)) => {
+                let otra = v.pasaje.cita_en(v.versiculo, *idioma);
+                let versiones = [(&*v.texto, &*cita, &*v.biblia), (texto, &otra, biblia)];
+                self.medidor.maquetar_doble(versiones, w, h, tam)
             }
             None => self.medidor.maquetar(&v.texto, &cita, &v.biblia, w, h, tam, self.fondo.lamina()),
         };
@@ -1360,6 +1366,7 @@ impl Estado {
             v.versiculo = nv;
             v.texto = texto.to_owned();
             v.biblia = b.nombre_en(l, nc, nv).to_owned();
+            v.idioma = b.idioma();
             v.segundo = self.en_la_segunda(l, nc, nv);
             v.apariencia = self.apariencia;
             v.resalte = None;
@@ -1649,7 +1656,8 @@ impl Estado {
 
     fn titulo_capitulo(&self) -> String {
         let (l, c) = self.capitulo.unwrap_or_default();
-        if crate::libros::un_capitulo(l) { LIBROS[l].nombre.to_owned() } else { format!("{} {c}", LIBROS[l].nombre) }
+        let nombre = libros::nombre(l, self.biblia.idioma());
+        if libros::un_capitulo(l) { nombre.to_owned() } else { format!("{nombre} {c}") }
     }
 }
 

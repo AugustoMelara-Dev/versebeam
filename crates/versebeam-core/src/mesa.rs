@@ -635,6 +635,11 @@ impl Mesa {
         matches!(c, Cosa::Medio(m) if self.rotos.contains(&m.ruta))
     }
 
+    /// Cómo se nombra en el panel: los libros, en el idioma de la Biblia.
+    fn titulo(&self, c: &Cosa) -> String {
+        c.titulo_en(self.e.biblia.idioma())
+    }
+
     fn dudoso(&self, c: &Cosa) -> Option<String> {
         let Cosa::Medio(m) = c else { return None };
         no_se_abre(&[m]).filter(|_| self.esta_roto(c))
@@ -1177,19 +1182,19 @@ impl Mesa {
             }
             Accion::Quitar { id } => {
                 if let Some(f) = self.programa.fila(id) {
-                    let n = f.cosa.titulo();
+                    let n = self.titulo(&f.cosa);
                     self.cambiar_programa(tf("programa.quitado", &[&n]), |p| p.quitar(id).is_some());
                 }
             }
             Accion::Mover { id, seccion, antes_de } => {
                 if let Some(f) = self.programa.fila(id) {
-                    let n = f.cosa.titulo();
+                    let n = self.titulo(&f.cosa);
                     self.cambiar_programa(tf("programa.movido", &[&n]), |p| p.mover(id, seccion, antes_de));
                 }
             }
             Accion::Correr { id, paso } => {
                 if let Some(f) = self.programa.fila(id) {
-                    let n = f.cosa.titulo();
+                    let n = self.titulo(&f.cosa);
                     self.cambiar_programa(tf("programa.movido", &[&n]), |p| p.correr(id, paso));
                 }
             }
@@ -1423,7 +1428,7 @@ impl Mesa {
                 .biblia
                 .versiculo(p.libro, p.capitulo, p.desde)
                 .is_none()
-                .then(|| tf("biblia.sin_capitulo", &[&p.titulo()])),
+                .then(|| tf("biblia.sin_capitulo", &[&self.titulo(c)])),
             _ => None,
         }
     }
@@ -1828,10 +1833,10 @@ impl Mesa {
         if let [c] = &cosas[..]
             && destino.filas.last().is_some_and(|f| f.cosa.es_lo_mismo(c))
         {
-            return self.avisar(tf("programa.ya_estaba", &[&c.titulo(), &destino.nombre]));
+            return self.avisar(tf("programa.ya_estaba", &[&self.titulo(c), &destino.nombre]));
         }
         let aviso = match &cosas[..] {
-            [c] => tf("programa.agregado", &[&c.titulo(), &destino.nombre]),
+            [c] => tf("programa.agregado", &[&self.titulo(c), &destino.nombre]),
             _ => tf("programa.agregados", &[&cosas.len(), &destino.nombre]),
         };
         let mut afuera = false;
@@ -1950,13 +1955,19 @@ impl Mesa {
         self.formulario = 0;
         // Lo listo de esa fila cambia con ella, también lo que vuelve al borrar
         // lo escrito; lo que está en vivo, no.
-        let antes = self.antes.as_mut().and_then(|(l, _)| l.as_mut());
-        for l in self.listo.as_mut().into_iter().chain(antes).filter(|l| l.fila == Some(id)) {
+        let (listo, pagina) = self.antes.as_mut().map(|(l, p)| (l, p)).unzip();
+        for l in [Some(&mut self.listo), listo].into_iter().flatten().flatten().filter(|l| l.fila == Some(id)) {
             l.cosa = nueva.clone();
+        }
+        let vieja = self.programa.fila(id).map(|f| Pagina::Cosa(f.cosa.clone()));
+        for p in [Some(&mut self.pagina), pagina].into_iter().flatten().filter(|p| Some(&**p) == vieja.as_ref()) {
+            *p = Pagina::Cosa(nueva.clone());
         }
         let aviso = tf("programa.corregido", &[&nueva.titulo()]);
         self.cambiar_programa(aviso, |p| p.corregir(id, nueva));
         self.cuidar_pagina();
+        // Lo encontrado también era el viejo.
+        self.releer();
     }
 
     // ---- Las canciones de la iglesia ----

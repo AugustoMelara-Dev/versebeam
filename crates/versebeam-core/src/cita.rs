@@ -2,10 +2,11 @@
 //! que existe en la Biblia activa. Nunca adivina: si hay más de una lectura
 //! válida, las devuelve todas.
 
+use crate::buscar::como_suena;
 use crate::textos::{t, tf};
 use crate::{
     Biblia,
-    libros::{self, LIBROS},
+    libros::{self, Idioma, LIBROS},
 };
 
 /// Un rango de versículos dentro de un capítulo.
@@ -44,9 +45,15 @@ impl Turno {
 const MARCA_TURNOS: &str = " (por turnos)";
 
 impl Pasaje {
-    /// Cómo se lee el pasaje: «Juan 3:16-18», «Salmos 23», «Judas 5».
+    /// Cómo se lee el pasaje: «Juan 3:16-18», «Salmos 23», «Judas 5». En
+    /// español, como va en los archivos.
     pub fn titulo(&self) -> String {
-        let nombre = LIBROS[self.libro].nombre;
+        self.titulo_en(Idioma::Espanol)
+    }
+
+    /// Como se muestra junto a una Biblia en ese idioma: «John 3:16-18».
+    pub fn titulo_en(&self, idioma: Idioma) -> String {
+        let nombre = libros::nombre(self.libro, idioma);
         let vs =
             if self.desde == self.hasta { self.desde.to_string() } else { format!("{}-{}", self.desde, self.hasta) };
         match (self.entero, self.unico) {
@@ -85,7 +92,11 @@ impl Pasaje {
 
     /// La cita de un versículo del pasaje: «Juan 3:17».
     pub fn cita(&self, vers: u16) -> String {
-        let nombre = LIBROS[self.libro].nombre;
+        self.cita_en(vers, Idioma::Espanol)
+    }
+
+    pub fn cita_en(&self, vers: u16, idioma: Idioma) -> String {
+        let nombre = libros::nombre(self.libro, idioma);
         if self.unico { format!("{nombre} {vers}") } else { format!("{nombre} {}:{vers}", self.capitulo) }
     }
 
@@ -128,7 +139,7 @@ pub enum Lectura {
 }
 
 const MAX_OPCIONES: usize = 6;
-const RELLENO: [&str; 6] = ["de", "del", "los", "las", "la", "el"];
+const RELLENO: [&str; 9] = ["de", "del", "los", "las", "la", "el", "the", "of", "les"];
 
 /// Lee lo escrito: una cita o, si no lo es, palabras del versículo.
 pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
@@ -141,7 +152,9 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
             None => cita,
         };
     };
-    if frase.is_none() && (consulta.contains(|c: char| c.is_ascii_digit()) || nombra_un_libro(consulta)) {
+    if frase.is_none()
+        && (consulta.contains(|c: char| c.is_ascii_digit()) || nombra_un_libro(consulta, biblia.idioma()))
+    {
         return cita;
     }
     let hay = biblia.indice().buscar(biblia, frase.unwrap_or(consulta), MAX_OPCIONES);
@@ -155,8 +168,10 @@ pub fn leer(consulta: &str, biblia: &Biblia) -> Lectura {
 }
 
 /// Lo escrito es un libro, o el comienzo de uno: falta el capítulo. Un libro
-/// que solo se parece no cuenta («amor» no es Amós).
-fn nombra_un_libro(consulta: &str) -> bool {
+/// que solo se parece no cuenta («amor» no es Amós). En una Biblia en español,
+/// uno en otro idioma tampoco: «nombres» es Números en francés.
+fn nombra_un_libro(consulta: &str, idioma: Idioma) -> bool {
+    let afuera = idioma != Idioma::Espanol;
     let norm = libros::normalizar(consulta);
     let (o, resto) = ordinal(norm.trim());
     let palabras: Vec<&str> = resto.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
@@ -165,7 +180,8 @@ fn nombra_un_libro(consulta: &str) -> bool {
     let sin = prefijo.clone() + &palabras.iter().filter(|p| !RELLENO.contains(p)).copied().collect::<String>();
     clave.is_empty()
         || !resolver_seguro(&clave, o.is_some()).is_empty()
-        || (sin.len() >= 5 && libros::exacto(&sin).is_some())
+        || (sin.len() >= 5 && libros::exacto_en_espanol(&sin).is_some())
+        || (afuera && [&clave, &sin].iter().any(|c| !resolver_de_afuera(c).is_empty()))
 }
 
 /// Las citas que hay en un texto cualquiera (el bosquejo de un sermón), en
@@ -179,17 +195,28 @@ pub fn citas_en(texto: &str, biblia: &Biblia) -> Vec<Pasaje> {
 pub fn leer_texto(texto: &str, biblia: &Biblia) -> (Vec<Pasaje>, Vec<String>) {
     let mut hay: Vec<Pasaje> = Vec::new();
     let mut dudas = Vec::new();
-    let texto = separar_versiculos(&texto.replace(['«', '»', '"', '“', '”'], " "));
+    let texto = sin_numeracion(&texto.replace(['«', '»', '"', '“', '”'], " "));
     for renglon in texto.split(['\n', '\r', '•', '(', ')', '[', ']', '|', '\t']) {
+        let renglon = separar_versiculos(&juntar_versiculo(renglon));
         // «Juan 3:16; 4:24»: la segunda es del mismo libro.
-        let mut libro = None;
+        let (mut libro, mut antes) = (None, "");
         for tramo in renglon.split(';') {
             // Un renglón que es solo una cita se lee como en el buscador.
             let entero = tramo.trim().trim_start_matches(['-', '*', '–']).trim().trim_end_matches('.');
             let leido = match leer_cita(entero, biblia) {
                 Lectura::Pasaje(p) => vec![Hallazgo::Cita(p)],
+                // «Isaías 53;5»: no se sabe si es un versículo u otro capítulo.
+                _ if libro.is_some()
+                    && entero.split_whitespace().all(|p| {
+                        p == "y" || es_versiculo(&libros::normalizar(sin_punto(p))) || es_rango(sin_punto(p))
+                    })
+                    && !entero.is_empty() =>
+                {
+                    vec![Hallazgo::Duda(format!("{antes}; {entero}"))]
+                }
                 _ => citas_del_tramo(tramo, libro, biblia),
             };
+            antes = entero;
             for x in leido {
                 match x {
                     Hallazgo::Cita(p) => {
@@ -204,6 +231,135 @@ pub fn leer_texto(texto: &str, biblia: &Biblia) -> (Vec<Pasaje>, Vec<String>) {
         }
     }
     (hay, dudas)
+}
+
+/// Saca los números de una lista («1. Juan 3:16», «2) Mateo 5:3»): si quedaran,
+/// serían 1 Juan. Es una lista cuando hay dos o más y van subiendo.
+pub(crate) fn sin_numeracion(texto: &str) -> String {
+    let item = |r: &'_ str| -> Option<(u32, usize)> {
+        let x = r.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '*' | '•' | '–'));
+        let resto = x.trim_start_matches(|c: char| c.is_ascii_digit());
+        let n = x[..x.len() - resto.len()].parse().ok()?;
+        let signo = resto.trim_start_matches(' ');
+        let signo = if signo.starts_with(['-', '–', ')']) { signo } else { resto };
+        let sigue = signo.trim_start_matches(['.', ')', '-', '–', 'º', '°']);
+        // «8.28» y «4555-1234» no numeran nada.
+        let numera = sigue.len() < signo.len() && !sigue.starts_with(|c: char| c.is_ascii_digit());
+        (numera && !sigue.trim().is_empty()).then(|| (n, r.len() - sigue.len()))
+    };
+    let numeros: Vec<u32> = texto.split('\n').filter_map(item).map(|(n, _)| n).collect();
+    // Puede haber una lista por sección.
+    let es_lista = !numeros.is_empty() && numeros.chunk_by(|a, b| a < b).all(|lista| lista.len() > 1);
+    let sin = |r| item(r).filter(|_| es_lista).map_or(r, |(_, desde)| r[desde..].trim_start());
+    texto.split('\n').map(sin).collect::<Vec<_>>().join("\n")
+}
+
+/// «Juan capítulo 3, versículos 16 al 18» y «Juan 3 vv. 16-18» se leen como
+/// «Juan 3:16 al 18» y «Juan 3:16-18».
+fn juntar_versiculo(renglon: &str) -> String {
+    let empieza_con_numero = |p: &str| p.starts_with(|c: char| c.is_ascii_digit());
+    let palabra = |p: &str| libros::normalizar(p.trim_end_matches(['.', ':']));
+    let ps: Vec<&str> = renglon.split_whitespace().collect();
+    let mut hecho: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < ps.len() {
+        let sigue = ps.get(i + 1).filter(|p| empieza_con_numero(p));
+        let este = palabra(ps[i]);
+        // «v.16» y «vv16-18», pegados.
+        let pegado = este.trim_start_matches('v').trim_start_matches('.');
+        let pegado = Some(pegado).filter(|p| este.starts_with('v') && empieza_con_numero(p));
+        let versiculo = match sigue {
+            Some(p) if es_versiculo(&este) => Some((*p, 2)),
+            _ => pegado.map(|p| (p, 1)),
+        };
+        let capitulo = hecho.len() > 1 && hecho.last().is_some_and(|c| es_numero(sin_punto(c)));
+        match versiculo.filter(|_| capitulo) {
+            Some((v, largo)) => {
+                let c = hecho.pop().unwrap_or_default();
+                hecho.push(format!("{}:{v}", sin_punto(&c)));
+                i += largo;
+            }
+            None => {
+                if !(sigue.is_some() && !hecho.is_empty() && es_capitulo(&este)) {
+                    hecho.push(ps[i].to_owned());
+                }
+                i += 1;
+            }
+        }
+    }
+    hecho.join(" ")
+}
+
+fn es_capitulo(p: &str) -> bool {
+    matches!(p, "capitulo" | "cap" | "chapter" | "chapitre")
+}
+
+fn es_versiculo(p: &str) -> bool {
+    const ASI: [&str; 13] = [
+        "v",
+        "vv",
+        "vs",
+        "ver",
+        "vers",
+        "versiculo",
+        "versiculos",
+        "verso",
+        "versos",
+        "verse",
+        "verses",
+        "verset",
+        "versets",
+    ];
+    ASI.contains(&p)
+}
+
+fn sin_punto(p: &str) -> &str {
+    p.trim_end_matches(['.', ',', ':'])
+}
+
+fn es_numero(p: &str) -> bool {
+    !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())
+}
+
+/// «31» o «31-32».
+fn es_rango(p: &str) -> bool {
+    p.split(['-', '–']).all(es_numero)
+}
+
+/// Lo escrito puede ser la abreviatura de un libro: «Filip», «Apcl». Sirve para
+/// distinguir una cita que no se entendió de «Culto 10:30».
+fn puede_abreviar_un_libro(p: &str) -> bool {
+    let p = libros::clave(p);
+    let abrevia = |nombre: &str| nombre.starts_with(&p[..1]) && faltan_letras(&p, nombre);
+    p.is_ascii()
+        && p.len() > 2
+        && !matches!(p.as_str(), "las" | "los")
+        && (0..LIBROS.len()).any(|l| {
+            let nombres = libros::nombres_de_afuera(l).into_iter().chain([libros::clave(LIBROS[l].nombre)]);
+            nombres.into_iter().any(|n| abrevia(n.trim_start_matches(|c: char| c.is_ascii_digit())))
+        })
+}
+
+/// `corto` es `largo` con letras de menos.
+fn faltan_letras(corto: &str, largo: &str) -> bool {
+    let mut letras = largo.chars();
+    corto.chars().all(|c| letras.any(|l| l == c))
+}
+
+/// «10:30» al lado de esa palabra, y antes de `sigue`, es una hora.
+fn es_hora(palabra: &str, numero: &str, sigue: Option<&&str>) -> bool {
+    let solo_letras = |p: &str| p.chars().filter(|c| c.is_alphabetic()).collect::<String>().to_lowercase();
+    let am = |p: &str| matches!(solo_letras(p).as_str(), "am" | "pm" | "h" | "hs" | "hrs" | "hora" | "horas");
+    let (h, resto) = numero.split_once([':', '.']).unwrap_or_default();
+    let m = &resto[..resto.find(|c: char| !c.is_ascii_digit()).unwrap_or(resto.len())];
+    let puede = num(h) < 24 && m.len() == 2 && num(m) < 60;
+    let en_punto =
+        num(m).is_multiple_of(5) && palabra.chars().all(char::is_alphabetic) && !puede_abreviar_un_libro(palabra);
+    puede
+        && (en_punto
+            || matches!(libros::clave(palabra).as_str(), "a" | "la" | "las")
+            || am(resto)
+            || sigue.is_some_and(|p| am(p)))
 }
 
 /// «8:28,31-33», todo junto, son dos citas del mismo capítulo: «8:28 8:31-33».
@@ -234,8 +390,7 @@ const SALMOS: usize = 18;
 
 fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Hallazgo> {
     let ps: Vec<&str> = tramo.split_whitespace().collect();
-    let sin_punto = |p: &'_ str| p.trim_end_matches(['.', ',', ':']).to_owned();
-    let es_numero = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    let nombra_un_libro = |p: &str| nombra_un_libro(p, Idioma::Espanol) || nombra_un_libro(p, Idioma::Ingles);
     // «3:16», «8.28» y «13:4-7».
     let con_versiculo = |n: &str| {
         let (cap, resto) = n.split_once([':', '.']).unwrap_or_default();
@@ -252,11 +407,11 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
     while i < ps.len() {
         let suelta = sin_punto(ps[i]);
         let (n, nombre) = match anterior {
-            Some(_) if ps[i] == "y" && ps.get(i + 1).is_some_and(|p| con_versiculo(&sin_punto(p))) => {
+            Some(_) if ps[i] == "y" && ps.get(i + 1).is_some_and(|p| con_versiculo(sin_punto(p))) => {
                 i += 1;
                 continue;
             }
-            Some(l) if con_versiculo(&suelta) => (0, l.to_owned()),
+            Some(l) if con_versiculo(suelta) => (0, l.to_owned()),
             _ => {
                 anterior = None;
                 // El libro lleva hasta cuatro palabras y la cita, el número que sigue.
@@ -267,19 +422,21 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                     let conocido =
                         exacto.is_some() || ordinal(&libros::normalizar(&libro)).0.is_some() && nombra_un_libro(&libro);
                     // «Salmo 23» es el salmo entero; «Daniel 10 años», no.
-                    let capitulo = es_numero(&numero)
+                    let capitulo = es_numero(numero)
                         && (exacto == Some(SALMOS) || numero.len() < ps[i + n].len() || i + n + 1 == ps.len());
-                    let sirve = if con_versiculo(&numero) {
+                    let sirve = if con_versiculo(numero) {
                         conocido || nombra_un_libro(&libro) && libro.chars().count() > 3
                     } else {
-                        conocido && (capitulo || es_numero(&numero) && exacto.is_some_and(libros::un_capitulo))
+                        conocido && (capitulo || es_numero(numero) && exacto.is_some_and(libros::un_capitulo))
                     };
                     sirve.then_some((n, libro))
                 });
                 match cual {
                     Some(x) => x,
                     None => {
-                        i += 1;
+                        let (n, x) = lo_que_parece_una_cita(&ps[i..], biblia).unwrap_or((1, None));
+                        hay.extend(x);
+                        i += n;
                         continue;
                     }
                 }
@@ -288,44 +445,98 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
         let numero = sin_punto(ps[i + n]);
         let cita = format!("{nombre} {numero}");
         let mut fin = i + n + 1;
-        let solo_capitulo = es_numero(&numero);
+        let solo_capitulo = es_numero(numero);
         let mut leida = leer(&cita)
             .filter(|p| !solo_capitulo || libros::un_capitulo(p.libro) || p.entero && p.capitulo.to_string() == numero);
         // «Juan 3:16 al 18» y «Juan 3:16 y 17».
         let sigue = ps.get(fin).zip(ps.get(fin + 1)).map(|(a, b)| (*a, sin_punto(b)));
-        let mut resto = None;
-        if ps[fin - 1].ends_with(',') {
-            resto = ps.get(fin).map(|p| (format!(", {}", sin_punto(p)), sin_punto(p), 1));
-        } else if let Some((a, b)) = sigue.filter(|(a, _)| matches!(*a, "-" | "–" | "al" | "a" | "hasta" | "y")) {
+        // «Salmo 23, 1 Corintios 13:4»: ese 1 es del libro que sigue.
+        let es_de_otro = |b: &str, i: usize| {
+            matches!(b, "1" | "2" | "3") && ps.get(i + 1).is_some_and(|p| nombra_un_libro(&format!("{b} {p}")))
+        };
+        let une = |a: &str| matches!(a, "-" | "–" | "al" | "a" | "hasta" | "y");
+        let sigue = sigue.filter(|(a, b)| une(a) && es_rango(b) && !es_de_otro(b, fin + 1) && leida.is_some());
+        let mut dicho = cita.clone();
+        let mut sobra = false;
+        if let Some((a, b)) = sigue.filter(|_| !ps[fin - 1].ends_with(',')) {
+            fin += 2;
             // «16 y 17» es seguido.
             let seguido = a == "y" && leida.is_some_and(|p| (u32::from(p.hasta) + 1).to_string() == b);
-            resto = Some((if seguido { format!("-{b}") } else { format!(" {a} {b}") }, b, 2));
-        }
-        // «Salmo 23, 1 Corintios 13:4»: ese 1 es del libro que sigue.
-        let es_de_otro = |b: &str, largo: usize| {
-            matches!(b, "1" | "2" | "3") && ps.get(fin + largo).is_some_and(|p| nombra_un_libro(&format!("{b} {p}")))
-        };
-        let resto = resto.filter(|(_, b, largo)| es_numero(b) && !es_de_otro(b, *largo));
-        if let (Some(_), Some((como, _, largo))) = (leida, resto) {
-            fin += largo;
-            // Con coma, lo que sigue puede ser otra cosa: entra lo seguro.
-            match leer(&format!("{cita}{como}")).filter(|_| largo == 2 && !solo_capitulo) {
+            dicho += &if seguido { format!("-{b}") } else { format!(" {a} {b}") };
+            match leer(&dicho).filter(|_| !solo_capitulo) {
                 Some(p) => leida = Some(p),
-                None => hay.push(Hallazgo::Duda(format!("{cita}{como}"))),
+                None => sobra = true,
             }
+        }
+        // Con coma, lo que sigue puede ser otra cosa: entra lo seguro.
+        while leida.is_some()
+            && ps[fin - 1].ends_with(',')
+            && let Some(b) = ps.get(fin).map(|p| sin_punto(p)).filter(|b| es_rango(b) && !es_de_otro(b, fin))
+        {
+            dicho += &format!(", {b}");
+            fin += 1;
+            sobra = true;
+        }
+        if sobra {
+            while ps.get(fin) == Some(&"y")
+                && let Some(b) =
+                    ps.get(fin + 1).map(|p| sin_punto(p)).filter(|b| es_rango(b) && !es_de_otro(b, fin + 1))
+            {
+                dicho += &format!(" y {b}");
+                fin += 2;
+            }
+            hay.push(Hallazgo::Duda(dicho));
         }
         match leida {
             Some(p) => {
                 anterior = Some(LIBROS[p.libro].nombre);
                 hay.push(Hallazgo::Cita(p));
             }
-            // Un número al lado de «Juan» puede no ser una cita.
-            None if solo_capitulo => {}
+            // Un número al lado de «Juan» puede no ser una cita, si hay más.
+            None if solo_capitulo && (i > 0 || fin < ps.len()) => {}
             None => hay.push(Hallazgo::Duda(cita)),
         }
         i = fin;
     }
     hay
+}
+
+/// Algo con forma de cita que no se lee como las demás, al comienzo de `ps`, y
+/// cuántas palabras ocupa. Lo que no se entiende se nombra: callarlo es perderlo.
+fn lo_que_parece_una_cita(ps: &[&str], biblia: &Biblia) -> Option<(usize, Option<Hallazgo>)> {
+    // «1Cor13» y «Jn3:16»: el libro pegado al número.
+    for n in [2, 1] {
+        let junto = ps.get(..n).map(|x| x.join(" ")).unwrap_or_default();
+        let junto = sin_punto(&junto);
+        let corte = junto.rfind(char::is_alphabetic).map_or(0, |i| i + 1);
+        let (libro, numero) = junto.split_at_checked(corte).unwrap_or_default();
+        let conocido = (n == 1 || es_numero(ps[0])) && libros::exacto_en_espanol(&libros::clave(libro)).is_some();
+        if conocido && numero.starts_with(|c: char| c.is_ascii_digit()) {
+            let x = match leer_cita(junto, biblia) {
+                Lectura::Pasaje(p) => Hallazgo::Cita(p),
+                _ => Hallazgo::Duda(junto.to_owned()),
+            };
+            return Some((n, Some(x)));
+        }
+    }
+    // «Mateo 5-7»: más de un capítulo.
+    for n in (1..=4).rev() {
+        let Some(numero) = ps.get(n).map(|p| sin_punto(p)) else { continue };
+        let libro = ps[..n].join(" ");
+        if !es_numero(numero) && es_rango(numero) && libros::exacto(&libros::clave(&libro)).is_some() {
+            return Some((n + 1, Some(Hallazgo::Duda(format!("{libro} {numero}")))));
+        }
+    }
+    // «Cris. 4:13»: un libro que no existe.
+    let (palabra, numero) = (ps.first()?, sin_punto(ps.get(1)?));
+    let (cap, resto) = numero.split_once([':', '.'])?;
+    // Con punto puede ser la página de un libro: «CC 45.2».
+    let forma = (numero.contains(':') || puede_abreviar_un_libro(palabra))
+        && palabra.contains(char::is_alphabetic)
+        && es_numero(cap)
+        && resto.starts_with(|c: char| c.is_ascii_digit());
+    let duda = || Hallazgo::Duda(format!("{palabra} {numero}"));
+    forma.then(|| (2, (!es_hora(palabra, numero, ps.get(2))).then(duda)))
 }
 
 /// Lee una cita contra la Biblia activa.
@@ -341,7 +552,7 @@ fn leer_cita(consulta: &str, biblia: &Biblia) -> Lectura {
     let pegado = letras.chars().last().is_some_and(char::is_alphabetic);
     let mut palabras: Vec<&str> = letras.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
     // «juan capítulo 3»: la palabra no es parte del nombre del libro.
-    if palabras.len() > 1 && palabras.last().is_some_and(|p| matches!(*p, "capitulo" | "cap")) {
+    if palabras.len() > 1 && palabras.last().is_some_and(|p| es_capitulo(p)) {
         palabras.pop();
     }
     if palabras.is_empty() {
@@ -360,7 +571,7 @@ fn leer_cita(consulta: &str, biblia: &Biblia) -> Lectura {
     }
     let presentes: Vec<usize> = candidatos.iter().copied().filter(|&l| biblia.capitulos(l) > 0).collect();
     if presentes.is_empty() {
-        return Lectura::Problema(tf("cita.libro_falta", &[&LIBROS[candidatos[0]].nombre]));
+        return Lectura::Problema(tf("cita.libro_falta", &[&libros::nombre(candidatos[0], biblia.idioma())]));
     }
     let numeros = match grupos(numeros) {
         Ok(g) => g,
@@ -368,9 +579,9 @@ fn leer_cita(consulta: &str, biblia: &Biblia) -> Lectura {
     };
     if numeros.digitos.is_empty() {
         return if let [l] = presentes[..] {
-            Lectura::Problema(tf("cita.falta_capitulo", &[&LIBROS[l].nombre]))
+            Lectura::Problema(tf("cita.falta_capitulo", &[&libros::nombre(l, biblia.idioma())]))
         } else {
-            Lectura::Problema(tf("cita.cual_libro", &[&nombres(&presentes)]))
+            Lectura::Problema(tf("cita.cual_libro", &[&nombres(&presentes, biblia.idioma())]))
         };
     }
 
@@ -407,17 +618,72 @@ fn leer_cita(consulta: &str, biblia: &Biblia) -> Lectura {
     }
 }
 
-fn nombres(libros: &[usize]) -> String {
-    libros.iter().map(|&l| LIBROS[l].nombre).collect::<Vec<_>>().join(", ")
+fn nombres(libros: &[usize], idioma: Idioma) -> String {
+    libros.iter().map(|&l| libros::nombre(l, idioma)).collect::<Vec<_>>().join(", ")
 }
 
 /// Separa un ordinal inicial («1co», «primera corintios», «II reyes»).
 fn ordinal(s: &str) -> (Option<u8>, &str) {
-    let s = s.strip_prefix("san ").unwrap_or(s).trim_start();
+    let s = ["san ", "saint "].iter().find_map(|x| s.strip_prefix(x)).unwrap_or(s).trim_start();
     for (palabras, n) in [
-        (&["primera ", "primero ", "primer ", "1ra ", "1ro ", "1era ", "1er ", "1a ", "1o ", "1. ", "i "][..], 1),
-        (&["segunda ", "segundo ", "2da ", "2do ", "2a ", "2o ", "2. ", "ii "][..], 2),
-        (&["tercera ", "tercero ", "tercer ", "3ra ", "3ro ", "3era ", "3er ", "3a ", "3o ", "3. ", "iii "][..], 3),
+        (
+            &[
+                "primera ",
+                "primero ",
+                "primer ",
+                "1ra ",
+                "1ro ",
+                "1era ",
+                "1er ",
+                "1a ",
+                "1o ",
+                "1. ",
+                "i ",
+                "first ",
+                "1st ",
+                "premier ",
+                "premiere ",
+                "1ere ",
+            ][..],
+            1,
+        ),
+        (
+            &[
+                "segunda ",
+                "segundo ",
+                "2da ",
+                "2do ",
+                "2a ",
+                "2o ",
+                "2. ",
+                "ii ",
+                "second ",
+                "2nd ",
+                "deuxieme ",
+                "2eme ",
+            ][..],
+            2,
+        ),
+        (
+            &[
+                "tercera ",
+                "tercero ",
+                "tercer ",
+                "3ra ",
+                "3ro ",
+                "3era ",
+                "3er ",
+                "3a ",
+                "3o ",
+                "3. ",
+                "iii ",
+                "third ",
+                "3rd ",
+                "troisieme ",
+                "3eme ",
+            ][..],
+            3,
+        ),
     ] {
         for p in palabras {
             if let Some(resto) = s.strip_prefix(p) {
@@ -442,29 +708,59 @@ fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
     if !seguros.is_empty() {
         return seguros;
     }
+    let afuera = resolver_de_afuera(clave);
+    if !afuera.is_empty() {
+        return afuera;
+    }
     let letras = clave.chars().filter(|c| c.is_alphabetic()).count();
     if letras < 3 {
         return Vec::new();
     }
-    let tope = if clave.chars().count() <= 4 { 1 } else { 2 };
-    // (distancia, 1 si solo se parece sin el ordinal): «jaun» es Juan, no 1 Juan.
-    let distancias: Vec<(usize, (usize, u8))> = (0..LIBROS.len())
-        .filter_map(|l| {
-            let nombre = libros::clave(LIBROS[l].nombre);
-            let mut d = (distancia(clave, &nombre), 0);
-            if !con_ordinal && nombre.starts_with(|c: char| c.is_ascii_digit()) {
-                d = d.min((distancia(clave, &nombre[1..]), 1));
-            }
-            (d.0 <= tope).then_some((l, d))
-        })
-        .collect();
-    let minima = distancias.iter().map(|&(_, d)| d).min();
-    distancias.into_iter().filter(|&(_, d)| Some(d) == minima).map(|(l, _)| l).collect()
+    let parecidos = |nombres: &dyn Fn(usize) -> Vec<String>| -> Vec<usize> {
+        // (distancia, 1 si solo se parece sin el ordinal): «jaun» es Juan, no 1 Juan.
+        let de = |nombre: &String| {
+            let entero = errores(clave, nombre).map(|d| (d, 0));
+            let sin = nombre.strip_prefix(['1', '2', '3']).filter(|_| !con_ordinal);
+            entero.into_iter().chain(sin.and_then(|n| errores(clave, n)).map(|d| (d, 1))).min()
+        };
+        let distancias: Vec<(usize, (usize, u8))> =
+            (0..LIBROS.len()).filter_map(|l| nombres(l).iter().filter_map(de).min().map(|d| (l, d))).collect();
+        let minima = distancias.iter().map(|&(_, d)| d).min();
+        distancias.into_iter().filter(|&(_, d)| Some(d) == minima).map(|(l, _)| l).collect()
+    };
+    let hay = parecidos(&|l| vec![libros::clave(LIBROS[l].nombre)]);
+    // Con menos letras, un nombre de afuera se parece a cualquier cosa.
+    if hay.is_empty() && letras >= 5 { parecidos(&|l| libros::nombres_de_afuera(l).into()) } else { hay }
+}
+
+/// Cuántos errores de dedo hay de lo escrito al nombre, si son pocos. Dos son
+/// muchos en una palabra corta: «james» no es Amós ni «peter» es Ester.
+fn errores(clave: &str, nombre: &str) -> Option<usize> {
+    let n = clave.chars().count();
+    let d = distancia(clave, nombre);
+    let suena = |p: &str| como_suena(p).chars().next();
+    let sirve = match d {
+        0 | 1 => true,
+        2 if n == 5 => faltan_letras(clave, nombre),
+        2 => n > 5 && suena(clave) == suena(nombre),
+        _ => false,
+    };
+    sirve.then_some(d)
+}
+
+/// En inglés o en francés, exacto o por su comienzo.
+fn resolver_de_afuera(clave: &str) -> Vec<usize> {
+    let hay = libros::exactos_de_afuera(clave);
+    if !hay.is_empty() || clave.chars().filter(|c| c.is_alphabetic()).count() < 3 {
+        return hay;
+    }
+    let empieza = |n: &String| n.starts_with(clave) || n[1..].starts_with(clave) && n.starts_with(['1', '2', '3']);
+    (0..LIBROS.len()).filter(|&l| libros::nombres_de_afuera(l).iter().any(empieza)).collect()
 }
 
 /// Exacto o por prefijo, sin adivinar errores de dedo.
 fn resolver_seguro(clave: &str, con_ordinal: bool) -> Vec<usize> {
-    if let Some(l) = libros::exacto(clave) {
+    if let Some(l) = libros::exacto_en_espanol(clave) {
         return vec![l];
     }
     let letras = clave.chars().filter(|c| c.is_alphabetic()).count();
@@ -561,9 +857,9 @@ fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
         } else if c.is_alphabetic() {
             let fin = s[i..].find(|c: char| !c.is_alphabetic()).map_or(s.len(), |f| f + i);
             match &s[i..fin] {
-                "al" | "a" | "hasta" => rango = Some(digitos.len()),
-                "y" => sueltos = !digitos.is_empty(),
-                "v" | "vs" | "ver" | "vers" | "versiculo" | "versiculos" => {}
+                "al" | "a" | "hasta" | "to" | "through" => rango = Some(digitos.len()),
+                "y" | "and" | "et" => sueltos = !digitos.is_empty(),
+                p if es_versiculo(p) => {}
                 _ => return Err(()),
             }
             i = fin;
@@ -632,7 +928,7 @@ fn lecturas(n: &Numeros, pegado: bool, unico: bool, capitulos: u16) -> Result<Ve
 }
 
 fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: bool) -> Result<Pasaje, String> {
-    let nombre = LIBROS[libro].nombre;
+    let nombre = libros::nombre(libro, b.idioma());
     let caps = b.capitulos(libro);
     let unico = crate::libros::un_capitulo(libro);
     if cap == 0 {

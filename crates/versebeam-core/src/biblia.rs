@@ -3,7 +3,7 @@
 //! Texto plano: una línea por versículo, `Juan 3:16<TAB>texto`. Las líneas
 //! vacías y las que empiezan con `#` se ignoran; `#nombre: ...` le da nombre.
 
-use crate::libros::{self, LIBROS};
+use crate::libros::{self, Idioma, LIBROS};
 
 /// Lo que Source Serif 4 y Source Sans 3 dibujan: latín, griego, cirílico y su puntuación.
 /// Otra letra se dibujaría con una fuente del sistema, más ancha que la medida,
@@ -75,6 +75,8 @@ pub struct Biblia {
     /// Los que la iglesia pegó de otra versión, y cómo se nombra cada uno.
     prestados: std::collections::BTreeMap<(usize, u16, u16), Box<str>>,
     indice: crate::buscar::Perezoso,
+    /// El de su texto: en ese se nombran los libros.
+    idioma: Idioma,
 }
 
 /// Una versión completa que viene en el programa, comprimida.
@@ -145,7 +147,12 @@ impl Biblia {
             libros: vec![Vec::new(); LIBROS.len()],
             prestados: Default::default(),
             indice: Default::default(),
+            idioma: Idioma::default(),
         }
+    }
+
+    pub fn idioma(&self) -> Idioma {
+        self.idioma
     }
 
     /// La de siempre. La prueba `biblias_incluidas` comprueba que se lee
@@ -280,7 +287,7 @@ impl Biblia {
         Ok(())
     }
 
-    pub(crate) fn terminar(self) -> Result<Self, String> {
+    pub(crate) fn terminar(mut self) -> Result<Self, String> {
         // Sin ninguna letra que se vea (una tilde suelta, un guion
         // invisible), es como vacío.
         if !self.nombre.chars().any(char::is_alphanumeric) {
@@ -298,6 +305,9 @@ impl Biblia {
         if marcas_apiladas(&self.nombre) {
             return Err("El nombre de la versión tiene más de tres tildes o marcas sobre una misma letra.".into());
         }
+        // Con unos cuantos versículos alcanza.
+        let textos = self.libros.iter().flatten().flatten().map(|t| &**t).filter(|t| !t.is_empty());
+        self.idioma = Idioma::de_textos(textos.take(300));
         match self.total_versiculos() {
             0 => Err("El archivo no tiene versículos.".into()),
             _ => Ok(self),

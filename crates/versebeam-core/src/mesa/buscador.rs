@@ -21,8 +21,16 @@ fn numero_de_himno(consulta: &str) -> Option<(u16, bool)> {
     let q = consulta.trim().to_lowercase();
     let dicho = ["himno", "hymn", "h", "#"].iter().find_map(|p| q.strip_prefix(p));
     let n = dicho.unwrap_or(&q).trim_start_matches(['.', ' ']);
-    let n = n.parse().ok()?;
-    Some((n, dicho.is_some()))
+    if let Ok(n) = n.parse() {
+        return Some((n, dicho.is_some()));
+    }
+    // «himno: 61» y «Himno No. 61», como al pegar.
+    let ps: Vec<&str> = consulta.split_whitespace().collect();
+    ps.first()?;
+    match pegar::himnos_desde(&ps, 0)? {
+        (numeros, fin) if numeros.len() == 1 && fin == ps.len() => Some((numeros[0], true)),
+        _ => None,
+    }
 }
 
 impl Mesa {

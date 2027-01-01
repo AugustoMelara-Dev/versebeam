@@ -1,19 +1,20 @@
 //! El programa que llegó por mensaje: himnos, canciones y citas de un texto.
 
 use super::*;
-use crate::libros::normalizar;
+use crate::libros::{self, normalizar};
 
 /// Cuánto de lo que no se entendió se nombra en el aviso.
 const MAX_DUDAS: usize = 4;
 
 impl Mesa {
     pub(super) fn pegar(&mut self, texto: &str, seccion: Option<usize>) {
-        let (hay, dudas) = self.leer_pegado(texto);
+        let (hay, dudas, notas) = self.leer_pegado(texto);
         let mut nombres = dudas.iter().take(MAX_DUDAS).map(|d| format!("«{d}»")).collect::<Vec<_>>().join(", ");
         if dudas.len() > MAX_DUDAS {
             nombres += &tf("y_mas", &[&(dudas.len() - MAX_DUDAS)]);
         }
         let no_entro = (!dudas.is_empty()).then(|| tf("lista.no_se_entendio", &[&nombres]));
+        let no_entro = no_entro.into_iter().chain(notas.into_iter().take(1)).reduce(|a, b| format!("{a} {b}"));
         if hay.is_empty() {
             return self.avisar_problema(no_entro.unwrap_or_else(|| t("lista.sin_citas").into()));
         }
@@ -25,11 +26,12 @@ impl Mesa {
         }
     }
 
-    fn leer_pegado(&self, texto: &str) -> (Vec<Cosa>, Vec<String>) {
+    /// Lo que entra, lo que no se entendió y lo que conviene mirar.
+    fn leer_pegado(&self, texto: &str) -> (Vec<Cosa>, Vec<String>, Vec<String>) {
         let titulos: HashMap<String, u16> =
             self.himnario.todos().iter().map(|h| (cancion::clave(&h.nombre), h.numero)).collect();
-        let (mut hay, mut dudas) = (Vec::<Cosa>::new(), Vec::new());
-        for r in cancion::limpiar(texto).split(['\n', '\t']) {
+        let (mut hay, mut dudas, mut notas) = (Vec::<Cosa>::new(), Vec::new(), Vec::new());
+        for r in cita::sin_numeracion(&cancion::limpiar(texto)).split(['\n', '\t']) {
             let r = r.trim().trim_start_matches(['-', '*', '•', '–']).trim();
             let leido = match self.por_su_titulo(r, &titulos) {
                 Some(c) => vec![c],
@@ -40,6 +42,7 @@ impl Mesa {
                     if hay.is_empty() && dudas.len() == ya && r.split_whitespace().next().is_some_and(es_himno) {
                         dudas.push(r.chars().take(60).collect());
                     }
+                    notas.extend(self.puede_ser_de_una_lista(r));
                     hay
                 }
             };
@@ -49,7 +52,19 @@ impl Mesa {
                 }
             }
         }
-        (hay, dudas)
+        (hay, dudas, notas)
+    }
+
+    /// «1. Juan 4:8» se lee 1 Juan, pero el 1 puede ser de una lista. Juan es el
+    /// único que está con número y sin número.
+    fn puede_ser_de_una_lista(&self, r: &str) -> Option<String> {
+        let ps: Vec<&str> = r.split_whitespace().collect();
+        let es_juan = |p: &str| libros::exacto(&libros::clave(p)) == Some(crate::estado::JUAN);
+        let x = ps.windows(3).find(|w| matches!(w[0], "1." | "2." | "3.") && es_juan(w[1]))?.join(" ");
+        match cita::leer(&x, &self.e.biblia) {
+            Lectura::Pasaje(p) => Some(tf("lista.se_leyo", &[&x, &p.titulo_en(self.e.biblia.idioma())])),
+            _ => None,
+        }
     }
 
     /// Un renglón que es el título de una canción o de un himno. También
@@ -103,7 +118,7 @@ fn palabra(p: &str) -> String {
 }
 
 fn es_himno(p: &str) -> bool {
-    matches!(palabra(p).as_str(), "himno" | "himnos" | "hymn" | "hymns")
+    matches!(palabra(p).as_str(), "himno" | "himnos" | "him" | "hymn" | "hymns")
 }
 
 /// Lo que se escribe entre «himno» y su número: «inicial», «de apertura», «N°».
@@ -153,7 +168,7 @@ fn une_con_el_numero(p: &str) -> bool {
 
 /// «Himno 331», «himno inicial: N° 5», «himnos 5, 12 y 331», «#331», «h331»,
 /// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan.
-fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
+pub(super) fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
     let numero = |p: &str| {
         let p = p.trim_start_matches('#').trim_end_matches(['.', ',', ':', ';', ')']);
         (!p.starts_with('+')).then(|| p.parse::<u16>().ok()).flatten()

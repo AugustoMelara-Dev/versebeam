@@ -925,3 +925,26 @@ fn por_turnos_la_pagina_recibe_a_quien_le_toca() {
         assert_eq!(p.panel["estado"]["vivo"]["lugar"], "Salmos 23:2 · Todos");
     }
 }
+
+/// Los libros se nombran en el idioma de la Biblia que se lee: en el proyector,
+/// en el programa ya dibujado, en la lista de libros y en el celular.
+#[test]
+fn los_libros_se_nombran_en_el_idioma_de_la_biblia() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"pegarCitas","texto":"Santiago 1:5","seccion":0}"#);
+    assert!(p.panel["programa"].to_string().contains("Santiago 1:5"));
+    let kjv = Arc::new(Biblia::incluida("kjv").unwrap());
+    p.culto.mesa.leer_con(kjv, None, false);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    assert!(p.panel["programa"].to_string().contains("James 1:5"), "{}", p.panel["programa"]);
+    assert!(p.panel["libros"].to_string().contains("Revelation"), "{}", p.panel["libros"]);
+    assert_eq!(p.panel["pagina"]["titulo"], "John 3");
+    assert_eq!(p.panel["estado"]["listo"]["cosa"]["titulo"], "John 3:16");
+    let mandado = p.pedir(r#"{"tipo":"enter"}"#).to_string();
+    assert!(mandado.contains("John 3:16") && !mandado.contains("Juan"), "{mandado}");
+    // Otra Biblia no cambia lo que se ve, ni cómo lo nombra el panel.
+    p.culto.mesa.leer_con(biblia(), None, false);
+    assert!(p.pedir(r#"{"tipo":"escribir","texto":""}"#).to_string().contains("John 3:16"));
+    assert_eq!(p.panel["estado"]["vivo"]["lugar"], "John 3:16");
+    assert!(p.panel["programa"].to_string().contains("Santiago 1:5"), "{}", p.panel["programa"]);
+}

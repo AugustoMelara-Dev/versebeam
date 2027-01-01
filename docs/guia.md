@@ -5,7 +5,7 @@ Imprimila y dejala al lado de la computadora.
 ## Antes de que llegue la gente
 
 1. Conectá el proyector y abrí Versebeam. El proyector espera en negro: está bien.
-2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. Para no empezar de cero, **Empezar con una plantilla** pone las partes del culto en orden; en cada «por elegir», la lupa de la fila busca lo que va ahí. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos, una cuenta regresiva, o un momento que no se proyecta: oración, sermón, ofrenda. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
+2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. Para no empezar de cero, **Empezar con una plantilla** pone las partes del culto en orden; en cada «por elegir», la lupa de la fila busca lo que va ahí. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos, una cuenta regresiva, o un momento que no se proyecta: oración, sermón, ofrenda. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y nombra lo que no entendió: eso se agrega a mano.
 3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**.
 4. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
 5. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
@@ -17,6 +17,7 @@ Imprimila y dejala al lado de la computadora.
 | Quiero | Hago |
 |---|---|
 | Un versículo que pidieron recién | `jn316` y **Enter** |
+| Uno en inglés o en francés | `john 3:16`, `jean 3:16`. El libro se ve en el idioma de la Biblia elegida: «John» con la King James |
 | Uno que no sé dónde está | algunas palabras: `no se turbe`. **Enter** elige, y otro **Enter** manda |
 | Un himno | `h61` y **Enter**, o su nombre: sale con su música. **Solo letra**, arriba de los himnos, para cantarlo sin ella |
 | Buscarlo con el mouse | **Biblia** o **Himnos**, arriba; dos clics lo mandan |

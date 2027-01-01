@@ -4,9 +4,9 @@
 use crate::culto::Culto;
 use serde::Serialize;
 use versebeam_core::cancion::Cancion;
-use versebeam_core::cita::Pasaje;
 use versebeam_core::color::{self, Rgb};
 use versebeam_core::estado::{Cuadro, Fondo, Iglesia, Propio, lamina_de};
+use versebeam_core::libros::{self, Idioma};
 use versebeam_core::maqueta::{BASE_PORTADA, Diapositiva, Estilo, LOGO_PORTADA, Linea, Portada, tam_ciudad};
 use versebeam_core::mesa::{Aviso, Hallado, Mesa, Pagina, Pregunta, Rodando};
 use versebeam_core::programa::{Clase, Cosa, Hasta};
@@ -278,11 +278,16 @@ pub struct CosaVista {
     turnos: Option<bool>,
 }
 
-impl From<&Cosa> for CosaVista {
-    fn from(c: &Cosa) -> Self {
+impl CosaVista {
+    /// Con los libros en el idioma de la Biblia que se lee.
+    pub fn de(m: &Mesa, c: &Cosa) -> Self {
+        Self::en(c, m.estado().biblia.idioma())
+    }
+
+    pub fn en(c: &Cosa, idioma: Idioma) -> Self {
         let mut v = Self {
             clase: "",
-            titulo: c.titulo(),
+            titulo: c.titulo_en(idioma),
             numero: None,
             segundos: None,
             detalle: None,
@@ -350,7 +355,7 @@ pub struct HalladoVista {
 
 impl Busca {
     pub fn de(m: &Mesa) -> Self {
-        let uno = |h: &Hallado| HalladoVista { cosa: (&h.cosa).into(), texto: h.texto.clone() };
+        let uno = |h: &Hallado| HalladoVista { cosa: CosaVista::de(m, &h.cosa), texto: h.texto.clone() };
         Self {
             consulta: m.consulta().to_owned(),
             exacta: m.exacta(),
@@ -413,7 +418,7 @@ impl PaginaVista {
             Pagina::Libros => Self::Libros,
             Pagina::Capitulo(l, c) => {
                 let b = &m.estado().biblia;
-                let nombre = versebeam_core::libros::LIBROS[*l].nombre;
+                let nombre = libros::nombre(*l, b.idioma());
                 let titulo = tf("capitulo.titulo", &[&nombre, c]);
                 let versiculos: Vec<String> =
                     b.capitulo(*l, *c).map(|v| v.iter().map(|x| x.to_string()).collect()).unwrap_or_default();
@@ -427,7 +432,7 @@ impl PaginaVista {
                 Self::Capitulo { titulo, biblia: b.nombre.clone(), libro: *l, capitulo: *c, versiculos, falta }
             }
             Pagina::Cosa(c) => {
-                let cosa: CosaVista = c.into();
+                let cosa = CosaVista::de(m, c);
                 match (m.letra_de(c), c) {
                     (Some(l), _) => {
                         let himno = cosa.numero.and_then(|n| m.himnario.himno(n));
@@ -479,7 +484,13 @@ pub fn programa(m: &Mesa, mut id: impl FnMut(&str) -> String) -> Vec<SeccionVist
             Cosa::Medio(x) if f.cosa.corre() && x.segundos.is_none() => Some(id(&x.ruta)),
             _ => None,
         };
-        FilaVista { id: f.id, cosa: (&f.cosa).into(), medir, no_esta: m.no_esta(&f.cosa), roto: m.esta_roto(&f.cosa) }
+        FilaVista {
+            id: f.id,
+            cosa: CosaVista::de(m, &f.cosa),
+            medir,
+            no_esta: m.no_esta(&f.cosa),
+            roto: m.esta_roto(&f.cosa),
+        }
     };
     let seccion = |s: &versebeam_core::programa::Seccion| SeccionVista {
         nombre: s.nombre.clone(),
@@ -523,7 +534,9 @@ pub fn vivo(m: &Mesa) -> Option<Punto> {
     // El versículo que se ve ahora, no todo el pasaje.
     if let (Cosa::Pasaje(_), Some(v)) = (&l.cosa, m.estado().vivo()) {
         (p.desde, p.hasta) = (v.versiculo, v.versiculo);
-        p.lugar = Pasaje::versiculo(v.pasaje.libro, v.pasaje.capitulo, v.versiculo).titulo();
+        // Como lo ve la iglesia, aunque después se haya elegido otra Biblia.
+        p.cosa = CosaVista::en(&l.cosa, v.idioma);
+        p.lugar = v.pasaje.cita_en(v.versiculo, v.idioma);
         if let Some(x) = v.pasaje.turno(v.versiculo) {
             p.lugar = format!("{} · {}", p.lugar, x.nombre());
         }
@@ -552,7 +565,7 @@ fn punto(m: &Mesa, c: &Cosa, i: usize, fila: Option<u32>) -> Punto {
     // programa no cambia: eso lo sabe la mesa.
     let fila = fila.or_else(|| m.programa.filas().rfind(|f| f.cosa.es_lo_mismo(c)).map(|f| f.id));
     let mut p = Punto {
-        cosa: c.into(),
+        cosa: CosaVista::de(m, c),
         fila,
         i,
         cuantas: 1,
@@ -646,7 +659,7 @@ impl From<&Aviso> for AvisoVista {
 impl EstadoVista {
     pub fn de(m: &Mesa) -> Self {
         let e = m.estado();
-        let sigue = m.programa.sigue(m.ultimo(), 1).map(|f| (&f.cosa).into());
+        let sigue = m.programa.sigue(m.ultimo(), 1).map(|f| CosaVista::de(m, &f.cosa));
         Self {
             presentando: e.presentando(),
             hay_proyector: e.hay_proyector(),
@@ -775,7 +788,7 @@ impl CantosVista {
 }
 
 pub fn mostrados(m: &Mesa) -> Vec<CosaVista> {
-    m.mostrados().iter().map(|l| (&l.cosa).into()).collect()
+    m.mostrados().iter().map(|l| CosaVista::de(m, &l.cosa)).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -828,7 +841,7 @@ struct HimnarioVista {
 /// cero, esa Biblia no lo trae.
 pub fn libros(m: &Mesa) -> Vec<(&'static str, u16)> {
     let b = &m.estado().biblia;
-    versebeam_core::libros::LIBROS.iter().enumerate().map(|(i, l)| (l.nombre, b.capitulos(i))).collect()
+    (0..libros::LIBROS.len()).map(|l| (libros::nombre(l, b.idioma()), b.capitulos(l))).collect()
 }
 
 /// Una Biblia para elegir.
