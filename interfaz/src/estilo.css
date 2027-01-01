@@ -9,6 +9,8 @@
 @font-face { font-family: "Source Serif 4"; font-weight: 600; src: url("./fuentes/SourceSerif4Subhead-Semibold.ttf"); }
 
 @custom-variant dark (&:is(.dark *));
+/* Una notebook con Windows agrandado: lo que está listo cede lugar a lo que ve la iglesia. */
+@custom-variant bajo (@media (max-height: 640px));
 
 /* Los valores de web/index.html. El color dice una sola cosa:
    blanco, la acción; celeste, el foco y lo elegido; verde, listo para mandar;
@@ -107,6 +109,9 @@
     user-select: none;
     cursor: default;
   }
+  /* Detrás va la cámara. Con el esquema oscuro el navegador pinta su fondo. */
+  [data-pagina="transmision"] { color-scheme: light only; }
+  [data-pagina="transmision"] body { background: transparent; }
   /* Sobre una caja más clara, el gris sube para seguir en 7 a 1. */
   [class~="bg-caja2"], [class~="bg-caja3"], [class~="bg-popover"], [class*="hover:bg-caja2"]:hover { --tenue: #b0b0b8; }
   :focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }

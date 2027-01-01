@@ -141,6 +141,20 @@ const { medios } = require('./medios.cjs');
   const tarde = await deAdentro({ cuando: 1, orden: { tipo: 'negro' } });
   ok('una orden vieja no se cumple', tarde[0] === 409 && /tarde/.test(tarde[1]) && /de tal manera/.test(await c.ve()), JSON.stringify(tarde));
 
+  // La orden llega y la respuesta se pierde: no dice que el proyector sigue igual.
+  await t.route('**/orden', async (r) => {
+    const q = r.request();
+    const { 'content-length': _, ...h } = await q.allHeaders();
+    await fetch(q.url(), { method: 'POST', headers: h, body: q.postData() });
+    await r.abort();
+  });
+  await boton('Negro').tap();
+  ok('el negro sale aunque se pierda la respuesta', await c.llega('negro'));
+  await ok('y el celular no dice que nada cambió', async () => await t.getByText('No llegó la respuesta').isVisible() && !(await t.getByText('sigue igual').count()), () => t.locator('body').innerText());
+  await t.unroute('**/orden');
+  await apretar(volver, 800);
+  await c.llega(/de tal manera/);
+
   // Se corta la red: la iglesia ve lo mismo y el celular lo dice.
   aire.cortar();
   await t.getByText('Sin conexión. El proyector sigue igual.').waitFor({ timeout: 9000 });

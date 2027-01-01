@@ -16,6 +16,44 @@ module.exports = async () => {
   await es('Ctrl L suma al programa', /^Juan 3:16\|Salmos? 23:1\|Génesis 1:1$/);
   ok('sumar no manda', (await ve()) === 'negro');
 
+  // Una tecla apretada de más deshace uno solo, y Rehacer lo trae.
+  const mantener = async (...teclas) => {
+    for (const t of teclas.slice(0, -1)) await p.keyboard.down(t);
+    for (let i = 0; i < 20; i++) { await p.keyboard.down(teclas.at(-1)); await espera(30); }
+    for (const t of teclas) await p.keyboard.up(t);
+    await espera(150);
+  };
+  const tres = /^Juan 3:16\|Salmos? 23:1\|Génesis 1:1$/;
+  await mantener('Control', 'z');
+  await es('Ctrl Z apretada deshace un cambio solo', /^Juan 3:16\|Salmos? 23:1$/);
+  await tecla('Control+z');
+  await es('soltarla y apretar otra vez deshace otro', /^Juan 3:16$/);
+  await mantener('Control', 'y');
+  await es('Ctrl Y apretada rehace uno solo', /^Juan 3:16\|Salmos? 23:1$/);
+  await tecla('Control+Shift+Z');
+  await es('Ctrl Shift Z también rehace', tres);
+  // Lo escrito lo corrige el navegador, con las teclas del sistema donde corre.
+  const mac = process.platform === 'darwin';
+  const [des, re] = mac ? [['Meta', 'z'], ['Meta', 'Shift', 'z']] : [['Control', 'z'], ['Control', 'y']];
+  const vacio = () => p.locator('[data-buscador]').inputValue().then((v) => v === '');
+  await escribir('jn15'); await espera(80);
+  await mantener(...des);
+  await es('sobre lo escrito no toca el programa', tres);
+  await ok('y borra lo escrito', vacio);
+  // El navegador junta las letras según lo rápido que se escribió: puede traerlas de a partes.
+  await mantener(...re);
+  await ok('Ctrl Y trae lo escrito', async () => (await p.locator('[data-buscador]').inputValue()) === 'jn15', () => p.locator('[data-buscador]').inputValue());
+  // Sin nada más que rehacer en lo escrito, vuelve a ser del programa.
+  await mantener(...des); await ok('y Ctrl Z lo borra otra vez', vacio); await tecla('Control+z');
+  await es('vacío, Ctrl Z sigue con el programa', /^Juan 3:16\|Salmos? 23:1$/);
+  await tecla('Control+y');
+  await es('y Ctrl Y lo rehace', tres);
+  ok('sin traer lo escrito', await vacio());
+  await tecla('Control+z');
+  await escribir('jn15'); await espera(80); await tecla(des.join('+'), 'Escape');
+  await ok('Esc borra lo que quedaba', vacio); await tecla('Control+y');
+  await es('después de otra tecla, Ctrl Y es del programa', tres);
+
   // Arrastrar con el mouse.
   const arrastrar = async (de, a, abajo = false) => {
     const [x, y] = [await de.boundingBox(), await a.boundingBox()];
@@ -73,9 +111,36 @@ module.exports = async () => {
   await fila('Bienvenida').hover();
   await fila('Bienvenida').getByRole('button', { name: 'Corregir' }).click();
   await ok('se puede corregir', async () => /Bienvenidos a la casa/.test(await p.getByLabel('Lo que lee la iglesia').inputValue()));
-  await p.getByLabel('Lo que lee la iglesia').fill('Bienvenidos otra vez');
+  await p.getByLabel('Lo que lee la iglesia').fill('Bienvenidos otra vez\n\nOtra pantalla');
   await p.getByRole('button', { name: 'Guardar' }).click(); await espera(200);
   ok('corregir no cambia el proyector', /Segunda pantalla/.test(await ve()));
+  await ok('y lo dice', async () => (await p.getByText('En el proyector sigue el de antes').count()) > 0);
+  const pagina = p.locator('[data-i]');
+  await ok('la página muestra el corregido, y no dice que está en vivo', async () => {
+    const t = await pagina.allInnerTexts();
+    return t.some((x) => /Bienvenidos otra vez/.test(x)) && !t.some((x) => /En vivo|En negro/.test(x));
+  }, async () => (await pagina.allInnerTexts()).join('|'));
+
+  // Dos Enter al guardar un cuadro: el segundo no manda lo que había quedado listo.
+  await fila('Salmo').click(); await espera(600);
+  await sumar(1, 'Momento: oración, sermón, ofrenda');
+  await p.getByLabel('Qué es').fill('Oración');
+  await tecla('Enter', 'Enter'); await c.atendido(); await espera(150);
+  await es('el momento entra una vez', /^(?!.*Oración.*Oración).*Oración/);
+  ok('un Enter de más al cerrar el cuadro no manda', /Segunda pantalla/.test(await ve()), await ve());
+  await espera(600); await tecla('Enter');
+  ok('el que sigue, sí', await llega(/Salmos? 23:1/), await ve());
+
+  // Ni al cerrar uno con Enter sobre su botón. Con Esc, el Enter que sigue sí manda.
+  await fila('Bienvenida').click(); await espera(600);
+  await tecla('F1'); await espera(200);
+  await p.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).focus();
+  await tecla('Enter'); await espera(100); await tecla('Enter'); await espera(300);
+  await ok('Enter en «Cerrar» cierra', async () => (await p.getByRole('dialog').count()) === 0);
+  ok('y el de más no manda', /Salmos? 23:1/.test(await ve()), await ve());
+  await tecla('F1'); await espera(200);
+  await tecla('Escape', 'Enter');
+  ok('después de Esc, Enter manda', await llega(/Bienvenidos otra vez/), await ve());
 
   // Un error no cierra el cuadro ni pierde lo escrito.
   await sumar(1, 'Bienvenida o anuncio');
@@ -128,6 +193,17 @@ module.exports = async () => {
   await p.getByRole('dialog').getByText('Sábado de prueba').click();
   await espera(300);
   await ok('abrir lo trae igual', async () => (await filas()) === todo, async () => `${todo}\n${await filas()}`);
+
+  // El archivo no puede llamarse «9/1»: igual pregunta antes de reemplazarlo.
+  await opciones('Guardar con un nombre');
+  await p.getByLabel('Nombre', { exact: true }).fill('Jóvenes 9/1'); await tecla('Enter'); await espera(300);
+  await ok('guardado', async () => (await p.getByRole('dialog').count()) === 0);
+  await opciones('Guardar con un nombre');
+  await p.getByLabel('Nombre', { exact: true }).fill('Jóvenes 9/1'); await tecla('Enter', 'Enter'); await espera(300);
+  await ok('con el mismo nombre avisa cuál es', async () => /Ya hay un programa «Jóvenes 9 1»/.test(await p.getByRole('dialog').innerText()));
+  await espera(300);
+  await p.getByRole('dialog').getByRole('button', { name: 'Reemplazar' }).click(); await espera(300);
+  await ok('y con «Reemplazar» lo guarda', async () => (await p.getByRole('dialog').count()) === 0);
 
   // Archivos.
   await c.elegira(m.video, m.imagen, m.programa);

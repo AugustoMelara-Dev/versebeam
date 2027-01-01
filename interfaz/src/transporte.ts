@@ -6,7 +6,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Medida, Orden } from "./nucleo";
 import { escuchar } from "./red";
 
-export type Para = "panel" | "proyeccion" | "plataforma" | "celular";
+export type Para = "panel" | "proyeccion" | "plataforma" | "celular" | "transmision";
 
 interface Transporte {
   ordenar(orden: Orden, escritura: [number, number]): void;
@@ -61,6 +61,6 @@ const porRed = (para: Para): Transporte => ({
 const para = (document.documentElement.dataset.pagina ?? "panel") as Para;
 /** Es una ventana de la app, no un aparato de afuera. */
 export const enVentana = "__TAURI_INTERNALS__" in window;
-/** Llega por el wifi: hasta acá no viajan los videos. */
-export const deAfuera = para === "celular" || (para === "plataforma" && !enVentana);
+/** Llega por `red.rs`: hasta acá no viajan los videos. */
+export const deAfuera = para === "celular" || para === "transmision" || (para === "plataforma" && !enVentana);
 export const transporte = deAfuera ? porRed(para) : NAVEGADOR ? porHttp(para) : porTauri();

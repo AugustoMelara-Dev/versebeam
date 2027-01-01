@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use versebeam_core::Biblia;
 use versebeam_core::color;
 use versebeam_core::estado::{Cuadro, Estado, Fondo, Pantalla, Pantallas, Propio};
@@ -51,6 +51,10 @@ pub enum Tarea {
     BajarVoz(Turno),
     Escuchar(Turno),
     Instalar(versiones::Bajada),
+    /// Carga otra vez la página que se cayó, después de esa espera.
+    Recargar(Para, Duration),
+    /// Cierra y se abre de nuevo.
+    Reabrir,
     Salir,
 }
 
@@ -73,6 +77,9 @@ pub enum Que {
     Semana,
 }
 
+/// Dos caídas de una página dentro de este tiempo son seguidas.
+const MS_CAIDAS: u64 = 60_000;
+
 /// Lo que se le manda a una página.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Salida {
@@ -89,6 +96,8 @@ pub enum Para {
     /// La que mira quien habla: en una ventana o en una tablet.
     Plataforma,
     Celular,
+    /// El texto en vivo para OBS, en esta misma computadora.
+    Transmision,
 }
 
 /// Apagar la voz corta el hilo que estaba escuchando.
@@ -99,6 +108,29 @@ impl Turno {
     pub fn sigue(&self) -> bool {
         self.1.load(Ordering::Relaxed) == self.0
     }
+}
+
+/// Lo que se elige y tarda en leerse. Cada elección sube el número de lo suyo,
+/// también la que no lee nada: una lectura con un número viejo no se aplica, y
+/// gana lo último que se eligió, no lo que terminó más tarde.
+#[derive(Default)]
+struct Elecciones {
+    biblia: Arc<AtomicU64>,
+    /// La que va al lado: elegirla no anula la primera que se está leyendo.
+    segunda: Arc<AtomicU64>,
+    himnario: Arc<AtomicU64>,
+    fondo: Arc<AtomicU64>,
+    logo: Arc<AtomicU64>,
+}
+
+/// El operador eligió: lo que se estaba leyendo de antes ya no vale.
+fn elegir(de: &Arc<AtomicU64>) -> Turno {
+    Turno(de.fetch_add(1, Ordering::Relaxed) + 1, de.clone())
+}
+
+/// Lo de la última vez: vale si el operador todavía no eligió nada.
+fn de_antes(de: &Arc<AtomicU64>) -> Turno {
+    Turno(0, de.clone())
 }
 
 /// El nombre medido depende de la pantalla y de si hay grabado y logo.
@@ -121,7 +153,7 @@ pub struct Midiendo {
 #[derive(Default)]
 struct Enviado {
     partes: HashMap<(Para, &'static str), String>,
-    programa: Option<u64>,
+    programa: Option<(u64, versebeam_core::libros::Idioma)>,
     cantos: Option<(u64, u64)>,
 }
 
@@ -186,6 +218,9 @@ impl Escrito {
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
 pub struct Escritura(pub u64, pub u64);
 
+/// Menos que esto no se nota en ningún reloj de los que se muestran.
+const MS_DEL_RELOJ: i64 = 250;
+
 pub struct Culto {
     pub mesa: Mesa,
     medios: Tabla,
@@ -224,8 +259,12 @@ pub struct Culto {
     /// Cuándo puso el negro el control remoto.
     negro_del_control: Option<u64>,
     guardado: guardar::Guardado,
+    elecciones: Elecciones,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
+    /// Se quiso guardar con un nombre que ya está: cómo se escribió, cuál es y
+    /// cuándo se dijo.
+    ya_hay: Option<(String, String, u64)>,
     /// La Biblia que trae el programa, sin nada pegado encima.
     base: Arc<Biblia>,
     pegados: Pegados,
@@ -240,6 +279,8 @@ pub struct Culto {
     turno: Arc<AtomicU64>,
     bajando_version: bool,
     destino: Option<Pantalla>,
+    /// Qué páginas se cayeron hace poco, y cuándo.
+    caidas: Vec<(Para, u64)>,
     /// Lo que se ve del video, achicado, para el monitor del panel.
     fotograma: Option<(u64, String)>,
     /// La Biblia todavía se está leyendo.
@@ -279,23 +320,35 @@ impl Culto {
             faltan: faltan::Faltan::default(),
             negro_del_control: None,
             guardado: guardar::Guardado::default(),
+            elecciones: Elecciones::default(),
             guardados: None,
+            ya_hay: None,
             himnarios: 0,
             voz: Voz::Apagada,
             turno: Arc::default(),
             bajando_version: false,
             destino: None,
+            caidas: Vec::new(),
             fotograma: None,
             leyendo: false,
         }
     }
 
     pub fn tic(&mut self) {
-        let ms = self.inicio.elapsed().as_millis() as u64;
+        self.poner_en_hora(self.inicio.elapsed().as_millis() as u64, reloj::ahora(), reloj::desde_medianoche());
+    }
+
+    /// `ms`: desde que se abrió. La hora de Windows, que es lo otro, se puede
+    /// corregir a mitad del culto.
+    pub fn poner_en_hora(&mut self, ms: u64, ahora: i64, desde_medianoche: i64) {
         self.mesa.tic(ms);
-        // La hora de Windows se puede corregir a mitad del culto.
-        self.nacimiento = reloj::ahora() - ms as i64;
-        self.mesa.poner_medianoche(ms as i64 - reloj::desde_medianoche());
+        // Los dos relojes se leen con un milisegundo de más o de menos: eso no
+        // es un cambio, y mandaría los tiempos de nuevo a cada rato.
+        let nacimiento = ahora - ms as i64;
+        if (nacimiento - self.nacimiento).abs() > MS_DEL_RELOJ {
+            self.nacimiento = nacimiento;
+        }
+        self.mesa.poner_medianoche(ms as i64 - desde_medianoche);
     }
 
     pub fn pantallas(&mut self, p: Pantallas) -> Vec<Tarea> {
@@ -312,8 +365,31 @@ impl Culto {
             // La página cuenta de nuevo desde cero, con el campo vacío.
             self.escrito.ultima = 0;
             self.escrito.tramos.clear();
+            self.mesa.se_abrio_el_panel();
         }
         Vec::new()
+    }
+
+    /// Se cayó lo que dibuja esa página: se carga otra vez. Al volver muestra lo
+    /// que el operador tiene en vivo, nunca otra cosa (docs/adr/0002).
+    pub fn se_cayo(&mut self, para: Para) -> Vec<Tarea> {
+        let ahora = self.mesa.ahora();
+        self.caidas.retain(|(_, t)| ahora < t + MS_CAIDAS);
+        let antes = self.caidas.iter().filter(|(p, _)| *p == para).count();
+        self.caidas.push((para, ahora));
+        match para {
+            Para::Proyeccion => self.mesa.se_cayo_la_proyeccion(antes > 0),
+            Para::Panel => self.mesa.avisar_problema(t("caida.panel")),
+            Para::Plataforma | Para::Celular | Para::Transmision => {}
+        }
+        // Si se cae apenas abre, cada vez se espera más.
+        vec![Tarea::Recargar(para, Duration::from_millis(500 * antes.min(20) as u64))]
+    }
+
+    /// Se cayó todo lo que dibuja: queda guardado lo último y se abre de nuevo.
+    pub fn reabrir(&mut self) -> Vec<Tarea> {
+        let _ = self.guardar_ya();
+        vec![Tarea::Reabrir]
     }
 
     /// Un archivo o una imagen que pide una página, por su número. El trabajo
@@ -373,7 +449,7 @@ impl Culto {
                 corre: r.corre,
                 saltos: r.saltos,
                 desde: r.salto_a,
-                volumen: self.mesa.volumen,
+                volumen: self.mesa.volumen_del_video(),
                 pagina: r.pagina,
             }),
             Cosa::Cuenta { titulo, .. } => {
@@ -512,8 +588,10 @@ impl Culto {
         let tiempos = vista::Tiempos::de(&self.mesa, self.nacimiento, |r| Self::id_de(medios, r));
         self.anotar(&mut s, Para::Panel, "tiempos", &tiempos);
         let cambios = self.mesa.cambios();
-        if self.enviado.programa != Some(cambios.programa) {
-            self.enviado.programa = Some(cambios.programa);
+        // Con una Biblia en otro idioma cambian los nombres de los libros.
+        let programa = (cambios.programa, self.mesa.estado().biblia.idioma());
+        if self.enviado.programa != Some(programa) {
+            self.enviado.programa = Some(programa);
             let medios = &mut self.medios;
             let programa = vista::programa(&self.mesa, |r| Self::id_de(medios, r));
             self.anotar(&mut s, Para::Panel, "programa", &programa);
@@ -527,8 +605,12 @@ impl Culto {
         self.anotar(&mut s, Para::Panel, "voz", &vista::VozVista::from(&self.voz));
         let guardados = self.guardados.clone();
         self.anotar(&mut s, Para::Panel, "guardados", &guardados);
+        let ya_hay = self.ya_hay.as_ref().map(|(n, es, _)| (n.clone(), es.clone()));
+        self.anotar(&mut s, Para::Panel, "yaHay", &ya_hay);
         let pegados = self.pegados_vistos.clone();
         self.anotar(&mut s, Para::Panel, "pegados", &pegados);
+        let sin_guardar = self.sin_guardar();
+        self.anotar(&mut s, Para::Panel, "sinGuardar", &sin_guardar);
         let guia = self.vista_de_la_guia();
         self.anotar(&mut s, Para::Panel, "guia", &guia);
         if let Some(a) = self.vista_de_ajustes() {
@@ -577,7 +659,7 @@ impl Culto {
     }
 
     fn turno(&mut self) -> Turno {
-        Turno(self.turno.fetch_add(1, Ordering::Relaxed) + 1, self.turno.clone())
+        elegir(&self.turno)
     }
 
     /// Lo que se ve del culto, para las pruebas.

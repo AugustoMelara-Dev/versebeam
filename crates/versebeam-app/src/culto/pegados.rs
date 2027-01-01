@@ -19,7 +19,7 @@ impl Culto {
     pub(super) fn ver_pegados(&mut self) {
         let uno = |((l, c, v), version, texto): (Lugar, _, &str)| PegadoVista {
             lugar: (l, c, v),
-            cita: Pasaje::versiculo(l, c, v).titulo(),
+            cita: Pasaje::versiculo(l, c, v).titulo_en(self.base.idioma()),
             version,
             texto: texto.to_owned(),
         };

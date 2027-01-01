@@ -59,7 +59,7 @@ module.exports = async () => {
   await escribir('ap 14:12'); await espera(80); await tecla('Enter');
   ok('con la de siempre', await llega(/Aquí está la paciencia.*1909/), await ve());
   const conLaDeSiempre = await ve();
-  const version = async (cual) => { await p.getByRole('button', { name: /^Versión: / }).click(); await p.getByRole('menuitemcheckbox', { name: cual, exact: true }).click(); };
+  const version = async (cual) => { await p.getByRole('button', { name: /Versión: / }).click(); await p.getByRole('menuitemcheckbox', { name: cual, exact: true }).click(); };
   await version('Biblia en Español Sencillo');
   await ok('avisa cuál quedó', async () => /Ahora se lee con la Biblia en Español Sencillo/.test(await p.locator('body').innerText()));
   ok('elegirla no cambia lo que se ve', (await ve()) === conLaDeSiempre, await ve());

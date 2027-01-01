@@ -40,6 +40,7 @@ static MUSICA: &[Musica] = &[
     uno!(114),
     uno!(119),
     uno!(139),
+    uno!(159),
     uno!(198),
     uno!(204),
     uno!(215),
@@ -50,6 +51,8 @@ static MUSICA: &[Musica] = &[
     uno!(302),
     uno!(304),
     uno!(307),
+    uno!(316),
+    uno!(374),
     uno!(378),
     uno!(394),
     uno!(400),
@@ -144,5 +147,31 @@ mod pruebas {
         let rotulos: Vec<_> = h.letra.as_ref().unwrap().estrofas().iter().map(|e| e.rotulo.as_str()).collect();
         assert_eq!(rotulos, ["", "Coro", "", "Coro", "", "Coro", "", "Coro"]);
         assert_eq!(h.tiempos[..3], [9.9, 48.3, 68.1]);
+    }
+
+    /// El índice del Himnario Adventista de 2009 dice qué tonada lleva cada número.
+    #[test]
+    fn el_16_el_96_y_el_394_suenan_con_la_tonada_del_himnario() {
+        let himno = |n: u16| LETRAS.split("\n= ").find(|b| b.starts_with(&format!("{n} |"))).unwrap();
+        for (n, tonada) in [(16, "Olivet"), (87, "Adeste Fideles"), (96, "McCabe"), (394, "Adeste Fideles")] {
+            let cabeza = himno(n).lines().next().unwrap();
+            assert!(cabeza.contains(&format!("Música: {tonada}")), "{cabeza}");
+        }
+        // El 394 usa la del 87: dura lo mismo y repite el último verso.
+        let estrofa = |n| MUSICA.iter().find(|m| m.0 == n).unwrap().2;
+        assert!((dura(estrofa(394).len()) - dura(estrofa(87).len())).abs() < 0.1);
+        let (_, letra) = himno(394).split_once('\n').unwrap();
+        for e in letra.trim().split("\n\n") {
+            let v: Vec<_> = e.lines().map(|v| v.trim_end_matches([',', '?', '.', '»', ';'])).collect();
+            assert_eq!((v.len(), v[3]), (5, v[4]));
+        }
+    }
+
+    #[test]
+    fn cada_traductor_conocido_tiene_su_credito() {
+        for (n, tr) in [(249, "Westrup"), (302, "Cabrera"), (492, "Westrup")] {
+            let cabeza = LETRAS.lines().find(|l| l.starts_with(&format!("= {n} |"))).unwrap();
+            assert!(cabeza.contains(tr), "{cabeza}");
+        }
     }
 }

@@ -22,6 +22,8 @@ pub struct Bajado {
 pub enum Que {
     Informativo,
     Repaso,
+    /// Nuevo Horizonte, el minuto de salud: no siempre se pasan.
+    Promocion,
     Probad,
     Otro,
 }
@@ -71,6 +73,11 @@ fn mes(p: &str) -> Option<u32> {
             || p == "setiembre" && nombres[0] == "septiembre"
     };
     MESES.iter().position(es).map(|i| i as u32 + 1)
+}
+
+/// El nombre entero de un mes: «mar» también es Marcos.
+pub(crate) fn es_mes(p: &str) -> bool {
+    p.len() > 3 && mes(p).is_some()
 }
 
 /// Las fechas que dice un nombre. Las que no traen año son las más cercanas a
@@ -145,7 +152,8 @@ fn fechas(nombre: &str, cerca: i64) -> Vec<i64> {
 fn leccion(nombre: &str) -> Option<u32> {
     let ps = palabras(nombre);
     let junto = ps.iter().find_map(|p| p.strip_prefix('l')?.parse().ok());
-    let dicho = ps.windows(2).find_map(|w| ["leccion", "lesson"].contains(&&*w[0]).then(|| w[1].parse().ok())?);
+    let dicho =
+        ps.windows(2).find_map(|w| ["leccion", "lesson", "lecon"].contains(&&*w[0]).then(|| w[1].parse().ok())?);
     dicho.or(junto).filter(|n| (1..=14).contains(n))
 }
 
@@ -153,11 +161,26 @@ fn que_es(nombre: &str) -> Que {
     let ps = palabras(nombre);
     let dice = |x: &str| ps.iter().any(|p| p == x);
     let empieza = |x: &str| ps.iter().any(|p| p.starts_with(x));
-    if empieza("probad") || empieza("provai") || (dice("prove") && dice("ved")) {
+    // «Mundial de fútbol» no es el misionero mundial.
+    let mundial = dice("mundial") && !dice("futbol") && !dice("copa");
+    if empieza("probad")
+        || empieza("provai")
+        || (dice("prove") && dice("ved"))
+        || dice("mayordomia")
+        || (dice("siendo") && dice("fiel"))
+    {
         Que::Probad
-    } else if dice("informativo") || empieza("misioner") || dice("mision") || dice("misiones") || dice("mission") {
+    } else if dice("nuevo") && dice("horizonte") || dice("salud") {
+        Que::Promocion
+    } else if dice("informativo")
+        || empieza("misioner")
+        || dice("mision")
+        || dice("misiones")
+        || dice("mission")
+        || mundial
+    {
         Que::Informativo
-    } else if dice("repaso") || dice("leccion") || dice("lesson") || dice("sabatica") {
+    } else if ["repaso", "leccion", "lesson", "lecon", "sabatica", "sabbat"].into_iter().any(dice) {
         Que::Repaso
     } else {
         Que::Otro
@@ -171,10 +194,10 @@ fn seccion(que: Que, p: &Programa) -> usize {
         p.secciones.iter().position(|s| palabras(&s.nombre).iter().any(|x| nombres.contains(&x.as_str())))
     };
     match que {
-        Que::Informativo | Que::Repaso => con(&["sabatica", "sabbath"]).unwrap_or(0),
-        Que::Probad | Que::Otro => {
-            con(&["culto", "adoracion", "divino", "worship"]).unwrap_or(1).min(p.secciones.len().saturating_sub(1))
-        }
+        Que::Informativo | Que::Repaso | Que::Promocion => con(&["sabatica", "sabbath", "sabbat"]).unwrap_or(0),
+        Que::Probad | Que::Otro => con(&["culto", "adoracion", "divino", "worship", "culte"])
+            .unwrap_or(1)
+            .min(p.secciones.len().saturating_sub(1)),
     }
 }
 
@@ -316,6 +339,34 @@ mod pruebas {
                 (Que::Otro, "anuncio ", 1, false),
             ]
         );
+    }
+
+    /// Lo que también se baja cada semana, con los nombres que trae.
+    #[test]
+    fn se_reconocen_los_otros_nombres_de_la_semana() {
+        let p = Programa::con_secciones(&[
+            ("École du sabbat".to_owned(), String::new()),
+            ("Culte d'adoration".to_owned(), String::new()),
+        ]);
+        for (archivo, que, seccion) in [
+            ("Nuevo Horizonte - enero.mp4", Que::Promocion, 0),
+            ("Minuto de salud.mp4", Que::Promocion, 0),
+            ("Informe mundial.mp4", Que::Informativo, 0),
+            ("Mayordomía cristiana.mp4", Que::Probad, 1),
+            ("Siendo fiel 02-01-2027.mp4", Que::Probad, 1),
+            ("École du sabbat.mp4", Que::Repaso, 0),
+            ("Leçon 1.mp4", Que::Repaso, 0),
+            // Palabras sueltas que no dicen nada de eso.
+            ("Mundial de fútbol.mp4", Que::Otro, 1),
+            ("Un nuevo canto.mp4", Que::Otro, 1),
+            ("Dios es fiel.mp4", Que::Otro, 1),
+        ] {
+            let hay = propone(&[(archivo, 0)], &p);
+            assert_eq!((hay[0].0, hay[0].2), (que, seccion), "{archivo}");
+        }
+        // «Salud» es una palabra de todos los días: se ofrece, sin marcar.
+        assert!(!propone(&[("Minuto de salud.mp4", 0)], &p)[0].3);
+        assert_eq!(propone(&[("Leçon 5.mp4", 0)], &p), [], "es la de otra semana");
     }
 
     #[test]

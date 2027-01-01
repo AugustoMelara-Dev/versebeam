@@ -84,6 +84,17 @@ fn corregir(b: &mut Biblia) {
     partir(b, "2CO", 13, 12, "Todos los santos os saludan");
 }
 
+/// Dos erratas de la fuente, solo de puntuación; otra copia pública de la 1909 las trae bien.
+fn erratas(b: &mut Biblia) {
+    for (codigo, cap, vers, mal, bien) in
+        [("JOB", 32, 2, "Bucita,,", "Bucita,"), ("JOB", 16, 11, "me hizo estremecer", "me hizo estremecer.")]
+    {
+        let v = &mut libro(b, codigo)[cap - 1][vers - 1];
+        assert!(v.contains(mal), "{codigo} {cap}:{vers} no contiene «{mal}»");
+        *v = v.replace(mal, bien).into();
+    }
+}
+
 /// La edición impresa abre cada capítulo con versalitas («EN el principio»).
 /// En pantalla eso parece un error, así que el primer grupo de palabras en
 /// mayúsculas del versículo que abre el capítulo pasa a caja normal: conserva
@@ -181,6 +192,7 @@ fn main() {
     let mut b = Biblia::leer_usfx(&xml).expect("USFX válido");
     eprintln!("fuente: {} versículos", b.total_versiculos());
     corregir(&mut b);
+    erratas(&mut b);
     versalitas(&mut b);
     b.nombre = "Reina-Valera 1909".into();
     eprintln!("corregida: {} versículos", b.total_versiculos());

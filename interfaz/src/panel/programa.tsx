@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import {
-  AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, ClipboardPaste, EllipsisVertical, FolderOpen, ListPlus, Megaphone, Paperclip,
-  PanelLeftClose, Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, X,
+  AlarmClock, ArrowDown, ArrowUp, ArrowUpCircle, CalendarCheck, Church, CircleDashed, ClipboardPaste, EllipsisVertical, FolderOpen, LayoutList, ListPlus,
+  Megaphone, Paperclip, PanelLeftClose, Pencil, Plus, RotateCcw, Save, Search, Trash2, TriangleAlert, UsersRound, X,
 } from "lucide-react";
 import { MAC } from "@/teclas";
 import { type KeyboardEvent, memo, useDeferredValue, useEffect, useRef } from "react";
@@ -10,24 +10,27 @@ import { Menu, Opcion, Raya } from "@/components/ui/menu";
 import { type Estado, type Fila as LaFila, haz, medir, type Seccion as LaSeccion, urlDe, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { type Arrastre, usarArrastre } from "./arrastre";
+import { ELIGE } from "./clics";
 import { abrir } from "./dialogos";
 import { AvisoSemana } from "./semana";
 import { alBuscador, BotonDibujo, duracion, fecha, hoy, Icono, nombre, Titulo } from "./piezas";
 
 /** Qué dice una fila de sí misma. */
 const comoEsta = (e: Estado, id: number) =>
-  e.vivo?.fila === id ? (e.negro ? "negro" : "vivo") : e.listo?.fila === id ? "listo" : "";
+  e.vivo?.fila === id ? (e.negro ? "negro" : "vivo") : e.listo?.fila === id ? "listo" : e.momento && e.ultimo === id ? "momento" : "";
 
 /** Una fila movida con el teclado sigue con el foco, aunque cambie de sección. */
 let conFoco: number | null = null;
 
 const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: number; marca: boolean }) {
   const como = usarDe("estado", (e) => comoEsta(e, f.id));
-  const resalta = como === "vivo" || como === "listo";
+  const resalta = como === "vivo" || como === "listo" || como === "momento";
   // Lo que ya está en vivo se sigue viendo aunque el archivo se borre.
   const falta = (f.noEsta || f.roto) && como !== "vivo";
-  const corregible = f.clase === "aviso" || f.clase === "cuenta";
-  const corregir = () => abrir({ que: f.clase as "aviso" | "cuenta", seccion, fila: f });
+  const corregible = f.clase === "aviso" || f.clase === "cuenta" || f.clase === "momento";
+  const corregir = () => abrir({ que: f.clase as "aviso" | "cuenta" | "momento", seccion, fila: f });
+  const llenar = () => { haz({ tipo: "llenarMomento", id: f.id }); alBuscador(); };
+  const estado = falta ? t(f.noEsta ? "programa.no_esta" : "programa.no_abre_fila") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro", momento: "momento.ahora" }[como]) : duracion(f);
   const tecla = (ev: KeyboardEvent) => {
     const paso = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
     if (ev.target !== ev.currentTarget) return;
@@ -40,6 +43,8 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
       else alBuscador();
       haz({ tipo: "quitar", id: f.id });
     } else if (ev.key === "F2" && corregible) corregir();
+    // Con algo escrito, Ctrl L agrega eso, como en todos lados.
+    else if (f.clase === "momento" && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "l" && !document.querySelector<HTMLInputElement>("[data-buscador]")?.value) llenar();
     else if (ev.altKey && paso) {
       conFoco = f.id;
       haz({ tipo: "correr", id: f.id, paso });
@@ -49,7 +54,9 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
   };
   return (
     <div
-      data-fila={f.id} data-titulo={nombre(f)} tabIndex={0} role="button" aria-label={nombre(f)}
+      {...ELIGE} data-fila={f.id} data-titulo={nombre(f)} tabIndex={0} role="button"
+      aria-label={[nombre(f), f.clase === "momento" && f.detalle, f.turnos && t("turnos.corto"), estado].filter(Boolean).join(", ")}
+      aria-current={como === "vivo" || como === "momento" || undefined}
       onClick={() => { haz({ tipo: "tocarFila", id: f.id }); alBuscador(); }} onKeyDown={tecla}
       className={cn(
         "group/fila relative flex h-9 items-center gap-2.5 rounded-lg border border-transparent px-2.5 outline-none hover:bg-caja2 focus-visible:border-celeste",
@@ -57,19 +64,24 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
       )}
     >
       {marca && <i className="absolute inset-x-1 -top-[2px] h-[3px] rounded-full bg-celeste" />}
-      {resalta && <i className={cn("absolute inset-y-2 left-0 w-[3px] rounded-full", como === "vivo" ? "bg-vivo" : "bg-listo")} />}
+      {resalta && <i className={cn("absolute inset-y-2 left-0 w-[3px] rounded-full", { vivo: "bg-vivo", listo: "bg-listo", momento: "bg-blanco" }[como])} />}
       {falta ? <TriangleAlert className="size-4 shrink-0 text-aviso" strokeWidth={1.75} /> : <Icono clase={f.clase} />}
-      <span className={cn("flex-1 truncate", resalta ? "text-blanco" : "text-tinta")}><Titulo cosa={f} /></span>
+      <span className={cn("flex-1 truncate", resalta ? "text-blanco" : "text-tinta")}><Titulo cosa={f} />
+        {f.detalle && f.clase === "momento" && <span className="ml-2 text-sm text-tenue">{f.detalle}</span>}
+      </span>
+      {f.turnos && <UsersRound className="size-4 shrink-0 text-tenue group-hover/fila:hidden group-focus/fila:hidden" strokeWidth={1.75} aria-hidden />}
       <span className="hidden shrink-0 items-center group-hover/fila:flex group-focus/fila:flex">
+        {f.turnos !== null && <BotonDibujo icono={UsersRound} nombre={t("turnos")} aria-pressed={f.turnos} tabIndex={-1} className="size-6 aria-pressed:text-blanco" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "porTurnos", id: f.id }); alBuscador(); }} />}
+        {f.clase === "momento" && <BotonDibujo icono={Search} nombre={t("momento.llenar")} tecla="Ctrl L" tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); llenar(); }} />}
         {corregible && <BotonDibujo icono={Pencil} nombre={t("programa.corregir")} tecla="F2" tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); corregir(); }} />}
-        <BotonDibujo icono={X} nombre={t("programa.quitar")} tecla="Supr" tabIndex={-1} className="-mr-1 size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "quitar", id: f.id }); }} />
+        <BotonDibujo icono={X} nombre={t("programa.quitar")} tecla={t("tecla.supr")} tabIndex={-1} className="-mr-1 size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "quitar", id: f.id }); }} />
       </span>
       <span
-        className={cn("shrink-0 text-[13px] tabular-nums", !como && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
-          vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue",
+        className={cn("shrink-0 text-[13px] tabular-nums empty:hidden", (!como || como === "momento") && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
+          vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", momento: "font-semibold text-blanco", "": "text-tenue",
         }[como])}
       >
-        {falta ? t(f.noEsta ? "programa.no_esta" : "programa.no_abre_fila") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro" }[como]) : duracion(f)}
+        {estado}
       </span>
     </div>
   );
@@ -83,6 +95,7 @@ function Sumar({ seccion }: { seccion: number }) {
       <Opcion icono={Paperclip} onSelect={() => haz({ tipo: "agregarArchivos", seccion })}>{t("agregar.archivos")}</Opcion>
       <Opcion icono={Megaphone} onSelect={() => abrir({ que: "aviso", seccion })}>{t("agregar.aviso")}</Opcion>
       <Opcion icono={AlarmClock} onSelect={() => abrir({ que: "cuenta", seccion })}>{t("agregar.cuenta")}</Opcion>
+      <Opcion icono={CircleDashed} onSelect={() => abrir({ que: "momento", seccion })}>{t("agregar.momento")}</Opcion>
       <Opcion icono={ClipboardPaste} onSelect={() => abrir({ que: "citas", seccion })}>{t("agregar.citas")}</Opcion>
       <Opcion icono={Church} onSelect={() => haz({ tipo: "agregarPortada", seccion })}>{t("agregar.portada")}</Opcion>
     </>
@@ -93,13 +106,13 @@ function Seccion({ s, k, cuantas, arrastre }: { s: LaSeccion; k: number; cuantas
   const aca = arrastre?.seccion === k;
   return (
     <section data-seccion={k} className="group/seccion mb-4">
-      <h2 className="flex h-8 items-center gap-2 pl-2.5 text-sm font-semibold text-blanco">
+      <h2 className="flex h-8 items-center gap-1 pl-2.5 text-sm font-semibold text-blanco">
         <span className="truncate">{s.nombre}</span>
         <span className="flex-1 shrink-0 font-normal tabular-nums text-tenue">{s.hora}</span>
         <Menu align="end" boton={<Button variant="ghost" size="icon-sm" className="size-7" aria-label={t("agregar.a", s.nombre)}><Plus strokeWidth={1.75} /></Button>}>
           <Sumar seccion={k} />
         </Menu>
-        <Menu align="end" boton={<Button variant="ghost" size="icon-sm" className="-ml-2 size-7" aria-label={t("seccion.opciones", s.nombre)}><EllipsisVertical strokeWidth={1.75} /></Button>}>
+        <Menu align="end" boton={<Button variant="ghost" size="icon-sm" className="-ml-1 size-7" aria-label={t("seccion.opciones", s.nombre)}><EllipsisVertical strokeWidth={1.75} /></Button>}>
           <Opcion icono={Pencil} onSelect={() => abrir({ que: "seccion", seccion: k })}>{t("seccion.cambiar")}</Opcion>
           <Opcion icono={ArrowUp} disabled={k === 0} onSelect={() => haz({ tipo: "moverSeccion", seccion: k, paso: -1 })}>{t("seccion.subir")}</Opcion>
           <Opcion icono={ArrowDown} disabled={k === cuantas - 1} onSelect={() => haz({ tipo: "moverSeccion", seccion: k, paso: 1 })}>{t("seccion.bajar")}</Opcion>
@@ -117,7 +130,9 @@ function Seccion({ s, k, cuantas, arrastre }: { s: LaSeccion; k: number; cuantas
 /** Mide de a uno los videos y audios que todavía no se sabe cuánto duran. */
 function Medidor({ programa }: { programa: LaSeccion[] }) {
   const fallaron = useRef(new Set<string>());
-  const id = programa.flatMap((s) => s.filas).find((f) => f.medir && !fallaron.current.has(f.medir))?.medir;
+  const fila = programa.flatMap((s) => s.filas).find((f) => f.medir && !fallaron.current.has(f.medir));
+  const id = fila?.medir;
+  const video = fila?.clase === "video";
   useEffect(() => {
     if (!id) return;
     const v = document.createElement("video");
@@ -125,7 +140,9 @@ function Medidor({ programa }: { programa: LaSeccion[] }) {
     v.preload = "metadata";
     v.onloadedmetadata = () => {
       fallaron.current.add(id);
-      if (Number.isFinite(v.duration)) medir({ tipo: "duracion", id, segundos: v.duration });
+      // Sin con qué abrir la imagen (HEVC en Windows) se oye y no se ve.
+      if (video && !v.videoWidth) medir({ tipo: "roto", id });
+      else if (Number.isFinite(v.duration)) medir({ tipo: "duracion", id, segundos: v.duration });
       cerrar();
     };
     v.onerror = () => { fallaron.current.add(id); medir({ tipo: "roto", id }); cerrar(); };
@@ -147,6 +164,11 @@ export function Repetir() {
     </Button>
   );
 }
+
+/** Las partes de un culto, ya en orden. */
+export const ConPlantilla = () => (
+  <Button variant="outline" className="h-auto min-h-[38px] justify-start py-1.5 text-left leading-tight whitespace-normal" onClick={() => abrir({ que: "plantillas" })}><LayoutList strokeWidth={1.75} /><span>{t("plantillas")}</span></Button>
+);
 
 /** Hay una versión nueva del programa. */
 export function Novedad() {
@@ -196,7 +218,8 @@ export function Programa() {
     else conFoco = null;
   }, [programa]);
   // Lo que está listo, o en vivo, se tiene que ver en la lista.
-  const ver = listo ?? enVivo;
+  const momento = usarDe("estado", (e) => (e.momento ? e.ultimo : null));
+  const ver = listo ?? momento ?? enVivo;
   useEffect(() => {
     if (ver !== null) caja.current?.querySelector(`[data-fila="${ver}"]`)?.scrollIntoView({ block: "nearest" });
   }, [ver]);
@@ -213,7 +236,7 @@ export function Programa() {
       <div className="grid gap-2 border-t border-linea p-3">
         <Novedad />
         <AvisoSemana />
-        {vacio && <Repetir />}
+        {vacio && <><ConPlantilla /><Repetir /></>}
         <div className="flex gap-2">
           <Menu align="start" side="top" boton={<Button variant="outline" className="flex-1 justify-start"><ListPlus strokeWidth={1.75} />{t("agregar")}</Button>}>
             <Sumar seccion={seccion} />
@@ -223,6 +246,7 @@ export function Programa() {
           </Menu>
           <Menu align="end" side="top" boton={<Button variant="outline" size="icon" aria-label={t("programa.opciones")}><EllipsisVertical strokeWidth={1.75} /></Button>}>
             <Opcion icono={FolderOpen} onSelect={() => abrir({ que: "abrir" })}>{t("programa.abrir")}</Opcion>
+            <Opcion icono={LayoutList} onSelect={() => abrir({ que: "plantillas" })}>{t("plantillas")}</Opcion>
             <Opcion icono={Save} disabled={vacio} onSelect={() => abrir({ que: "guardar" })}>{t("programa.guardar")}</Opcion>
             <Raya />
             <Opcion icono={Trash2} disabled={vacio} onSelect={() => haz({ tipo: "vaciarPrograma" })}>{t("programa.vaciar")}</Opcion>

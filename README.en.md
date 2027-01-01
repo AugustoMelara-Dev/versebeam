@@ -33,11 +33,11 @@
   <img src="docs/proyeccion.png" alt="Exodus 20:8 on the projector in large type, next to Gustave Doré's engraving of Moses with the tables of the law">
 </p>
 
-The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names are in Spanish. Five complete Bibles are included: Reina-Valera 1909, Reina Valera Gómez, Biblia en Español Sencillo and Versión Biblia Libre in Spanish, and the King James Version in English.
+The interface follows the computer's language: Spanish, or English for any other (`VERSEBEAM_IDIOMA=es` forces Spanish). Book names follow the Bible on screen: the King James shows “John 3:16”, a Spanish Bible “Juan 3:16”. You can type them in Spanish, English or French. Five complete Bibles are included: Reina-Valera 1909, Reina Valera Gómez, Biblia en Español Sencillo and Versión Biblia Libre in Spanish, and the King James Version in English.
 
 ## Why Versebeam
 
-- **Fast.** Type the reference however it comes out (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) and Enter sends it. Hymns too: `h331`.
+- **Fast.** Type the reference however it comes out (`jn316`, `john 3 16`, `ps 23`, `1co 13:4-7`) and Enter sends it. Hymns too: `h61`.
 - **The whole service in one place.** A program in sections, with hymns, videos, PDFs and a countdown. Build it once and next week change only what changed.
 - **Nothing goes out by mistake.** The projector only changes when the operator asks. Typing, searching, clicking or plugging in the cable never shows anything, and a video makes no sound until you send it. On every change, 100,000 random sequences and a test that walks every state of a service check it.
 - **Readable from the back row.** Large type with a contrast of 7:1 or more on all 31,102 verses, over a Gustave Doré engraving, a dark background, a light one or your own.
@@ -74,7 +74,7 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 | Key | What it does |
 |---|---|
 | <kbd>F1</kbd> | Show every key |
-| Typing | Search: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h331`, words from the text |
+| Typing | Search: `jn316`, `john 3 16`, `ps 23`, `1co 13:4-7`, `h61`, words from the text |
 | <kbd>Enter</kbd> | Send what is ready to the projector. With a list of matches, first gets the chosen one ready |
 | <kbd>↓</kbd> <kbd>↑</kbd> (Page Down, Page Up, presenter remote) | Next or previous verse or stanza; with something typed, choose among the matches |
 | <kbd>Esc</kbd> | Clears what you typed; if you typed nothing, black screen |
@@ -98,12 +98,12 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 
 - **Program.** In sections, on the left. The **+** of each one adds verses, hymns, videos, images, PDFs, announcements or a countdown, and it understands a pasted list of references. It saves itself, and with a name you can open it again another week.
 - **Right now.** No program needed: type `jn316` or `h61` and press Enter, or double-click a verse or a hymn.
-- **Hymnal.** 35 hymns of the Spanish Adventist hymnal that are in the public domain come inside, with their number, lyrics and instrumental music; the words advance with the music. For the rest, pick the folder where your church keeps its lyrics (`001 Title.txt` or `.pptx`), audio (`001.mp3`) and videos. Use what you have the right to project.
+- **Hymnal.** 38 hymns of the Spanish Adventist hymnal that are in the public domain come inside, with their number, lyrics and instrumental music; the words advance with the music. For the rest, pick the folder where your church keeps its lyrics (`001 Title.txt` or `.pptx`), audio (`001.mp3`) and videos. Use what you have the right to project.
 - **Videos, music, images and PDFs.** From your computer. A video waits, silent, until you send it, and the screen goes black when it ends. No downloads and no YouTube: its terms do not allow public screenings.
 - **This week's material.** What you downloaded these days is suggested. Nothing enters the program until you choose it.
 - **Stage display.** A third screen or a tablet for whoever is speaking: the time, how long they have left, what is next and your messages.
 - **Phone.** Turn it on from the menu, scan the code and type the PIN. Sending something new takes a long press. If the Wi-Fi drops, the projector does not change. It is off every time the app opens.
-- **Songs and announcements.** F7. A blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several text files at once.
+- **Songs and announcements.** F7. A blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several files at once: text or PowerPoint, one per song, or what Holyrics, OpenLP, OpenSong and ChordPro export.
 - **Search by words.** Type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
 - **Two versions.** Any two of the Bibles inside, or your own file, side by side.
 - **Highlight.** Click a word on the live monitor, or drag to another, and it is marked in yellow on the projector.

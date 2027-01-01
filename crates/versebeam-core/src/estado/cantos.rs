@@ -223,6 +223,7 @@ impl Estado {
             vivo.parte = parte;
             vivo.palabra = c.palabra.or_else(|| inicios.get(parte).copied());
         }
+        self.resto = d.get(parte + 1).and_then(|x| x.lineas.first()).map(|l| l.texto.clone());
         if d.is_empty() { Cuadro::Negro } else { Cuadro::Diapositiva(d.swap_remove(parte)) }
     }
 

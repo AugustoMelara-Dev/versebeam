@@ -58,17 +58,10 @@ jobs:
         shell: pwsh
         run: |
           dotnet tool install -g vpk --version $env:VPK_VERSION
-          New-Item -ItemType Directory -Force paquete | Out-Null
-          # El mismo nombre y el mismo paquete de siempre: se instala sobre la
-          # 0.5.0 y encuentra lo guardado.
-          Copy-Item target/release/versebeam-app.exe paquete/versebeam.exe
-          Copy-Item LICENSE, LICENCIAS-DE-TERCEROS.md paquete/
-          vpk pack --packId Versebeam --packTitle Versebeam --packAuthors "Versebeam" `
-            --packVersion $env:VERSION --packDir paquete --mainExe versebeam.exe `
-            --framework webview2 `
-            --icon crates/versebeam/assets/versebeam.ico `
-            --splashImage crates/versebeam/assets/instalador.png --splashProgressColor "#1EC8F0" `
-            --outputDir publicar
+          empaque/windows.ps1
+      # Instalado sobre la 0.5.0 y usado: si no anda, no se publica.
+      - timeout-minutes: 20
+        run: empaque/probar-windows.ps1
       - name: SHA-256
         shell: pwsh
         run: |
@@ -106,7 +99,15 @@ jobs:
       - run: dotnet tool install -g vpk --version "$VPK_VERSION"
       - run: empaque/mac.sh
       - run: empaque/probar-mac.sh
-        timeout-minutes: 8
+        timeout-minutes: 15
+      # Aparte de lo que se publica. Si algo falló, dicen qué se veía.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: fotos-mac
+          path: |
+            fotos/
+            medicion.txt
       - run: cd publicar && shasum -a 256 -- * > ../sumas && mv ../sumas SHA256SUMS-mac.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

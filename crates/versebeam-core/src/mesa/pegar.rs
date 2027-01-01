@@ -1,23 +1,24 @@
 //! El programa que llegó por mensaje: himnos, canciones y citas de un texto.
 
 use super::*;
-use crate::libros::normalizar;
+use crate::libros::{self, normalizar};
 
 /// Cuánto de lo que no se entendió se nombra en el aviso.
 const MAX_DUDAS: usize = 4;
 
 impl Mesa {
     pub(super) fn pegar(&mut self, texto: &str, seccion: Option<usize>) {
-        let (hay, dudas) = self.leer_pegado(texto);
+        let (hay, dudas, notas) = self.leer_pegado(texto);
         let mut nombres = dudas.iter().take(MAX_DUDAS).map(|d| format!("«{d}»")).collect::<Vec<_>>().join(", ");
         if dudas.len() > MAX_DUDAS {
             nombres += &tf("y_mas", &[&(dudas.len() - MAX_DUDAS)]);
         }
         let no_entro = (!dudas.is_empty()).then(|| tf("lista.no_se_entendio", &[&nombres]));
+        let no_entro = no_entro.into_iter().chain(notas.into_iter().take(1)).reduce(|a, b| format!("{a} {b}"));
         if hay.is_empty() {
             return self.avisar_problema(no_entro.unwrap_or_else(|| t("lista.sin_citas").into()));
         }
-        self.formulario = 0;
+        self.listo_el_formulario();
         self.agregar(hay, seccion);
         if let Some(d) = no_entro {
             let entro = self.aviso.as_ref().map(|a| a.texto.clone()).unwrap_or_default();
@@ -25,11 +26,12 @@ impl Mesa {
         }
     }
 
-    fn leer_pegado(&self, texto: &str) -> (Vec<Cosa>, Vec<String>) {
+    /// Lo que entra, lo que no se entendió y lo que conviene mirar.
+    fn leer_pegado(&self, texto: &str) -> (Vec<Cosa>, Vec<String>, Vec<String>) {
         let titulos: HashMap<String, u16> =
             self.himnario.todos().iter().map(|h| (cancion::clave(&h.nombre), h.numero)).collect();
-        let (mut hay, mut dudas) = (Vec::<Cosa>::new(), Vec::new());
-        for r in cancion::limpiar(texto).split(['\n', '\t']) {
+        let (mut hay, mut dudas, mut notas) = (Vec::<Cosa>::new(), Vec::new(), Vec::new());
+        for r in cita::sin_numeracion(&cancion::limpiar(texto)).split(['\n', '\t']) {
             let r = r.trim().trim_start_matches(['-', '*', '•', '–']).trim();
             let leido = match self.por_su_titulo(r, &titulos) {
                 Some(c) => vec![c],
@@ -40,6 +42,7 @@ impl Mesa {
                     if hay.is_empty() && dudas.len() == ya && r.split_whitespace().next().is_some_and(es_himno) {
                         dudas.push(r.chars().take(60).collect());
                     }
+                    notas.extend(self.puede_ser_de_una_lista(r));
                     hay
                 }
             };
@@ -49,7 +52,19 @@ impl Mesa {
                 }
             }
         }
-        (hay, dudas)
+        (hay, dudas, notas)
+    }
+
+    /// «1. Juan 4:8» se lee 1 Juan, pero el 1 puede ser de una lista. Juan es el
+    /// único que está con número y sin número.
+    fn puede_ser_de_una_lista(&self, r: &str) -> Option<String> {
+        let ps: Vec<&str> = r.split_whitespace().collect();
+        let es_juan = |p: &str| libros::exacto(&libros::clave(p)) == Some(crate::estado::JUAN);
+        let x = ps.windows(3).find(|w| matches!(w[0], "1." | "2." | "3.") && es_juan(w[1]))?.join(" ");
+        match cita::leer(&x, &self.e.biblia) {
+            Lectura::Pasaje(p) => Some(tf("lista.se_leyo", &[&x, &p.titulo_en(self.e.biblia.idioma())])),
+            _ => None,
+        }
     }
 
     /// Un renglón que es el título de una canción o de un himno. También
@@ -77,7 +92,7 @@ impl Mesa {
             hay.extend(ps.into_iter().map(Cosa::Pasaje));
             dudas.extend(ds);
         };
-        let ps: Vec<&str> = r.split_whitespace().collect();
+        let ps = separar_numeros(r);
         let (mut desde, mut i) = (0, 0);
         while i < ps.len() {
             let Some((numeros, fin)) = himnos_desde(&ps, i) else {
@@ -85,6 +100,9 @@ impl Mesa {
                 continue;
             };
             citas(&ps[desde..i], &mut hay, dudas);
+            if numeros.is_empty() {
+                dudas.push(ps[i..fin].join(" "));
+            }
             for n in numeros {
                 match self.himnario.himno(n) {
                     Some(h) => hay.push(h.cosa()),
@@ -103,7 +121,7 @@ fn palabra(p: &str) -> String {
 }
 
 fn es_himno(p: &str) -> bool {
-    matches!(palabra(p).as_str(), "himno" | "himnos" | "hymn" | "hymns")
+    matches!(palabra(p).as_str(), "himno" | "himnos" | "him" | "hymn" | "hymns")
 }
 
 /// Lo que se escribe entre «himno» y su número: «inicial», «de apertura», «N°».
@@ -151,9 +169,54 @@ fn une_con_el_numero(p: &str) -> bool {
     UNEN.contains(&palabra(p).as_str())
 }
 
+/// Las palabras, con los números de los himnos sueltos: «himno 5,1 Juan 4:8»,
+/// «himno 5- Salmo 23», «himnos 5,331» y «N°331».
+fn separar_numeros(r: &str) -> Vec<&str> {
+    const SIGNOS: [char; 8] = [',', ';', '/', '-', '–', '—', '.', ':'];
+    let ps: Vec<&str> = r.split_whitespace().collect();
+    let cifra = |c: char| c.is_ascii_digit();
+    let (mut hecho, mut de_himno) = (Vec::new(), false);
+    for (i, p) in ps.iter().enumerate() {
+        let (marca, n) = p.split_at(p.find(cifra).unwrap_or(p.len()));
+        de_himno = es_himno(p)
+            || matches!(marca, "h" | "H" | "h." | "H." | "HA" | "#")
+            || de_himno && (!n.is_empty() || *p == "y" || une_con_el_numero(p));
+        let mut resto = *p;
+        if de_himno && matches!(&*normalizar(marca), "n°" | "nº" | "n." | "no." | "nro.") && !n.is_empty() {
+            hecho.push(marca);
+            resto = n;
+        }
+        while de_himno && let Some(c) = resto.find(SIGNOS).filter(|&c| resto[..c].ends_with(cifra)) {
+            let signo = resto[c..].chars().next().map_or(1, char::len_utf8);
+            let sigue = &resto[c + signo..];
+            // «5-7» y «5/331» no se sabe qué son; «del 12/1» es una fecha.
+            let separa = resto[c..].starts_with([',', ';'])
+                || !sigue.starts_with(cifra)
+                || cita::empieza_con_el_numero(sigue, &ps[i + 1..]) && !(i > 0 && ps[i - 1] == "del");
+            if !separa {
+                break;
+            }
+            if resto[c..].starts_with(['/', '-', '–', '—']) {
+                hecho.extend([&resto[..c], &resto[c..c + signo]]);
+            } else {
+                hecho.push(&resto[..c + signo]);
+            }
+            resto = sigue;
+        }
+        if !resto.is_empty() {
+            hecho.push(resto);
+        }
+        if !n.is_empty() {
+            de_himno = p.ends_with([',', ';']) || ps.get(i + 1).is_some_and(|y| *y == "y");
+        }
+    }
+    hecho
+}
+
 /// «Himno 331», «himno inicial: N° 5», «himnos 5, 12 y 331», «#331», «h331»,
-/// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan.
-fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
+/// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan. Sin
+/// números si no se sabe de quién es: «Himno 1 Juan 4:8».
+pub(super) fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
     let numero = |p: &str| {
         let p = p.trim_start_matches('#').trim_end_matches(['.', ',', ':', ';', ')']);
         (!p.starts_with('+')).then(|| p.parse::<u16>().ok()).flatten()
@@ -174,11 +237,18 @@ fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
             k += 1;
         }
     }
+    let es_el_numero = |p: &str| matches!(&*palabra(p), "n" | "nº" | "no" | "nro" | "num" | "numero" | "number");
+    if let Some((libro, fin)) = cita::libro_con_su_numero(ps, k).filter(|_| k > i && !es_el_numero(ps[k - 1])) {
+        let es_juan = libros::LIBROS[libro].codigo.ends_with("JN");
+        return (es_juan && !ps[k - 1].ends_with([':', ','])).then(|| (Vec::new(), fin));
+    }
     let mut hay = vec![numero(ps.get(k)?)?];
     k += 1;
     loop {
         let y = ps.get(k).is_some_and(|p| *p == "y");
-        let otro = ps.get(k + usize::from(y)).filter(|_| y || ps[k - 1].ends_with(',')).and_then(|p| numero(p));
+        let otro = ps.get(k + usize::from(y)).filter(|_| y || ps[k - 1].ends_with([',', ';'])).and_then(|p| numero(p));
+        // «Himno 5, 1 Juan 4:8»: ese 1 es del libro.
+        let otro = otro.filter(|_| cita::libro_con_su_numero(ps, k + usize::from(y)).is_none());
         let Some(n) = otro else { return Some((hay, k)) };
         hay.push(n);
         k += 1 + usize::from(y);

@@ -12,6 +12,8 @@ use tauri::{Manager, State, UriSchemeResponder, WebviewWindow};
 use versebeam_app::central::Central;
 use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Que};
 use versebeam_core::mesa::Accion;
+use versebeam_core::textos::t;
+use versebeam_sistema::ventanas::Reabierta;
 use versebeam_sistema::{archivos, arranque, medicion, ventanas, versiones};
 
 const AYUDA: &str = "Versebeam: proyecta el culto entero.
@@ -50,6 +52,9 @@ fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida
 #[tauri::command]
 fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
     if let Some(p) = Para::de(window.label()) {
+        if p == Para::Panel {
+            casa::anda();
+        }
         central.con(move |c| c.conectar(p));
     }
 }
@@ -58,7 +63,7 @@ fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
 fn anotar_arranque(w: &WebviewWindow) {
     if let Some(r) = std::env::var_os("VERSEBEAM_ARRANQUE") {
         let _ = std::fs::write(r, format!("{}\n", arranque::desde_el_inicio()));
-        w.app_handle().exit(0);
+        casa::salir(w.app_handle());
     }
 }
 
@@ -70,7 +75,7 @@ fn anotar_medicion(w: &WebviewWindow, filas: &[Medicion]) {
         medicion::Medido { que, unidad, meta: f.meta, valores }.a_renglon()
     };
     let _ = std::fs::write(r, filas.iter().map(renglon).collect::<Vec<_>>().join("\n"));
-    w.app_handle().exit(0);
+    casa::salir(w.app_handle());
 }
 
 /// Mide y deja la tabla en la carpeta donde se pidió.
@@ -117,6 +122,8 @@ fn correr() -> tauri::Result<()> {
             c.con(|c| c.de_la_mesa(Accion::Cerrar));
         }
     });
+    #[cfg(target_os = "macos")]
+    let app = app.on_web_content_process_terminate(|w| casa::se_cayo(w.app_handle(), w.label()));
     app.invoke_handler(tauri::generate_handler![ordenar, medir, conectar])
         .register_asynchronous_uri_scheme_protocol("medio", |ctx, pedido, contesta| {
             match ctx.app_handle().try_state::<Arc<Central>>() {
@@ -127,39 +134,68 @@ fn correr() -> tauri::Result<()> {
         .setup(|app| {
             let (mut culto, tareas) = Culto::abrir();
             culto.midiendo = std::env::var_os(medicion::DONDE).map(|_| Default::default());
-            let central = Central::new(culto, Ventanas::new(app.handle().clone()));
-            central.con(move |_| tareas);
+            let casa = Ventanas::new(app.handle().clone());
+            let lugares = casa.lugares();
+            let central = Central::new(culto, casa);
+            central.con(move |c| {
+                if ventanas::reabierta() == Some(Reabierta::SeCayo) {
+                    c.mesa.avisar_problema(t("caida.todo"));
+                }
+                tareas
+            });
             app.manage(central.clone());
-            casa::abrir(app)?;
-            casa::vigilar(app.handle().clone(), central.clone());
+            if let Err(e) = casa::abrir(app) {
+                // El navegador de la vez anterior se está cerrando: en un rato sí.
+                if ventanas::reabierta().is_none() && !ventanas::midiendo() {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    ventanas::reabrir(Reabierta::NoAbrio)?;
+                } else if !ventanas::midiendo() {
+                    casa::no_abre(&e.to_string());
+                }
+                ventanas::terminar();
+            }
+            casa::vigilar(app.handle().clone(), central.clone(), lugares);
             casa::esperar_otra_copia(app.handle().clone());
             central.latir();
             Ok(())
         })
-        .on_window_event(|w, e| match e {
-            // La X pregunta si hay algo en el proyector. La proyección no se
-            // cierra sola: se apaga desde el panel.
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PANEL) {
-                    c.con(|c| c.de_la_mesa(Accion::Cerrar));
-                }
-                if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PLATAFORMA) {
-                    c.con(|c| c.se_cerro_la_plataforma());
-                }
+        .on_window_event(|w, e| {
+            // Archivos soltados desde una carpeta: van al programa, y las
+            // letras, a las canciones.
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e
+                && w.label() == PANEL
+                && let Some(c) = w.app_handle().try_state::<Arc<Central>>()
+            {
+                let paths = paths.clone();
+                c.con(move |c| c.elegido(Que::Archivos(None), paths));
             }
-            // Archivos soltados desde una carpeta: van al programa.
-            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) if w.label() == PANEL => {
-                if let Some(c) = w.app_handle().try_state::<Arc<Central>>() {
-                    let paths = paths.clone();
-                    c.con(move |c| c.elegido(Que::Archivos(None), paths));
-                }
-            }
-            // Si algo cerró una de las dos, no queda la otra huérfana.
-            tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&w.label()) => w.app_handle().exit(0),
-            _ => {}
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?
+        .run(al_pasar);
+    Ok(())
+}
+
+/// Lo que se cierra se mira acá y no en `on_window_event`, que recién escucha a
+/// una ventana cuando terminó de crearse: con la X apenas aparecía el panel, se
+/// iba el panel solo y el programa quedaba abierto sin verse.
+fn al_pasar(app: &tauri::AppHandle, e: tauri::RunEvent) {
+    let tauri::RunEvent::WindowEvent { label, event, .. } = e else { return };
+    match event {
+        // La X pregunta si hay algo en el proyector. La proyección no se
+        // cierra sola: se apaga desde el panel.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let Some(c) = app.try_state::<Arc<Central>>() else { return };
+            match label.as_str() {
+                PANEL => c.con(|c| c.de_la_mesa(Accion::Cerrar)),
+                PLATAFORMA => c.con(|c| c.se_cerro_la_plataforma()),
+                _ => {}
+            }
+        }
+        // Si algo cerró una de las dos, no queda la otra huérfana.
+        tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&label.as_str()) => casa::salir(app),
+        _ => {}
+    }
 }
 
 fn main() -> ExitCode {
@@ -167,6 +203,7 @@ fn main() -> ExitCode {
     // desinstalar; en esos casos hace lo suyo y sale.
     velopack::VelopackApp::build().run();
     arranque::empezar_reloj();
+    ventanas::quitar_marca();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let version = env!("CARGO_PKG_VERSION");
     let resultado = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {

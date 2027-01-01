@@ -11,7 +11,7 @@ La app pedía pensar en un programa armado de antes. En un culto se pide un himn
 - **Tres pestañas: Biblia, Himnos y Canciones.** Se llega a todo con el mouse: libro, capítulo, versículo. Pasar de una a otra no toca lo que está listo ni lo que está en vivo.
 - **Mandar en un gesto, siempre a propósito.** Dos clics en un renglón, el botón «Proyectar» y Ctrl Enter mandan sin pasar por «Listo». Un clic solo elige. Es un cambio a la decisión [0002](0002-nada-sale-por-error.md): lo que no cambia es que el proyector espera una orden.
 - **El programa es optativo.** Se puede esconder, y aparece cuando se le agrega algo.
-- **Vienen himnos del Himnario Adventista, con su número.** Solo los que tienen de dominio público la letra en español, la tonada y la armonía: 35 de 613. La edición de 2009 tiene dueño. La fuente de cada cosa está en [`datos/himnos/LEEME.md`](../../crates/versebeam-core/datos/himnos/LEEME.md).
+- **Vienen himnos del Himnario Adventista, con su número.** Solo los que tienen de dominio público la letra en español, la tonada y la armonía: 38 de 613. La edición de 2009 tiene dueño. La fuente de cada cosa está en [`datos/himnos/LEEME.md`](../../crates/versebeam-core/datos/himnos/LEEME.md).
 - **El de la iglesia vale más.** Si la carpeta trae ese número, sale el suyo; el del programa solo completa lo que falta, si es el mismo himno y con las mismas estrofas.
 - **La letra pasa sola con la música** de los himnos que vienen, porque se sabe cuánto dura cada parte. Con ↓ o ↑ manda el operador.
 - **Cinco Biblias.** De dominio público, o con permiso escrito para repartirlas gratis. Cualquiera se pone al lado de otra. La que viene elegida sigue siendo la 1909.

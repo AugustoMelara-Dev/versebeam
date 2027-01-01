@@ -49,6 +49,51 @@ jobs:
           path: |
             target/release/versebeam-app.exe
             target/release/versebeam.exe
+  # Todos los órdenes en que pueden pasar las cosas: docs/tla/LEEME.md.
+  modelos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: TLC 1.7.4
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c
+      - run: docs/tla/probar.sh "$RUNNER_TEMP/tla2tools.jar"
+  # El mismo instalador que se publica, puesto sobre la 0.5.0 y usado en un
+  # Windows de verdad.
+  windows:
+    runs-on: windows-latest
+    env:
+      VPK_VERSION: "1.2.161"
+      # Para leer qué hacía cada hilo si se traba. No cambia el programa.
+      CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          cache-on-failure: true
+      - run: npm install --global pnpm@10.28.0 playwright@1.63.0
+      - run: pnpm install --frozen-lockfile && pnpm build
+        shell: bash
+        working-directory: interfaz
+      - name: Dónde quedó Playwright
+        shell: bash
+        run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked -p versebeam-app --bin versebeam-app
+      - run: dotnet tool install -g vpk --version $env:VPK_VERSION
+      - run: empaque/windows.ps1
+      - timeout-minutes: 20
+        run: empaque/probar-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: versebeam-windows-usado
+          path: |
+            fotos/
+            medicion.txt
+            publicar/Versebeam-win-Setup.exe
   # El mismo instalador que se publica, abierto y usado en una Mac de verdad.
   mac:
     runs-on: macos-latest
@@ -65,7 +110,7 @@ jobs:
         working-directory: interfaz
       - run: dotnet tool install -g vpk --version "$VPK_VERSION"
       - run: empaque/mac.sh
-      - timeout-minutes: 8
+      - timeout-minutes: 15
         name: Usarlo, con un video de los que trae el sistema
         run: |
           video=$(find /System/Library -type f \( -name "*.mp4" -o -name "*.m4v" -o -name "*.mov" \) -size +200k 2>/dev/null | head -1 || true)
@@ -77,6 +122,5 @@ jobs:
           name: versebeam-mac
           path: |
             publicar/
+            fotos/
             medicion.txt
-            mac.png
-            midiendo.png

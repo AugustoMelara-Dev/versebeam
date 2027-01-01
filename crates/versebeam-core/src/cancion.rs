@@ -72,7 +72,7 @@ fn un_renglon(texto: &str) -> String {
 }
 
 /// El nombre de la estrofa, si el renglón es un rótulo y no letra.
-fn rotulo(renglon: &str) -> Option<String> {
+pub(crate) fn rotulo(renglon: &str) -> Option<String> {
     if let Some(r) = renglon.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
         let r = r.trim();
         return (!r.is_empty() && !r.contains(['[', ']'])).then(|| r.to_owned());
@@ -756,7 +756,8 @@ impl Cancion {
     }
 
     /// La canción de un archivo de texto suelto: el nombre del archivo es el
-    /// título, salvo que adentro diga «Título:» y «Autor:» al comienzo.
+    /// título, salvo que adentro diga «Título:» y «Autor:» al comienzo. El
+    /// «Artista:» de Holyrics vale si no hay autor.
     pub fn de_archivo(nombre: &str, texto: &str) -> Result<Self, String> {
         let texto = limpiar(texto);
         let (mut titulo, mut autor) = (nombre.to_owned(), String::new());
@@ -769,7 +770,12 @@ impl Cancion {
                     titulo = v;
                     encabezada = true;
                 }
-                Some((k, v)) if matches!(k.as_str(), "autor" | "author") => autor = v,
+                Some((k, v)) if matches!(k.as_str(), "autor" | "author") => {
+                    autor = if v.is_empty() { autor } else { v };
+                }
+                Some((k, v)) if matches!(k.as_str(), "artista" | "artist") => {
+                    autor = if autor.is_empty() { v } else { autor };
+                }
                 _ if r.trim().is_empty() => {}
                 // El título arriba de todo, separado de la letra. Pegado a
                 // ella no es el título: muchos himnos se llaman como empiezan.
@@ -778,7 +784,7 @@ impl Cancion {
                     let k = abajo.split_once(':').map(|(k, _)| clave(k));
                     abajo.trim().is_empty()
                         || rotulo(abajo.trim()).is_some()
-                        || matches!(k.as_deref(), Some("autor" | "author"))
+                        || matches!(k.as_deref(), Some("autor" | "author" | "artista" | "artist"))
                 } =>
                 {
                     encabezada = true;
@@ -901,6 +907,9 @@ pub fn sin_repetir(canciones: Vec<Arc<Cancion>>) -> Vec<Arc<Cancion>> {
     let mut hay: std::collections::HashMap<String, Arc<Cancion>> = Default::default();
     // Los títulos que ya son de otra no se usan para la renombrada.
     let de_antes: std::collections::HashSet<String> = canciones.iter().map(|c| c.clave.clone()).collect();
+    // Por dónde va la cuenta de cada título: desde (2) cada vez, miles de
+    // iguales no terminaban más.
+    let mut van: std::collections::HashMap<String, usize> = Default::default();
     let mut quedan = Vec::new();
     for c in canciones {
         let mut c = c;
@@ -908,8 +917,10 @@ pub fn sin_repetir(canciones: Vec<Arc<Cancion>>) -> Vec<Arc<Cancion>> {
             if x.letra == c.letra {
                 continue;
             }
-            let otra = (2..).find_map(|n| {
-                let n = format!(" ({n})");
+            let va = van.entry(c.clave.clone()).or_insert(2);
+            let otra = (*va..).find_map(|i| {
+                *va = i + 1;
+                let n = format!(" ({i})");
                 let corto: String = c.titulo.chars().take(MAX_TITULO - n.len()).collect();
                 let titulo = corto + &n;
                 let k = clave(&titulo);
@@ -1677,6 +1688,31 @@ mod pruebas {
         let largo = "a".repeat(MAX_TITULO);
         let v = sin_repetir(["A", "B"].map(|x| Arc::new(Cancion::new(&largo, "", x, true).unwrap())).to_vec());
         assert_eq!((v.len(), v[1].titulo().chars().count()), (2, MAX_TITULO));
+    }
+
+    /// Corre en el hilo que atiende a Esc.
+    #[test]
+    fn miles_con_el_mismo_titulo_no_frenan_el_culto() {
+        let nueva = |i: usize| Arc::new(Cancion::new("Santo", "", &format!("letra {i}"), true).unwrap());
+        let todas: Vec<_> = (0..MAX_CANCIONES).map(nueva).collect();
+        let desde = std::time::Instant::now();
+        let v = sin_repetir(todas);
+        assert!(desde.elapsed().as_secs_f32() < 2.0, "{:?}", desde.elapsed());
+        let claves: std::collections::HashSet<_> = v.iter().map(|c| c.clave()).collect();
+        assert_eq!((v.len(), claves.len(), v[4999].titulo()), (MAX_CANCIONES, MAX_CANCIONES, "Santo (5000)"));
+    }
+
+    /// Una Mac guarda la tilde aparte de su letra: es la misma canción.
+    #[test]
+    fn la_tilde_suelta_de_una_mac_es_la_misma() {
+        let (mac, windows) = ("Corazo\u{301}n de nin\u{303}o", "Corazón de niño");
+        assert_eq!(clave(mac), clave(windows));
+        assert_eq!(palabras(mac), ["corazon", "de", "nino"]);
+        let hay = [Arc::new(Cancion::new(mac, "", "tengo un corazo\u{301}n", true).unwrap())];
+        for q in ["corazon de nino", "corazón", "corazo\u{301}n"] {
+            assert_eq!(buscar(&hay, q).0.len(), 1, "{q}");
+        }
+        assert_eq!(buscar(&hay, "tengo un corazón").1.len(), 1);
     }
 
     #[test]

@@ -9,13 +9,13 @@ export interface Letra { titulo: string; autor: string; letra: string; pie: bool
 export type Dialogo =
   | { que: "teclas" }
   | { que: "cancion"; antes: Letra | null }
-  | { que: "aviso" | "cuenta"; seccion: number; fila?: Fila }
+  | { que: "aviso" | "cuenta" | "momento"; seccion: number; fila?: Fila }
   | { que: "citas"; seccion: number | null }
   | { que: "seccion"; seccion: number | null }
   | { que: "pegados" }
   | { que: "guardar" }
   | { que: "abrir" }
-  | { que: "semana" | "celular" | "plataforma" };
+  | { que: "semana" | "plantillas" | "celular" | "plataforma" };
 
 let actual: Dialogo | null = null;
 // Cada cuadro lleva un número: una respuesta vieja de Rust, sobre el que se

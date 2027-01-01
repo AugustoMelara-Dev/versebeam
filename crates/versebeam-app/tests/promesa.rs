@@ -38,6 +38,10 @@ impl Paginas {
 
     fn recibir(&mut self) {
         self.culto.tic();
+        self.leer();
+    }
+
+    fn leer(&mut self) {
         for s in self.culto.novedades() {
             let v = serde_json::from_str(&s.json).expect(&s.json);
             match (s.para, s.parte) {
@@ -46,7 +50,7 @@ impl Paginas {
                     self.proyectado = par.remove(1);
                 }
                 (Para::Proyeccion, _) => {}
-                (Para::Plataforma | Para::Celular, parte) => {
+                (Para::Plataforma | Para::Celular | Para::Transmision, parte) => {
                     self.lejos.insert((s.para, parte), v);
                 }
                 (Para::Panel, parte) => {
@@ -297,6 +301,95 @@ fn al_recargar_vuelve_lo_mismo() {
     assert_eq!(p.proyectado, antes);
 }
 
+/// Se cae el proceso que dibuja esa página y se carga de nuevo.
+fn caer(p: &mut Paginas, para: Para) -> std::time::Duration {
+    let t = p.culto.se_cayo(para);
+    p.culto.conectar(para);
+    p.recibir();
+    let [Tarea::Recargar(cual, espera)] = t[..] else { panic!("no se recarga") };
+    assert_eq!(cual, para);
+    espera
+}
+
+/// Vuelve lo que estaba en vivo; si se cae otra vez enseguida, negro.
+#[test]
+fn si_se_cae_la_proyeccion_vuelve_sola() {
+    let mut p = Paginas::new(&biblia(), 2);
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro(), "sin nada mandado no aparece nada");
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    assert!(caer(&mut p, Para::Proyeccion).is_zero(), "la primera, enseguida");
+    assert_eq!(p.proyectado, antes);
+    assert_eq!(p.panel["estado"]["aviso"]["problema"], true, "el panel lo dice");
+    // Mucho después es otra primera vez.
+    let ya = p.culto.mesa.ahora();
+    p.culto.mesa.tic(ya + 61_000);
+    p.culto.se_cayo(Para::Proyeccion);
+    p.recibir();
+    assert_eq!(p.proyectado, antes);
+    assert!(!caer(&mut p, Para::Proyeccion).is_zero());
+    assert!(p.en_negro(), "dos seguidas: {}", p.proyectado);
+    assert!(!p.pedir(r#"{"tipo":"volver"}"#).is_null() && !p.en_negro(), "y el operador la trae de vuelta");
+}
+
+#[test]
+fn un_video_sigue_por_donde_iba_si_se_cae_la_proyeccion() {
+    let video = |p: &mut Paginas| {
+        let v = Medio { clase: Clase::Video, titulo: "v".into(), ruta: "/v.mp4".into(), segundos: Some(90) };
+        p.culto.mesa.agregar_medios(vec![v], Some(0));
+        p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+        let envio = p.pedir(r#"{"tipo":"mandar"}"#)["envio"].as_u64().unwrap();
+        p.culto.medir(Medida::Avance { envio, segundos: 42.0, total: 90.0 }, Para::Proyeccion);
+        envio
+    };
+    let mut p = Paginas::new(&biblia(), 2);
+    let envio = video(&mut p);
+    caer(&mut p, Para::Proyeccion);
+    assert_eq!((&p.proyectado["desde"], &p.proyectado["corre"]), (&42.0.into(), &true.into()), "{}", p.proyectado);
+    // En negro sigue en negro, y «Volver» lo retoma ahí.
+    let mut p = Paginas::new(&biblia(), 2);
+    video(&mut p);
+    p.pedir(r#"{"tipo":"apagar"}"#);
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro());
+    assert_eq!(p.pedir(r#"{"tipo":"volver"}"#)["desde"], 42.0);
+    // Si es el video el que la tira, no se carga más.
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro() && !p.proyectado.to_string().contains("video"), "{}", p.proyectado);
+    // Terminado, no se repite.
+    let mut p = Paginas::new(&biblia(), 2);
+    let otro = video(&mut p);
+    p.culto.medir(Medida::Termino { envio: otro }, Para::Proyeccion);
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro());
+    let _ = envio;
+}
+
+/// La música suena en el panel: no vuelve a empezar, y el teclado queda libre
+/// aunque hubiera un formulario abierto.
+#[test]
+fn si_se_cae_el_panel_el_culto_sigue() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    let audio = Medio { clase: Clase::Audio, titulo: "Llamado".into(), ruta: "/a.mp3".into(), segundos: Some(90) };
+    p.culto.mesa.agregar_medios(vec![audio], Some(0));
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    p.pedir(r#"{"tipo":"mandar"}"#);
+    let envio = p.panel["tiempos"]["musica"]["envio"].as_u64().unwrap();
+    p.culto.medir(Medida::Avance { envio, segundos: 30.0, total: 90.0 }, Para::Panel);
+    p.pedir(r#"{"tipo":"formulario","cual":3}"#);
+    caer(&mut p, Para::Panel);
+    assert_eq!(p.proyectado, antes);
+    let m = &p.panel["tiempos"]["musica"];
+    assert_eq!((&m["desde"], &m["corre"]), (&30.0.into(), &true.into()), "{m}");
+    assert_eq!(p.panel["estado"]["aviso"]["problema"], true);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn317"}"#);
+    assert!(p.pedir(r#"{"tipo":"enter"}"#).to_string().contains("Juan 3:17"), "Enter anda");
+}
+
 /// Lo que ve la iglesia. Pausar o bajar el volumen no cambia qué es.
 fn visto(v: &serde_json::Value) -> serde_json::Value {
     if v["tipo"] == "negro" {
@@ -316,7 +409,7 @@ fn visto(v: &serde_json::Value) -> serde_json::Value {
     v
 }
 
-const ORDENES: [&str; 57] = [
+const ORDENES: [&str; 58] = [
     r#"{"tipo":"escribir","texto":"jn316"}"#,
     r#"{"tipo":"escribir","texto":"sal 23"}"#,
     r#"{"tipo":"escribir","texto":"video"}"#,
@@ -334,6 +427,7 @@ const ORDENES: [&str; 57] = [
     r#"{"tipo":"agregarAviso","seccion":1,"titulo":"Bienvenida","texto":"Feliz sábado"}"#,
     r#"{"tipo":"quitar","id":2}"#,
     r#"{"tipo":"deshacer"}"#,
+    r#"{"tipo":"rehacer"}"#,
     r#"{"tipo":"otroFondo"}"#,
     r#"{"tipo":"elegirFondo","fondo":"claro"}"#,
     r#"{"tipo":"pausa"}"#,
@@ -456,6 +550,11 @@ fn nada_sale_por_error_de_la_app() {
                     p.recibir();
                     que
                 }
+                4 if r.hasta(4) == 0 => {
+                    let para = *r.de(&[Para::Panel, Para::Proyeccion]);
+                    caer(&mut p, para);
+                    format!("se cae {para:?}")
+                }
                 4 if r.hasta(3) == 0 => {
                     p.culto.pantallas(pantallas(1 + r.hasta(2)));
                     p.recibir();
@@ -556,6 +655,200 @@ fn el_celular_calla_la_musica() {
     assert!(p.en_negro());
 }
 
+/// Con el wifi lento, lo apretado en el celular llega después de algo que hizo
+/// el operador: gana el operador.
+#[test]
+fn lo_que_llega_tarde_del_celular_no_pisa_al_operador() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"pegarCitas","texto":"Juan 3:16\nSalmos 23:1","seccion":0}"#);
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    let filas = p.lejos[&(Para::Celular, "ofrecidas")][0][1].clone();
+    let fila = |n: usize| DeLejos::Fila {
+        id: filas[n]["id"].as_u64().unwrap() as u32,
+        huella: filas[n]["huella"].as_str().unwrap().into(),
+    };
+    let hallado = |p: &Paginas| DeLejos::Hallado {
+        consulta: "ex208".into(),
+        cual: 0,
+        huella: serde_json::to_value(p.culto.buscar_de_lejos("ex208").unwrap()).unwrap()[0]["huella"]
+            .as_str()
+            .unwrap()
+            .into(),
+    };
+    let ahora = |p: &Paginas| p.culto.mesa.ahora() as i64;
+    let pasa = |p: &mut Paginas, ms: u64| p.culto.mesa.tic(p.culto.mesa.ahora() + ms);
+    p.culto.de_lejos(fila(0), ahora(&p)).unwrap();
+    p.recibir();
+    assert!(p.proyectado.to_string().contains("Juan 3:16"));
+
+    let gestos: [(&str, &[&str]); 4] = [
+        ("negro", &[r#"{"tipo":"apagar"}"#]),
+        ("volver", &[r#"{"tipo":"volver"}"#]),
+        ("otra cosa", &[r#"{"tipo":"escribir","texto":"gn 1:2"}"#, r#"{"tipo":"enter"}"#]),
+        ("pasar", &[r#"{"tipo":"paso","paso":1}"#]),
+    ];
+    for (que, ordenes) in gestos {
+        let apretado = ahora(&p);
+        pasa(&mut p, 150);
+        ordenes.iter().for_each(|o| drop(p.pedir(o).clone()));
+        let antes = p.proyectado.clone();
+        pasa(&mut p, 700);
+        for o in [fila(1), hallado(&p)] {
+            assert!(p.culto.de_lejos(o, apretado).is_err(), "{que}");
+        }
+        p.recibir();
+        assert_eq!(p.proyectado, antes, "{que}");
+    }
+    // El control remoto también es del operador.
+    let apretado = ahora(&p);
+    pasa(&mut p, 150);
+    p.culto.medir(Medida::Tecla { tecla: "F8".into() }, Para::Proyeccion);
+    assert!(p.culto.de_lejos(fila(1), apretado).is_err());
+    p.recibir();
+    assert!(p.en_negro());
+
+    // Preparar no es un gesto sobre la pared: lo del celular sale.
+    let apretado = ahora(&p);
+    pasa(&mut p, 150);
+    p.pedir(r#"{"tipo":"escribir","texto":"ro 8:28"}"#);
+    p.culto.de_lejos(fila(1), apretado).unwrap();
+    p.recibir();
+    assert!(p.proyectado.to_string().contains("Salmos 23:1"), "{}", p.proyectado);
+    // El navegador repite solo un pedido que se cortó: no saca un negro que
+    // otro celular puso después.
+    pasa(&mut p, 100);
+    p.culto.de_lejos(DeLejos::Negro, ahora(&p)).unwrap();
+    assert!(p.culto.de_lejos(fila(1), apretado).is_err());
+    p.recibir();
+    assert!(p.en_negro());
+}
+
+/// La página para OBS lleva el texto que la iglesia ya ve, y nada más.
+#[test]
+fn la_transmision_lleva_solo_el_texto_en_vivo() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let va = |p: &Paginas| p.lejos.get(&(Para::Transmision, "transmision")).cloned();
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    assert_eq!(va(&p), None, "apagado no sale nada");
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    let juan = va(&p).unwrap();
+    assert_eq!(juan["renglones"].as_array().unwrap().len(), 1, "seguido: {juan}");
+    assert!(juan["renglones"][0].as_str().unwrap().contains("de tal manera"), "{juan}");
+    assert!(juan["pie"].as_str().unwrap().starts_with("Juan 3:16"), "{juan}");
+    // Lo que se prepara, los mensajes y el tiempo de quien habla, no.
+    for o in [
+        r#"{"tipo":"escribir","texto":"sal 23"}"#,
+        r#"{"tipo":"mensaje","texto":"Acercá el micrófono"}"#,
+        r#"{"tipo":"tiempoDeHablar","minutos":5}"#,
+    ] {
+        p.pedir(o);
+        assert_eq!(va(&p).unwrap(), juan, "{o}");
+    }
+    p.pedir(r#"{"tipo":"apagar"}"#);
+    assert!(va(&p).unwrap().is_null());
+    p.pedir(r#"{"tipo":"volver"}"#);
+    assert_eq!(va(&p).unwrap(), juan);
+    // Un canto, por renglones.
+    p.pedir(r#"{"tipo":"escribir","texto":"h61"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    let himno = va(&p).unwrap();
+    assert!(himno["renglones"].as_array().unwrap().len() > 1, "{himno}");
+    // Un video no: la cámara sigue limpia.
+    let video = Medio { clase: Clase::Video, titulo: "v".into(), ruta: "/v".into(), segundos: Some(30) };
+    p.culto.mesa.agregar_medios(vec![video], Some(0));
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    assert_eq!(va(&p).unwrap(), himno, "listo todavía no es en vivo");
+    p.pedir(r#"{"tipo":"mandar"}"#);
+    assert_eq!(p.proyectado["tipo"], "medio");
+    assert!(va(&p).unwrap().is_null());
+}
+
+/// Poner música no cambia la imagen: el video sigue, callado.
+#[test]
+fn mientras_suena_la_musica_el_video_va_callado() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let medio = |clase, t: &str| Medio { clase, titulo: t.into(), ruta: format!("/{t}"), segundos: Some(30) };
+    p.culto.mesa.agregar_medios(vec![medio(Clase::Video, "video"), medio(Clase::Audio, "audio")], Some(0));
+    for o in [r#"{"tipo":"delPrograma","paso":1}"#, r#"{"tipo":"mandar"}"#] {
+        p.pedir(o);
+    }
+    let como = |p: &Paginas| (p.proyectado["corre"].clone(), p.proyectado["volumen"].clone());
+    assert_eq!(como(&p), (true.into(), 100.into()));
+    for o in [r#"{"tipo":"delPrograma","paso":1}"#, r#"{"tipo":"mandar"}"#] {
+        p.pedir(o);
+    }
+    assert_eq!(p.panel["tiempos"]["musica"]["corre"], true);
+    assert_eq!(como(&p), (true.into(), 0.into()));
+    p.pedir(r#"{"tipo":"pausaMusica"}"#);
+    assert_eq!(como(&p), (true.into(), 100.into()));
+}
+
+/// Se saca la memoria USB con el video en vivo: se dice eso, y no que está
+/// dañado. El disco se mira en otro hilo.
+#[test]
+fn si_se_saca_la_memoria_se_dice_eso() {
+    let dir = std::env::temp_dir().join(format!("versebeam-memoria-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ruta = dir.join("video.mp4");
+    std::fs::write(&ruta, b"no es un video").unwrap();
+    let medio = Medio {
+        clase: Clase::Video,
+        titulo: "Informativo".into(),
+        ruta: ruta.to_string_lossy().into_owned(),
+        segundos: Some(30),
+    };
+    let falla = |saca: bool| {
+        let mut p = Paginas::new(&biblia(), 2);
+        p.culto.mesa.agregar_medios(vec![medio.clone()], Some(0));
+        p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+        let envio = p.pedir(r#"{"tipo":"mandar"}"#)["envio"].as_u64().unwrap();
+        if saca {
+            std::fs::remove_file(&ruta).unwrap();
+        }
+        let tareas = p.culto.medir(Medida::Fallo { envio }, Para::Proyeccion);
+        p.recibir();
+        assert!(p.en_negro(), "enseguida, sin esperar al disco");
+        assert!(p.panel["estado"]["aviso"]["problema"].as_bool().unwrap(), "y ya se dice algo");
+        for t in tareas {
+            if let Tarea::EnHilo(f) = t {
+                f()(&mut p.culto);
+            }
+        }
+        p.recibir();
+        let fila = &p.panel["programa"][0]["filas"][0];
+        (p.panel["estado"]["aviso"]["texto"].as_str().unwrap().to_owned(), fila["roto"].as_bool().unwrap())
+    };
+    let (dice, roto) = falla(false);
+    assert!(dice.contains("dañado") && roto, "{dice}");
+    let (dice, roto) = falla(true);
+    assert!(dice.contains("memoria USB") && !roto, "{dice}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A quien habla le queda lo mismo aunque la computadora corrija su hora.
+#[test]
+fn el_tiempo_de_hablar_aguanta_que_se_corrija_el_reloj() {
+    let mut p = Paginas::new(&biblia(), 2);
+    let hoy = 1_800_000_000_000;
+    let pasa = |p: &mut Paginas, ms: u64, ahora: i64| {
+        p.culto.poner_en_hora(ms, ahora, 9 * 3_600_000);
+        p.leer();
+    };
+    pasa(&mut p, 10_000, hoy);
+    p.culto.ordenar(serde_json::from_str(r#"{"tipo":"tiempoDeHablar","minutos":30}"#).unwrap(), Escritura(0, 0));
+    p.leer();
+    let queda = |p: &Paginas, ahora: i64| (p.panel["lejos"]["fin"].as_i64().unwrap() - ahora + 500) / 1000;
+    for (ms, corre) in [(10_000, 0), (70_000, 600_000), (130_000, -3_600_000)] {
+        let ahora = hoy + ms as i64 - 10_000 + corre;
+        pasa(&mut p, ms, ahora);
+        assert_eq!(queda(&p, ahora), 1800 - (ms as i64 - 10_000) / 1000, "a los {ms}");
+    }
+    // Un milisegundo de más o de menos al leer el reloj no manda nada.
+    p.culto.poner_en_hora(130_200, hoy + 120_201 - 3_600_000, 9 * 3_600_000);
+    assert!(!p.culto.novedades().iter().any(|s| s.parte == "lejos"));
+}
+
 /// La ventana de la plataforma nunca va a la pantalla de la iglesia, y lo que
 /// se le dice a quien habla no llega al proyector.
 #[test]
@@ -583,4 +876,94 @@ fn la_plataforma_no_toca_el_proyector() {
     p.culto.pantallas(Pantallas { lista: vec![pantallas(1).lista[0].clone()], duplicadas: false, panel: Some(1) });
     p.recibir();
     assert!(p.en_negro());
+}
+
+/// Si la estrofa no entra en una pantalla, lo que viene es su otra mitad.
+#[test]
+fn la_plataforma_dice_el_renglon_que_sale_con_la_flecha() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    p.pedir(r#"{"tipo":"conMusica","si":false}"#);
+    p.pedir(r#"{"tipo":"escribir","texto":"h302"}"#);
+    let mut pared = p.pedir(r#"{"tipo":"ya","cual":null}"#).to_string();
+    assert!(pared.contains("Grato es contar la historia"), "{pared}");
+    for sigue in ["me agrada referirla", "¡Cuán bella es esa historia!"] {
+        let dice = p.lejos[&(Para::Plataforma, "plataforma")]["despues"].as_str().unwrap().to_owned();
+        assert!(dice.contains(sigue), "{dice}");
+        assert!(!pared.contains(&dice), "{pared}");
+        pared = p.pedir(r#"{"tipo":"paso","paso":1}"#).to_string();
+        assert!(pared.contains(&dice), "{dice}: {pared}");
+    }
+}
+
+/// La oración se ve en el panel, en la plataforma y en el celular. En el
+/// proyector, nada: ni pasando por ella ni pidiéndola desde el celular.
+#[test]
+fn un_momento_se_ve_en_todos_lados_menos_en_el_proyector() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"agregar","seccion":0}"#);
+    p.pedir(r#"{"tipo":"agregarMomento","seccion":0,"nombre":"Oración","quien":"Ana","minutos":3}"#);
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    let vivo = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    assert_eq!(p.lejos[&(Para::Plataforma, "plataforma")]["sigue"]["titulo"], "Oración");
+    assert_eq!(*p.pedir(r#"{"tipo":"delPrograma","paso":1}"#), vivo);
+    let id = p.panel["programa"][0]["filas"][1]["id"].clone();
+    for momento in [&p.panel["estado"]["momento"], &p.lejos[&(Para::Plataforma, "plataforma")]["momento"]] {
+        assert_eq!((&momento["clase"], &momento["titulo"]), (&"momento".into(), &"Oración".into()), "{momento}");
+        assert_eq!((&momento["detalle"], &momento["minutos"]), (&"Ana".into(), &3.into()), "{momento}");
+    }
+    assert_eq!(p.lejos[&(Para::Celular, "celular")]["momento"], id);
+    let huella = p.lejos[&(Para::Celular, "ofrecidas")][0][1][1]["huella"].as_str().unwrap().to_owned();
+    let orden = DeLejos::Fila { id: id.as_u64().unwrap() as u32, huella };
+    let ahora = i64::try_from(p.culto.mesa.ahora()).unwrap();
+    assert!(p.culto.de_lejos(orden, ahora).is_err());
+    p.recibir();
+    assert_eq!(p.proyectado, vivo);
+}
+
+/// Por turnos: a quién le toca llega a la página, arriba y con otra letra,
+/// también con la letra sin remates.
+#[test]
+fn por_turnos_la_pagina_recibe_a_quien_le_toca() {
+    for moderna in [false, true] {
+        let mut p = Paginas::new(&biblia(), 2);
+        p.pedir(&format!(r#"{{"tipo":"apariencia","moderna":{moderna},"centro":false}}"#));
+        p.pedir(r#"{"tipo":"escribir","texto":"sal 23:1-2"}"#);
+        p.pedir(r#"{"tipo":"porTurnos","id":null}"#);
+        let uno = p.pedir(r#"{"tipo":"enter"}"#).clone();
+        let dos = p.pedir(r#"{"tipo":"paso","paso":1}"#).clone();
+        let peso = |v: &serde_json::Value| v["renglones"][0]["peso"].as_u64().unwrap();
+        assert_eq!((peso(&uno), peso(&dos)), (400, 600));
+        for (v, quien) in [(&uno, "Lector"), (&dos, "Todos")] {
+            let r = v["renglones"].as_array().unwrap();
+            let rotulo = r.iter().find(|x| x["texto"] == quien).unwrap_or_else(|| panic!("{quien}: {v}"));
+            assert!(r.iter().all(|x| x["y"].as_f64() >= rotulo["y"].as_f64()), "{quien} va arriba");
+        }
+        assert_eq!(p.panel["estado"]["vivo"]["lugar"], "Salmos 23:2 · Todos");
+    }
+}
+
+/// Los libros se nombran en el idioma de la Biblia que se lee: en el proyector,
+/// en el programa ya dibujado, en la lista de libros y en el celular.
+#[test]
+fn los_libros_se_nombran_en_el_idioma_de_la_biblia() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"pegarCitas","texto":"Santiago 1:5","seccion":0}"#);
+    assert!(p.panel["programa"].to_string().contains("Santiago 1:5"));
+    let kjv = Arc::new(Biblia::incluida("kjv").unwrap());
+    p.culto.mesa.leer_con(kjv, None, false);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    assert!(p.panel["programa"].to_string().contains("James 1:5"), "{}", p.panel["programa"]);
+    assert!(p.panel["libros"].to_string().contains("Revelation"), "{}", p.panel["libros"]);
+    assert_eq!(p.panel["pagina"]["titulo"], "John 3");
+    assert_eq!(p.panel["estado"]["listo"]["cosa"]["titulo"], "John 3:16");
+    let mandado = p.pedir(r#"{"tipo":"enter"}"#).to_string();
+    assert!(mandado.contains("John 3:16") && !mandado.contains("Juan"), "{mandado}");
+    // Otra Biblia no cambia lo que se ve, ni cómo lo nombra el panel.
+    p.culto.mesa.leer_con(biblia(), None, false);
+    assert!(p.pedir(r#"{"tipo":"escribir","texto":""}"#).to_string().contains("John 3:16"));
+    assert_eq!(p.panel["estado"]["vivo"]["lugar"], "John 3:16");
+    assert!(p.panel["programa"].to_string().contains("Santiago 1:5"), "{}", p.panel["programa"]);
 }

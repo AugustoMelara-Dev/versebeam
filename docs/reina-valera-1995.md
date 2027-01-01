@@ -2,7 +2,7 @@
 
 Versebeam trae la Reina-Valera 1909, que es de dominio público. La 1995 tiene dueño, las Sociedades Bíblicas Unidas, y por eso **no puede venir adentro** del programa ni bajarse desde él. Hay tres formas de usarla.
 
-¿Solo querés un español más fácil de entender? No hace falta la 1995: el programa trae también la **Reina Valera Gómez**, muy cerca de la 1909 pero más de hoy, la **Biblia en Español Sencillo 2026** y la **Versión Biblia Libre**. Se eligen arriba del texto, en **Versión**, y no hay que pegar nada.
+¿Solo querés un español más fácil de entender? No hace falta la 1995: el programa trae también la **Reina Valera Gómez**, muy cerca de la 1909 pero más de hoy, la **Biblia en Español Sencillo 2026** y la **Versión Biblia Libre**. Se eligen arriba del texto, en el botón con el nombre de la Biblia (**RV 1909**), y no hay que pegar nada.
 
 ## 1. Pegar los versículos que vas a leer
 
@@ -24,7 +24,7 @@ Esas páginas nombran boletines, afiches y transparencias; no dicen «proyector�
 
 ## 2. Abrir un archivo con licencia
 
-Si tu iglesia ya tiene la 1995 en un archivo y permiso para proyectarla, se abre en **Biblia → Versión → Abrir otra desde un archivo** y queda elegida. Lee USFX, OSIS, Zefania, OpenSong y texto. Un archivo encontrado en internet no trae permiso, aunque se pueda bajar.
+Si tu iglesia ya tiene la 1995 en un archivo y permiso para proyectarla, se abre en **Biblia**, en el botón con el nombre de la versión (**RV 1909**), con **Abrir otra desde un archivo**, y queda elegida. Lee USFX, OSIS, Zefania, OpenSong y texto. Un archivo encontrado en internet no trae permiso, aunque se pueda bajar.
 
 Los programas que venden la 1995 (Logos, Olive Tree, Accordance) la guardan en un formato propio que Versebeam no abre. De ahí se copian los versículos y se pegan.
 

@@ -58,7 +58,7 @@ export interface Proxima {
   medio: Medio | null;
 }
 
-export type TipoCosa = "biblia" | "cancion" | "himno" | "portada" | "aviso" | "cuenta" | Clase;
+export type TipoCosa = "biblia" | "cancion" | "himno" | "portada" | "aviso" | "cuenta" | "momento" | Clase;
 
 export interface Cosa {
   clase: TipoCosa;
@@ -68,6 +68,8 @@ export interface Cosa {
   detalle: string | null;
   minutos: number | null;
   hora: number | null;
+  /** Un pasaje de varios versículos: si se lee por turnos. */
+  turnos: boolean | null;
 }
 
 export interface Punto {
@@ -97,9 +99,11 @@ export interface Estado {
   vivo: Punto | null;
   listo: Punto | null;
   sigue: Cosa | null;
+  /** Por dónde va el culto, si es algo que no se proyecta: oración, sermón… */
+  momento: Cosa | null;
   ultimo: number | null;
   seccion: number;
-  pregunta: "terminar" | "cerrar" | "duplicadas" | null;
+  pregunta: "terminar" | "cerrar" | "duplicadas" | "plantilla" | null;
   formulario: number;
   aviso: { texto: string; deshace: boolean; problema: boolean } | null;
   fondo: "lamina" | "oscuro" | "claro" | "propio";
@@ -130,9 +134,13 @@ export interface Busca {
   consulta: string;
   exacta: boolean;
   marcado: number;
+  lista: number;
   hallados: { cosa: Cosa; texto: string }[];
   problema: string | null;
 }
+
+/** Algo de la lista de encontrados: cuál lista se veía y en qué lugar. */
+export type Tocado = [lista: number, lugar: number];
 
 export type Pagina =
   | { tipo: "inicio" }
@@ -157,7 +165,7 @@ export interface Seccion {
 
 export interface Propuesta extends Cosa {
   id: string;
-  que: "informativo" | "repaso" | "probad" | "otro";
+  que: "informativo" | "repaso" | "promocion" | "probad" | "otro";
   porque: string;
   seccion: number;
   elegida: boolean;
@@ -187,7 +195,7 @@ export interface Ajustes {
   centro: boolean;
   novedades: boolean;
   colores: string[];
-  himnario: { carpeta: string; letras: number; audios: number; videos: number; sinLetra: number[]; sinAudio: number[]; rotas: string[] } | null;
+  himnario: { carpeta: string; letras: number; audios: number; videos: number; sinLetra: number[]; sinAudio: number[]; rotas: string[]; sinUsar: string[]; cuantosSinUsar: number; ppt: boolean; otro: boolean } | null;
   pantallas: { id: number; ancho: number; alto: number; panel: boolean; proyector: boolean }[];
   version: string;
   muestra: Cuadro | null;
@@ -206,7 +214,7 @@ export interface Ofrecida extends Cosa {
 
 export interface Lejos {
   celular: boolean;
-  red: { direccion: string | null; otras: string[]; pin: string; aparatos: number; espera: boolean; problema: string | null };
+  red: { direccion: string | null; otras: string[]; pin: string; aparatos: number; espera: boolean; problema: string | null; local: string | null };
   qr: { lado: number; camino: string } | null;
   plataforma: number | null;
   /** Su número, cuál es, ancho y alto. */
@@ -235,14 +243,19 @@ export interface Partes {
   mostrados: Cosa[];
   voz: { como: "apagada" | "pregunta" | "bajando" | "escuchando"; texto: string; va: number };
   guardados: [string, string][] | null;
+  /** Se quiso guardar con un nombre que ya está: cómo se escribió y cuál es. */
+  yaHay: [string, string] | null;
+  /** Lo que no se pudo escribir en el disco, mientras dure. */
+  sinGuardar: { texto: string; falta: string } | null;
   pegados: { lugar: Lugar; cita: string; version: string; texto: string }[] | null;
   guia: { consulta: string; hechas: number; cuadro: Cuadro; previa: Cuadro | null } | null;
   ajustes: Ajustes;
   semana: { carpeta: string; propia: boolean; nuevas: number; propuestas: Propuesta[] };
   fotograma: string | null;
   lejos: Lejos;
-  plataforma: { idioma: string; negro: boolean; vivo: Punto | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
-  celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; sigue: number | null };
+  plataforma: { idioma: string; negro: boolean; vivo: Punto | null; momento: Cosa | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
+  celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; momento: number | null; sigue: number | null };
+  transmision: { renglones: string[]; pie: string } | null;
   ofrecidas: [string, Ofrecida[]][];
   /** Solo con `--medir`: el último cuadro que se vio y el ritmo de la proyección. */
   medicion: { pintado: number; vuelta: number; ritmo: number; video: number };
@@ -252,31 +265,38 @@ export interface Partes {
 
 // ───────── Lo que se pide ─────────
 
+/** Los programas para empezar, en el orden en que se ofrecen. */
+export const PLANTILLAS = ["sabado", "breve", "cena", "oracion", "jovenes", "campana"] as const;
+
 type Simple<T extends string> = { tipo: T };
 
 export type Accion =
   | Simple<
       | "enter" | "mandar" | "apagar" | "volver" | "escape" | "presentar" | "confirmar" | "cancelar" | "extender"
-      | "prepararPortada" | "loDeAntes" | "deshacer" | "vaciarPrograma" | "verCanciones" | "otroFondo" | "doble"
+      | "prepararPortada" | "loDeAntes" | "deshacer" | "rehacer" | "vaciarPrograma" | "verCanciones" | "otroFondo" | "doble"
       | "intercambiar" | "quitarSegunda" | "marcarFrase" | "quitarMarca" | "pausa" | "pausaMusica" | "pararMusica"
     >
   | { tipo: "escribir"; texto: string }
   | { tipo: "marcar" | "paso" | "delPrograma" | "empezar" | "capitulo" | "letra"; paso: number }
-  | { tipo: "elegirHallado" | "prepararMostrado"; cual: number }
+  | { tipo: "elegirHallado"; cual: Tocado }
+  | { tipo: "prepararMostrado"; cual: number }
   /** Lo deja listo y lo manda, en un solo gesto. */
-  | { tipo: "ya"; cual: number | null }
+  | { tipo: "ya"; cual: Tocado | null }
   | { tipo: "ver"; que: "inicio" | "biblia" | "libros" | "himnos" | "canciones" }
   | { tipo: "abrirCapitulo"; libro: number; capitulo: number }
   | { tipo: "conMusica" | "seguirMusica"; si: boolean }
-  | { tipo: "elegirPantalla" | "tocarFila" | "enterEnFila" | "quitar"; id: number }
+  | { tipo: "elegirPantalla" | "tocarFila" | "enterEnFila" | "quitar" | "llenarMomento"; id: number }
+  | { tipo: "porTurnos"; id: number | null }
+  | { tipo: "usarPlantilla"; cual: (typeof PLANTILLAS)[number] }
   | { tipo: "clic"; versiculo: number; extender: boolean }
   | { tipo: "tocarEstrofa"; estrofa: number }
   | { tipo: "prepararCancion"; titulo: string; estrofa: number }
   | { tipo: "prepararHimno" | "musicaDeHimno" | "videoDeHimno"; numero: number }
   | { tipo: "agregar"; seccion: number | null }
-  | { tipo: "agregarHallado"; cual: number; seccion: number | null }
+  | { tipo: "agregarHallado"; cual: Tocado; seccion: number | null }
   | { tipo: "agregarAviso"; seccion: number; titulo: string; texto: string }
   | { tipo: "agregarCuenta"; seccion: number; titulo: string; minutos: number | null; hora: number | null }
+  | { tipo: "agregarMomento"; seccion: number; nombre: string; quien: string; minutos: number | null }
   | { tipo: "agregarPortada" | "quitarSeccion"; seccion: number }
   | { tipo: "corregir"; id: number; titulo: string; texto: string; minutos: number | null; hora: number | null }
   | { tipo: "pegarCitas"; texto: string; seccion: number | null }
@@ -307,7 +327,8 @@ export type Orden =
   | { tipo: "apariencia"; moderna: boolean; centro: boolean }
   | { tipo: "agregarArchivos"; seccion: number | null }
   | { tipo: "comoAgregar"; seccion: number }
-  | { tipo: "guardarPrograma" | "abrirPrograma" | "borrarPrograma"; nombre: string }
+  | { tipo: "guardarPrograma"; nombre: string; reemplazar: boolean }
+  | { tipo: "abrirPrograma" | "borrarPrograma"; nombre: string }
   | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
   | { tipo: "pegarVersiculos"; version: string; texto: string }
   | { tipo: "quitarPegado"; lugar: Lugar }

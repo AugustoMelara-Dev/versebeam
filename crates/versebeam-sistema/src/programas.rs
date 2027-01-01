@@ -1,7 +1,7 @@
 //! El programa del culto en el disco: el de hoy, que se guarda solo, y los
 //! guardados con nombre para repetirlos otra semana.
 
-use crate::archivos::{carpeta_config, carpeta_lista, escribir, leer_lista};
+use crate::archivos::{Guardado, carpeta_config, carpeta_lista, dejar_copia, escribir, leer_lista, no_es};
 use crate::reloj;
 use std::path::{Path, PathBuf};
 use versebeam_core::Biblia;
@@ -13,8 +13,17 @@ use versebeam_core::textos::{t, tf};
 /// pueda leer es un error: no hay que pisarlo.
 pub fn leer(biblia: &Biblia) -> Result<(Programa, Option<String>), String> {
     let Some(ruta) = carpeta_config().map(|d| d.join("programa.txt")) else { return Ok(Default::default()) };
-    match std::fs::read_to_string(&ruta) {
-        Ok(texto) => abrir_texto(&texto, &ruta),
+    match std::fs::read(&ruta) {
+        Ok(datos) => match Guardado::de(&datos) {
+            Guardado::Vacio => Ok(Default::default()),
+            Guardado::Dice { texto, aparte } => {
+                let leido = abrir_texto(&texto, &ruta)?;
+                if aparte {
+                    dejar_copia(&ruta, &datos)?;
+                }
+                Ok(leido)
+            }
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Programa::de_lista(leer_lista(biblia)?), None)),
         Err(e) => Err(e.to_string()),
     }
@@ -22,7 +31,7 @@ pub fn leer(biblia: &Biblia) -> Result<(Programa, Option<String>), String> {
 
 /// Lo que se entiende; de lo que no, queda una copia al lado.
 fn abrir_texto(texto: &str, ruta: &Path) -> Result<(Programa, Option<String>), String> {
-    let (p, malos) = Programa::de_texto(texto).ok_or(t("programa.no_es"))?;
+    let (p, malos) = Programa::de_texto(texto).ok_or_else(|| no_es(t("programa.no_es"), ruta))?;
     if malos == 0 {
         return Ok((p, None));
     }
@@ -58,11 +67,31 @@ fn archivo(nombre: &str) -> Option<String> {
     (!limpio.is_empty()).then(|| if reservado { format!("_{limpio}") } else { limpio.to_owned() })
 }
 
+/// El que ya está guardado con ese nombre, como se llama en el disco: «9/1» y
+/// «9:1» son el mismo, y en Windows también con otras mayúsculas.
+pub fn ya_hay(nombre: &str) -> Option<String> {
+    let n = archivo(nombre)?.to_lowercase();
+    guardados().into_iter().map(|(x, _)| x).find(|x| x.to_lowercase() == n)
+}
+
 /// Guarda el programa con un nombre. Devuelve con cuál quedó.
 pub fn guardar_como(p: &Programa, nombre: &str) -> Result<String, String> {
     let nombre = archivo(nombre).ok_or(t("programa.sin_nombre"))?;
     escribir(&[(carpeta()?.join(format!("{nombre}.txt")), p.a_texto().into_bytes())])?;
     Ok(nombre)
+}
+
+/// Con qué nombre se guarda solo otro programa de ese día: «2027-01-02» o, si
+/// ya está, «2027-01-02 (2)». `dado`: lo tiene otro que todavía se escribe.
+pub fn libre(fecha: &str, dado: impl Fn(&str) -> bool) -> String {
+    let esta = |n: &String| dado(n) || carpeta().is_ok_and(|d| d.join(format!("{n}.txt")).exists());
+    let otros = (2..1000).map(|i| format!("{fecha} ({i})"));
+    std::iter::once(fecha.to_owned()).chain(otros).find(|n| !esta(n)).unwrap_or_else(|| fecha.to_owned())
+}
+
+/// El que se guardó solo ese día, no uno con un nombre parecido.
+pub fn es_del_dia(nombre: &str, fecha: &str) -> bool {
+    reloj::con_numero(nombre).0 == fecha
 }
 
 /// Los guardados, el más nuevo primero: nombre y fecha en que se guardó.
@@ -86,7 +115,8 @@ pub fn guardados() -> Vec<(String, String)> {
 
 pub fn abrir(nombre: &str) -> Result<(Programa, Option<String>), String> {
     let ruta = ruta_de(nombre)?;
-    abrir_texto(&std::fs::read_to_string(&ruta).map_err(|_| t("error.leer"))?, &ruta)
+    let datos = std::fs::read(&ruta).map_err(|_| t("error.leer"))?;
+    abrir_texto(&versebeam_core::cancion::texto_de_archivo(&datos), &ruta)
 }
 
 pub fn borrar(nombre: &str) -> Result<(), String> {
@@ -117,5 +147,14 @@ mod pruebas {
             assert_eq!(archivo(nombre).as_deref(), queda, "{nombre}");
         }
         assert!(ruta_de("../secreto").is_err());
+    }
+
+    #[test]
+    fn los_del_mismo_dia() {
+        for (n, si) in
+            [("2027-01-02", true), ("2027-01-02 (3)", true), ("2027-01-02 jóvenes", false), ("2027-01-0", false)]
+        {
+            assert_eq!(es_del_dia(n, "2027-01-02"), si, "{n}");
+        }
     }
 }

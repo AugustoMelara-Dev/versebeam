@@ -143,6 +143,8 @@ mod pruebas {
             include_str!("mesa/buscador.rs"),
             include_str!("mesa/cantar.rs"),
             include_str!("programa.rs"),
+            include_str!("himnario.rs"),
+            include_str!("traer.rs"),
             include_str!("../../versebeam/src/vista.rs"),
             include_str!("../../versebeam/src/vista/botones.rs"),
             include_str!("../../versebeam/src/vista/formularios.rs"),

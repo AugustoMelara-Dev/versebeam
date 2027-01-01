@@ -6349,7 +6349,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "gif 0.13.3",
  "iced",
@@ -6366,7 +6366,7 @@ dependencies = [
 
 [[package]]
 name = "versebeam-app"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -6387,21 +6387,24 @@ dependencies = [
 
 [[package]]
 name = "versebeam-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cosmic-text",
  "image",
+ "miniz_oxide 0.8.9",
  "serde",
+ "serde_json",
  "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
 name = "versebeam-sistema"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cpal",
  "dirs",
  "display-info",
+ "flate2",
  "image",
  "jiff",
  "libloading 0.8.9",
@@ -6414,6 +6417,7 @@ dependencies = [
  "ureq",
  "velopack",
  "versebeam-core",
+ "webview2-com",
  "windows 0.62.2",
  "zip",
 ]

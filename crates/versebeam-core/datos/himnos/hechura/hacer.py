@@ -6,7 +6,9 @@ OH=os.path.abspath(sys.argv[1])
 AQUI=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SF='/usr/share/sounds/sf2/FluidR3_GM.sf2'
 # número en el Himnario Adventista -> archivo del Open Hymnal; los demás están en propias.py
-AJENAS={1:106,16:341,20:300,61:148,81:78,87:73,96:109,119:179,198:180,246:192,249:100,290:256,307:215,378:285,394:321,400:151,444:266,446:228,532:244}
+AJENAS={1:106,16:262,20:300,61:148,81:78,87:73,119:179,198:180,246:192,249:100,290:256,307:215,378:285,394:73,400:151,444:266,446:228,532:244}
+# Adeste Fideles con letra de 11 sílabas: dos notas largas se repiten (Christ in Song, 1908, 664)
+RETOQUE={394:[('| A2 D2 |','| A2 D D |'),('.(c2 B2) |','c2 B B |')]}
 # las que tienen coro: qué parte de la música es la estrofa
 CORO={119:.5,246:.5,444:32/63}
 # después de la carpeta se puede poner qué números rehacer
@@ -86,6 +88,7 @@ def uno(o):
     k,num,oh=o; er=[]
     if oh:
         f=glob.glob(f'{OH}/{num}.*.abc')[0]; s=open(f,encoding='latin-1').read()
+        for a,b in RETOQUE.get(int(k),[]): assert s.count(a)==1,(k,a); s=s.replace(a,b)
         s='\n'.join(l for l in s.split('\n') if not re.match(r'^(w|W):',l) and not l.startswith('%') or l.startswith('%%MIDI'))
         lim=re.sub(r'!sintro!|!eintro!','',s)
         ns,er=abc_a(lim,'e_'+k); b=largo(ns)

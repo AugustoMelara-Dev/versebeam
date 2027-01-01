@@ -2,15 +2,15 @@
 // estrofas, y las listas largas. Un clic deja listo; dos clics, o el botón
 // «Proyectar», lo mandan.
 import { cn } from "cn";
-import { memo, type ReactNode, useEffect, useRef, useState } from "react";
-import { type Cosa, haz, type Punto, usar } from "@/nucleo";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type Cosa, type Punto, usar } from "@/nucleo";
 import { t } from "@/textos";
+import { ELIGE, mandar } from "./clics";
 import { Proyectar } from "./piezas";
 
-/** Lo que se acaba de dejar listo sale. */
-export const mandar = () => haz({ tipo: "mandar" });
-
-export const misma = (a: Cosa, b: Cosa) => a.clase === b.clase && (a.numero !== null ? a.numero === b.numero : a.titulo === b.titulo);
+/** Un anuncio o una cuenta corregidos se llaman igual que los que ve la iglesia, y son otros. */
+export const misma = (a: Cosa, b: Cosa) => a.clase === b.clase
+  && (a.numero !== null ? a.numero === b.numero : a.titulo === b.titulo && a.detalle === b.detalle && a.minutos === b.minutos && a.hora === b.hora);
 
 export function Encabezado({ titulo, detalle, children }: { titulo: ReactNode; detalle?: ReactNode; children?: ReactNode }) {
   return (
@@ -29,7 +29,7 @@ const Renglon = memo(function Renglon({ rotulo, texto, como, ancho, i, alTocar }
   const marca = como === "vivo" || como === "listo";
   const letra = { vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", "": "text-tenue" }[como];
   return (
-    <div data-i={i} onClick={(ev) => alTocar(i, ev.shiftKey)} onDoubleClick={mandar} className={cn("group/uno relative flex gap-4 rounded-lg px-3 py-[7px] hover:bg-caja2", marca && "bg-caja2")}>
+    <div data-i={i} {...ELIGE} onClick={(ev) => alTocar(i, ev.shiftKey)} className={cn("group/uno relative flex gap-4 rounded-lg px-3 py-[7px] hover:bg-caja2", marca && "bg-caja2")}>
       {marca && <i className={cn("absolute inset-y-2 left-0 w-[3px] rounded-full", como === "vivo" ? "bg-vivo" : "bg-listo")} />}
       <span className={cn("shrink-0 pt-[3px] text-[13px] tabular-nums", ancho, letra)}>{rotulo}</span>
       <span className={cn("flex-1 font-serif text-[17.5px] leading-[1.45] whitespace-pre-line min-[1600px]:text-[21px]", marca ? "text-blanco" : "text-tinta")}>{texto}</span>
@@ -63,15 +63,19 @@ export function Renglones({ clave, renglones, ancho, tramo, alTocar }: {
   const vivo = tramo(e.vivo);
   const listo = tramo(e.listo);
   const mira = listo?.[0] ?? vivo?.[0] ?? 0;
+  // Lo que se acaba de tocar ya se ve: la página no se mueve debajo del mouse.
+  const tocado = useRef(false);
+  const tocar = useCallback((i: number, extender: boolean) => { tocado.current = true; alTocar(i, extender); }, [alTocar]);
   useEffect(() => {
-    caja.current?.querySelector(`[data-i="${mira}"]`)?.scrollIntoView({ block: mira > 1 ? "center" : "nearest" });
+    caja.current?.querySelector(`[data-i="${mira}"]`)?.scrollIntoView({ block: mira > 1 && !tocado.current ? "center" : "nearest" });
+    tocado.current = false;
   }, [clave, mira]);
   const en = (x: [number, number] | null, i: number) => !!x && i >= x[0] && i <= x[1];
   return (
     <div ref={caja} className="flex-1 overflow-y-auto px-5 pb-6">
       {renglones.map(([rotulo, texto], i) =>
         texto ? (
-          <Renglon key={i} i={i} rotulo={rotulo} texto={texto} ancho={ancho} alTocar={alTocar}
+          <Renglon key={i} i={i} rotulo={rotulo} texto={texto} ancho={ancho} alTocar={tocar}
             como={en(vivo, i) && !e.negro ? "vivo" : en(listo, i) ? "listo" : en(vivo, i) ? "negro" : ""} />
         ) : null,
       )}

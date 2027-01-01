@@ -47,7 +47,7 @@ function Renglon({ p, si, seccion, secciones, alElegir, alMover }: {
   );
 }
 
-const GRUPOS = ["informativo", "repaso", "probad", "otro"] as const;
+const GRUPOS = ["informativo", "repaso", "promocion", "probad", "otro"] as const;
 
 export function Semana() {
   const { carpeta, propia, propuestas } = usar("semana");

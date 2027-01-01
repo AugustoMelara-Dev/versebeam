@@ -139,3 +139,14 @@ fn biblias_incluidas() {
     empieza(&de("libre"), "GEN", 1, 1, "En el principio, Dios creó");
     empieza(&de("kjv"), "JHN", 3, 16, "For God so loved the world");
 }
+
+/// Erratas de las fuentes que se vieron contra otra copia: dos de puntuación
+/// en la 1909 y un espacio de más en la Libre.
+#[test]
+fn sin_las_erratas_de_la_fuente() {
+    let rv = Biblia::rv1909();
+    empieza(&rv, "JOB", 32, 2, "Entonces Eliú hijo de Barachêl, Bucita, de la familia de Ram");
+    termina(&rv, "JOB", 16, 11, "me hizo estremecer.");
+    assert!(rv.libros.iter().flatten().flatten().all(|t| !t.contains(",,")));
+    termina(&Biblia::incluida("libre").unwrap(), "GEN", 30, 35, "los mandó lejos");
+}

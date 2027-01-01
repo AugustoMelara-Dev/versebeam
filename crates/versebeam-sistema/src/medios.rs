@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
-use versebeam_core::programa::{Clase, Medio};
+use versebeam_core::programa::{Clase, Medio, nombrar};
+use versebeam_core::textos::tf;
 
 /// Lo que se manda de una vez de un archivo grande.
 const TROZO: u64 = 1_000 * 1024;
@@ -13,14 +14,65 @@ fn extension(r: &Path) -> String {
     r.extension().map(|x| x.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
 }
 
+/// No son de la iglesia: «._005.mp3» lo deja una Mac al copiar a una memoria,
+/// y «~$005.pptx», un Office abierto.
+pub fn oculto(r: &Path) -> bool {
+    r.file_name().is_some_and(|n| {
+        let n = n.to_string_lossy();
+        n.starts_with('.') || n.starts_with("~$")
+    })
+}
+
 pub fn clase(r: &Path) -> Option<Clase> {
     Clase::de_archivo(&r.to_string_lossy())
 }
 
 /// Un archivo elegido, con su nombre como título.
 pub fn medio(r: &Path) -> Option<Medio> {
+    if oculto(r) {
+        return None;
+    }
     let titulo = r.file_stem()?.to_string_lossy().replace('_', " ").trim().to_owned();
     Some(Medio { clase: clase(r)?, titulo, ruta: r.to_string_lossy().into_owned(), segundos: None })
+}
+
+/// En qué hay que guardar un archivo que no se puede mostrar.
+fn consejo(r: &Path) -> &'static str {
+    if r.is_dir() {
+        return "medio.carpeta";
+    }
+    match &*extension(r) {
+        "ppt" | "pptx" | "pps" | "ppsx" | "pptm" | "odp" | "key" | "doc" | "docx" | "odt" | "rtf" | "txt" | "pages"
+        | "pub" | "xls" | "xlsx" => "medio.a_pdf",
+        "avi" | "mkv" | "wmv" | "flv" | "mpg" | "mpeg" | "vob" | "3gp" | "ts" | "mts" | "m2ts" | "ogv" | "divx" => {
+            "medio.a_mp4"
+        }
+        "wma" | "aif" | "aiff" | "amr" | "opus" | "oga" | "mid" | "midi" | "mp2" | "ac3" => "medio.a_mp3",
+        "heic" | "heif" | "tif" | "tiff" | "avif" | "svg" | "psd" | "raw" => "medio.a_jpg",
+        _ => "medio.no_se_muestra",
+    }
+}
+
+/// Lo que se puede agregar, y de lo que no, cuál es y qué hacer.
+pub fn separar(rutas: &[std::path::PathBuf]) -> (Vec<Medio>, Option<String>) {
+    let mut sirven = Vec::new();
+    let mut no: Vec<(&str, Vec<String>)> = Vec::new();
+    // Los que deja una Mac al lado de cada archivo no se nombran: nadie los ve.
+    for r in rutas.iter().filter(|r| !oculto(r) || rutas.len() == 1) {
+        match medio(r).filter(|_| !r.is_dir()) {
+            Some(m) => sirven.push(m),
+            None => {
+                let (que, nombre) = (consejo(r), r.file_name().unwrap_or_default().to_string_lossy().into_owned());
+                match no.iter_mut().find(|(q, _)| *q == que) {
+                    Some((_, n)) => n.push(nombre),
+                    None => no.push((que, vec![nombre])),
+                }
+            }
+        }
+    }
+    let dicen = no.iter().map(|(que, n)| tf(que, &[&nombrar(&n.iter().map(|x| &**x).collect::<Vec<_>>())]));
+    let dice = dicen.collect::<Vec<_>>().join(" ");
+    (sirven, (!dice.is_empty()).then(|| tf("medio.no_se_agrego", &[&dice])))
 }
 
 fn tipo(r: &Path) -> &'static str {

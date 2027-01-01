@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Elegir } from "@/components/ui/campo";
 import { haz, type Pagina, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
+import { ELIGE, mandar } from "./clics";
 import { Proyectar, Titulo } from "./piezas";
-import { contadas, Encabezado, FILA, Lista, mandar, misma, Renglones } from "./renglones";
+import { contadas, Encabezado, FILA, Lista, misma, Renglones } from "./renglones";
 
 /** Si los himnos salen con su música o la letra sola. Vale para todos. */
 function ConMusica() {
@@ -26,7 +27,7 @@ export function Himnos() {
       <Encabezado titulo={t("himnario.titulo")} detalle={t("himnos.cuantos", himnos.length)}><ConMusica /></Encabezado>
       <Lista de={himnos}>
         {([numero, titulo, conLetra, conAudio, conVideo]) => (
-          <div className={FILA} data-himno={numero} onClick={() => preparar(numero)} onDoubleClick={mandar}>
+          <div className={FILA} data-himno={numero} {...ELIGE} onClick={() => preparar(numero)}>
             <span className="w-10 shrink-0 text-right font-mono text-sm text-tenue">{numero}</span>
             <span className="flex-1 truncate text-tinta">{titulo || t("himno.sin_nombre")}</span>
             <Proyectar deQue={titulo || String(numero)} alTocar={() => { preparar(numero); mandar(); }} />
@@ -58,11 +59,11 @@ export function Himno({ p }: { p: Extract<Pagina, { tipo: "letra" }> }) {
           <Button variant="outline" size="sm" onClick={() => haz({ tipo: "videoDeHimno", numero })}><Clapperboard strokeWidth={1.75} />{t("himno.video")}</Button>
         )}
         {p.conMusica && (
-          <Button variant="ghost" size="sm" onClick={() => haz({ tipo: "musicaDeHimno", numero })}><Play strokeWidth={1.75} />{t("mandar.musica")}</Button>
+          <Button variant="outline" size="sm" onClick={() => haz({ tipo: "musicaDeHimno", numero })}><Play strokeWidth={1.75} />{t("mandar.musica")}</Button>
         )}
         {p.conMusica && <ConMusica />}
       </Encabezado>
-      <p className="-mt-1.5 truncate px-8 pb-2 text-sm text-tenue">
+      <p className="truncate px-8 pb-2 text-sm text-tenue">
         {[p.autor, p.conMusica && t(p.sigue ? "himno.va_sola" : "himno.se_aprende")].filter(Boolean).join(" · ")}
       </p>
       <Renglones clave={`himno${numero}`} renglones={contadas(p.estrofas)} ancho="w-14" alTocar={tocarEstrofa}

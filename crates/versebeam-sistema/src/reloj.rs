@@ -21,9 +21,18 @@ pub fn hoy() -> String {
     ZonedDateTime::now().date().to_string()
 }
 
-/// «2027-01-02» es «sábado 2 de enero». Lo que no es una fecha queda igual.
+/// «2027-01-02» es «sábado 2 de enero», y «2027-01-02 (2)», «sábado 2 de enero
+/// (2)». Lo que no es una fecha queda igual.
 pub fn en_palabras(fecha: &str) -> String {
-    en_palabras_desde(fecha, ZonedDateTime::now().date().year())
+    let (fecha, numero) = con_numero(fecha);
+    en_palabras_desde(fecha, ZonedDateTime::now().date().year()) + numero
+}
+
+/// El nombre, y el « (2)» del final si lo tiene.
+pub(crate) fn con_numero(nombre: &str) -> (&str, &str) {
+    let numero = |n: &str| n.strip_suffix(')').is_some_and(|n| n.parse::<u16>().is_ok());
+    let corte = nombre.rfind(" (").filter(|i| numero(&nombre[i + 2..]));
+    nombre.split_at(corte.unwrap_or(nombre.len()))
 }
 
 fn en_palabras_desde(fecha: &str, este: i16) -> String {
@@ -80,6 +89,9 @@ mod pruebas {
         ] {
             assert_eq!(en_palabras_desde(f, 2027), dicho);
         }
+        assert!(en_palabras("2026-12-28 (2)").starts_with("lunes 28 de diciembre"));
+        assert!(en_palabras("2026-12-28 (2)").ends_with(" (2)"));
+        assert_eq!(en_palabras("Coro (2)"), "Coro (2)");
     }
 
     #[test]

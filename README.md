@@ -35,7 +35,7 @@
 
 ## Por qué Versebeam
 
-- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. Los himnos, igual: `h331`.
+- **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`), también en inglés o en francés (`john 3:16`), y Enter la manda. Los himnos, igual: `h61`.
 - **Todo el sábado en un lugar.** El programa por secciones, con himnos, videos, PDF y cuenta regresiva. Se arma una vez y la semana que viene se cambia solo lo que cambió.
 - **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada, y un video no suena hasta que lo mandás. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
 - **Pensado para iglesias adventistas.** Escuela Sabática y culto por secciones, himnario, material de la semana y los versículos que quieras en Reina-Valera 1995.
@@ -87,7 +87,7 @@ En las teclas de abajo, <kbd>Ctrl</kbd> es <kbd>⌘</kbd> en una Mac, menos <kbd
 | Tecla | Qué hace |
 |---|---|
 | <kbd>F1</kbd> | Muestra todas las teclas |
-| Escribir | Busca: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h331`, `no se turbe`, `misionero` |
+| Escribir | Busca: `jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`, `h61`, `no se turbe`, `misionero` |
 | <kbd>Enter</kbd> | Manda al proyector lo que está listo. Con una lista de encontrados, primero deja listo el elegido |
 | <kbd>↓</kbd> <kbd>↑</kbd> (o Av Pág, Re Pág, el control remoto) | Versículo o estrofa siguiente o anterior; con algo escrito, eligen entre los encontrados |
 | <kbd>Esc</kbd> | Borra lo que escribiste; si no escribiste nada, negro |
@@ -97,7 +97,7 @@ En las teclas de abajo, <kbd>Ctrl</kbd> es <kbd>⌘</kbd> en una Mac, menos <kbd
 | <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Deja listo el siguiente o el anterior del programa |
 | <kbd>Shift</kbd> <kbd>↓</kbd> / <kbd>Shift</kbd> <kbd>↑</kbd> | Empieza en otro versículo u otra estrofa |
 | <kbd>Ctrl</kbd> <kbd>L</kbd> | Suma lo que está listo al programa |
-| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deshace el último cambio del programa |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deshace el último cambio del programa. <kbd>Ctrl</kbd> <kbd>Y</kbd> o <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> lo rehacen |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Deja listo lo que se mostró antes |
 | <kbd>Ctrl</kbd> <kbd>Enter</kbd> | Manda lo encontrado en un solo paso |
 | <kbd>F3</kbd> / <kbd>F4</kbd> / <kbd>F7</kbd> | Biblia / himnos / canciones |
@@ -116,7 +116,7 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **Un versículo ahora, un himno ahora.** No hace falta armar un programa. Escribís `jn316` o `h61` y Enter. O con el mouse: **Biblia → Juan → 3**, y dos clics en el versículo; **Himnos**, y dos clics en el himno. **Con música** o **Solo letra** se elige arriba.
 
-**El himnario.** Vienen 35 himnos del Himnario Adventista, con su número, su letra y su música: los que ya son de dominio público, como *Santo, santo, santo* (61), *Oh, qué amigo nos es Cristo* (378) o *Castillo fuerte* (400). La letra pasa sola con la música, y con ↓ y ↑ mandás vos. La música es instrumental, y alguna palabra puede ser distinta de la edición de 2009. Los demás himnos tienen dueño y no pueden venir: si tu iglesia los tiene, elegís la carpeta y quedan todos. Lee letras en texto (`001 Título.txt`) y en PowerPoint (`.pptx`), audios cantados (`001.mp3`) y videos.
+**El himnario.** Vienen 38 himnos del Himnario Adventista, con su número, su letra y su música: los que ya son de dominio público, como *Santo, santo, santo* (61), *Oh, qué amigo nos es Cristo* (378) o *Castillo fuerte* (400). La letra pasa sola con la música, y con ↓ y ↑ mandás vos. La música es instrumental, y alguna palabra puede ser distinta de la edición de 2009. Los demás himnos tienen dueño y no pueden venir: si tu iglesia los tiene, elegís la carpeta y quedan todos. Lee letras en texto (`001 Título.txt`) y en PowerPoint (`.pptx`), audios cantados (`001.mp3`) y videos.
 
 **Videos, música, imágenes y PDF.** Se eligen de la computadora. Un video espera listo, en silencio, hasta que lo mandás; al terminar, la pantalla queda en negro. El negro también lo calla. Versebeam no baja videos ni muestra los de YouTube, porque sus condiciones no permiten pasarlos en público.
 
@@ -126,11 +126,11 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **El celular.** Se enciende desde el menú, con el celular en el mismo wifi: escaneás el código y escribís el PIN. Pasar de estrofa es un toque; mandar algo nuevo es mantener apretado. Si se corta el wifi, el proyector no cambia. Está apagado cada vez que se abre la app.
 
-**Canciones y anuncios.** F7 abre las de tu iglesia. **Nueva** pide el título y la letra: un renglón en blanco pasa a otra pantalla, y «Coro» solo repite el coro. **Importar** suma varios archivos de texto de una vez, uno por canción.
+**Canciones y anuncios.** F7 abre las de tu iglesia. **Nueva** pide el título y la letra: un renglón en blanco pasa a otra pantalla, y «Coro» solo repite el coro. **Importar** suma varios archivos de una vez: de texto o PowerPoint, uno por canción, o los que exportan Holyrics, OpenLP, OpenSong y ChordPro.
 
 **Buscar por palabras.** Si no te acordás de la cita, escribí lo que recuerdes. No hacen falta los acentos, perdona errores de tecleo y entiende muchas palabras de otras versiones («angustie» por «turbe»). No acierta siempre: con 30 frases que no conocía encontró 26.
 
-**Dos versiones a la vez.** **Otra versión al lado**, arriba del texto, y el versículo sale en las dos: español e inglés, por ejemplo. Con dos versiones no hay grabado: el texto usa todo el ancho.
+**Dos versiones a la vez.** Tocás **Dos versiones**, arriba del texto, elegís la otra, y el versículo sale en las dos: español e inglés, por ejemplo. Con dos versiones no hay grabado: el texto usa todo el ancho.
 
 **Escuchar al predicador.** La app oye el micrófono y deja listo el versículo que se nombra: «Juan catorce, tres», «primera de Corintios trece», «y el versículo cinco». Nunca lo manda: hace falta tu Enter. Todo pasa en esa computadora. La primera vez pregunta y baja el reconocedor ([Vosk](https://alphacephei.com/vosk/), 55 MB); después funciona sin internet. No conoce los nombres Miqueas, Nahúm, Sofonías ni Hageo: esos se escriben. Funciona solo en español.
 
@@ -156,7 +156,7 @@ Las que no son la 1909 quizás no las conoce tu iglesia: leé antes lo que vas a
 
 **Reina-Valera 1995.** Tiene dueño, así que no puede venir en el programa. Podés pegar los versículos que vas a leer: salen en esa versión, con su sigla, y se buscan como cualquier otro. Las tres formas de usarla, y la carta para pedir el permiso, en [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
 
-**Otra Biblia.** En **Versión → Abrir otra desde un archivo** se abre la tuya:
+**Otra Biblia.** Arriba del texto, en el botón con el nombre de la Biblia (**RV 1909**), **Abrir otra desde un archivo** abre la tuya:
 
 - **Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 

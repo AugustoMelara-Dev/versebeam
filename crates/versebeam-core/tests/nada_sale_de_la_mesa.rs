@@ -10,7 +10,8 @@ use versebeam_core::cancion::Cancion;
 use versebeam_core::estado::{Estado, Iglesia, Propio};
 use versebeam_core::himnario::{Archivo, Himnario};
 use versebeam_core::maqueta::Medidor;
-use versebeam_core::mesa::{Accion, Hoja, Mesa, Visible};
+use versebeam_core::mesa::{Accion, Hoja, Mesa, Tocado, Visible};
+use versebeam_core::plantilla::Plantilla;
 use versebeam_core::programa::{Clase, Cosa, Medio, Programa};
 use versebeam_core::{Biblia, estado::Cuadro};
 
@@ -80,12 +81,17 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::AgregarAviso { .. }
         | Accion::AgregarCuenta { .. }
         | Accion::AgregarPortada { .. }
+        | Accion::AgregarMomento { .. }
+        | Accion::LlenarMomento { .. }
+        | Accion::PorTurnos { .. }
+        | Accion::UsarPlantilla { .. }
         | Accion::Corregir { .. }
         | Accion::PegarCitas { .. }
         | Accion::Quitar { .. }
         | Accion::Mover { .. }
         | Accion::Correr { .. }
         | Accion::Deshacer
+        | Accion::Rehacer
         | Accion::VaciarPrograma
         | Accion::NombrarSeccion { .. }
         | Accion::AgregarSeccion { .. }
@@ -147,7 +153,9 @@ fn cancion(t: &str, l: &str) -> Arc<Cancion> {
     Arc::new(Cancion::new(t, "Anónimo", l, true).unwrap())
 }
 
-fn accion(r: &mut Azar) -> Accion {
+/// `listas`: las de encontrados que se vieron. A veces se toca una que ya cambió.
+fn accion(r: &mut Azar, listas: &[(u64, Vec<Cosa>)]) -> Accion {
+    let (lista, largo) = listas.iter().rev().nth(r.hasta(3)).map_or((0, 0), |(n, l)| (*n, l.len()));
     let id = r.hasta(12) as u32;
     let paso = if r.hasta(3) == 0 { -1 } else { 1 };
     let seccion = r.hasta(3);
@@ -158,7 +166,7 @@ fn accion(r: &mut Azar) -> Accion {
         0..=9 => Accion::Escribir { texto: (*r.de(&CONSULTAS)).into() },
         10..=17 => Accion::Enter,
         18 => Accion::Mandar,
-        19 => Accion::Ya { cual: Some(r.hasta(4)).filter(|c| *c > 0) },
+        19 => Accion::Ya { cual: (r.hasta(4) > 0 && largo > 0).then(|| Tocado(lista, r.hasta(largo + 1))) },
         20..=23 => Accion::Paso { paso },
         24 | 25 => Accion::Apagar,
         26 | 27 => Accion::Volver,
@@ -182,23 +190,27 @@ fn accion(r: &mut Azar) -> Accion {
         48 => Accion::LoDeAntes,
         49 if seccion == 0 => Accion::ComoAgregar { seccion },
         49 => Accion::Agregar { seccion: Some(seccion).filter(|s| *s > 0) },
-        50 => Accion::AgregarHallado { cual: r.hasta(4), seccion: None },
-        51 => match r.hasta(4) {
+        50 => Accion::AgregarHallado { cual: Tocado(lista, r.hasta(4)), seccion: None },
+        51 => match r.hasta(7) {
             0 => Accion::AgregarAviso { seccion, titulo: "Bienvenida".into(), texto: "Feliz sábado".into() },
             1 => Accion::AgregarCuenta { seccion, titulo: String::new(), minutos: Some(1), hora: None },
             2 => Accion::AgregarPortada { seccion },
+            3 => Accion::AgregarMomento { seccion, nombre: "Oración".into(), quien: titulo, minutos: Some(3) },
+            4 => Accion::LlenarMomento { id },
+            5 => Accion::PorTurnos { id: Some(id).filter(|i| i % 2 == 0) },
             _ => Accion::Corregir { id, titulo, texto: "Otro texto".into(), minutos: None, hora: Some(600) },
         },
         52 => Accion::PegarCitas { texto: "Santo\nJuan 3:16\nCanta".into(), seccion: None },
         53 => Accion::Quitar { id },
         54 => Accion::Mover { id, seccion, antes_de: Some(r.hasta(12) as u32) },
         55 => Accion::Correr { id, paso },
-        56 => Accion::Deshacer,
-        57 => match r.hasta(5) {
+        56 => [Accion::Deshacer, Accion::Rehacer][r.hasta(2)].clone(),
+        57 => match r.hasta(6) {
             0 => Accion::VaciarPrograma,
             1 => Accion::NombrarSeccion { seccion, nombre: titulo, hora: "9:00".into() },
             2 => Accion::AgregarSeccion { nombre: titulo },
             3 => Accion::QuitarSeccion { seccion },
+            4 => Accion::UsarPlantilla { cual: *r.de(&Plantilla::TODAS) },
             _ => Accion::MoverSeccion { seccion, paso },
         },
         58 => Accion::Capitulo { paso },
@@ -338,11 +350,12 @@ fn nada_sale_sin_que_lo_manden() {
 
 fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
     let mut medidor = Medidor::default();
-    let (mut envios, mut medios, mut cantadas) = (0, 0, 0);
+    let (mut envios, mut medios, mut cantadas, mut tocadas) = (0, 0, 0, 0);
     for n in (hilo..SECUENCIAS).step_by(HILOS) {
         let mut r = Azar(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0x2545_F491));
         let mut m = mesa(Estado::con_medidor(biblia.clone(), medidor), h);
         let mut historia: Vec<String> = Vec::new();
+        let mut listas: Vec<(u64, Vec<Cosa>)> = Vec::new();
         // La mayoría empieza con el proyector puesto, como un sábado.
         while !m.estado().hay_proyector() && r.hasta(8) > 0 {
             m.pantallas(comun::pantallas(&mut r));
@@ -377,7 +390,12 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
                 );
                 continue;
             }
-            let a = accion(&mut r);
+            let encontrados: Vec<Cosa> = m.hallados().iter().map(|h| h.cosa.clone()).collect();
+            if !encontrados.is_empty() {
+                listas.retain(|(n, _)| *n != m.lista());
+                listas.push((m.lista(), encontrados));
+            }
+            let a = accion(&mut r, &listas);
             let listo = m.listo().cloned();
             let mandados = m.mostrados().last().cloned();
             m.hacer(a.clone());
@@ -400,8 +418,14 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
                     envios += 1;
                     medios += usize::from(matches!(ahora, Visto::Medio(..)));
                 }
-                // Buscado y mandado en un solo gesto.
-                Accion::Ya { .. } if muestra => {
+                // Buscado y mandado en un solo gesto. Lo que se tocó, no lo que
+                // hay ahora en ese lugar.
+                Accion::Ya { cual } if muestra => {
+                    if let Some(Tocado(lista, lugar)) = cual {
+                        let tocada = listas.iter().find(|(n, _)| *n == lista).and_then(|(_, l)| l.get(lugar));
+                        assert_eq!(m.vivo().map(|v| &v.cosa), tocada, "{}", donde());
+                        tocadas += 1;
+                    }
                     envios += 1;
                     medios += usize::from(matches!(ahora, Visto::Medio(..)));
                 }
@@ -421,5 +445,6 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
     }
     // Si casi nada saliera, la prueba no probaría nada.
     assert!(envios > SECUENCIAS / HILOS / 2 && medios > 500, "salieron {envios}, {medios} de ellos medios");
+    assert!(tocadas > 100, "de lo encontrado salieron {tocadas}");
     assert!(cantadas > 100, "la música pasó {cantadas} estrofas");
 }

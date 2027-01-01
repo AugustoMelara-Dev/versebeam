@@ -90,6 +90,18 @@ reproduccion = "reproduccion"
 divisiones = "divisiones"
 discreto = "discreto"
 falso = "falso"
+corinthiens = "corinthiens"
+fiel = "fiel"
+filp = "filp"
+institucion = "institucion"
+mata = "mata"
+thes = "thes"
+transmision = "transmision"
+conviccion = "conviccion"
+imposible = "imposible"
+participantes = "participantes"
+seconde = "seconde"
+nin = "nin"
 
 [default.extend-identifiers]
 # Abreviaturas de libros (Abdías, Nahúm).

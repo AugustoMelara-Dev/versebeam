@@ -5,11 +5,12 @@ import { type Cosa, haz, type Pagina as LaPagina, usar, usarDe } from "@/nucleo"
 import { t } from "@/textos";
 import { Capitulo, Libros } from "./biblia";
 import { Resultados } from "./buscador";
+import { ELIGE, mandar } from "./clics";
 import { abrir } from "./dialogos";
 import { Himno, Himnos } from "./himnos";
 import { Inicio } from "./inicio";
 import { duracion, Monitor, nombre, Proyectar, Titulo } from "./piezas";
-import { contadas, Encabezado, FILA, Lista, mandar, misma, Renglones } from "./renglones";
+import { contadas, Encabezado, FILA, Lista, misma, Renglones } from "./renglones";
 
 const tocarEstrofa = (estrofa: number) => haz({ tipo: "tocarEstrofa", estrofa });
 
@@ -94,7 +95,7 @@ function Canciones() {
       {canciones.length ? (
         <Lista de={canciones}>
           {([titulo, autor]) => (
-            <div className={FILA} onClick={() => preparar(titulo)} onDoubleClick={mandar}>
+            <div className={FILA} {...ELIGE} onClick={() => preparar(titulo)}>
               <span className="truncate text-tinta">{titulo}</span>
               <span className="flex-1 truncate text-sm text-tenue">{autor}</span>
               <Proyectar deQue={titulo} alTocar={() => { preparar(titulo); mandar(); }} />
@@ -104,7 +105,7 @@ function Canciones() {
       ) : (
         <div className="flex-1 px-8 pt-3">
           <p className="text-[17px] text-blanco">{t("canciones.vacia")}</p>
-          <p className="mt-1.5 max-w-[60ch] text-tenue">{t("canciones.vacia.ayuda")}</p>
+          <p className="mt-1.5 max-w-[60ch] text-tenue">{t("canciones.traer.ayuda")}</p>
         </div>
       )}
     </>

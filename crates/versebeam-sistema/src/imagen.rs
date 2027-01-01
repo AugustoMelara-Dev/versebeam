@@ -2,7 +2,8 @@
 //! El formato se mira por dentro, no por el nombre del archivo.
 
 use image::{DynamicImage, ImageDecoder, ImageReader, Limits, RgbaImage, imageops::FilterType};
-use std::io::Cursor;
+use std::borrow::Cow;
+use std::io::{Cursor, Read as _};
 use std::path::{Path, PathBuf};
 use versebeam_core::color::{self, Rgb};
 use versebeam_core::iglesia::{self, Placa};
@@ -16,6 +17,8 @@ const ALTO_SVG: f32 = 512.0;
 const LOGO_MAX: (u32, u32) = (2048, 1024);
 /// Más que esto (unos 100 megapíxeles) no se abre: pediría gigas de memoria.
 const PIXELES_MAX: u64 = 100_000_000;
+/// Un SVG sin comprimir, como mucho: uno de pocos KB puede inflarse a gigas.
+const SVG_MAX: u64 = 16 << 20;
 /// Diferencia por canal que todavía es «el mismo color» (el JPEG ensucia).
 const PARECIDO: u8 = 14;
 
@@ -60,9 +63,41 @@ pub fn abrir(datos: &[u8]) -> Result<RgbaImage, &'static str> {
     Ok(img.into_rgba8())
 }
 
+fn sin_comprimir(datos: &[u8]) -> Option<Cow<'_, [u8]>> {
+    if !datos.starts_with(&[0x1F, 0x8B]) {
+        return Some(Cow::Borrowed(datos));
+    }
+    let mut todo = Vec::new();
+    flate2::read::GzDecoder::new(datos).take(SVG_MAX + 1).read_to_end(&mut todo).ok()?;
+    (todo.len() as u64 <= SVG_MAX).then_some(Cow::Owned(todo))
+}
+
+/// Qué imágenes trae un SVG: las que lleva adentro, si no son enormes. Las que
+/// nombra por su ruta no se abren: sería leer otro archivo de la computadora.
+fn imagenes_del_svg() -> resvg::usvg::ImageHrefResolver<'static> {
+    use resvg::usvg::ImageHrefResolver;
+    let de_adentro = ImageHrefResolver::default_data_resolver();
+    ImageHrefResolver {
+        resolve_data: Box::new(move |tipo, datos, opciones| {
+            if es_svg(&datos) {
+                let datos = sin_comprimir(&datos)?.into_owned();
+                return de_adentro(tipo, datos.into(), opciones);
+            }
+            let lector = ImageReader::new(Cursor::new(&**datos)).with_guessed_format().ok()?;
+            let (w, h) = lector.into_dimensions().ok()?;
+            if u64::from(w) * u64::from(h) > PIXELES_MAX { None } else { de_adentro(tipo, datos, opciones) }
+        }),
+        resolve_string: Box::new(|_, _| None),
+    }
+}
+
 fn abrir_svg(datos: &[u8]) -> Option<RgbaImage> {
     use resvg::{tiny_skia, usvg};
-    let mut opciones = usvg::Options { font_family: "Source Sans 3".into(), ..Default::default() };
+    let mut opciones = usvg::Options {
+        font_family: "Source Sans 3".into(),
+        image_href_resolver: imagenes_del_svg(),
+        ..Default::default()
+    };
     // Leer las fuentes de Windows tarda: solo si el logo tiene letras (o va
     // comprimido y no se sabe).
     if datos.starts_with(&[0x1F, 0x8B]) || datos.windows(5).any(|v| v == b"<text") {
@@ -72,7 +107,7 @@ fn abrir_svg(datos: &[u8]) -> Option<RgbaImage> {
             fuentes.load_font_data(f.to_vec());
         }
     }
-    let arbol = usvg::Tree::from_data(datos, &opciones).ok()?;
+    let arbol = usvg::Tree::from_data(&sin_comprimir(datos)?, &opciones).ok()?;
     let t = arbol.size();
     let escala = (ALTO_SVG / t.height()).min(LOGO_MAX.0 as f32 / t.width());
     let (w, h) = ((t.width() * escala).ceil() as u32, (t.height() * escala).ceil() as u32);
@@ -308,4 +343,89 @@ pub fn foto_para_guardar(datos: &[u8]) -> Result<Vec<u8>, &'static str> {
         .encode_image(&plana)
         .map_err(|_| t("error.imagen_rota"))?;
     Ok(jpg)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::io::Write as _;
+
+    fn base64(datos: &[u8]) -> String {
+        const LETRAS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let tres = |c: &[u8]| {
+            let n = (0..3).fold(0, |n, i| n << 8 | c.get(i).map_or(0, |b| usize::from(*b)));
+            (0..4)
+                .map(move |i| n >> (18 - 6 * i) & 63)
+                .map(|i| char::from(LETRAS[i]))
+                .take(c.len() + 1)
+                .collect::<String>()
+        };
+        datos.chunks(3).map(|c| format!("{:=<4}", tres(c))).collect()
+    }
+
+    fn con_imagen(donde: &str) -> Vec<u8> {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><image href="{donde}" width="40" height="40"/></svg>"#)
+            .into_bytes()
+    }
+
+    fn comprimido(datos: &[u8]) -> Vec<u8> {
+        let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        z.write_all(datos).unwrap();
+        z.finish().unwrap()
+    }
+
+    /// Un PNG negro de un bit por punto: enorme, pesa unos pocos KB.
+    fn png_negro(lado: u32) -> Vec<u8> {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        z.write_all(&vec![0; (1 + lado.div_ceil(8) as usize) * lado as usize]).unwrap();
+        let cabeza = [&lado.to_be_bytes()[..], &lado.to_be_bytes(), &[1, 0, 0, 0, 0]].concat();
+        for (tipo, datos) in [(b"IHDR", cabeza), (b"IDAT", z.finish().unwrap()), (b"IEND", Vec::new())] {
+            let parte = [&tipo[..], &datos].concat();
+            let mut suma = flate2::Crc::new();
+            suma.update(&parte);
+            png.extend((datos.len() as u32).to_be_bytes());
+            png.extend(parte);
+            png.extend(suma.sum().to_be_bytes());
+        }
+        png
+    }
+
+    fn se_ve(svg: &[u8]) -> bool {
+        LogoLeido::de(svg, PathBuf::new()).is_ok()
+    }
+
+    #[test]
+    fn un_svg_no_abre_otros_archivos() {
+        let png = png_negro(8);
+        let ruta = std::env::temp_dir().join(format!("versebeam-logo-{}.png", std::process::id()));
+        std::fs::write(&ruta, &png).unwrap();
+        let r = LogoLeido::de(&con_imagen(&ruta.to_string_lossy()), PathBuf::new());
+        std::fs::remove_file(&ruta).unwrap();
+        assert_eq!(r.err(), Some(t("error.logo_vacio")));
+        // La que lleva adentro sí se ve, también si es otro SVG.
+        assert!(se_ve(&con_imagen(&format!("data:image/png;base64,{}", base64(&png)))));
+        let otro = br#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M1 1h5v5z"/></svg>"#;
+        for otro in [otro.to_vec(), comprimido(otro)] {
+            assert!(se_ve(&con_imagen(&format!("data:image/svg+xml;base64,{}", base64(&otro)))));
+        }
+    }
+
+    #[test]
+    fn un_svg_no_se_infla_sin_tope() {
+        let con = |relleno: usize| {
+            let aire = " ".repeat(relleno);
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">{aire}<path d="M1 1h5v5z"/></svg>"#
+            );
+            comprimido(svg.as_bytes())
+        };
+        assert!(se_ve(&con(1000)));
+        assert_eq!(abrir(&con(SVG_MAX as usize)).err(), Some(t("error.imagen_rota")));
+        // Adentro, ni otro comprimido ni una imagen de más de 100 megapíxeles.
+        for (tipo, datos) in [("svg+xml", con(SVG_MAX as usize)), ("png", png_negro(10_001))] {
+            assert!(datos.len() < 200_000, "{}", datos.len());
+            assert!(!se_ve(&con_imagen(&format!("data:image/{tipo};base64,{}", base64(&datos)))), "{tipo}");
+        }
+    }
 }

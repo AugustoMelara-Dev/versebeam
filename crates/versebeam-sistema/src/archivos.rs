@@ -1,8 +1,8 @@
 //! Lo que queda guardado en esta computadora: preferencias, portada, canciones,
 //! lista, Biblias y fotos.
 
-use crate::diapositivas;
 use crate::imagen::FotoLeida;
+use crate::{diapositivas, medios};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use versebeam_core::cita::citas_en;
 use versebeam_core::estado::{MAX_LISTA, revisar_iglesia};
 use versebeam_core::pegados::Pegados;
 use versebeam_core::textos::{t, tf};
+use versebeam_core::traer;
 use versebeam_core::{
     Biblia,
     estado::{Estado, Iglesia, Propio},
@@ -36,6 +37,20 @@ pub fn leer_preferencias() -> Preferencias {
         .map_or_else(Preferencias::default, |t| Preferencias::de_texto(&t))
 }
 
+/// Por qué no se pudo, como se lo diría una persona a otra.
+fn motivo(e: &std::io::Error) -> String {
+    use std::io::ErrorKind::{PermissionDenied, QuotaExceeded, ReadOnlyFilesystem, StorageFull};
+    // Lo tiene abierto el antivirus o una copia en la nube.
+    let en_uso = cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33));
+    let clave = match e.kind() {
+        _ if en_uso => "error.en_uso",
+        PermissionDenied | ReadOnlyFilesystem => "error.sin_permiso",
+        StorageFull | QuotaExceeded => "error.disco_lleno",
+        _ => return tf("error.sin_escribir", &[e]),
+    };
+    t(clave).to_owned()
+}
+
 /// Escribe varios archivos sin pisar ninguno hasta que todos estén enteros en
 /// el disco: si falta lugar o se corta la luz, queda lo de antes.
 pub fn escribir(archivos: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
@@ -53,14 +68,14 @@ pub fn escribir(archivos: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
         for (ruta, _) in archivos {
             let _ = std::fs::remove_file(nuevo(ruta));
         }
-        e.to_string()
+        motivo(&e)
     })
 }
 
 /// La misma, creada si no estaba.
 pub fn carpeta_lista() -> Result<PathBuf, String> {
     let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| motivo(&e))?;
     Ok(dir)
 }
 
@@ -170,12 +185,12 @@ pub fn leer_propia() -> Result<(Arc<Biblia>, PathBuf), String> {
 }
 
 pub fn hay_propia() -> bool {
-    ruta_propia().is_some()
+    ruta_propia().is_some_and(|r| r.is_file())
 }
 
-/// Dónde está esa copia, si hay.
+/// Dónde va esa copia, aunque todavía se esté escribiendo.
 pub fn ruta_propia() -> Option<PathBuf> {
-    carpeta_config().map(|d| d.join(COPIA_SEGUNDA)).filter(|r| r.is_file())
+    carpeta_config().map(|d| d.join(COPIA_SEGUNDA))
 }
 
 /// La segunda versión que se usó la última vez.
@@ -219,14 +234,26 @@ pub fn segunda_guardada() -> Option<Result<(SegundaGuardada, Arc<Biblia>), Strin
 const COPIA_SEGUNDA: &str = "segunda-biblia.txt";
 
 /// Si no se puede copiar no queda la de antes: sería otra Biblia.
-pub fn copiar_segunda(datos: &[u8]) {
-    let Ok(dir) = carpeta_lista() else { return };
-    let copia = dir.join(COPIA_SEGUNDA);
-    if escribir(&[(copia.clone(), datos.to_vec())]).is_err() {
+pub fn guardar_copia(datos: &[u8]) -> Result<(), String> {
+    let copia = carpeta_lista()?.join(COPIA_SEGUNDA);
+    escribir(&[(copia.clone(), datos.to_vec())]).inspect_err(|_| {
         let _ = std::fs::remove_file(copia);
+    })
+}
+
+pub fn copiar_segunda(datos: &[u8]) {
+    let _ = guardar_copia(datos);
+}
+
+/// Ya no sale una segunda. La copia queda: el menú la sigue ofreciendo.
+pub fn soltar_segunda() -> Result<(), String> {
+    match std::fs::remove_file(carpeta_lista()?.join("segunda.txt")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(motivo(&e)),
+        _ => Ok(()),
     }
 }
 
+/// Con `None` se va también la copia: la app de antes no tiene cómo volver a ella.
 pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
     let dir = carpeta_lista()?;
     let ruta = dir.join("segunda.txt");
@@ -237,15 +264,14 @@ pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
                 [(g.primera, "primera"), (g.doble, "doble")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>();
             escribir(&[(ruta, format!("{}\n{}\n", g.ruta.display(), como.join(" ")).into_bytes())])
         }
-        None => match std::fs::remove_file(ruta) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        None => {
+            soltar_segunda()?;
             // Se quitó una del programa: la de la iglesia no tiene la culpa.
-            _ if era_incluida => Ok(()),
-            _ => {
+            if !era_incluida {
                 let _ = std::fs::remove_file(dir.join(COPIA_SEGUNDA));
-                Ok(())
             }
-        },
+            Ok(())
+        }
     }
 }
 
@@ -293,6 +319,45 @@ pub fn guardar_tiempos(t: &BTreeMap<String, Vec<f64>>) -> Result<(), String> {
     escribir(&[(carpeta_lista()?.join(TIEMPOS), t.iter().map(uno).collect::<String>().into_bytes())])
 }
 
+/// Cómo está un archivo que escribe la app.
+pub(crate) enum Guardado {
+    /// No dice nada: vacío o en ceros, como queda a veces si se corta la luz.
+    Vacio,
+    /// `aparte`: otro programa lo guardó con otras letras, y al guardarlo de
+    /// nuevo cambiaría.
+    Dice { texto: String, aparte: bool },
+}
+
+impl Guardado {
+    pub(crate) fn de(datos: &[u8]) -> Self {
+        let marcas: [&[u8]; 3] = [&[0xEF, 0xBB, 0xBF], &[0xFF, 0xFE], &[0xFE, 0xFF]];
+        let resto = marcas.iter().find_map(|m| datos.strip_prefix(*m)).unwrap_or(datos);
+        if resto.iter().all(|b| *b == 0 || b.is_ascii_whitespace()) {
+            return Self::Vacio;
+        }
+        Self::Dice { texto: cancion::texto_de_archivo(datos), aparte: std::str::from_utf8(datos).is_err() }
+    }
+}
+
+/// Lo que no se entendió se perdería al guardar: antes, una copia al lado. Si
+/// ya estaba, es esa.
+pub(crate) fn dejar_copia(ruta: &std::path::Path, datos: &[u8]) -> Result<PathBuf, String> {
+    let nombre = ruta.file_stem().unwrap_or_default().to_string_lossy();
+    let copia = (1..100)
+        .map(|n| ruta.with_file_name(format!("{nombre}-sin-leer-{n}.txt")))
+        .find(|c| !c.exists() || std::fs::read(c).is_ok_and(|d| d == datos))
+        .ok_or(t("error.leer"))?;
+    if !copia.exists() {
+        escribir(&[(copia.clone(), datos.to_vec())])?;
+    }
+    Ok(copia)
+}
+
+/// No se entiende y no se toca: qué hacer para salir de eso.
+pub(crate) fn no_es(por: &str, ruta: &std::path::Path) -> String {
+    tf("error.apartar", &[&por, &ruta.display()])
+}
+
 /// Donde quedan las canciones de la iglesia.
 const CANCIONES: &str = "canciones.txt";
 
@@ -305,20 +370,11 @@ pub fn leer_canciones() -> Result<(Vec<Arc<Cancion>>, Option<String>), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
         r => r.map_err(|e| e.to_string())?,
     };
-    let texto = std::str::from_utf8(&datos).map_err(|_| t("error.no_canciones"))?;
-    let (canciones, malas) = cancion::de_texto(texto).ok_or(t("error.no_canciones"))?;
-    if malas == 0 {
-        return Ok((canciones, None));
-    }
-    // Al guardar se perderían las que no se entendieron: antes, una copia.
-    let copia = (1..100)
-        .map(|n| dir.join(format!("canciones-sin-leer-{n}.txt")))
-        .find(|c| !c.exists() || std::fs::read(c).is_ok_and(|d| d == datos))
-        .ok_or(t("error.no_canciones"))?;
-    if !copia.exists() {
-        escribir(&[(copia.clone(), datos)])?;
-    }
-    Ok((canciones, Some(tf("canciones.rotas", &[&malas, &copia.display()]))))
+    let Guardado::Dice { texto, aparte } = Guardado::de(&datos) else { return Ok(Default::default()) };
+    let (canciones, malas) = cancion::de_texto(&texto).ok_or_else(|| no_es(t("error.no_canciones"), &ruta))?;
+    let copia = if aparte || malas > 0 { Some(dejar_copia(&ruta, &datos)?) } else { None };
+    let rotas = copia.filter(|_| malas > 0).map(|c| tf("canciones.rotas", &[&malas, &c.display()]));
+    Ok((canciones, rotas))
 }
 
 fn de_canciones(dir: &std::path::Path, c: &[Arc<Cancion>]) -> (PathBuf, Vec<u8>) {
@@ -337,32 +393,54 @@ pub struct Traidas {
     pub fallidas: Vec<(String, String)>,
 }
 
-/// Lee letras de archivos de texto, una canción en cada uno. También sirve el
-/// archivo de canciones de otra computadora.
+/// Se puede traer como canción: una letra, una presentación o lo que exporta
+/// otro programa. Las de OpenSong no llevan extensión.
+pub fn es_de_canciones(r: &std::path::Path) -> bool {
+    let ext = r.extension().map(|x| x.to_string_lossy().to_lowercase());
+    !medios::oculto(r)
+        && r.is_file()
+        && (diapositivas::es(r) || ext.is_none_or(|x| traer::EXTENSIONES.contains(&x.as_str())))
+}
+
+/// Lee letras de archivos de texto, una canción en cada uno, y lo que exportan
+/// otros programas (`traer`), con una o muchas. También sirve el archivo de
+/// canciones de otra computadora.
 pub fn traer_canciones(rutas: &[PathBuf]) -> Traidas {
     let mut x = Traidas::default();
-    for r in rutas {
+    for r in rutas.iter().filter(|r| !medios::oculto(r)) {
         let nombre = |n: Option<&std::ffi::OsStr>| n.unwrap_or_default().to_string_lossy().into_owned();
-        // Una letra pesa unos pocos KB; 32 MB alcanzan para miles juntas.
-        let leida = std::fs::metadata(r)
-            .and_then(
-                |m| if m.len() > 32 << 20 { Err(std::io::ErrorKind::FileTooLarge.into()) } else { std::fs::read(r) },
-            )
-            .map_err(|_| t("error.leer").to_owned())
-            .and_then(|datos| {
-                if diapositivas::es(r) {
-                    let c = diapositivas::cancion(&nombre(r.file_stem()), &datos)?;
-                    return Ok(vec![Arc::new(c)]);
-                }
+        // Una letra pesa unos pocos KB; 32 MB alcanzan para miles juntas. De una
+        // presentación, que puede traer fotos o un video, se lee solo la letra.
+        let de_texto = || {
+            let entra = std::fs::metadata(r).is_ok_and(|m| m.len() <= 32 << 20);
+            entra.then(|| std::fs::read(r).ok()).flatten().ok_or_else(|| t("error.leer").to_owned())
+        };
+        let leida = if diapositivas::es(r) {
+            diapositivas::letra_de(r).and_then(|l| Ok(vec![Ok(Cancion::de_archivo(&nombre(r.file_stem()), &l)?)]))
+        } else {
+            de_texto().and_then(|datos| {
                 let texto = cancion::texto_de_archivo(&datos);
                 match cancion::de_texto(&texto) {
                     Some((_, malas)) if malas > 0 => Err(t("error.canciones_rotas").to_owned()),
-                    Some((c, _)) => Ok(c),
-                    None => Cancion::de_archivo(&nombre(r.file_stem()), &texto).map(|c| vec![Arc::new(c)]),
+                    Some((c, _)) => Ok(c.into_iter().map(|c| Ok(Arc::unwrap_or_clone(c))).collect()),
+                    None => traer::leer(&nombre(r.file_stem()), &nombre(r.extension()), &texto),
                 }
-            });
+            })
+        };
         match leida {
-            Ok(c) => x.canciones.extend(c),
+            // Con una sola, el que no entró es el archivo.
+            Ok(c) if c.len() == 1 => match c.into_iter().next() {
+                Some(Err((_, e))) => x.fallidas.push((nombre(r.file_name()), e)),
+                c => x.canciones.extend(c.into_iter().flatten().map(Arc::new)),
+            },
+            Ok(c) => {
+                for c in c {
+                    match c {
+                        Ok(c) => x.canciones.push(Arc::new(c)),
+                        Err(mala) => x.fallidas.push(mala),
+                    }
+                }
+            }
             Err(e) => x.fallidas.push((nombre(r.file_name()), e)),
         }
     }
@@ -537,4 +615,22 @@ pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
         quitar_otros_logos(&dir, logo.as_ref());
     }
     Ok(Importado { paquete, logo, foto, reemplazadas })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn el_motivo_en_palabras() {
+        for (k, clave) in [
+            (ErrorKind::PermissionDenied, "error.sin_permiso"),
+            (ErrorKind::ReadOnlyFilesystem, "error.sin_permiso"),
+            (ErrorKind::StorageFull, "error.disco_lleno"),
+        ] {
+            assert_eq!(motivo(&Error::from(k)), t(clave));
+        }
+        assert!(motivo(&Error::other("raro")).contains("(raro)"));
+    }
 }

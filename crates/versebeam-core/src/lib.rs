@@ -26,10 +26,12 @@ pub mod libros;
 pub mod maqueta;
 pub mod mesa;
 pub mod pegados;
+pub mod plantilla;
 pub mod preferencias;
 pub mod programa;
 pub mod semana;
 pub mod textos;
+pub mod traer;
 pub mod voz;
 
 pub use biblia::Biblia;

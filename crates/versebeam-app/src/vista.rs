@@ -4,9 +4,9 @@
 use crate::culto::Culto;
 use serde::Serialize;
 use versebeam_core::cancion::Cancion;
-use versebeam_core::cita::Pasaje;
 use versebeam_core::color::{self, Rgb};
 use versebeam_core::estado::{Cuadro, Fondo, Iglesia, Propio, lamina_de};
+use versebeam_core::libros::{self, Idioma};
 use versebeam_core::maqueta::{BASE_PORTADA, Diapositiva, Estilo, LOGO_PORTADA, Linea, Portada, tam_ciudad};
 use versebeam_core::mesa::{Aviso, Hallado, Mesa, Pagina, Pregunta, Rodando};
 use versebeam_core::programa::{Clase, Cosa, Hasta};
@@ -179,7 +179,7 @@ fn renglon(l: &Linea, w: f32, tam: f32, alto: f32, familia: &'static str, peso: 
 
 fn renglones(d: &Diapositiva) -> Vec<Renglon> {
     let w = d.ancho as f32;
-    let (familia, peso) = if d.sans { (PANEL, 600) } else { (LIBRO, d.peso) };
+    let (familia, peso) = (if d.sans { PANEL } else { LIBRO }, d.peso);
     let mut r = Vec::with_capacity(d.lineas.len() + 2);
     for (i, l) in d.lineas.iter().enumerate() {
         let uno = |l: &Linea| renglon(l, w, d.tam, d.alto_linea, familia, peso);
@@ -191,6 +191,7 @@ fn renglones(d: &Diapositiva) -> Vec<Renglon> {
             None => r.push(uno(l)),
         }
     }
+    r.extend(d.turno.iter().map(|l| renglon(l, w, d.cita_tam, d.cita_alto_linea, PANEL, 600)));
     r.push(renglon(&d.cita, w, d.cita_tam, d.cita_alto_linea, PANEL, 600));
     r.extend(d.biblia.iter().map(|l| renglon(l, w, d.biblia_tam, d.cita_alto_linea, PANEL, 400)));
     r.extend(d.otra.iter().flat_map(|o| renglones(o)));
@@ -248,6 +249,17 @@ impl CuadroVista {
         Self::Cuenta { titulo, fin, falta, fondo: FondoVista::de(fondo, None) }
     }
 
+    /// Para dibujarlo hace falta ese archivo o esa imagen.
+    pub fn usa(&self, id: &str) -> bool {
+        let de_fondo = |f: &FondoVista| f.imagen.as_deref() == Some(id);
+        match self {
+            Self::Negro { .. } => false,
+            Self::Texto { fondo, logo, .. } => de_fondo(fondo) || logo.as_ref().is_some_and(|l| l.id == id),
+            Self::Cuenta { fondo, .. } => de_fondo(fondo),
+            Self::Medio(m) => m.id == id,
+        }
+    }
+
     pub fn hace_falta(&self) -> Proxima {
         match self {
             Self::Negro { .. } => Proxima::default(),
@@ -269,25 +281,36 @@ pub struct CosaVista {
     titulo: String,
     numero: Option<u16>,
     segundos: Option<u32>,
-    /// El texto de un anuncio, o a qué hora termina una cuenta.
+    /// El texto de un anuncio, o quién hace un momento.
     detalle: Option<String>,
     minutos: Option<u16>,
     hora: Option<u16>,
+    /// Un pasaje de varios versículos: si se lee por turnos.
+    turnos: Option<bool>,
 }
 
-impl From<&Cosa> for CosaVista {
-    fn from(c: &Cosa) -> Self {
+impl CosaVista {
+    /// Con los libros en el idioma de la Biblia que se lee.
+    pub fn de(m: &Mesa, c: &Cosa) -> Self {
+        Self::en(c, m.estado().biblia.idioma())
+    }
+
+    pub fn en(c: &Cosa, idioma: Idioma) -> Self {
         let mut v = Self {
             clase: "",
-            titulo: c.titulo(),
+            titulo: c.titulo_en(idioma),
             numero: None,
             segundos: None,
             detalle: None,
             minutos: None,
             hora: None,
+            turnos: None,
         };
         v.clase = match c {
-            Cosa::Pasaje(_) => "biblia",
+            Cosa::Pasaje(p) => {
+                v.turnos = p.de_varios().then_some(p.turnos);
+                "biblia"
+            }
             Cosa::Canto(_) => "cancion",
             Cosa::Himno { numero, nombre } => {
                 v.numero = Some(*numero);
@@ -305,6 +328,11 @@ impl From<&Cosa> for CosaVista {
                     Hasta::Hora(h) => v.hora = Some(*h),
                 }
                 "cuenta"
+            }
+            Cosa::Momento { quien, minutos, .. } => {
+                v.detalle = Some(quien.clone()).filter(|q| !q.is_empty());
+                v.minutos = *minutos;
+                "momento"
             }
             Cosa::Medio(m) => {
                 v.segundos = m.segundos;
@@ -326,6 +354,8 @@ pub struct Busca {
     consulta: String,
     exacta: bool,
     marcado: usize,
+    /// Para decir cuál se tocó (`Tocado`).
+    lista: u64,
     hallados: Vec<HalladoVista>,
     problema: Option<String>,
 }
@@ -338,11 +368,12 @@ pub struct HalladoVista {
 
 impl Busca {
     pub fn de(m: &Mesa) -> Self {
-        let uno = |h: &Hallado| HalladoVista { cosa: (&h.cosa).into(), texto: h.texto.clone() };
+        let uno = |h: &Hallado| HalladoVista { cosa: CosaVista::de(m, &h.cosa), texto: h.texto.clone() };
         Self {
             consulta: m.consulta().to_owned(),
             exacta: m.exacta(),
             marcado: m.marcado(),
+            lista: m.lista(),
             hallados: m.hallados().iter().map(uno).collect(),
             problema: m.problema().map(str::to_owned),
         }
@@ -401,7 +432,7 @@ impl PaginaVista {
             Pagina::Libros => Self::Libros,
             Pagina::Capitulo(l, c) => {
                 let b = &m.estado().biblia;
-                let nombre = versebeam_core::libros::LIBROS[*l].nombre;
+                let nombre = libros::nombre(*l, b.idioma());
                 let titulo = tf("capitulo.titulo", &[&nombre, c]);
                 let versiculos: Vec<String> =
                     b.capitulo(*l, *c).map(|v| v.iter().map(|x| x.to_string()).collect()).unwrap_or_default();
@@ -415,7 +446,7 @@ impl PaginaVista {
                 Self::Capitulo { titulo, biblia: b.nombre.clone(), libro: *l, capitulo: *c, versiculos, falta }
             }
             Pagina::Cosa(c) => {
-                let cosa: CosaVista = c.into();
+                let cosa = CosaVista::de(m, c);
                 match (m.letra_de(c), c) {
                     (Some(l), _) => {
                         let himno = cosa.numero.and_then(|n| m.himnario.himno(n));
@@ -467,7 +498,13 @@ pub fn programa(m: &Mesa, mut id: impl FnMut(&str) -> String) -> Vec<SeccionVist
             Cosa::Medio(x) if f.cosa.corre() && x.segundos.is_none() => Some(id(&x.ruta)),
             _ => None,
         };
-        FilaVista { id: f.id, cosa: (&f.cosa).into(), medir, no_esta: m.no_esta(&f.cosa), roto: m.esta_roto(&f.cosa) }
+        FilaVista {
+            id: f.id,
+            cosa: CosaVista::de(m, &f.cosa),
+            medir,
+            no_esta: m.no_esta(&f.cosa),
+            roto: m.esta_roto(&f.cosa),
+        }
     };
     let seccion = |s: &versebeam_core::programa::Seccion| SeccionVista {
         nombre: s.nombre.clone(),
@@ -511,7 +548,12 @@ pub fn vivo(m: &Mesa) -> Option<Punto> {
     // El versículo que se ve ahora, no todo el pasaje.
     if let (Cosa::Pasaje(_), Some(v)) = (&l.cosa, m.estado().vivo()) {
         (p.desde, p.hasta) = (v.versiculo, v.versiculo);
-        p.lugar = Pasaje::versiculo(v.pasaje.libro, v.pasaje.capitulo, v.versiculo).titulo();
+        // Como lo ve la iglesia, aunque después se haya elegido otra Biblia.
+        p.cosa = CosaVista::en(&l.cosa, v.idioma);
+        p.lugar = v.pasaje.cita_en(v.versiculo, v.idioma);
+        if let Some(x) = v.pasaje.turno(v.versiculo) {
+            p.lugar = format!("{} · {}", p.lugar, x.nombre());
+        }
     }
     // Un versículo, una estrofa o un anuncio que no entra en una pantalla.
     let texto = matches!(l.cosa, Cosa::Pasaje(_) | Cosa::Canto(_) | Cosa::Himno { .. } | Cosa::Aviso { .. });
@@ -537,7 +579,7 @@ fn punto(m: &Mesa, c: &Cosa, i: usize, fila: Option<u32>) -> Punto {
     // programa no cambia: eso lo sabe la mesa.
     let fila = fila.or_else(|| m.programa.filas().rfind(|f| f.cosa.es_lo_mismo(c)).map(|f| f.id));
     let mut p = Punto {
-        cosa: c.into(),
+        cosa: CosaVista::de(m, c),
         fila,
         i,
         cuantas: 1,
@@ -590,6 +632,8 @@ pub struct EstadoVista {
     listo: Option<Punto>,
     /// Lo que sigue del programa.
     sigue: Option<CosaVista>,
+    /// El momento por el que va el culto: oración, sermón…
+    momento: Option<CosaVista>,
     ultimo: Option<u32>,
     seccion: usize,
     pregunta: Option<Pregunta>,
@@ -629,7 +673,7 @@ impl From<&Aviso> for AvisoVista {
 impl EstadoVista {
     pub fn de(m: &Mesa) -> Self {
         let e = m.estado();
-        let sigue = m.programa.sigue(m.ultimo(), 1).map(|f| (&f.cosa).into());
+        let sigue = m.programa.sigue(m.ultimo(), 1).map(|f| CosaVista::de(m, &f.cosa));
         Self {
             presentando: e.presentando(),
             hay_proyector: e.hay_proyector(),
@@ -641,6 +685,7 @@ impl EstadoVista {
             vivo: vivo(m),
             listo: listo(m),
             sigue,
+            momento: m.momento().map(|f| CosaVista::de(m, &f.cosa)),
             ultimo: m.ultimo(),
             seccion: m.seccion_actual(),
             pregunta: m.pregunta(),
@@ -757,7 +802,7 @@ impl CantosVista {
 }
 
 pub fn mostrados(m: &Mesa) -> Vec<CosaVista> {
-    m.mostrados().iter().map(|l| (&l.cosa).into()).collect()
+    m.mostrados().iter().map(|l| CosaVista::de(m, &l.cosa)).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -798,13 +843,19 @@ struct HimnarioVista {
     sin_letra: Vec<u16>,
     sin_audio: Vec<u16>,
     rotas: Vec<String>,
+    /// Los primeros que no se usaron, y cuántos son.
+    sin_usar: Vec<String>,
+    cuantos_sin_usar: usize,
+    /// Entre esos hay de un PowerPoint viejo.
+    ppt: bool,
+    otro: bool,
 }
 
 /// Los libros de la Biblia que se lee y cuántos capítulos tiene cada uno. En
 /// cero, esa Biblia no lo trae.
 pub fn libros(m: &Mesa) -> Vec<(&'static str, u16)> {
     let b = &m.estado().biblia;
-    versebeam_core::libros::LIBROS.iter().enumerate().map(|(i, l)| (l.nombre, b.capitulos(i))).collect()
+    (0..libros::LIBROS.len()).map(|l| (libros::nombre(l, b.idioma()), b.capitulos(l))).collect()
 }
 
 /// Una Biblia para elegir.
@@ -890,6 +941,10 @@ impl AjustesVista {
             sin_letra: x.sin_letra.clone(),
             sin_audio: x.sin_audio.clone(),
             rotas: x.rotas.iter().map(|(n, e)| format!("{n}: {e}")).collect(),
+            sin_usar: x.sin_usar.iter().take(5).cloned().collect(),
+            cuantos_sin_usar: x.sin_usar.len(),
+            ppt: versebeam_sistema::himnario::hay_ppt(x),
+            otro: x.otro,
         });
         let destino = e.destino().map(|p| p.id);
         Self {

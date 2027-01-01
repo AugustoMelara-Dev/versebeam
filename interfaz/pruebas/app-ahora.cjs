@@ -33,8 +33,21 @@ module.exports = async () => {
 
   // Por palabras y en un solo paso.
   await escribir('no se turbe vuestro corazon'); await p.locator('[role=option]').first().waitFor();
+  // El foco no sale del buscador: el lector de pantalla se entera por él.
+  const campo = p.getByRole('combobox', { name: /^Buscar/ });
+  const elegido = () => p.evaluate(() => {
+    const x = document.querySelector('[data-buscador]');
+    const o = document.getElementById(x.getAttribute('aria-activedescendant'));
+    return o?.ariaSelected === 'true' && document.getElementById(x.getAttribute('aria-controls'))?.contains(o) && x.ariaExpanded === 'true' ? o.innerText : '';
+  });
+  await ok('el buscador dice qué quedó elegido', async () => /Juan 14:1\b/.test(await elegido()), elegido);
+  await tecla('ArrowDown');
+  await ok('y qué eligen las flechas', async () => (await elegido()) !== '' && !/Juan 14:1\b/.test(await elegido()), elegido);
+  await tecla('ArrowUp');
+  await ok('ida y vuelta', async () => /Juan 14:1\b/.test(await elegido()), elegido);
   await tecla('Control+Enter');
   ok('Ctrl Enter proyecta lo encontrado', await llega(/No se turbe.*Juan 14:/), await ve());
+  await ok('vacío, no nombra nada', async () => (await campo.getAttribute('aria-expanded')) === 'false' && (await campo.getAttribute('aria-activedescendant')) === null);
 
   // Un himno del himnario, por su número: sale con su música.
   await escribir('h61'); await tecla('Enter');
@@ -66,10 +79,14 @@ module.exports = async () => {
   // Dos Biblias a la vez, y ninguna es la de siempre.
   const elegir = async (boton, cual) => { await p.getByRole('button', { name: boton }).click(); await p.getByRole('menuitemcheckbox', { name: cual, exact: true }).click(); };
   await hoja('Biblia');
-  await elegir(/^Versión: /, 'Reina Valera Gómez');
+  const empieza = (que, r) => ok(que, async () => { const b = p.getByRole('button', { name: r }); return (await b.getAttribute('aria-label')).startsWith((await b.innerText()).trim()); });
+  await empieza('el nombre de la versión empieza con lo que se ve', /Versión: /);
+  await empieza('y el de la otra', /Otra versión al lado/);
+  await elegir(/Versión: /, 'Reina Valera Gómez');
   await ok('avisa cuál quedó', dice(/Ahora se lee con la Reina Valera Gómez/));
   await elegir('Otra versión al lado', 'King James Version');
   await ok('y las dos', dice(/Salen las dos: Reina Valera Gómez y King James Version/));
+  await empieza('elegida, también', /Otra versión al lado/);
   await escribir('jn316'); await tecla('Enter');
   ok('salen las dos', await llega(/Porque de tal manera.*Reina Valera Gómez.*For God so loved|Porque de tal manera.*For God so loved/), await ve());
   await espera(1200);

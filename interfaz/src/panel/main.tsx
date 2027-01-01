@@ -15,6 +15,7 @@ import icono from "@/pieza/icono.svg";
 import { elegirIdioma, t } from "@/textos";
 import { Ajustes } from "./ajustes";
 import { Buscador } from "./buscador";
+import { escucharClics } from "./clics";
 import { abrir } from "./dialogos";
 import { Cuadros } from "./formularios";
 import { Guia } from "./guia";
@@ -24,6 +25,7 @@ import { Pagina } from "./pagina";
 import { BotonDibujo, Titulo } from "./piezas";
 import { Programa, usarALaVista } from "./programa";
 import { Proyector } from "./proyector";
+import { SinGuardar } from "./singuardar";
 import { escucharTeclado } from "./teclado";
 
 function MenuGeneral() {
@@ -55,11 +57,12 @@ function Aspecto() {
   );
   return (
     <div className="-mt-1 mb-2.5 flex h-8 items-center">
+      <span className="mr-1 text-sm text-tenue">{t("letra")}</span>
       <BotonDibujo icono={AArrowDown} nombre={t("letra.menos")} tecla="Ctrl −" onClick={() => haz({ tipo: "letra", paso: -1 })} />
       <BotonDibujo icono={AArrowUp} nombre={t("letra.mas")} tecla="Ctrl +" onClick={() => haz({ tipo: "letra", paso: 1 })} />
       <span className="flex-1" />
       <Menu align="end" boton={
-        <Button variant="ghost" size="sm" aria-label={`${t("fondo")}: ${t(`fondo.${fondo}`)}`}>{cuadro(fondo)}{t(`fondo.${fondo}`)}<ChevronDown strokeWidth={1.75} /></Button>
+        <Button variant="ghost" size="sm" aria-label={`${t("fondo")}: ${t(`fondo.${fondo}`)}`}><span className="text-tenue">{t("fondo")}</span>{cuadro(fondo)}{t(`fondo.${fondo}`)}<ChevronDown strokeWidth={1.75} /></Button>
       }>
         <Rotulo>{t("fondo.de_lo_proximo")}</Rotulo>
         {(["lamina", "oscuro", "claro", ...(propio ? (["propio"] as const) : [])] as const).map((f) => (
@@ -88,10 +91,10 @@ function Pie() {
   const va = usarDe("voz", (v) => (v.como === "bajando" ? v.va : null));
   const suena = usarDe("tiempos", (x) => !!x.musica);
   return (
-    <footer className="flex h-11 shrink-0 items-center gap-5 border-t border-linea px-5 text-sm text-tenue">
+    <footer className={cn("flex min-h-11 shrink-0 items-center gap-x-5 border-t border-linea px-5 text-sm text-tenue", aviso && suena && "@max-[900px]:flex-wrap @max-[900px]:pb-1.5")}>
       {aviso ? (
-        <div role={aviso.problema ? "alert" : "status"} className={cn("flex flex-1 items-center gap-3", aviso.problema ? "text-aviso" : "text-tinta")}>
-          <span className="line-clamp-2 leading-[1.25]">{aviso.texto}</span>
+        <div role={aviso.problema ? "alert" : "status"} className={cn("flex flex-1 items-center gap-x-3 gap-y-1 py-1.5 @max-[420px]:flex-wrap", suena && "@max-[900px]:basis-full", aviso.problema ? "text-aviso" : "text-tinta")}>
+          <span className="leading-[1.3]">{aviso.texto}</span>
           {aviso.deshace && <Button variant="outline" size="sm" className="h-7" onClick={() => haz({ tipo: "deshacer" })}>{t("deshacer")} <Kbd>Ctrl Z</Kbd></Button>}
         </div>
       ) : va !== null ? (
@@ -166,7 +169,7 @@ function Panel() {
       <div className={cn("grid h-full grid-rows-[60px_minmax(0,1fr)]", programa ? "grid-cols-[clamp(220px,20vw,272px)_minmax(0,1fr)_clamp(340px,30vw,600px)]" : "grid-cols-[minmax(0,1fr)_clamp(392px,33vw,640px)]")}>
         <Arriba programa={programa} />
         {programa && <Programa />}
-        <main className="@container flex flex-col"><Pagina /><Pie /></main>
+        <main className="@container flex flex-col"><Pagina /><SinGuardar /><Pie /></main>
         <Proyector arriba={<Aspecto />} />
       </div>
       <Cuadros />
@@ -177,12 +180,13 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", ...(midiendo ? (["medicion"] as const) : [])],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "yaHay", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", "sinGuardar", ...(midiendo ? (["medicion"] as const) : [])],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();
     alCambiar("ajustes", idioma);
     escucharTeclado();
+    escucharClics();
     createRoot(document.getElementById("raiz")!).render(<Panel />);
     if (midiendo) void import("./medicion").then((m) => m.medirTodo());
   },

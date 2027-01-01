@@ -2,7 +2,8 @@
 //! abrir la versión nueva después de actualizar.
 
 /// Los puntos de la sección `## [versión]` (o `## versión`), en una línea.
-/// Hasta tres; si hay más, termina en «…».
+/// Hasta tres; si hay más, termina en «…». De cada uno, la primera frase y sin
+/// las marcas de Markdown: se lee en un aviso.
 pub fn notas(changelog: &str, version: &str) -> Option<String> {
     let mut dentro = false;
     let mut puntos = Vec::new();
@@ -14,7 +15,8 @@ pub fn notas(changelog: &str, version: &str) -> Option<String> {
             let nombre = titulo.trim_start_matches('[').split([']', ' ']).next().unwrap_or("");
             dentro = nombre == version;
         } else if dentro && let Some(p) = linea.trim_start().strip_prefix("- ") {
-            puntos.push(p.trim().trim_end_matches('.').to_owned());
+            let p = p.trim().replace("**", "").replace('`', "");
+            puntos.push(p.split(". ").next().unwrap_or_default().trim_end_matches('.').to_owned());
         }
     }
     if puntos.is_empty() {
@@ -41,5 +43,13 @@ mod pruebas {
         // Tres puntos entran enteros, sin «…».
         let tres = "## [1.0.0]\n- Uno\n- Dos\n- Tres\n";
         assert_eq!(notas(tres, "1.0.0").as_deref(), Some("Uno. Dos. Tres."));
+    }
+
+    #[test]
+    fn el_aviso_no_muestra_las_marcas_y_es_corto() {
+        let log = "## [1.0.0]\n- **Plantillas** para `jn 3:16`. Otra frase. Otra más.\n- Dos\n";
+        assert_eq!(notas(log, "1.0.0").as_deref(), Some("Plantillas para jn 3:16. Dos."));
+        let de_verdad = notas(include_str!("../../../CHANGELOG.md"), env!("CARGO_PKG_VERSION")).unwrap();
+        assert!(!de_verdad.contains("**") && !de_verdad.contains('`'), "{de_verdad}");
     }
 }

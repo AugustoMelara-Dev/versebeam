@@ -147,7 +147,7 @@ impl Culto {
                 que: p.que,
                 seccion: p.seccion.min(self.mesa.programa.secciones.len().saturating_sub(1)),
                 elegida: p.elegida,
-                cosa: (&Cosa::Medio(p.medio)).into(),
+                cosa: vista::CosaVista::de(&self.mesa, &Cosa::Medio(p.medio)),
             })
             .collect();
         let carpeta = self.carpeta_de_la_semana().map(|r| r.display().to_string()).unwrap_or_default();

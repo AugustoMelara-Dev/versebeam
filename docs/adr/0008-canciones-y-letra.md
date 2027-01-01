@@ -10,6 +10,7 @@ Fecha: 2026-12-22
 - Corregir la canción que está al aire no cambia lo que ve la iglesia hasta el próximo Enter, ↓ o ↑.
 - Se guardan en `canciones.txt`, legible y con una copia aparte si algo no se entiende. Mientras no están en el disco, el aviso no dice «guardada» y cerrar lo advierte. Una canción con un signo que las fuentes no tienen no se acepta: se vería un cuadrado en el proyector.
 - Al importar archivos sueltos, un título que ya está queda como estaba. Al importar la configuración de otra computadora, gana la del archivo.
+- Las canciones de Holyrics (JSON y TXT), OpenLyrics, OpenSong y ChordPro se leen en `traer.rs` y quedan como texto común: sin acordes, con el coro escrito una vez y repetido donde lo dice el orden. El `.muf` de Holyrics es un objeto de Java: no se lee.
 - La app no trae canciones ni las busca en internet: casi todas tienen dueño. Los himnos de dominio público sí vienen (decisión [0014](0014-ahora.md)).
 - Para la proyección se elige entre dos letras y dos alineaciones. Una fuente cualquiera del sistema rompería la decisión 0004: la medida dejaría de ser igual en todas las máquinas.
 

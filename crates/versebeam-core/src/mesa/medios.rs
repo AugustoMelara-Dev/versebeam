@@ -80,13 +80,14 @@ impl Rodando {
         self.corre = true;
     }
 
-    pub(super) fn volver_del_negro(&mut self) {
-        // La cuenta siguió contando en negro: la hora no espera.
-        if std::mem::take(&mut self.corria) {
-            self.corre = true;
-        }
+    fn es_video(&self) -> bool {
+        matches!(&self.cosa, Cosa::Medio(m) if m.clase == Clase::Video)
     }
 }
+
+/// Más que esto no es el reloj que late: alguien corrigió la hora.
+const MS_CORREGIDA: i64 = 2_000;
+const MS_DIA: i64 = 24 * 60 * 60_000;
 
 /// La música de llamado. Sigue aunque la pantalla esté en negro.
 #[derive(Clone, Debug, PartialEq)]
@@ -180,7 +181,12 @@ impl Mesa {
     pub(super) fn pausa(&mut self) {
         let (ahora, negro) = (self.ahora, self.e.negro());
         if let Some(r) = self.rodando.as_mut().filter(|r| r.cosa.corre() && !negro) {
-            if r.corre { r.parar(ahora) } else { r.seguir(ahora) }
+            if r.corre {
+                r.parar(ahora)
+            } else {
+                r.seguir(ahora)
+            }
+            self.callar_la_musica();
         } else if let Some(m) = &mut self.musica {
             m.corre = !m.corre;
         }
@@ -191,6 +197,42 @@ impl Mesa {
         if let Some(r) = self.rodando.as_mut().filter(|r| r.corre && r.fin.is_none()) {
             r.corre = false;
             r.corria = true;
+        }
+    }
+
+    /// Se saca el negro: lo que corría sigue. La cuenta siguió contando: la hora
+    /// no espera.
+    pub(super) fn seguir_el_video(&mut self) {
+        if let Some(r) = self.rodando.as_mut().filter(|r| r.corria) {
+            (r.corre, r.corria) = (true, false);
+            self.callar_la_musica();
+        }
+    }
+
+    /// Si empezó o siguió un video, la música se pausa: dos sonidos a la vez no
+    /// los pidió nadie.
+    pub(super) fn callar_la_musica(&mut self) {
+        if let Some(m) = self.musica.as_mut().filter(|_| self.rodando.as_ref().is_some_and(|r| r.corre && r.es_video()))
+        {
+            m.corre = false;
+        }
+    }
+
+    /// Poner música no cambia la imagen (`docs/adr/0010`): el video que corría
+    /// sigue, callado mientras ella suena.
+    pub fn volumen_del_video(&self) -> u8 {
+        if self.musica.as_ref().is_some_and(|m| m.corre) { 0 } else { self.volumen }
+    }
+
+    /// La medianoche se corrió: la cuenta hasta una hora termina a esa hora. Si
+    /// empezó otro día, el reloj es el mismo.
+    pub(super) fn se_corrigio_la_hora(&mut self, ms: i64) {
+        let ms = (ms + MS_DIA / 2).rem_euclid(MS_DIA) - MS_DIA / 2;
+        // La que se pausó ya no es hasta esa hora: cuenta lo que le quedaba.
+        let hasta_una_hora =
+            |r: &&mut Rodando| matches!(r.cosa, Cosa::Cuenta { hasta: Hasta::Hora(_), .. }) && r.faltaba == 0;
+        if let Some(r) = self.rodando.as_mut().filter(hasta_una_hora).filter(|_| ms.abs() > MS_CORREGIDA) {
+            r.fin = r.fin.map(|f| f.saturating_add_signed(ms));
         }
     }
 
@@ -256,12 +298,41 @@ impl Mesa {
         }
     }
 
-    /// La página no pudo abrirlo: queda en negro y se dice.
-    pub fn fallo(&mut self, envio: u64) {
+    /// La página de la proyección se cayó y se abre de nuevo: el video sigue por
+    /// donde iba. Si se cayó `otra_vez`, puede ser por lo que muestra: negro, y
+    /// un video ni se carga.
+    pub fn se_cayo_la_proyeccion(&mut self, otra_vez: bool) {
+        if !otra_vez {
+            if let Some(r) = self.rodando.as_mut().filter(|r| !r.termino) {
+                r.ir(r.segundos);
+            }
+            self.avisar_problema(t("caida.proyeccion"));
+            return;
+        }
+        if self.rodando.take().is_some() {
+            self.vivo = None;
+        } else {
+            self.apagar();
+        }
+        self.avisar_problema(t("caida.proyeccion_negro"));
+    }
+
+    /// La página del panel se abre de nuevo: los cuadros que tenía abiertos ya
+    /// no están, y la música sigue por donde iba.
+    pub fn se_abrio_el_panel(&mut self) {
+        self.listo_el_formulario();
+        if let Some(m) = self.musica.as_mut() {
+            m.ir(m.segundos);
+        }
+    }
+
+    /// La página no pudo abrirlo: queda en negro y se dice. Devuelve cuál era,
+    /// para mirar afuera si es que se sacó ([`Mesa::no_estaba`]).
+    pub fn fallo(&mut self, envio: u64) -> Option<Medio> {
         let medio = match (&self.rodando, &self.musica) {
             (Some(Rodando { envio: e, cosa: Cosa::Medio(m), .. }), _) if *e == envio => m.clone(),
             (_, Some(m)) if m.envio == envio => m.medio.clone(),
-            _ => return,
+            _ => return None,
         };
         self.no_abre(&medio.ruta);
         if self.rodando.as_ref().is_some_and(|r| r.envio == envio) {
@@ -269,6 +340,7 @@ impl Mesa {
         } else {
             self.musica = None;
         }
-        self.avisar_problema(tf("medio.no_abre", &[&medio.titulo]));
+        self.avisar_problema(super::no_se_abre(&[&medio]).unwrap_or_default());
+        Some(medio)
     }
 }
