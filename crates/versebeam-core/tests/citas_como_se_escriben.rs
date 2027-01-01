@@ -310,19 +310,136 @@ fn en_mayusculas_y_con_coma() {
     ]);
 }
 
+/// «Ver» manda a otra cita, y «v.» puede ser el versículo 1 o la primera carta.
+#[test]
+fn el_numero_despues_de_ver_es_del_libro() {
+    comprobar(&[
+        ("Éxodo 20, ver 1 Juan 5:3", "Éxodo 20 1 Juan 5:3"),
+        ("Éxodo 20 ver 1 Juan 5:3", "Éxodo 20 1 Juan 5:3"),
+        ("Salmo 23, ver 1ª Juan 4:8", "Salmos 23 1 Juan 4:8"),
+        ("Salmo 23 ver Primera de Juan 4:8", "Salmos 23 1 Juan 4:8"),
+        ("Salmo 23, ver 2 Juan 5", "Salmos 23 2 Juan 5"),
+        ("Salmo 23, ver 1 Corintios 13", "Salmos 23 1 Corintios 13"),
+        ("Salmo 23 v. 1 Corintios 13", "Salmos 23 1 Corintios 13"),
+        ("Éxodo 20, v. 1 Juan 5:3", "Éxodo 20 ¿v. 1 Juan 5:3?"),
+        ("Éxodo 20 vs 1 Juan 5:3", "¿Éxodo 20? ¿vs 1 Juan 5:3?"),
+        ("Salmo 23, versículo 1 Juan 3:16", "Salmos 23 ¿versículo 1 Juan 3:16?"),
+        ("Salmo 23 y el 1 San Juan 4:8", "Salmos 23 ¿el 1 San Juan 4:8?"),
+        ("Salmo 23 v. 1,1 San Juan 4:8", "Salmos 23:1 1 Juan 4:8"),
+        ("Salmo 1:1-2 Juan 5", "Salmos 1:1-2 ¿Juan 5?"),
+        ("Salmo 1:1,3 Juan 2", "Salmos 1:1 Salmos 1:3 ¿Juan 2?"),
+        // Estos sí son el versículo.
+        ("Salmo 23 ver 1", "Salmos 23:1"),
+        ("Salmo 23, ver. 1 y Juan 3:16", "Salmos 23:1 Juan 3:16"),
+        ("Salmo 23 versículo 1, Juan 3:16", "Salmos 23:1 Juan 3:16"),
+        ("Salmo 23 versículo 2 Juan 3:16", "Salmos 23:2 Juan 3:16"),
+        ("Salmo 23 v. 4 Juan 3:16", "Salmos 23:4 Juan 3:16"),
+    ]);
+}
+
+#[test]
+fn los_dos_puntos_con_espacio() {
+    comprobar(&[
+        ("Lectura: Salmo 119: 105 y 1 Corintios 13: 4-7", "Salmos 119:105 1 Corintios 13:4-7"),
+        ("Texto: 1 Juan 4: 8", "1 Juan 4:8"),
+        ("Juan 3: 16, Mateo 5: 3", "Juan 3:16 Mateo 5:3"),
+        ("Juan 3: 16 NVI", "Juan 3:16"),
+        ("Lectura: Éxodo 20 : 8 y Juan 3:16", "Éxodo 20:8 Juan 3:16"),
+        ("Lectura: Juan 3 :16", "Juan 3:16"),
+        ("Lectura: Juan 3: 16 y 4: 24", "Juan 3:16 Juan 4:24"),
+        ("Lectura: Mateo 24: 36 - 25: 13", "Mateo 24:36 ¿Mateo 24:36 - 25:13?"),
+        ("Lectura: Salmo 23: 2 y 3", "Salmos 23:2-3"),
+        ("Lectura: Juan 3. 16", "Juan 3 ¿Juan 3. 16?"),
+        ("Lectura: Salmo 119 105", "Salmos 119 ¿Salmo 119 105?"),
+        // El número es del libro que sigue.
+        ("Juan 3: 16,1 Juan 4:8", "Juan 3:16 1 Juan 4:8"),
+        ("Éxodo 20 : 1-1 Juan 4:8", "Éxodo 20:1 1 Juan 4:8"),
+        ("Salmo 23: 1 Juan 4:8", "Salmos 23 1 Juan 4:8"),
+        ("Salmo 23 : 2 Juan 5", "Salmos 23 2 Juan 5"),
+        ("Salmo 23. 1 Juan 4:8", "Salmos 23 1 Juan 4:8"),
+        ("Juan 3: El nuevo nacimiento", "Juan 3"),
+    ]);
+}
+
+#[test]
+fn un_capitulo_entero_no_se_pierde_callado() {
+    comprobar(&[
+        ("Éxodo 20 e Isaías 53", "Éxodo 20 Isaías 53"),
+        ("Génesis 1, Juan 1 e Isaías 65", "Génesis 1 Juan 1 Isaías 65"),
+        ("Apocalipsis 12 y San Mateo 5:3", "Apocalipsis 12 Mateo 5:3"),
+        ("Apocalipsis 12 y el Salmo 23", "Apocalipsis 12 Salmos 23"),
+        ("Apocalipsis 12 y también la 1ª Juan 4:8", "Apocalipsis 12 1 Juan 4:8"),
+        ("Éxodo 20 con Deuteronomio 5", "Éxodo 20 Deuteronomio 5"),
+        ("Mateo 24 Marcos 13 Lucas 21", "Mateo 24 Marcos 13 Lucas 21"),
+        ("Mateo 24/Marcos 13/Lucas 21", "Mateo 24 Marcos 13 Lucas 21"),
+        ("Mateo 24-Marcos 13", "Mateo 24 Marcos 13"),
+        ("Lectura: Juan 3 - El nuevo nacimiento\nSalmo 23", "Juan 3 Salmos 23"),
+        ("Leer Génesis 3 la caída", "¿Génesis 3?"),
+        ("Daniel 10 años y Juan 3:16", "Juan 3:16 ¿Daniel 10?"),
+        // Ni un capítulo que no existe ni una palabra que no es un libro.
+        ("Daniel 40 años y Juan 3:16", "Juan 3:16"),
+        ("Pastor Daniel 7 pm, Juan 3:16", "Juan 3:16"),
+        ("Son mi 3 hijos, Juan 3:16", "Juan 3:16"),
+    ]);
+}
+
+#[test]
+fn los_versiculos_del_uno_al_tres() {
+    comprobar(&[
+        ("Salmo 23, versículos del 1 al 3", "Salmos 23:1-3"),
+        ("Salmo 23 del 1 al 6", "Salmos 23:1-6"),
+        ("Lectura: Juan 3 del 16 al 18 y Mateo 5:3", "Juan 3:16-18 Mateo 5:3"),
+        ("Lectura: Juan 3, desde el versículo 16 hasta el 18", "Juan 3:16-18"),
+        ("Salmo 23, los versículos 1 al 3", "Salmos 23:1-3"),
+        ("Salmo 23 del 1-3", "Salmos 23:1-3"),
+        // Puede ser una fecha, u otro libro.
+        ("Salmo 23 del 1 al 6 de enero", "Salmos 23 ¿Salmo 23 del 1 al 6?"),
+        ("Salmo 23 del 1 al 3 Juan 2", "Salmos 23 3 Juan 2 ¿Salmo 23 del 1?"),
+    ]);
+}
+
+/// «Martes» se parece a Marcos.
+#[test]
+fn un_dia_con_su_hora_no_es_un_libro() {
+    comprobar(&[
+        ("Martes 7:30\nJuan 3:16", "Juan 3:16"),
+        ("Martes 15", ""),
+        ("March 7", ""),
+        ("Marcos 7:30", "Marcos 7:30"),
+    ]);
+    let b = Biblia::rv1909();
+    for q in ["Martes 7:30", "martes 7"] {
+        assert!(!matches!(cita::leer(q, &b), Lectura::Pasaje(_) | Lectura::Opciones(_)), "{q}");
+    }
+}
+
 /// Un renglón larguísimo, o con signos en cualquier lugar, no frena ni tumba nada.
 #[test]
 fn lo_raro_no_frena() {
     let b = Biblia::rv1909();
     let desde = std::time::Instant::now();
-    for raro in ["1ª a", "las s", "1ª ", "I. ", "1. de ", "3:16,1", "3:16-", "y 2 ", "ª", "Juan 3 y "] {
+    for raro in [
+        "1ª a",
+        "las s",
+        "1ª ",
+        "I. ",
+        "1. de ",
+        "3:16,1",
+        "3:16-",
+        "y 2 ",
+        "ª",
+        "Juan 3 y ",
+        "Juan 3: ",
+        "Salmo 2 y el ",
+        "Juan 3 del 1 al ",
+    ] {
         cita::leer_texto(&raro.repeat(500), &b);
         cita::leer(&format!("1ª{}", raro.replace(' ', "").repeat(500)), &b);
     }
     assert!(desde.elapsed().as_secs_f32() < 10.0, "{:?}", desde.elapsed());
     let piezas = [
         "1", "2", "ª", "º", "°", ".", ",", ":", "-", "–", "—", "/", " ", " ", "Juan", "Jn", "Pedro", "I", "de", "san",
-        "y", "3:16", "é", "ᵃ", "\n",
+        "y", "3:16", "é", "ᵃ", "\n", " ver ", " v. ", " del ", " al ",
     ];
     let mut n = 7u64;
     for _ in 0..20_000 {

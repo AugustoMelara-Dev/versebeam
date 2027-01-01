@@ -243,6 +243,9 @@ pub(crate) fn sin_numeracion(texto: &str) -> String {
     sin_la_lista(&sin_la_lista(texto, char::is_ascii_digit, |s| s.parse().ok()), char::is_ascii_alphabetic, romano)
 }
 
+/// Los días, y los meses de afuera que se parecen a un libro.
+const DIAS: [&str; 9] = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo", "march", "juin"];
+
 const ROMANOS: [&str; 12] = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
 
 fn sin_la_lista(texto: &str, cifra: fn(&char) -> bool, numero: impl Fn(&str) -> Option<u32>) -> String {
@@ -285,13 +288,28 @@ fn sin_la_lista(texto: &str, cifra: fn(&char) -> bool, numero: impl Fn(&str) -> 
     texto.split('\n').map(sin).collect::<Vec<_>>().join("\n")
 }
 
-/// Un renglón que empieza con un libro que tiene ese número. «Juan 3:16» no
-/// puede ser 2 Juan, que es de un capítulo.
+/// Un renglón que empieza con un libro que tiene ese número.
 fn lleva_numero(n: u32, renglon: &str) -> bool {
-    let mut ps = renglon.split_whitespace().skip_while(|p| libros::va_entre(sin_punto(&libros::normalizar(p))));
-    let (Some(libro), cita) = (ps.next(), ps.next().unwrap_or_default()) else { return false };
-    let Some(l) = (1..=3).contains(&n).then(|| numerado(n as usize, libro)).flatten() else { return false };
-    !libros::un_capitulo(l) || cita.split_once([':', '.']).is_none_or(|(c, v)| c == "1" || v.is_empty())
+    let ps = renglon.split_whitespace().skip_while(|p| libros::va_entre(sin_punto(&libros::normalizar(p))));
+    matches!(con_numero(n, ps), Some((_, true)))
+}
+
+/// El libro con ese número que se nombra primero en `ps`, y si la cita puede
+/// ser: «Juan 3:16» no es de 2 Juan, que es de un capítulo.
+fn con_numero<'a>(n: u32, mut ps: impl Iterator<Item = &'a str>) -> Option<(usize, bool)> {
+    let p = ps.next().filter(|_| (1..=3).contains(&n))?;
+    let (libro, pegado) = p.split_at(p.find(|c: char| c.is_ascii_digit()).unwrap_or(p.len()));
+    let l = numerado(n as usize, libro)?;
+    let cita = if pegado.is_empty() { ps.next().unwrap_or_default() } else { pegado };
+    let puede = cita.split_once([':', '.']).is_none_or(|(c, v)| c == "1" || v.is_empty());
+    Some((l, puede || !libros::un_capitulo(l)))
+}
+
+/// El 1, 2 o 3 de `ps[i]`, suelto, es del libro que sigue: «Salmo 23, 1
+/// Corintios 13:4». Lo mira todo el que toma un número suelto.
+fn es_de_otro(ps: &[&str], i: usize) -> Option<(usize, bool)> {
+    let n = ps.get(i).map(|n| n.trim_end_matches('.')).filter(|n| matches!(*n, "1" | "2" | "3"))?;
+    con_numero(num(n), ps[i + 1..].iter().copied())
 }
 
 /// El libro con ese número que se llama así o empieza así: con 1, «Cor.» es
@@ -357,25 +375,8 @@ fn sin_subir(c: char) -> char {
 /// se reemplazan. `None` si no es el de un libro, o si ya está como tiene que ir.
 fn numero_del_libro(ps: &[&str], i: usize) -> Option<(usize, String, usize)> {
     // Después de estas, el número puede ser de ellas: «Sábado 1º Juan 3:16».
-    const CUENTAN: [&str; 17] = [
-        "el",
-        "dia",
-        "lunes",
-        "martes",
-        "miercoles",
-        "jueves",
-        "viernes",
-        "sabado",
-        "domingo",
-        "semana",
-        "tema",
-        "leccion",
-        "parte",
-        "punto",
-        "capitulo",
-        "cap",
-        "salmo",
-    ];
+    const CUENTAN: [&str; 10] =
+        ["el", "dia", "semana", "tema", "leccion", "parte", "punto", "capitulo", "cap", "salmo"];
     let plana = |p: &str| libros::normalizar(p).chars().map(sin_subir).collect::<String>();
     let p = plana(ps[i]);
     // «1ªJuan» y «1ra.Juan», pegados; en «1.ª» y «1.ra» el punto es de la marca.
@@ -408,7 +409,7 @@ fn numero_del_libro(ps: &[&str], i: usize) -> Option<(usize, String, usize)> {
         None => return None,
     };
     let con_marca = !solo || j > i + 1;
-    let cuenta = CUENTAN.contains(&antes.as_str());
+    let cuenta = CUENTAN.contains(&antes.as_str()) || DIAS.contains(&antes.as_str());
     if !pegado.is_empty() {
         let libro = &pegado[..pegado.find(|c: char| c.is_ascii_digit()).unwrap_or(pegado.len())];
         return numerado(n, libro).filter(|_| !(cuenta && es_juan(libro))).map(|_| (n, pegado.to_owned(), 1));
@@ -446,6 +447,14 @@ fn sube(ps: &[&str], i: usize) -> bool {
 /// hasta la cita.
 fn numero_dudoso(ps: &[&str]) -> Option<usize> {
     let p = libros::normalizar(ps.first()?);
+    let entre = |desde: usize| {
+        let va = |p: &&&str| matches!(libros::normalizar(p).as_str(), "de" | "san" | "s.");
+        desde + ps.iter().skip(desde).take_while(va).count()
+    };
+    // «El 1 San Juan 4:8» puede ser un día.
+    if p == "el" && ps.get(1).is_some_and(|n| matches!(*n, "1" | "2" | "3")) {
+        return Some(entre(2)).filter(|&n| n > 2 && ps.get(n).is_some_and(|l| es_juan(l)));
+    }
     let marca = p.strip_prefix(['1', '2', '3']).unwrap_or_default();
     let raro = !matches!(marca, "" | ".") && !marca.contains(|c: char| c.is_ascii_digit());
     let romano = p.strip_suffix('.').is_some_and(|r| ROMANOS[..3].contains(&r));
@@ -457,8 +466,22 @@ fn numero_dudoso(ps: &[&str]) -> Option<usize> {
     if marca.strip_prefix('.').is_some_and(es_juan) {
         return Some(0);
     }
-    let n = 1 + ps[1..].iter().take_while(|p| matches!(libros::normalizar(p).as_str(), "de" | "san" | "s.")).count();
+    let n = entre(1);
     ((raro || romano || parecido) && ps.get(n).is_some_and(|l| es_juan(l))).then_some(n)
+}
+
+/// Como `numero_dudoso`, con lo de antes de `ps[i]`: «Éxodo 20, v. 1 Juan 5:3»
+/// es el versículo 1 o es 1 Juan, y «Salmo 1:1-2 Juan 5», Juan o 2 Juan.
+fn versiculo_o_carta(ps: &[&str], i: usize) -> Option<usize> {
+    let antes = ps[i.checked_sub(1)?];
+    if es_de_versiculo(ps[i]) && es_numero(sin_punto(antes)) {
+        return es_de_otro(ps, i + 1).filter(|_| es_juan(ps[i + 2])).map(|_| 2);
+    }
+    // «1:1,3» ya quedó como «1:1 1:3».
+    let (resto, n) = antes.split_at(antes.trim_end_matches(|c: char| c.is_ascii_digit()).len());
+    let con_coma = || i > 1 && ps[i - 2].starts_with(resto) && con_versiculo(ps[i - 2]);
+    let ultimo = resto.ends_with('-') || resto.ends_with(':') && con_coma();
+    (ultimo && es_juan(ps[i]) && matches!(con_numero(num(n), ps[i..].iter().copied()), Some((_, true)))).then_some(0)
 }
 
 /// «1», «1ª», «I» o «Primera», al comienzo de un libro que lleva número.
@@ -483,7 +506,16 @@ fn separar_signos(renglon: &str) -> String {
     let mut hecho: Vec<String> = Vec::new();
     for (i, p) in ps.iter().enumerate() {
         // «Juan 3,» o «Juan 3:16 y 17,»: el número de antes es de una cita.
-        let de_una_cita = i.checked_sub(1).is_some_and(|a| es_libro(ps[a]) || es_y(ps[a]) || es_hasta(ps[a]));
+        let de_una_cita = i.checked_sub(1).is_some_and(|a| {
+            // «Mateo 24/Marcos 13/Lucas 21».
+            let ultima = ps[a].rsplit(['/', '-', '–', '—']).next().unwrap_or_default();
+            ps[a].ends_with(':') && i > 1 && es_libro(ps[a - 1]) && es_numero(sin_punto(ps[a]))
+                || ps[a] == ":"
+                || es_versiculo(&libros::normalizar(sin_punto(ps[a])))
+                || es_libro(ultima)
+                || es_y(ps[a])
+                || es_hasta(ps[a])
+        });
         let mut signos = p.char_indices().rev().filter(|(_, c)| !c.is_alphanumeric());
         let corte = signos.find(|&(c, signo)| {
             let (antes, resto) = (&p[..c], &p[c + signo.len_utf8()..]);
@@ -504,8 +536,12 @@ fn separar_signos(renglon: &str) -> String {
                     _ => antes.contains([':', '.']) || de_una_cita,
                 }
             };
-            // «Lectura:Mt 1».
-            let libro = || signo == ':' && libros::exacto(&libros::clave(resto)).is_some();
+            // «Lectura:Mt 1» y «Mateo 24/Marcos 13».
+            let libro = || {
+                (signo == ':' || de_una_cita && antes.ends_with(cifra))
+                    && resto.starts_with(char::is_alphabetic)
+                    && libros::exacto(&libros::clave(resto)).is_some()
+            };
             vale && (libro() || empieza_con_el_numero(resto, &ps[i + 1..]))
         });
         let mut resto = *p;
@@ -549,22 +585,14 @@ fn separar_citas(renglon: &str) -> String {
 /// «Juan 3:16 al 18» y «Juan 3:16-18».
 fn juntar_versiculo(renglon: &str) -> String {
     let empieza_con_numero = |p: &str| p.starts_with(|c: char| c.is_ascii_digit());
-    let palabra = |p: &str| libros::normalizar(p.trim_end_matches(['.', ':']));
     let ps: Vec<&str> = renglon.split_whitespace().collect();
     let mut hecho: Vec<String> = Vec::new();
     let mut i = 0;
     while i < ps.len() {
         let sigue = ps.get(i + 1).filter(|p| empieza_con_numero(p));
-        let este = palabra(ps[i]);
-        // «v.16» y «vv16-18», pegados.
-        let pegado = este.trim_start_matches('v').trim_start_matches('.');
-        let pegado = Some(pegado).filter(|p| este.starts_with('v') && empieza_con_numero(p));
-        let versiculo = match sigue {
-            Some(p) if es_versiculo(&este) => Some((*p, 2)),
-            _ => pegado.map(|p| (p, 1)),
-        };
+        let este = libros::normalizar(ps[i].trim_end_matches(['.', ':']));
         let capitulo = hecho.len() > 1 && hecho.last().is_some_and(|c| es_numero(sin_punto(c)));
-        match versiculo.filter(|_| capitulo) {
+        match capitulo.then(|| versiculo_en(&ps, i, &hecho)).flatten() {
             Some((v, largo)) => {
                 let c = hecho.pop().unwrap_or_default();
                 hecho.push(format!("{}:{v}", sin_punto(&c)));
@@ -579,6 +607,57 @@ fn juntar_versiculo(renglon: &str) -> String {
         }
     }
     hecho.join(" ")
+}
+
+/// El versículo que empieza en `ps[i]`, después de un capítulo, y cuántas
+/// palabras ocupa: «v. 16», «: 16», «versículos del 1 al 3».
+fn versiculo_en(ps: &[&str], i: usize, antes: &[String]) -> Option<(String, usize)> {
+    let empieza_con_numero = |p: &str| p.starts_with(|c: char| c.is_ascii_digit());
+    let [.., antes, capitulo] = antes else { return None };
+    // «3: 16», «3 :16» y «3 : 16», de un libro o de la cita de antes.
+    if capitulo.ends_with(':') || ps[i].starts_with(':') {
+        let j = i + usize::from(ps[i] == ":");
+        let v = ps.get(j)?.trim_start_matches(':');
+        let de_una_cita = es_libro(antes) || i > 2 && con_versiculo(sin_punto(antes)) || es_y(antes) || es_hasta(antes);
+        return (de_una_cita && empieza_con_numero(v) && !con_versiculo(v) && es_de_otro(ps, j).is_none())
+            .then(|| (v.to_owned(), j + 1 - i));
+    }
+    // «v.16» y «vv16-18», pegados.
+    let este = libros::normalizar(ps[i].trim_end_matches('.'));
+    let pegado = este.trim_start_matches('v').trim_start_matches('.');
+    if este.starts_with('v') && empieza_con_numero(pegado) {
+        return Some((pegado.to_owned(), 1));
+    }
+    let salta = |i: usize| {
+        let va = |p: &&&str| matches!(&*libros::normalizar(p), "de" | "del" | "desde" | "el" | "los" | "las");
+        i + ps.iter().skip(i).take(2).take_while(va).count()
+    };
+    let palabra = salta(i);
+    let dice = ps.get(palabra).is_some_and(|p| es_de_versiculo(p) || palabra == i && p.eq_ignore_ascii_case("ver"));
+    let j = if dice { salta(palabra + 1) } else { palabra };
+    let v = ps.get(j).filter(|v| empieza_con_numero(v) && j > i)?;
+    // «Ver 1 Juan 5:3» es otra cita. «V. 2 Juan 3:16» es el versículo: 2 Juan
+    // tiene un capítulo.
+    let ver = ps[palabra].eq_ignore_ascii_case("ver");
+    if es_de_otro(ps, j).is_some_and(|(_, puede)| puede || ver) {
+        return None;
+    }
+    // «Del 1 al 3» y «desde el 1 hasta el 3».
+    let hasta = ps.get(j + 1).filter(|a| es_hasta(a)).map(|_| salta(j + 2));
+    let hasta = hasta
+        .filter(|&h| es_numero(v) && ps.get(h).is_some_and(|b| es_numero(sin_punto(b))) && es_de_otro(ps, h).is_none());
+    match hasta {
+        // «Salmo 23 del 1 al 6 de enero» es una fecha.
+        Some(h) if dice || ps.get(h + 1).is_none_or(|p| !p.eq_ignore_ascii_case("de")) => {
+            Some((format!("{v}-{}", ps[h]), h + 1 - i))
+        }
+        _ => (dice || v.contains('-') && es_rango(v)).then(|| ((*v).to_owned(), j + 1 - i)),
+    }
+}
+
+/// «V.», «versículo» y «ver.», que no es «ver».
+fn es_de_versiculo(p: &str) -> bool {
+    !p.eq_ignore_ascii_case("ver") && es_versiculo(&libros::normalizar(sin_punto(p)))
 }
 
 fn es_capitulo(p: &str) -> bool {
@@ -647,10 +726,14 @@ fn faltan_letras(corto: &str, largo: &str) -> bool {
     corto.chars().all(|c| letras.any(|l| l == c))
 }
 
+/// «am», «p.m.» u «hs», con un número pegado o sin él.
+fn es_am(p: &str) -> bool {
+    let letras = p.chars().filter(|c| c.is_alphabetic()).collect::<String>().to_lowercase();
+    matches!(letras.as_str(), "am" | "pm" | "h" | "hs" | "hrs" | "hora" | "horas")
+}
+
 /// «10:30» al lado de esa palabra, y antes de `sigue`, es una hora.
 fn es_hora(palabra: &str, numero: &str, sigue: Option<&&str>) -> bool {
-    let solo_letras = |p: &str| p.chars().filter(|c| c.is_alphabetic()).collect::<String>().to_lowercase();
-    let am = |p: &str| matches!(solo_letras(p).as_str(), "am" | "pm" | "h" | "hs" | "hrs" | "hora" | "horas");
     let (h, resto) = numero.split_once([':', '.']).unwrap_or_default();
     let m = &resto[..resto.find(|c: char| !c.is_ascii_digit()).unwrap_or(resto.len())];
     let puede = num(h) < 24 && m.len() == 2 && num(m) < 60;
@@ -659,8 +742,8 @@ fn es_hora(palabra: &str, numero: &str, sigue: Option<&&str>) -> bool {
     puede
         && (en_punto
             || matches!(libros::clave(palabra).as_str(), "a" | "la" | "las")
-            || am(resto)
-            || sigue.is_some_and(|p| am(p)))
+            || es_am(resto)
+            || sigue.is_some_and(|p| es_am(p)))
 }
 
 /// «8:28,31-33», todo junto, son dos citas del mismo capítulo: «8:28 8:31-33».
@@ -696,22 +779,24 @@ fn con_versiculo(n: &str) -> bool {
     es_numero(cap) && resto.starts_with(|c: char| c.is_ascii_digit())
 }
 
-/// «Salmo 23, 1 Corintios 13:4»: ese 1, en `ps[i]`, es del libro que sigue.
-fn es_de_otro(ps: &[&str], i: usize) -> bool {
-    let Some(b) = ps.get(i).map(|b| sin_punto(b)).filter(|b| matches!(*b, "1" | "2" | "3")) else { return false };
-    ps.get(i + 1).is_some_and(|p| {
-        let libro = format!("{b} {p}");
-        nombra_un_libro(&libro, Idioma::Espanol) || nombra_un_libro(&libro, Idioma::Ingles)
+/// «Éxodo 20 y Deuteronomio 5», «Éxodo 20 e Isaías 53» o «Éxodo 20 y el Salmo
+/// 23»: en `ps[i]`, o después de lo que une, hay otro libro con su número.
+fn sigue_otro_libro(ps: &[&str], i: usize) -> bool {
+    let une = |p: &&&str| {
+        const UNEN: [&str; 15] =
+            ["e", "con", "tambien", "luego", "ver", "el", "la", "los", "las", "san", "/", "-", "–", "—", "+"];
+        es_y(p) || UNEN.contains(&&*libros::normalizar(p))
+    };
+    let i = i + ps.iter().skip(i).take(4).take_while(une).count();
+    (1..=4).any(|n| {
+        ps.get(i + n).is_some_and(|p| p.starts_with(|c: char| c.is_ascii_digit()))
+            && libros::exacto(&libros::clave(&ps[i..i + n].join(" "))).is_some()
     })
 }
 
-/// «Éxodo 20 y Deuteronomio 5»: después de ese «y» viene otro libro con su número.
-fn sigue_otro_libro(ps: &[&str], i: usize) -> bool {
-    ps.get(i).is_some_and(|p| es_y(p) || matches!(*p, "/" | "-" | "–" | "—"))
-        && (1..=4).any(|n| {
-            ps.get(i + 1 + n).is_some_and(|p| p.starts_with(|c: char| c.is_ascii_digit()))
-                && libros::exacto(&libros::clave(&ps[i + 1..=i + n].join(" "))).is_some()
-        })
+/// «Juan 3 - El nuevo nacimiento»: el guion termina la cita.
+fn sigue_un_titulo(ps: &[&str], i: usize) -> bool {
+    ps.get(i..i + 2).is_some_and(|x| matches!(x[0], "-" | "–" | "—") && x[1].starts_with(char::is_alphabetic))
 }
 
 fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Hallazgo> {
@@ -748,7 +833,7 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                     i += 1;
                     continue;
                 }
-                if let Some(n) = numero_dudoso(&ps[i..])
+                if let Some(n) = numero_dudoso(&ps[i..]).or_else(|| versiculo_o_carta(&ps, i))
                     && let Some(numero) = ps.get(i + n + 1).filter(|p| p.starts_with(|c: char| c.is_ascii_digit()))
                 {
                     hay.push(Hallazgo::Duda(format!("{} {}", ps[i..=i + n].join(" "), sin_punto(numero))));
@@ -773,7 +858,9 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                         && (exacto == Some(SALMOS)
                             || numero.len() < ps[i + n].len()
                             || i + n + 1 == ps.len()
-                            || sigue_otro_libro(&ps, i + n + 1));
+                            || exacto.is_some()
+                                && es_de_otro(&ps, i + n).is_none()
+                                && (sigue_otro_libro(&ps, i + n + 1) || sigue_un_titulo(&ps, i + n + 1)));
                     let sirve = if con_versiculo(numero) {
                         conocido || nombra_un_libro(&libro) && libro.chars().count() > 3
                     } else {
@@ -804,7 +891,7 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
         let otro_capitulo =
             |a: &str, b: &str| es_hasta(a) && !solo_capitulo && con_versiculo(b) && !es_hora("-", b, ps.get(fin + 2));
         let sigue = sigue.filter(|(a, b)| {
-            let une = (es_hasta(a) || es_y(a)) && es_rango(b) && !es_de_otro(&ps, fin + 1);
+            let une = (es_hasta(a) || es_y(a)) && es_rango(b) && es_de_otro(&ps, fin + 1).is_none();
             leida.is_some() && (une || otro_capitulo(a, b))
         });
         let mut dicho = cita.clone();
@@ -819,20 +906,36 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                 None => sobra = true,
             }
         }
-        // Con coma, lo que sigue puede ser otra cosa: entra lo seguro.
-        while leida.is_some()
-            && ps[fin - 1].ends_with(',')
-            && let y = usize::from(ps.get(fin).is_some_and(|p| es_y(p)))
-            && let Some(b) = ps.get(fin + y).map(|p| sin_punto(p)).filter(|b| es_rango(b) && !es_de_otro(&ps, fin + y))
+        // «Salmo 23 del 1 al 6 de enero».
+        if leida.is_some()
+            && solo_capitulo
+            && let Some([del, de, al, a]) = ps.get(fin..fin + 4)
+            && del.eq_ignore_ascii_case("del")
+            && es_numero(de)
+            && es_hasta(al)
         {
-            dicho += &if y == 1 { format!(", {} {b}", ps[fin]) } else { format!(", {b}") };
+            let fecha = es_numero(sin_punto(a)) && es_de_otro(&ps, fin + 3).is_none();
+            dicho += &if fecha { format!(" {del} {de} {al} {}", sin_punto(a)) } else { format!(" {del} {de}") };
+            fin += if fecha { 4 } else { 2 };
+            sobra = true;
+        }
+        // Con coma, lo que sigue puede ser otra cosa: entra lo seguro. Después
+        // de un capítulo, también sin ella: «Salmo 119. 105».
+        while leida.is_some()
+            && (ps[fin - 1].ends_with(',') || solo_capitulo && !sobra)
+            && let y = usize::from(ps.get(fin).is_some_and(|p| es_y(p)))
+            && let Some(b) =
+                ps.get(fin + y).map(|p| sin_punto(p)).filter(|b| es_rango(b) && es_de_otro(&ps, fin + y).is_none())
+        {
+            let signo = &ps[fin - 1][sin_punto(ps[fin - 1]).len()..];
+            dicho += &if y == 1 { format!("{signo} {} {b}", ps[fin]) } else { format!("{signo} {b}") };
             fin += 1 + y;
             sobra = true;
         }
         if sobra {
             while let Some(y) = ps.get(fin).filter(|p| es_y(p))
                 && let Some(b) =
-                    ps.get(fin + 1).map(|p| sin_punto(p)).filter(|b| es_rango(b) && !es_de_otro(&ps, fin + 1))
+                    ps.get(fin + 1).map(|p| sin_punto(p)).filter(|b| es_rango(b) && es_de_otro(&ps, fin + 1).is_none())
             {
                 dicho += &format!(" {y} {b}");
                 fin += 2;
@@ -883,12 +986,28 @@ fn lo_que_parece_una_cita(ps: &[&str], biblia: &Biblia) -> Option<(usize, Option
         let mut fin = n + 1;
         while ps.get(fin).is_some_and(|a| es_y(a) || es_hasta(a))
             && ps.get(fin + 1).is_some_and(|b| es_rango(sin_punto(b)))
-            && !es_de_otro(ps, fin + 1)
+            && es_de_otro(ps, fin + 1).is_none()
         {
             fin += 2;
         }
         if fin > n + 1 || !es_numero(numero) {
             return Some((fin, Some(Hallazgo::Duda(sin_punto(&ps[..fin].join(" ")).to_owned()))));
+        }
+        // «Leer Génesis 3 la caída»: ese capítulo existe. «Son mi 3 hijos» no
+        // es Miqueas, ni «de Mateo 1 a Juan 3» una cita.
+        let nombra = libro.len() > 3 || libro.starts_with(char::is_uppercase);
+        let existe = libros::exacto(&libros::clave(&libro))
+            .is_some_and(|l| (1..=u32::from(biblia.capitulos(l))).contains(&num(numero)));
+        let marca = n > 2 && es_numero(ps[0]);
+        if nombra
+            && existe
+            && !marca
+            && es_de_otro(ps, n).is_none()
+            && !ps
+                .get(n + 1)
+                .is_some_and(|p| es_am(p) || matches!(&*libros::normalizar(p), "a" | "al" | "hasta" | "to"))
+        {
+            return Some((n + 1, Some(Hallazgo::Duda(format!("{libro} {numero}")))));
         }
     }
     // «Cris. 4:13»: un libro que no existe.
@@ -1077,7 +1196,8 @@ fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
         return afuera;
     }
     let letras = clave.chars().filter(|c| c.is_alphabetic()).count();
-    if letras < 3 {
+    // «Martes 7:30» no es Marcos.
+    if letras < 3 || DIAS.contains(&clave) {
         return Vec::new();
     }
     let parecidos = |nombres: &dyn Fn(usize) -> Vec<&'static str>| -> Vec<usize> {
