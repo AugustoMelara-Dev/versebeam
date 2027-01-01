@@ -1953,6 +1953,17 @@ fn rehacer_no_trae_una_cancion_borrada_ni_pierde_lo_leido() {
     assert_eq!(titulos(&m), ["Leído", "Uno"]);
 }
 
+#[test]
+fn rehacer_trae_la_cancion_con_el_nombre_nuevo() {
+    let mut m = mesa();
+    escribir(&mut m, "sublime prueba");
+    m.hacer(Accion::Agregar { seccion: None });
+    m.hacer(Accion::Deshacer);
+    m.guardar_cancion(Some("Sublime prueba".into()), "Otro nombre", "", "Una letra", false);
+    m.hacer(Accion::Rehacer);
+    assert_eq!(titulos(&m), ["Otro nombre"]);
+}
+
 /// En medio del culto, deshacer y rehacer no cambian por dónde va.
 #[test]
 fn rehacer_sigue_por_donde_iba() {
@@ -2002,6 +2013,42 @@ fn deshacer_la_fila_por_la_que_va_no_vuelve_al_principio() {
     enter(&mut m);
     m.hacer(Accion::Deshacer);
     assert_eq!(m.ultimo(), Some(ids[3]));
+}
+
+/// Rehacer lo que llenó un «por elegir» por el que se iba no lo da por pasado.
+#[test]
+fn rehacer_lo_que_llena_un_momento_no_lo_saltea() {
+    let mut m = con_momentos();
+    let ids: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+    m.hacer(Accion::TocarFila { id: ids[1] });
+    m.hacer(Accion::LlenarMomento { id: ids[2] });
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    m.hacer(Accion::Deshacer);
+    m.hacer(Accion::TocarFila { id: ids[2] });
+    m.hacer(Accion::Rehacer);
+    assert_eq!(m.ultimo(), Some(ids[1]));
+    sigue(&mut m);
+    assert_eq!(m.listo().and_then(|l| l.fila), m.programa.filas().nth(2).map(|f| f.id));
+}
+
+/// La fila que vuelve sigue siendo la que está en vivo.
+#[test]
+fn la_fila_en_vivo_que_vuelve_sigue_marcada() {
+    let mut m = con_momentos();
+    let id = m.programa.filas().last().unwrap().id;
+    m.hacer(Accion::TocarFila { id });
+    enter(&mut m);
+    let fila = |m: &Mesa| m.vivo().and_then(|v| v.fila);
+    assert_eq!(fila(&m), Some(id));
+    m.hacer(Accion::Deshacer);
+    assert_eq!(fila(&m), None);
+    m.hacer(Accion::Rehacer);
+    assert_eq!(fila(&m), Some(id));
+    m.hacer(Accion::Quitar { id });
+    assert_eq!(fila(&m), None);
+    m.hacer(Accion::Deshacer);
+    assert_eq!(fila(&m), Some(id));
 }
 
 #[test]

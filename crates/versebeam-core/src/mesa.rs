@@ -1909,6 +1909,13 @@ impl Mesa {
         self.cual = p.cual;
         self.soltar_destino();
         self.soltar_filas();
+        // Si volvió la fila de lo que está en vivo, es esa.
+        let va = self.ultimo.and_then(|u| self.programa.fila(u));
+        if let (Some(v), Some(f)) = (self.vivo.as_mut().filter(|v| v.fila.is_none()), va)
+            && f.cosa.es_lo_mismo(&v.cosa)
+        {
+            v.fila = Some(f.id);
+        }
         self.cambios.programa += 1;
         self.aviso = None;
         Previo { programa, cual, ultimo, quedo: self.ultimo }

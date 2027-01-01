@@ -47,7 +47,7 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Un anuncio o una canción corregidos mientras había algo escrito volvían con el texto viejo.
 - Un Enter de más al guardar o cerrar un cuadro, o al contestar una pregunta, mandaba lo que había quedado listo.
 - Con dos programas el mismo día, mirar el de la mañana y volver, o poner una plantilla, podía guardar uno encima del otro. Cada uno queda en su archivo.
-- Deshacer un cambio, o abrir la app de nuevo en medio del culto, hacía volver al principio del programa. Ahora sigue por donde iba, también si se deshace esa misma fila.
+- Deshacer un cambio, o abrir la app de nuevo en medio del culto, hacía volver al principio del programa. Ahora sigue por donde iba, también si se deshace esa misma fila, y si la fila vuelve se ve otra vez que está en vivo.
 - Ctrl Z apretada un instante de más deshacía el programa entero. Ahora cada vez deshace un solo cambio, y Ctrl Y (o Ctrl Shift Z) lo rehace.
 - La plataforma decía «Después» con la estrofa siguiente aunque faltara la mitad de la que se canta. Ahora dice el renglón que sale con ↓.
 - Lo que se buscaba para un «por elegir» y no se agregaba podía reemplazar más tarde otra parte del programa. Y agregarlo dos veces ya no lo repite.
