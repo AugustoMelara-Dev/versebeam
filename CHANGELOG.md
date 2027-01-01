@@ -5,6 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 ## [1.2.1] - 2027-01-01
 
 - Si leés con otra versión, o con dos, están puestas desde que se abre. Antes salía primero la Reina-Valera 1909 por un momento, y lo que se mandaba enseguida iba con esa.
+- Al achicar la ventana con Ajustes u otro cuadro abierto, se acomoda enseguida: antes la parte de abajo quedaba afuera un momento.
 
 ## [1.2.0] - 2027-01-01
 

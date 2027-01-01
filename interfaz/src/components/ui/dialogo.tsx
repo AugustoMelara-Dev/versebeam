@@ -16,7 +16,7 @@ export function Dialogo({ titulo, ayuda, alCerrar, className, children, sinX, ..
   return (
     <D.Root open onOpenChange={(si) => si || alCerrar()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-black/65 duration-100 data-open:animate-in data-open:fade-in-0" />
+        <D.Overlay className="fixed inset-0 z-40 bg-black/65 transition-none duration-100 data-open:animate-in data-open:fade-in-0" />
         <D.Content
           onInteractOutside={(ev) => ev.preventDefault()}
           onCloseAutoFocus={(ev) => {
@@ -26,7 +26,7 @@ export function Dialogo({ titulo, ayuda, alCerrar, className, children, sinX, ..
           {...(ayuda ? {} : { "aria-describedby": undefined })}
           {...props}
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[480px] max-w-[calc(100vw-48px)] -translate-1/2 flex-col rounded-2xl border border-linea2 bg-caja outline-none duration-100 data-open:animate-in data-open:fade-in-0",
+            "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[480px] max-w-[calc(100vw-48px)] -translate-1/2 flex-col rounded-2xl border border-linea2 bg-caja outline-none transition-none duration-100 data-open:animate-in data-open:fade-in-0",
             className,
           )}
         >

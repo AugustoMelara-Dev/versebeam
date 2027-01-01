@@ -19,7 +19,7 @@ function Menu({ boton, children, ...props }: { boton: ReactNode } & ComponentPro
       <M.Portal>
         <M.Content
           sideOffset={6} collisionPadding={8} onCloseAutoFocus={alBuscador} {...props}
-          className={cn("z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 overflow-y-auto rounded-xl border border-linea2 bg-caja2 p-1.5 duration-100 data-open:animate-in data-open:fade-in-0", props.className)}
+          className={cn("z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 overflow-y-auto rounded-xl border border-linea2 bg-caja2 p-1.5 transition-none duration-100 data-open:animate-in data-open:fade-in-0", props.className)}
         >
           {children}
         </M.Content>

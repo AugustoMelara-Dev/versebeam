@@ -162,6 +162,29 @@ async function enIngles(ok) {
   return c.errores;
 }
 
+/** Al achicar la ventana, el cuadro abierto entra enseguida: se encogía de a poco
+ *  y lo de abajo quedaba afuera mientras tanto. */
+async function seAcomodaDeUna(ok) {
+  const c = await abrir();
+  const p = c.panel;
+  await p.getByRole('button', { name: 'Menú', exact: true }).click();
+  await p.getByRole('menuitem', { name: 'Ajustes' }).click();
+  await p.getByRole('dialog').waitFor(); await c.espera(300);
+  await p.evaluate(() => {
+    window.afuera = 0;
+    const mirar = () => {
+      window.afuera = Math.max(window.afuera, Math.round(document.querySelector('[role=dialog]').getBoundingClientRect().bottom - innerHeight));
+      requestAnimationFrame(mirar);
+    };
+    mirar();
+  });
+  for (const [width, height] of [...TAMANOS, TAMANOS[0], TAMANOS.at(-1)]) { await p.setViewportSize({ width, height }); await c.espera(200); }
+  const afuera = await p.evaluate(() => window.afuera);
+  ok('Ajustes no queda afuera al achicar la ventana', afuera <= 0, `${afuera} px`);
+  await c.cerrar();
+  return c.errores;
+}
+
 module.exports = async () => {
   const { ok, fin } = cuenta('tamanos');
   const errores = await recorrer(async (nombre, p) => {
@@ -175,6 +198,7 @@ module.exports = async () => {
   });
   errores.push(...await conMomentos(ok));
   errores.push(...await enIngles(ok));
+  errores.push(...await seAcomodaDeUna(ok));
   ok('sin errores en las páginas', !errores.length, errores.join('\n'));
   return fin();
 };
