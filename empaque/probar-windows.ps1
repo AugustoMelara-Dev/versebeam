@@ -66,7 +66,12 @@ function Cerrar($p) {
     Foto 'no-cerro'
     $p.Refresh()
     $veo = "pedido: $pedido, responde: $($p.Responding), hilos: $($p.Threads.Count), ventanas: $([Ventanas]::Todas($p.Id))"
+    # Qué estaba haciendo cada hilo.
+    $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+    if (Test-Path $cdb) { & $cdb -p $p.Id -y "$PWD\target\release;srv*C:\simbolos*https://msdl.microsoft.com/download/symbols" -c '~*kn 40; qd' 2>&1 | Select-Object -Last 500 | Out-Host }
+    else { Write-Host 'no hay cdb para mirar los hilos' }
     $p | Stop-Process -Force
+    if (Test-Path dijo.txt) { Write-Host "dijo: $(Get-Content dijo.txt -Raw)" }
     throw "no se cerró al pedírselo ($veo)"
   }
   # Más de 3 segundos: se había trabado, y el programa se cortó solo.
@@ -244,7 +249,7 @@ function Aparece($p) {
 }
 Write-Host '== Abrirlo y cerrarlo, diez veces'
 foreach ($i in 1..10) {
-  $p = Aparece (Start-Process $exe -PassThru)
+  $p = Aparece (Start-Process $exe -PassThru -RedirectStandardError dijo.txt)
   # Apenas se ve, y también más tarde.
   Start-Sleep -Milliseconds (250 * $i)
   Cerrar $p

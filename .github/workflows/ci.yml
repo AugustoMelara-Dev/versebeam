@@ -66,6 +66,8 @@ jobs:
     runs-on: windows-latest
     env:
       VPK_VERSION: "1.2.161"
+      # Para leer qué hacía cada hilo si se traba. No cambia el programa.
+      CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup toolchain install
