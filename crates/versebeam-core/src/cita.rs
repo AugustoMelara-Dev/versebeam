@@ -705,6 +705,15 @@ fn es_de_otro(ps: &[&str], i: usize) -> bool {
     })
 }
 
+/// «Éxodo 20 y Deuteronomio 5»: después de ese «y» viene otro libro con su número.
+fn sigue_otro_libro(ps: &[&str], i: usize) -> bool {
+    ps.get(i).is_some_and(|p| es_y(p) || matches!(*p, "/" | "-" | "–" | "—"))
+        && (1..=4).any(|n| {
+            ps.get(i + 1 + n).is_some_and(|p| p.starts_with(|c: char| c.is_ascii_digit()))
+                && libros::exacto(&libros::clave(&ps[i + 1..=i + n].join(" "))).is_some()
+        })
+}
+
 fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Hallazgo> {
     let ps: Vec<&str> = tramo.split_whitespace().collect();
     let nombra_un_libro = |p: &str| nombra_un_libro(p, Idioma::Espanol) || nombra_un_libro(p, Idioma::Ingles);
@@ -761,7 +770,10 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                         exacto.is_some() || ordinal(&libros::normalizar(&libro)).0.is_some() && nombra_un_libro(&libro);
                     // «Salmo 23» es el salmo entero; «Daniel 10 años», no.
                     let capitulo = es_numero(numero)
-                        && (exacto == Some(SALMOS) || numero.len() < ps[i + n].len() || i + n + 1 == ps.len());
+                        && (exacto == Some(SALMOS)
+                            || numero.len() < ps[i + n].len()
+                            || i + n + 1 == ps.len()
+                            || sigue_otro_libro(&ps, i + n + 1));
                     let sirve = if con_versiculo(numero) {
                         conocido || nombra_un_libro(&libro) && libro.chars().count() > 3
                     } else {
@@ -1394,6 +1406,26 @@ mod pruebas {
         assert_eq!(opciones("gn11"), ["Génesis 11", "Génesis 1:1"]);
         assert_eq!(opciones("corintios 13:4"), ["1 Corintios 13:4", "2 Corintios 13:4"]);
         assert_eq!(opciones("jud15"), ["Judas 15", "Judas 5"]);
+    }
+
+    /// En un renglón, un capítulo entero y después otra cita: entran las dos.
+    #[test]
+    fn un_capitulo_y_otra_cita_entran_los_dos() {
+        let b = Biblia::rv1909();
+        for (q, van) in [
+            ("Éxodo 20 y Deuteronomio 5", vec!["Éxodo 20", "Deuteronomio 5"]),
+            ("Lectura: Romanos 2 / 1 Juan 3:4", vec!["Romanos 2", "1 Juan 3:4"]),
+            ("Lectura: Romanos 2 y 1 Juan 3:4", vec!["Romanos 2", "1 Juan 3:4"]),
+            ("Lectura: Isaías 53 y Juan 3:16", vec!["Isaías 53", "Juan 3:16"]),
+            ("Daniel 10 años y Juan 3:16", vec!["Juan 3:16"]),
+        ] {
+            let (hay, dudas) = leer_texto(q, &b);
+            let hay: Vec<_> = hay.iter().map(Pasaje::titulo).collect();
+            assert!(
+                hay.len() == van.len() && hay.iter().zip(&van).all(|(a, b)| a.starts_with(b)),
+                "«{q}» → {hay:?} {dudas:?}"
+            );
+        }
     }
 
     /// Ronda 13: en una Biblia parcial, un capítulo que falta en el medio no

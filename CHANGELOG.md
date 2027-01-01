@@ -28,6 +28,11 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Dos clics en un himno o en un versículo podían proyectar otro si la lista se corría. Ahora sale justo lo que se tocó, una sola vez.
 - Los himnos 16, 96 y 394 sonaban con una tonada que no era la del himnario.
 - Pegar una lista numerada leía «1. Juan 3:16» como 1 Juan. Y lo que no se entiende al pegar ahora se nombra: antes se perdía callado.
+- «1ª Juan 4:8», con otra palabra adelante, entraba como Juan 4:8. Se entienden 1ª, 1.º, 1ra. y «Primera carta de»; «Daniel 2 y 7» son dos capítulos, y «Éxodo 20 y Deuteronomio 5», dos citas.
+- Una canción traída de una Mac no se encontraba por su título y se repetía al importarla otra vez.
+- El himno 1 de la carpeta de la iglesia perdía su primer renglón si las estrofas iban numeradas.
+- Desde el celular se podían ver y mandar archivos de Descargas que nadie había agregado.
+- Una presentación, un logo, una Biblia o un archivo de canciones dañado, o hecho a propósito, podía cerrar la app o dejarla sin responder.
 - Un libro mal escrito podía abrir otro: «james 1:5» daba Amós.
 - Lo que se hacía apenas abierta la app podía reemplazar al programa y a las canciones guardadas. Ahora se suma.
 - De dos Biblias, himnarios, fondos o portadas elegidos seguidos podía quedar el primero. Queda el último.
@@ -47,7 +52,8 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Un archivo de canciones o de programa vacío, o guardado con el Bloc de notas en otro formato, dejaba la app sin guardar para siempre.
 - Un aviso tapaba a otro: al soltar letras junto con archivos que no sirven, y al abrir si fallaban dos cosas. Ahora se dicen todas.
 - La cuenta regresiva se corría si la computadora corregía su hora.
-- El panel cortaba textos en pantallas chicas y con Windows agrandado al 125 o 150 %.
+- El panel cortaba textos en pantallas chicas y con Windows agrandado al 125 o 150 %. En las más chicas no se leía qué parte del culto iba ni por qué no salía nada al proyector.
+- El lector de pantalla no decía qué fila está en vivo, quién la hace ni si es por turnos. «Por elegir» se llena también con el teclado: Ctrl L en la fila.
 - Erratas en las Biblias: Job 16:11 y 32:2 en la Reina-Valera 1909, y Génesis 30:35 en la Versión Biblia Libre.
 
 ## [1.0.0] - 2026-12-31
