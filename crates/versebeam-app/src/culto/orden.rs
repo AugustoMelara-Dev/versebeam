@@ -199,6 +199,10 @@ pub enum Medida {
         por_segundo: f64,
         perdidos: f64,
     },
+    /// Midiendo la apertura: qué terminó la página, y a qué hora del sistema.
+    Pasos {
+        pasos: Vec<(String, f64)>,
+    },
     /// Con `--medir`: lo que dio. Lo guarda quien abrió la app.
     Medicion {
         filas: Vec<Medicion>,
@@ -434,7 +438,7 @@ impl Culto {
                     m.pintado = cuadro;
                 }
             }
-            Medida::Pintado { .. } | Medida::Medicion { .. } => {}
+            Medida::Pintado { .. } | Medida::Medicion { .. } | Medida::Pasos { .. } => {}
             Medida::Ritmo { por_segundo, perdidos } => {
                 if let Some(m) = &mut self.midiendo {
                     (m.vuelta, m.ritmo, m.video) = (m.vuelta + 1, por_segundo, perdidos);

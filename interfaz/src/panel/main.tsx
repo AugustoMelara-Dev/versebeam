@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Eleccion, Menu, Opcion, Raya, Titulo as Rotulo } from "@/components/ui/menu";
 import { Pista, Pistas } from "@/components/ui/tooltip";
-import { alCambiar, conectar, haz, leer, medir, midiendo, type Pagina as LaPagina, usar, usarDe } from "@/nucleo";
+import { alCambiar, anotarPaso, conectar, haz, leer, midiendo, type Pagina as LaPagina, usar, usarDe, yaSeVe } from "@/nucleo";
 import icono from "@/pieza/icono.svg";
 import { elegirIdioma, t } from "@/textos";
 import { Ajustes } from "./ajustes";
@@ -162,7 +162,11 @@ function Panel() {
   const programa = usarALaVista();
   // Recién con el panel dibujado se puede decir que abrió.
   useEffect(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => medir({ tipo: "pintado", cuadro: 0 })));
+    anotarPaso("el panel armado");
+    requestAnimationFrame(() => {
+      anotarPaso("el primer cuadro");
+      requestAnimationFrame(yaSeVe);
+    });
   }, []);
   return (
     <Pistas>
@@ -179,9 +183,11 @@ function Panel() {
   );
 }
 
+anotarPaso("el código de la página");
 conectar(
   ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "yaHay", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", "sinGuardar", ...(midiendo ? (["medicion"] as const) : [])],
   () => {
+    anotarPaso("los datos en la página");
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();
     alCambiar("ajustes", idioma);

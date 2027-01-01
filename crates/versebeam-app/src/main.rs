@@ -43,6 +43,9 @@ fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida
         casa::a_la_vista();
         anotar_arranque(&window);
     }
+    if let (Medida::Pasos { pasos }, Para::Panel) = (&medida, de) {
+        pasos.iter().take(20).for_each(|(que, hora)| arranque::marcar_a_la_hora(que, *hora));
+    }
     if let (Medida::Medicion { filas }, Para::Panel) = (&medida, de) {
         anotar_medicion(&window, filas);
     }
@@ -68,7 +71,7 @@ fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
 
 /// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
 fn anotar_arranque(w: &WebviewWindow) {
-    if let Some(r) = std::env::var_os("VERSEBEAM_ARRANQUE") {
+    if let Some(r) = std::env::var_os(arranque::DONDE) {
         let _ = std::fs::write(r, arranque::informe());
         casa::salir(w.app_handle());
     }

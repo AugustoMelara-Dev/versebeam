@@ -301,9 +301,17 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
     uno.iter().map(|a| a.path().to_path_buf()).collect()
 }
 
-/// Con `--medir`, las páginas se usan solas y se toman el tiempo.
+/// Con `--medir`, las páginas se usan solas y se toman el tiempo; antes, se mira
+/// cuánto tarda en abrir.
 fn al_empezar() -> &'static str {
-    if std::env::var_os(medicion::DONDE).is_some() { "window.MIDIENDO = true" } else { "" }
+    let hay = |v| std::env::var_os(v).is_some();
+    if hay(medicion::DONDE) {
+        "window.MIDIENDO = true"
+    } else if hay(arranque::DONDE) {
+        "window.ABRIENDO = true"
+    } else {
+        ""
+    }
 }
 
 /// Una ventana para otra pantalla: sin bordes, escondida, y sin quitarle el

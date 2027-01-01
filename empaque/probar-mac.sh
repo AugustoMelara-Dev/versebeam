@@ -38,6 +38,9 @@ mkdir "$VERSEBEAM_CONFIG"
 touch "$VERSEBEAM_CONFIG/preferencias.txt"
 export VERSEBEAM_IDIOMA=es
 foto antes
+# Lo que tarda esta misma Mac con una página vacía: menos que eso no se puede.
+swiftc -O -o "$temporal/vacia" empaque/vacia-mac.swift
+for _ in 1 2 3 4 5; do "$temporal/vacia"; done
 # Si algo queda esperando, esta foto dice qué.
 (sleep 60 && screencapture -x fotos/midiendo.png) > /dev/null 2>&1 &
 "$exe" --medir "$@"

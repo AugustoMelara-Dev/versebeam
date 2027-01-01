@@ -157,7 +157,7 @@ fn medir_en(carpeta: &Path, hay_video: bool) -> Result<String, String> {
     let mut pasos: Vec<Medido> = Vec::new();
     for n in 0..VECES {
         let donde = anota(&format!("arranque-{n}"));
-        let t = correr(carpeta, "VERSEBEAM_ARRANQUE", &donde)?;
+        let t = correr(carpeta, arranque::DONDE, &donde)?;
         anotar(&t, &mut abrir, &mut pasos);
     }
     let t = correr(carpeta, DONDE, &anota("medidas"))?;
