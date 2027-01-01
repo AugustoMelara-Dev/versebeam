@@ -29,6 +29,8 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
   const falta = (f.noEsta || f.roto) && como !== "vivo";
   const corregible = f.clase === "aviso" || f.clase === "cuenta" || f.clase === "momento";
   const corregir = () => abrir({ que: f.clase as "aviso" | "cuenta" | "momento", seccion, fila: f });
+  const llenar = () => { haz({ tipo: "llenarMomento", id: f.id }); alBuscador(); };
+  const estado = falta ? t(f.noEsta ? "programa.no_esta" : "programa.no_abre_fila") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro", momento: "momento.ahora" }[como]) : duracion(f);
   const tecla = (ev: KeyboardEvent) => {
     const paso = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
     if (ev.target !== ev.currentTarget) return;
@@ -41,6 +43,8 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
       else alBuscador();
       haz({ tipo: "quitar", id: f.id });
     } else if (ev.key === "F2" && corregible) corregir();
+    // Con algo escrito, Ctrl L agrega eso, como en todos lados.
+    else if (f.clase === "momento" && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "l" && !document.querySelector<HTMLInputElement>("[data-buscador]")?.value) llenar();
     else if (ev.altKey && paso) {
       conFoco = f.id;
       haz({ tipo: "correr", id: f.id, paso });
@@ -50,7 +54,9 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
   };
   return (
     <div
-      {...ELIGE} data-fila={f.id} data-titulo={nombre(f)} tabIndex={0} role="button" aria-label={nombre(f)}
+      {...ELIGE} data-fila={f.id} data-titulo={nombre(f)} tabIndex={0} role="button"
+      aria-label={[nombre(f), f.clase === "momento" && f.detalle, f.turnos && t("turnos.corto"), estado].filter(Boolean).join(", ")}
+      aria-current={como === "vivo" || como === "momento" || undefined}
       onClick={() => { haz({ tipo: "tocarFila", id: f.id }); alBuscador(); }} onKeyDown={tecla}
       className={cn(
         "group/fila relative flex h-9 items-center gap-2.5 rounded-lg border border-transparent px-2.5 outline-none hover:bg-caja2 focus-visible:border-celeste",
@@ -62,20 +68,20 @@ const Fila = memo(function Fila({ f, seccion, marca }: { f: LaFila; seccion: num
       {falta ? <TriangleAlert className="size-4 shrink-0 text-aviso" strokeWidth={1.75} /> : <Icono clase={f.clase} />}
       <span className={cn("flex-1 truncate", resalta ? "text-blanco" : "text-tinta")}><Titulo cosa={f} />
         {f.detalle && f.clase === "momento" && <span className="ml-2 text-sm text-tenue">{f.detalle}</span>}
-        {f.turnos && <span className="ml-2 text-sm text-tenue">{t("turnos.corto")}</span>}
       </span>
+      {f.turnos && <UsersRound className="size-4 shrink-0 text-tenue group-hover/fila:hidden group-focus/fila:hidden" strokeWidth={1.75} aria-hidden />}
       <span className="hidden shrink-0 items-center group-hover/fila:flex group-focus/fila:flex">
         {f.turnos !== null && <BotonDibujo icono={UsersRound} nombre={t("turnos")} aria-pressed={f.turnos} tabIndex={-1} className="size-6 aria-pressed:text-blanco" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "porTurnos", id: f.id }); alBuscador(); }} />}
-        {f.clase === "momento" && <BotonDibujo icono={Search} nombre={t("momento.llenar")} tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "llenarMomento", id: f.id }); alBuscador(); }} />}
+        {f.clase === "momento" && <BotonDibujo icono={Search} nombre={t("momento.llenar")} tecla="Ctrl L" tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); llenar(); }} />}
         {corregible && <BotonDibujo icono={Pencil} nombre={t("programa.corregir")} tecla="F2" tabIndex={-1} className="size-6" onClick={(ev) => { ev.stopPropagation(); corregir(); }} />}
         <BotonDibujo icono={X} nombre={t("programa.quitar")} tecla={t("tecla.supr")} tabIndex={-1} className="-mr-1 size-6" onClick={(ev) => { ev.stopPropagation(); haz({ tipo: "quitar", id: f.id }); }} />
       </span>
       <span
-        className={cn("shrink-0 text-[13px] tabular-nums", !como && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
+        className={cn("shrink-0 text-[13px] tabular-nums empty:hidden", (!como || como === "momento") && !falta && "group-hover/fila:hidden group-focus/fila:hidden", falta ? "text-aviso" : {
           vivo: "font-semibold text-vivo-letra", listo: "font-semibold text-listo", negro: "text-tenue", momento: "font-semibold text-blanco", "": "text-tenue",
         }[como])}
       >
-        {falta ? t(f.noEsta ? "programa.no_esta" : "programa.no_abre_fila") : como ? t({ vivo: "monitor.en_vivo", listo: "estado.listo", negro: "estado.en_negro", momento: "momento.ahora" }[como]) : duracion(f)}
+        {estado}
       </span>
     </div>
   );
@@ -161,7 +167,7 @@ export function Repetir() {
 
 /** Las partes de un culto, ya en orden. */
 export const ConPlantilla = () => (
-  <Button variant="outline" className="justify-start" onClick={() => abrir({ que: "plantillas" })}><LayoutList strokeWidth={1.75} /><span className="truncate">{t("plantillas")}</span></Button>
+  <Button variant="outline" className="h-auto min-h-[38px] justify-start py-1.5 text-left leading-tight whitespace-normal" onClick={() => abrir({ que: "plantillas" })}><LayoutList strokeWidth={1.75} /><span>{t("plantillas")}</span></Button>
 );
 
 /** Hay una versión nueva del programa. */

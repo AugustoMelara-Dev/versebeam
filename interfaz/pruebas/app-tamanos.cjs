@@ -1,6 +1,6 @@
 // Nada se corta en las pantallas chicas ni con Windows agrandado al 125 o 150 %:
 // 1366×768 al 150 % deja 911×480 para el panel.
-const { cuenta } = require('./casa.cjs');
+const { abrir, cuenta } = require('./casa.cjs');
 const { recorrer } = require('./capturas.cjs');
 
 const TAMANOS = [[1366, 768], [1024, 768], [1093, 582], [960, 600], [911, 480]];
@@ -34,6 +34,10 @@ function cortados() {
   // Lo que ve la iglesia se tiene que distinguir.
   const vivo = document.querySelector('aside [data-monitor]');
   if (vivo && vivo.clientWidth < 110) mal.push(`lo que ve la iglesia queda en ${vivo.clientWidth} px`);
+  for (const b of document.querySelectorAll('[data-monitor] button')) {
+    const [r, m] = [b.getBoundingClientRect(), b.closest('[data-monitor]').getBoundingClientRect()];
+    if (b.checkVisibility() && (r.left < m.left || r.right > m.right)) mal.push(`«${b.innerText}» no entra en el monitor: ${Math.round(r.width)} de ${Math.round(m.width)} px`);
+  }
   // Lo que más se usa está siempre a la vista, sin correr nada.
   const d = document.querySelector('[role=dialog]');
   const ultimo = [...(d ? d.querySelectorAll(':scope > footer button, :scope > form > footer button') : document.querySelectorAll('aside button'))].at(-1);
@@ -50,6 +54,65 @@ async function acomodada([ancho, alto]) {
   return innerWidth === ancho && innerHeight === alto && como() === antes;
 }
 
+/** Lo que tiene que leerse entero: cuánto le falta. A lo alto cuenta un renglón,
+ *  no la cola de una letra. */
+const falta = (e) => Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight > 8 ? e.scrollHeight - e.clientHeight : 0);
+
+/** El programa con momentos y lecturas por turnos, y un capítulo con dos versiones. */
+async function conMomentos(ok) {
+  const c = await abrir();
+  const { panel: p, tecla, escribir, espera } = c;
+  const fila = (n) => p.locator('[data-fila]', { hasText: n }).first();
+  const enCada = async (que, mirar) => {
+    for (const [width, height] of [...TAMANOS, [1920, 1080]]) {
+      await p.setViewportSize({ width, height }); await p.waitForFunction(acomodada, [width, height]);
+      const mal = [...await p.evaluate(cortados), ...await mirar()].filter(Boolean);
+      ok(`${que} a ${width}×${height}`, !mal.length, mal.join('\n  '));
+    }
+    await p.setViewportSize({ width: 1366, height: 768 }); await espera(40);
+  };
+  const entero = async (l, que) => { const n = await l.evaluate(falta); return n > 0 && `a «${que}» le faltan ${n} px`; };
+
+  const plantilla = p.locator('aside').getByRole('button', { name: 'Empezar con una plantilla' });
+  await enCada('el programa vacío', async () => [await entero(plantilla.locator('span'), 'Empezar con una plantilla')]);
+  await plantilla.click();
+  await p.getByRole('dialog').getByRole('button', { name: /^Culto breve/ }).click();
+
+  // Con un momento en curso se lee cuál es y qué sigue, también con el mouse en la fila.
+  await fila('Anuncios').click();
+  const caja = p.locator('aside .border-dashed');
+  await caja.getByText('Himno por elegir').waitFor();
+  await enCada('un momento en curso', async () => {
+    await fila('Anuncios').hover();
+    return [await entero(fila('Anuncios').locator('.truncate'), 'Anuncios'), ...await Promise.all([0, 1].map((i) => entero(caja.locator('p').nth(i), i ? 'Sigue' : 'Ahora')))];
+  });
+
+  // La marca de por turnos no depende de lo largo de la cita.
+  await escribir('1 tesalonicenses 5 16-24'); await espera(150); await tecla('Control+l', 'Escape');
+  await fila('Tesalonicenses').hover();
+  await fila('Tesalonicenses').getByRole('button', { name: 'Leer por turnos' }).click();
+  await p.mouse.move(700, 5);
+  await enCada('una lectura por turnos', async () => {
+    await fila('Tesalonicenses').scrollIntoViewIfNeeded();
+    return [await fila('Tesalonicenses').evaluate((f) => {
+      const m = f.querySelector('.lucide-users-round:not(button *)');
+      const [r, a] = [m?.getBoundingClientRect(), f.getBoundingClientRect()];
+      return !(r?.width >= 14 && r.right <= a.right && !m.closest('.truncate')) && 'no se ve que es por turnos';
+    })];
+  });
+
+  await escribir('ester 8 9'); await espera(150); await tecla('Enter'); await c.llega(/Ester 8/);
+  await p.getByRole('button', { name: 'Otra versión al lado' }).click();
+  await p.getByRole('menuitemcheckbox', { name: /King James/ }).click();
+  await enCada('un capítulo con dos versiones', async () => [await entero(p.locator('h1 .truncate'), 'Ester 8')]);
+
+  await tecla('F8');
+  await p.getByRole('button', { name: 'Volver' }).waitFor();
+  await enCada('en negro', async () => []);
+  await c.cerrar();
+  return c.errores;
+}
+
 module.exports = async () => {
   const { ok, fin } = cuenta('tamanos');
   const errores = await recorrer(async (nombre, p) => {
@@ -61,6 +124,7 @@ module.exports = async () => {
     }
     await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(40);
   });
+  errores.push(...await conMomentos(ok));
   ok('sin errores en las páginas', !errores.length, errores.join('\n'));
   return fin();
 };

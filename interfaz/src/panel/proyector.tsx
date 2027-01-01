@@ -62,7 +62,7 @@ function EnVivo() {
         )}
         {!mal && e.vivo && e.negro && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Button variant="outline" size="sm" className="bg-negro" onClick={() => haz({ tipo: "volver" })}><Eye strokeWidth={1.75} />{t("negro.volver")} <Kbd>Shift F8</Kbd></Button>
+            <Button variant="outline" size="sm" className="bg-negro" onClick={() => haz({ tipo: "volver" })}><Eye strokeWidth={1.75} />{t("negro.volver")} <Kbd className="bajo:hidden">Shift F8</Kbd></Button>
           </div>
         )}
       </Monitor>
@@ -118,6 +118,7 @@ function Avance({ e }: { e: Estado }) {
 function Listo() {
   const listo = usar("estado").listo;
   const { sigue, momento } = usar("estado");
+  const pasar = t(sigue?.clase === "momento" ? "momento.pasar" : "listo.dejar");
   const porVoz = usarDe("estado", (e) => e.porVoz);
   const previa = usar("previa");
   const conMusica = usarDe("estado", (e) => e.conMusica && !!e.listo?.conMusica);
@@ -146,14 +147,18 @@ function Listo() {
             </div>
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bajo:flex-row border-linea2 px-5 text-center">
-            {momento && <p className="line-clamp-1 text-blanco"><span className="text-tenue">{t("momento.ahora")}</span> {nombre(momento)}{deQuien(momento) && <span className="text-tenue"> · {deQuien(momento)}</span>}</p>}
-            {sigue ? (
-              <>
-                <p className="line-clamp-2 text-tenue">{t("sigue")} <span className="text-blanco"><Titulo cosa={sigue} /></span></p>
-                <Button variant="outline" size="sm" onClick={() => haz({ tipo: "delPrograma", paso: 1 })}>{t(sigue.clase === "momento" ? "momento.pasar" : "listo.dejar")} <Kbd>Ctrl ↓</Kbd></Button>
-              </>
-            ) : !momento && <p className="text-tenue">{t("listo.que_hacer")}</p>}
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-linea2 px-5 text-center bajo:flex-row bajo:px-3">
+            <div className={cn("contents bajo:block bajo:min-w-0 bajo:flex-1", sigue && "bajo:text-left")}>
+              {momento && <p className="line-clamp-1 text-blanco"><span className="text-tenue">{t("momento.ahora")}</span> {nombre(momento)}{deQuien(momento) && <span className="text-tenue"> · {deQuien(momento)}</span>}</p>}
+              {sigue
+                ? <p className={cn("line-clamp-2 text-tenue", momento && "bajo:line-clamp-1")}>{t("sigue")} <span className="text-blanco"><Titulo cosa={sigue} /></span></p>
+                : !momento && <p className="text-tenue">{t("listo.que_hacer")}</p>}
+            </div>
+            {sigue && (
+              <Pista texto={pasar} tecla="Ctrl ↓">
+                <Button variant="outline" size="sm" aria-label={pasar} onClick={() => haz({ tipo: "delPrograma", paso: 1 })}><span className="bajo:hidden">{pasar}</span> <Kbd>Ctrl ↓</Kbd></Button>
+              </Pista>
+            )}
           </div>
         )}
       </div>

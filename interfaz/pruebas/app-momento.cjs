@@ -9,6 +9,7 @@ const { abrir, cuenta } = require('./casa.cjs');
   const d = p.getByRole('dialog');
   const foto = async (x, n) => process.env.FOTO && x.screenshot({ path: `${process.env.FOTO}-${n}.png` });
   const fila = (n) => p.locator('[data-fila]', { hasText: n }).first();
+  const seOye = (n) => fila(n).getAttribute('aria-label');
   const filas = () => p.locator('[data-fila]').evaluateAll((f) => f.map((x) => x.dataset.titulo).join('|'));
   const seccion = (n) => p.locator('[data-seccion]').nth(n);
   const opciones = async (que) => { await p.getByRole('button', { name: 'Opciones del programa' }).click(); await p.getByRole('menuitem', { name: que }).click(); };
@@ -54,6 +55,29 @@ const { abrir, cuenta } = require('./casa.cjs');
   await tecla('Control+l', 'Escape');
   await ok('va donde estaba el hueco', async () => /^Anuncios\|Salmos 23\|Oración/.test(await filas()), filas);
 
+  // También sin mouse: Ctrl L en la fila.
+  await fila('Himno por elegir').focus();
+  await tecla('Control+l');
+  await ok('Ctrl L en un momento pasa al buscador', () => p.locator('[data-buscador]').evaluate((b) => b === document.activeElement));
+  await p.getByText('Buscá lo que va en lugar de «Himno por elegir»').waitFor();
+  await escribir('sal 24');
+  await espera(80);
+  await tecla('Control+l', 'Escape');
+  await ok('y lo que se agrega va en su lugar', async () => !/Himno por elegir/.test(await filas()) && /Salmos 24\|(?!$)/.test(await filas()), filas);
+  await tecla('Control+z');
+  await ok('Ctrl Z trae el hueco', async () => /Himno por elegir/.test(await filas()), filas);
+  // Con algo escrito, Ctrl L agrega eso al final, como siempre.
+  await escribir('sal 25');
+  await espera(80);
+  await fila('Himno por elegir').focus();
+  await tecla('Control+l');
+  await ok('con algo escrito, Ctrl L lo agrega', async () => /Himno por elegir/.test(await filas()) && /Salmos 25/.test(await filas()), filas);
+  await p.locator('[data-buscador]').focus();
+  await tecla('Escape');
+  await espera(80);
+  await tecla('Control+z');
+  await ok('y se deshace', async () => !/Salmos 25/.test(await filas()), filas);
+
   // Un momento con su gente y su tiempo.
   await fila('Oración').focus();
   await tecla('F2');
@@ -71,7 +95,10 @@ const { abrir, cuenta } = require('./casa.cjs');
   // Por turnos, desde la fila.
   await fila('Salmos 23').hover();
   await fila('Salmos 23').getByRole('button', { name: 'Leer por turnos' }).click();
-  await ok('la fila dice que es por turnos', async () => /Por turnos/.test(await fila('Salmos 23').innerText()));
+  await ok('la fila dice que es por turnos', async () => await seOye('Salmos 23') === 'Salmos 23, Por turnos', () => seOye('Salmos 23'));
+  await p.mouse.move(700, 5);
+  await ok('y se ve', () => fila('Salmos 23').locator('> .lucide-users-round').isVisible());
+  await ok('un momento dice quién y cuánto, también al oído', async () => await seOye('Oración') === 'Oración, Ana, 3 min', () => seOye('Oración'));
   ok('hasta acá no salió nada', (await ve()) === 'negro');
 
   // La plataforma y el celular.
@@ -97,15 +124,16 @@ const { abrir, cuenta } = require('./casa.cjs');
   ok('no dice que lo deja listo', (await p.getByRole('button', { name: /^Pasar a esto/ }).count()) === 1);
   await tecla('Control+ArrowDown');
   await ok('el primero es un momento: queda marcado', async () => /Ahora/.test(await fila('Anuncios').innerText()), async () => await fila('Anuncios').innerText());
+  ok('y se oye', (await seOye('Anuncios')) === 'Anuncios, Ahora' && (await fila('Anuncios').getAttribute('aria-current')) === 'true', await seOye('Anuncios'));
   await espera(600);
   await tecla('Enter', 'Enter');
   await espera(200);
   ok('Enter sobre un momento no manda nada', (await ve()) === 'negro', await ve());
   await ok('la plataforma dice por dónde va', async () => /Ahora Anuncios.*Sigue Salmos 23/.test(await dice(tablet)), () => dice(tablet));
   await tecla('Control+ArrowDown');
-  await p.getByRole('button', { name: 'Por turnos' }).waitFor();
+  await p.getByRole('button', { name: 'Por turnos', exact: true }).waitFor();
   await foto(p, 'turnos-listo');
-  const entra = () => p.getByRole('button', { name: 'Por turnos' }).evaluate((b) => { const a = b.closest('aside').getBoundingClientRect(); const r = b.getBoundingClientRect(); return r.right <= a.right - 16 && r.left >= a.left + 16; });
+  const entra = () => p.getByRole('button', { name: 'Por turnos', exact: true }).evaluate((b) => { const a = b.closest('aside').getBoundingClientRect(); const r = b.getBoundingClientRect(); return r.right <= a.right - 16 && r.left >= a.left + 16; });
   await ok('el botón entra en su lado', entra);
   await p.setViewportSize({ width: 1024, height: 768 });
   await ok('también en una pantalla chica', entra);
@@ -122,6 +150,8 @@ const { abrir, cuenta } = require('./casa.cjs');
   ok('con otra letra, no solo otro nombre', (await peso()) > fino, `${fino} ${await peso()}`);
   await foto(c.proyeccion, 'todos');
   await foto(p, 'turnos-vivo');
+
+  await ok('la fila en vivo se oye', async () => (await seOye('Salmos 23')) === 'Salmos 23, Por turnos, En vivo' && (await fila('Salmos 23').getAttribute('aria-current')) === 'true', () => seOye('Salmos 23'));
 
   const vivo = await ve();
   await tecla('Control+ArrowDown');
@@ -151,7 +181,7 @@ const { abrir, cuenta } = require('./casa.cjs');
   await espera(700);
   await p.reload();
   await p.locator('[data-buscador]').waitFor();
-  await ok('sigue al recargar', async () => (await filas()) === queda && /Por turnos/.test(await fila('Salmos 23').innerText()));
+  await ok('sigue al recargar', async () => (await filas()) === queda && /Por turnos/.test(await seOye('Salmos 23')));
   ok('sin errores', !c.errores.length, c.errores.join('\n'));
   await c.cerrar();
   process.exit(fin() ? 1 : 0);

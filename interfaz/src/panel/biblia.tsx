@@ -51,7 +51,7 @@ export function Capitulo({ p }: { p: Extract<Pagina, { tipo: "capitulo" }> }) {
     <>
       <Encabezado
         titulo={
-          <button type="button" aria-label={t("libros.otro", p.titulo)} onClick={() => haz({ tipo: "ver", que: "libros" })} className="-mx-2 flex max-w-full items-center gap-2 rounded-lg px-2 hover:bg-caja2">
+          <button type="button" aria-label={t("libros.otro", p.titulo)} onClick={() => haz({ tipo: "ver", que: "libros" })} className="-mx-2 flex max-w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 hover:bg-caja2">
             <span className="truncate">{p.titulo}</span><LayoutGrid className="size-[18px] shrink-0 text-tenue" strokeWidth={1.75} aria-hidden />
           </button>
         }
