@@ -96,6 +96,8 @@ pub enum Para {
     /// La que mira quien habla: en una ventana o en una tablet.
     Plataforma,
     Celular,
+    /// El texto en vivo para OBS, en esta misma computadora.
+    Transmision,
 }
 
 /// Apagar la voz corta el hilo que estaba escuchando.
@@ -192,6 +194,9 @@ impl Escrito {
 /// cambios de la app ya se ven en el campo.
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
 pub struct Escritura(pub u64, pub u64);
+
+/// Menos que esto no se nota en ningún reloj de los que se muestran.
+const MS_DEL_RELOJ: i64 = 250;
 
 pub struct Culto {
     pub mesa: Mesa,
@@ -301,11 +306,20 @@ impl Culto {
     }
 
     pub fn tic(&mut self) {
-        let ms = self.inicio.elapsed().as_millis() as u64;
+        self.poner_en_hora(self.inicio.elapsed().as_millis() as u64, reloj::ahora(), reloj::desde_medianoche());
+    }
+
+    /// `ms`: desde que se abrió. La hora de Windows, que es lo otro, se puede
+    /// corregir a mitad del culto.
+    pub fn poner_en_hora(&mut self, ms: u64, ahora: i64, desde_medianoche: i64) {
         self.mesa.tic(ms);
-        // La hora de Windows se puede corregir a mitad del culto.
-        self.nacimiento = reloj::ahora() - ms as i64;
-        self.mesa.poner_medianoche(ms as i64 - reloj::desde_medianoche());
+        // Los dos relojes se leen con un milisegundo de más o de menos: eso no
+        // es un cambio, y mandaría los tiempos de nuevo a cada rato.
+        let nacimiento = ahora - ms as i64;
+        if (nacimiento - self.nacimiento).abs() > MS_DEL_RELOJ {
+            self.nacimiento = nacimiento;
+        }
+        self.mesa.poner_medianoche(ms as i64 - desde_medianoche);
     }
 
     pub fn pantallas(&mut self, p: Pantallas) -> Vec<Tarea> {
@@ -406,7 +420,7 @@ impl Culto {
                 corre: r.corre,
                 saltos: r.saltos,
                 desde: r.salto_a,
-                volumen: self.mesa.volumen,
+                volumen: self.mesa.volumen_del_video(),
                 pagina: r.pagina,
             }),
             Cosa::Cuenta { titulo, .. } => {

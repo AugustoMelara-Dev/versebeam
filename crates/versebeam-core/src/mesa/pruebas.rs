@@ -817,6 +817,77 @@ fn un_video_calla_la_musica() {
     assert!(!m.musica.as_ref().unwrap().corre, "dos sonidos a la vez no los pidió nadie");
 }
 
+/// El último gesto gana: si el video vuelve a correr, la música se calla.
+#[test]
+fn un_video_que_sigue_calla_la_musica() {
+    let con_video = |mut m: Mesa| {
+        m.agregar_medios(vec![video("Uno")], None);
+        m.hacer(Accion::DelPrograma { paso: 1 });
+        enter(&mut m);
+        m
+    };
+    let suena = |m: &Mesa| m.musica.as_ref().unwrap().corre;
+    let musica = Accion::MusicaDeHimno { numero: 331 };
+
+    let mut m = con_video(mesa());
+    m.hacer(Accion::Apagar);
+    m.hacer(musica.clone());
+    assert!(suena(&m), "en negro se puede poner música");
+    m.hacer(Accion::Volver);
+    assert_eq!((ve(&m).as_str(), suena(&m)), ("Uno corre 0", false), "al volver del negro");
+
+    let mut m = con_video(mesa());
+    m.hacer(Accion::Pausa);
+    m.hacer(musica.clone());
+    m.hacer(Accion::Pausa);
+    assert_eq!((ve(&m).as_str(), suena(&m)), ("Uno corre 0", false), "al seguirlo");
+    // En pausa antes del negro: vuelve en pausa, y la música sigue.
+    m.hacer(Accion::Pausa);
+    m.hacer(musica.clone());
+    m.hacer(Accion::Apagar);
+    m.hacer(Accion::Volver);
+    assert_eq!((ve(&m).as_str(), suena(&m)), ("Uno quieto 0", true));
+
+    // Una sola pantalla: Esc destapa el panel y otra vez Esc lo tapa.
+    let mut m = sin_proyector();
+    m.hacer(Accion::Presentar);
+    let mut m = con_video(m);
+    m.hacer(Accion::Escape);
+    m.hacer(musica);
+    m.hacer(Accion::Escape);
+    assert_eq!((ve(&m).as_str(), suena(&m)), ("Uno corre 0", false), "al tapar el panel");
+}
+
+/// A la hora que dice, aunque a mitad de la cuenta se corrija el reloj.
+#[test]
+fn la_cuenta_hasta_una_hora_aguanta_que_se_corrija_el_reloj() {
+    const MIN: i64 = 60_000;
+    let mut m = mesa();
+    // Son las 9:00 y la cuenta es hasta las 9:30.
+    m.poner_medianoche(-9 * 60 * MIN);
+    m.hacer(Accion::AgregarCuenta { seccion: 0, titulo: String::new(), minutos: None, hora: Some(9 * 60 + 30) });
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    let falta = |m: &Mesa| (m.rodando().unwrap().falta(0).unwrap() / 60.0).round();
+    assert_eq!(falta(&m), 30.0);
+    // Se adelanta diez minutos: son las 9:10.
+    m.poner_medianoche(-(9 * 60 + 10) * MIN);
+    assert_eq!(falta(&m), 20.0);
+    // Se atrasa una hora: son las 8:10.
+    m.poner_medianoche(-(8 * 60 + 10) * MIN);
+    assert_eq!(falta(&m), 80.0);
+    // Pasó la medianoche: el reloj es el mismo.
+    m.poner_medianoche(-(8 * 60 + 10) * MIN + 24 * 60 * MIN);
+    assert_eq!(falta(&m), 80.0);
+    // La de tantos minutos no mira la hora.
+    m.hacer(Accion::AgregarCuenta { seccion: 0, titulo: String::new(), minutos: Some(5), hora: None });
+    m.hacer(Accion::DelPrograma { paso: 1 });
+    enter(&mut m);
+    let antes = m.rodando().unwrap().fin;
+    m.poner_medianoche(0);
+    assert_eq!(m.rodando().unwrap().fin, antes);
+}
+
 #[test]
 fn un_archivo_que_ya_no_esta_no_se_manda() {
     let mut m = mesa();
@@ -937,6 +1008,7 @@ fn las_flechas_mandan_mas_que_la_musica() {
     suena(&mut m, 115.0);
     assert_eq!(ve(&m), "negro");
     m.hacer(Accion::Volver);
+    assert_eq!(en_estrofa(&m), 3, "sin mostrar antes la que ya pasó");
     suena(&mut m, 115.2);
     assert_eq!(en_estrofa(&m), 3);
 }

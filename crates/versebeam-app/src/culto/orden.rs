@@ -1,11 +1,13 @@
 //! Lo que pide el operador, y lo que contestan los diálogos y las páginas.
 
+use super::faltan::ver_si_se_saco;
 use super::*;
 use serde::Deserialize;
 use std::path::PathBuf;
 use versebeam_core::biblia::INCLUIDAS;
 use versebeam_core::mesa::{Accion, Pedido};
 use versebeam_core::pegados::Lugar;
+use versebeam_core::programa::Medio;
 use versebeam_core::textos::tf;
 use versebeam_sistema::medios;
 use versebeam_sistema::oido::{self, Aviso};
@@ -211,7 +213,11 @@ const MAX_FOTOGRAMA: usize = 200_000;
 const MS_DOS_TOQUES: u64 = 1500;
 
 impl Culto {
-    pub fn ordenar(&mut self, o: Orden, Escritura(ultima, vistos): Escritura) -> Vec<Tarea> {
+    pub fn ordenar(&mut self, o: Orden, e: Escritura) -> Vec<Tarea> {
+        self.del_operador(|c| c.cumplir(o, e))
+    }
+
+    fn cumplir(&mut self, o: Orden, Escritura(ultima, vistos): Escritura) -> Vec<Tarea> {
         self.escrito.ultima = ultima;
         self.escrito.al_dia(vistos);
         self.escrito.mirar(self.mesa.consulta());
@@ -365,6 +371,9 @@ impl Culto {
         if a != Accion::Cerrar {
             self.guardado.insistio = false;
         }
+        if a == Accion::Apagar {
+            self.un_gesto();
+        }
         let pantalla = matches!(a, Accion::ElegirPantalla { .. });
         let pedidos = self.mesa.hacer(a);
         if pantalla {
@@ -403,7 +412,7 @@ impl Culto {
             }
             Medida::Avance { envio, segundos, total } => self.mesa.avance(envio, segundos, total),
             Medida::Termino { envio } => self.mesa.termino(envio),
-            Medida::Fallo { envio } => self.mesa.fallo(envio),
+            Medida::Fallo { envio } => return self.mesa.fallo(envio).map(ver_si_se_saco).into_iter().collect(),
             Medida::Paginas { id, cuantas } => {
                 if let Some(r) = self.ruta(&id) {
                     self.mesa.paginas(&r, cuantas);
@@ -419,6 +428,9 @@ impl Culto {
             Medida::Roto { id } => {
                 if let Some(r) = self.ruta(&id) {
                     self.mesa.no_abre(&r);
+                    let clase = medios::clase(r.as_ref());
+                    let medio = clase.map(|clase| Medio { clase, titulo: String::new(), ruta: r, segundos: None });
+                    return medio.map(ver_si_se_saco).into_iter().collect();
                 }
             }
             Medida::Fotograma { envio, datos } => {
@@ -427,7 +439,7 @@ impl Culto {
                     self.fotograma = Some((envio, datos));
                 }
             }
-            Medida::Tecla { tecla } if de == Para::Proyeccion => return self.control(&tecla),
+            Medida::Tecla { tecla } if de == Para::Proyeccion => return self.del_operador(|c| c.control(&tecla)),
             Medida::Tecla { .. } => {}
         }
         Vec::new()

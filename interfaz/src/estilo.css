@@ -107,6 +107,9 @@
     user-select: none;
     cursor: default;
   }
+  /* Detrás va la cámara. Con el esquema oscuro el navegador pinta su fondo. */
+  [data-pagina="transmision"] { color-scheme: light only; }
+  [data-pagina="transmision"] body { background: transparent; }
   /* Sobre una caja más clara, el gris sube para seguir en 7 a 1. */
   [class~="bg-caja2"], [class~="bg-caja3"], [class~="bg-popover"], [class*="hover:bg-caja2"]:hover { --tenue: #b0b0b8; }
   :focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }

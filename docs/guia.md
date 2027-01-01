@@ -44,4 +44,10 @@ En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. 
 
 - **Celular** (menú **☰**). Escaneá el código con el celular, en el mismo wifi, y escribí el PIN. Pasar y poner en negro es un toque; mandar, o volver del negro, es **mantener apretado**. Si nadie lo toca se duerme: el primer toque solo lo despierta. Si se corta el wifi, la pared no cambia. Al cerrar Versebeam se apaga solo.
 - **Pantalla de la plataforma** (menú **☰**). Para quien habla, en una tercera pantalla o una tablet: la hora, su tiempo, lo que sigue y tus mensajes. La iglesia no la ve.
+- **Transmitir con OBS**, en la misma computadora. El texto en vivo sale abajo, sobre la cámara; en negro no sale nada, y los videos no van.
+  1. Menú **☰**, **Celular**: encendé **Usar un celular** y, en «Para transmitir (OBS)», tocá **Copiar**.
+  2. En OBS: **+** en Fuentes, **Navegador**. Pegá la dirección, con ancho 1920 y alto 1080. Marcá «Actualizar el navegador cuando la escena se active».
+  3. Cada sábado, encendé **Usar un celular** antes de abrir OBS. Si no aparece nada, en OBS tocá **Actualizar** en esa fuente.
+
+  Para que el texto ocupe toda la pantalla, agregá `?entera` al final de la dirección.
 - **Para otro sábado.** **⋮**, abajo a la izquierda: **Guardar con un nombre**, y la semana que viene **Abrir otro programa**.

@@ -21,7 +21,7 @@ const DORMIR = 30_000;
 
 let decir: (texto: string) => void = () => {};
 /** Manda, y si no se cumplió dice por qué. */
-const ordenar = (orden: object, hora = cuando()) => void pedir(orden, hora).then((e) => e !== null && decir(e || t("celular.sin_conexion")));
+const ordenar = (orden: object, hora = cuando()) => void pedir(orden, hora).then((e) => e !== null && decir(e || t("celular.sin_respuesta")));
 
 function EnVivo() {
   const c = usar("celular");

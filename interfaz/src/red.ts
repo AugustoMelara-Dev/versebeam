@@ -83,7 +83,8 @@ export async function entrar(pin: string): Promise<[string, ...string[]] | null>
   return [r.status === 409 ? "celular.llena" : "celular.pin_mal"];
 }
 
-/** Manda una orden. Devuelve por qué no se cumplió. */
+/** Manda una orden. Devuelve por qué no se cumplió; vacío si no se sabe: pudo
+ *  llegar y perderse la respuesta. */
 export async function pedir(orden: object, hora: number): Promise<string | null> {
   const corta = new AbortController();
   const reloj = setTimeout(() => corta.abort(), 4000);

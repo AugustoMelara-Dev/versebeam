@@ -1,7 +1,7 @@
 // Lo que se usa lejos del panel: el celular de quien ayuda y la pantalla que
 // mira quien está adelante.
-import { MonitorSpeaker, RefreshCw, Smartphone } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { Check, Copy, MonitorSpeaker, RefreshCw, Smartphone } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Campo, Elegir, Interruptor } from "@/components/ui/campo";
 import { Cuerpo, Dialogo } from "@/components/ui/dialogo";
@@ -82,8 +82,39 @@ export function Celular() {
             )}
           </>
         )}
+        <Transmision prendido={celular} red={red} />
       </Cuerpo>
     </Dialogo>
+  );
+}
+
+/** Dónde lee OBS lo que está en vivo. Anda sin wifi: es en esta computadora. */
+function Transmision({ prendido, red }: { prendido: boolean; red: Lejos["red"] }) {
+  const [copiada, poner] = useState(false);
+  useEffect(() => {
+    if (!copiada) return;
+    const r = setTimeout(() => poner(false), 2000);
+    return () => clearTimeout(r);
+  }, [copiada]);
+  const url = prendido && red.local && `http://${red.local}/transmision`;
+  const fallo = prendido && !red.local && (red.direccion || red.problema);
+  return (
+    <section data-transmision className="flex flex-col gap-1 border-t border-linea pt-4">
+      <h3 className="font-semibold text-blanco">{t("transmision")}</h3>
+      <p className="text-sm text-tenue">{t(url ? "transmision.ayuda" : "transmision.apagado")}</p>
+      {fallo && <p role="alert" className="text-aviso">{t("transmision.sin_puerto")}</p>}
+      {url && (
+        <>
+          <div className="flex items-center gap-3">
+            <p className="flex-1 font-mono text-[15px] text-blanco select-text">{url}</p>
+            <Button variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(url).then(() => poner(true), () => {})}>
+              {copiada ? <Check strokeWidth={1.75} /> : <Copy strokeWidth={1.75} />}{t(copiada ? "transmision.copiada" : "transmision.copiar")}
+            </Button>
+          </div>
+          <p className="text-sm text-tenue">{t("transmision.entera")}</p>
+        </>
+      )}
+    </section>
   );
 }
 

@@ -574,6 +574,15 @@ impl Mesa {
         }
     }
 
+    /// Parecía dañado y es que se sacó: cuando vuelva, se puede.
+    pub fn no_estaba(&mut self, m: &Medio) {
+        self.cambios.programa += u64::from(self.rotos.remove(&m.ruta));
+        // Solo si todavía dice lo otro: no tapa un aviso más nuevo.
+        if self.aviso.as_ref().is_some_and(|a| a.texto == tf("medio.no_abre", &[&m.titulo])) {
+            self.avisar_problema(tf("medio.no_esta", &[&m.titulo, &m.ruta]));
+        }
+    }
+
     pub fn esta_roto(&self, c: &Cosa) -> bool {
         matches!(c, Cosa::Medio(m) if self.rotos.contains(&m.ruta))
     }
@@ -725,7 +734,8 @@ impl Mesa {
     }
 
     pub fn poner_medianoche(&mut self, medianoche: i64) {
-        self.medianoche = medianoche;
+        let antes = std::mem::replace(&mut self.medianoche, medianoche);
+        self.se_corrigio_la_hora(medianoche - antes);
     }
 
     /// Se conectó, se sacó o cambió una pantalla. Lo que había queda en negro.
@@ -1385,10 +1395,7 @@ impl Mesa {
                     if hay_donde {
                         self.vivo = Some(l.clone());
                         self.musica_de_lo_mandado(l);
-                        // Dos sonidos a la vez no los pidió nadie.
-                        if let (Cosa::Medio(Medio { clase: Clase::Video, .. }), Some(m)) = (&l.cosa, &mut self.musica) {
-                            m.corre = false;
-                        }
+                        self.callar_la_musica();
                     }
                     return hay_donde;
                 }
@@ -1505,9 +1512,9 @@ impl Mesa {
         }
         if self.e.negro() && self.vivo().is_some() {
             self.e.poner_negro(false);
-            if let Some(r) = &mut self.rodando {
-                r.volver_del_negro();
-            }
+            self.seguir_el_video();
+            // La música siguió en negro: sale la estrofa que se está cantando.
+            self.seguir_la_musica();
         }
     }
 
@@ -1515,12 +1522,8 @@ impl Mesa {
     fn tapar(&mut self) {
         let estaba = self.e.superpuesta_visible();
         self.e.tapar_panel(true);
-        if self.e.superpuesta_visible()
-            && !estaba
-            && !self.e.negro()
-            && let Some(r) = &mut self.rodando
-        {
-            r.volver_del_negro();
+        if self.e.superpuesta_visible() && !estaba && !self.e.negro() {
+            self.seguir_el_video();
         }
     }
 

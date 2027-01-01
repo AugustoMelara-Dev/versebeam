@@ -4,6 +4,7 @@
 use super::orden::en_hilo;
 use super::*;
 use std::collections::HashSet;
+use versebeam_core::programa::Medio;
 
 /// Cada cuánto se vuelve a mirar, en milisegundos.
 const CADA: u64 = 10_000;
@@ -14,6 +15,25 @@ pub struct Faltan {
     mirado: Option<u64>,
     /// Con qué programa y qué cosa lista se miró.
     clave: (u64, String),
+}
+
+/// Si no se pudo saber, se supone que está: al abrirlo se verá.
+fn no_esta(ruta: &str) -> bool {
+    std::path::Path::new(ruta).try_exists().is_ok_and(|si| !si)
+}
+
+/// Un archivo no se pudo abrir: está dañado, o se sacó la memoria USB.
+pub(super) fn ver_si_se_saco(m: Medio) -> Tarea {
+    en_hilo(move || {
+        // La música de los himnos del programa no es un archivo.
+        let se_saco = versebeam_core::clasicos::mp3(&m.ruta).is_none() && no_esta(&m.ruta);
+        Box::new(move |c| {
+            if se_saco {
+                c.mesa.no_estaba(&m);
+            }
+            Vec::new()
+        })
+    })
 }
 
 impl Culto {
@@ -38,9 +58,7 @@ impl Culto {
         }
         self.faltan.mirando = true;
         vec![en_hilo(move || {
-            // Si no se pudo saber, se supone que está: al abrirlo se verá.
-            let no_esta = |r: &String| std::path::Path::new(r).try_exists().is_ok_and(|si| !si);
-            let hay: HashSet<String> = rutas.into_iter().filter(no_esta).collect();
+            let hay: HashSet<String> = rutas.into_iter().filter(|r| no_esta(r)).collect();
             Box::new(move |c| {
                 c.faltan.mirando = false;
                 if c.mesa.poner_faltan(hay) {

@@ -206,7 +206,7 @@ export interface Ofrecida extends Cosa {
 
 export interface Lejos {
   celular: boolean;
-  red: { direccion: string | null; otras: string[]; pin: string; aparatos: number; espera: boolean; problema: string | null };
+  red: { direccion: string | null; otras: string[]; pin: string; aparatos: number; espera: boolean; problema: string | null; local: string | null };
   qr: { lado: number; camino: string } | null;
   plataforma: number | null;
   /** Su número, cuál es, ancho y alto. */
@@ -243,6 +243,7 @@ export interface Partes {
   lejos: Lejos;
   plataforma: { idioma: string; negro: boolean; vivo: Punto | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
   celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; sigue: number | null };
+  transmision: { renglones: string[]; pie: string } | null;
   ofrecidas: [string, Ofrecida[]][];
   /** Solo con `--medir`: el último cuadro que se vio y el ritmo de la proyección. */
   medicion: { pintado: number; vuelta: number; ritmo: number; video: number };

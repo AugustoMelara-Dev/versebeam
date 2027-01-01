@@ -40,6 +40,8 @@ pub struct Red {
     /// Alguien probó muchos PIN: nadie más entra por un rato.
     pub espera: bool,
     pub problema: Option<String>,
+    /// Dónde lo lee OBS, en esta misma computadora: «127.0.0.1:8316».
+    pub local: Option<String>,
 }
 
 #[derive(Default)]
@@ -55,8 +57,22 @@ pub struct Lejos {
     abierta: Option<u32>,
     destino: Option<Pantalla>,
     mensaje: String,
-    /// Cuándo se le termina el tiempo a quien habla, desde 1970.
-    fin: Option<i64>,
+    /// Cuándo se le termina el tiempo a quien habla, en el reloj del culto: la
+    /// hora de la computadora se puede corregir mientras tanto.
+    fin: Option<u64>,
+    /// Cuándo se cambió por última vez lo que ve la iglesia, o se pidió negro.
+    gesto: i64,
+}
+
+/// Lo que ve la iglesia, sin lo que cambia solo: para saber si alguien lo cambió.
+#[derive(PartialEq)]
+struct Pared {
+    negro: bool,
+    al_aire: bool,
+    vivo: Option<Listo>,
+    mandados: u64,
+    parte: usize,
+    rodando: Option<(u64, usize)>,
 }
 
 /// Un código QR: de cuántos cuadritos es y el dibujo, como un camino de SVG.
@@ -96,6 +112,14 @@ struct PlataformaVista<'a> {
     despues: Option<String>,
     mensaje: &'a str,
     fin: Option<i64>,
+}
+
+/// Lo que va sobre el video de la transmisión: solo texto que la iglesia ya ve.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct TransmisionVista {
+    renglones: Vec<String>,
+    /// La cita y la versión, o de qué canto es.
+    pie: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -178,15 +202,60 @@ impl Culto {
         Vec::new()
     }
 
+    fn pared(&self) -> Pared {
+        let (m, e) = (&self.mesa, self.mesa.estado());
+        Pared {
+            negro: m.negro(),
+            al_aire: m.al_aire(),
+            vivo: m.vivo().cloned(),
+            mandados: e.mandados(),
+            parte: if let Visible::Texto(Cuadro::Diapositiva(d)) = m.visible() { d.parte } else { 0 },
+            rodando: m.rodando().map(|r| (r.envio, r.pagina)),
+        }
+    }
+
+    fn ahora_del_culto(&self) -> i64 {
+        i64::try_from(self.mesa.ahora()).unwrap_or(i64::MAX)
+    }
+
+    pub(super) fn un_gesto(&mut self) {
+        self.lejos.gesto = self.ahora_del_culto();
+    }
+
+    /// Algo que pidió el operador. Si cambió lo que ve la iglesia, lo apretado
+    /// antes en el celular ya no sale.
+    pub(super) fn del_operador<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let antes = self.pared();
+        let r = f(self);
+        if self.pared() != antes {
+            self.un_gesto();
+        }
+        r
+    }
+
     /// Una orden del celular. `cuando`: qué hora era en el reloj del culto, el
     /// que la página recibe, cuando se la dio. El error se muestra ahí.
     pub fn de_lejos(&mut self, o: DeLejos, cuando: i64) -> Result<(), String> {
+        let antes = self.pared();
+        let r = self.cumplir_de_lejos(o, cuando);
+        if self.pared() != antes {
+            self.lejos.gesto = self.lejos.gesto.max(cuando.min(self.ahora_del_culto()));
+        }
+        r
+    }
+
+    fn cumplir_de_lejos(&mut self, o: DeLejos, cuando: i64) -> Result<(), String> {
         if !self.lejos.celular {
             return Err(t("celular.apagado").to_owned());
         }
-        let ahora = i64::try_from(self.mesa.ahora()).unwrap_or(i64::MAX);
+        let ahora = self.ahora_del_culto();
         if !(ahora - TARDE_MS..=ahora + 1_000).contains(&cuando) {
             return Err(t("celular.tarde").to_owned());
+        }
+        // Mandar no depende de lo que se ve, pero sí de que nadie haya hecho otra
+        // cosa entre que se apretó y que llegó.
+        if cuando < self.lejos.gesto && matches!(o, DeLejos::Fila { .. } | DeLejos::Hallado { .. }) {
+            return Err(t("celular.cambio").to_owned());
         }
         // Lo que mira tiene que ser lo que hay: si el operador mandó otra cosa
         // recién, «Siguiente» ya no quiere decir lo mismo.
@@ -259,7 +328,7 @@ impl Culto {
     }
 
     pub(super) fn tiempo(&mut self, minutos: Option<u16>) {
-        self.lejos.fin = minutos.map(|m| reloj::ahora() + i64::from(m.min(600)) * 60_000);
+        self.lejos.fin = minutos.map(|m| self.mesa.ahora() + u64::from(m.min(600)) * 60_000);
     }
 
     /// Alguien cerró esa ventana.
@@ -292,6 +361,7 @@ impl Culto {
         if url.as_deref() != l.qr.as_ref().map(|(u, _)| u.as_str()) {
             l.qr = url.and_then(|u| qr(&u).map(|q| (u, q)));
         }
+        let fin = l.fin.map(|f| self.nacimiento.saturating_add_unsigned(f));
         let libres = self.libres().map(|(i, p)| (p.id, i + 1, p.ancho, p.alto)).collect();
         let vista = LejosVista {
             celular: l.celular,
@@ -300,7 +370,7 @@ impl Culto {
             plataforma: l.abierta,
             libres,
             mensaje: &l.mensaje,
-            fin: l.fin,
+            fin,
         };
         self.anotar(s, Para::Panel, "lejos", &vista);
 
@@ -325,11 +395,13 @@ impl Culto {
                 sigue: sigue.as_ref().map(|(_, c)| c.clone()),
                 despues: self.lo_que_viene(),
                 mensaje: &l.mensaje,
-                fin: l.fin,
+                fin,
             };
             self.anotar(s, Para::Plataforma, "plataforma", &v);
         }
         if l.celular {
+            let v = self.para_transmitir();
+            self.anotar(s, Para::Transmision, "transmision", &v);
             let v = CelularVista {
                 idioma,
                 iglesia: self.mesa.estado().iglesia.as_ref().map(|i| i.nombre.clone()).unwrap_or_default(),
@@ -354,15 +426,29 @@ impl Culto {
         }
         if l.celular || l.abierta.is_some() {
             let ahora = self.mesa.ahora();
-            let falta = [Para::Plataforma, Para::Celular].map(|p| !self.enviado.partes.contains_key(&(p, "hora")));
-            if l.hora.is_none_or(|h| ahora >= h + CADA_HORA_MS) || falta.contains(&true) {
+            let quienes = [Para::Plataforma, Para::Celular, Para::Transmision];
+            let falta = quienes.iter().any(|p| !self.enviado.partes.contains_key(&(*p, "hora")));
+            if l.hora.is_none_or(|h| ahora >= h + CADA_HORA_MS) || falta {
                 l.hora = Some(ahora);
                 let hora = (ahora, reloj::ahora());
-                self.anotar(s, Para::Plataforma, "hora", &hora);
-                self.anotar(s, Para::Celular, "hora", &hora);
+                for p in quienes {
+                    self.anotar(s, p, "hora", &hora);
+                }
             }
         }
         self.lejos = l;
+    }
+
+    /// El texto que la iglesia está viendo. En negro, con un video, una cuenta o
+    /// la portada, nada.
+    fn para_transmitir(&self) -> Option<TransmisionVista> {
+        let Visible::Texto(Cuadro::Diapositiva(d)) = self.mesa.visible() else { return None };
+        // Un versículo se acomoda al ancho de la franja; un canto se lee por
+        // renglones. Con dos versiones va la primera: las dos no entran.
+        let seguido = self.mesa.vivo().is_some_and(|l| matches!(l.cosa, Cosa::Pasaje(_)));
+        let renglones = if seguido { vec![d.texto()] } else { d.lineas.iter().map(|l| l.texto.clone()).collect() };
+        let pie = std::iter::once(&d.cita).chain(&d.biblia).map(|l| l.texto.trim()).filter(|x| !x.is_empty());
+        Some(TransmisionVista { renglones, pie: pie.collect::<Vec<_>>().join(" · ") })
     }
 
     /// El primer renglón de la estrofa que sigue, para quien dirige el canto.

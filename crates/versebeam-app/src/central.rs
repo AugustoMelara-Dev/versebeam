@@ -103,6 +103,7 @@ impl Para {
             "proyeccion" => Some(Self::Proyeccion),
             "plataforma" => Some(Self::Plataforma),
             "celular" => Some(Self::Celular),
+            "transmision" => Some(Self::Transmision),
             _ => None,
         }
     }
@@ -113,6 +114,7 @@ impl Para {
             Self::Proyeccion => "proyeccion",
             Self::Plataforma => "plataforma",
             Self::Celular => "celular",
+            Self::Transmision => "transmision",
         }
     }
 }
