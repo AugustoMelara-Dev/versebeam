@@ -201,7 +201,7 @@ fn varios_capitulos_no_son_un_versiculo() {
         ("Juan capítulo 3 y versículo 16", "Juan 3:16"),
         ("Juan 3:16 y 17", "Juan 3:16-17"),
         ("Juan 3:16 y 4:24", "Juan 3:16 Juan 4:24"),
-        ("Juan 3 y 1 Juan 4:8", "1 Juan 4:8"),
+        ("Juan 3 y 1 Juan 4:8", "Juan 3 1 Juan 4:8"),
     ]);
     let b = Biblia::rv1909();
     assert!(matches!(cita::leer("Daniel 2 y 7", &b), Lectura::Problema(_)));

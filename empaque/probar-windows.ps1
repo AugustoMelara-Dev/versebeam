@@ -58,8 +58,16 @@ $llave = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArgum
 New-Item -Path $llave -Force | Out-Null
 Set-ItemProperty $llave 'versebeam.exe' '--remote-debugging-port=9333 --remote-allow-origins=*'
 function Cerrar($p) {
-  $null = $p.CloseMainWindow()
-  if (-not $p.WaitForExit(10000)) { Foto 'no-cerro'; $p | Stop-Process -Force; throw 'no se cerró al pedírselo' }
+  # La X del panel. La «ventana principal» de un proceso puede ser la del
+  # proyector, que no se cierra sola.
+  $pedido = [Ventanas]::Cerrar($p.Id, 'Versebeam')
+  if (-not $p.WaitForExit(10000)) {
+    Foto 'no-cerro'
+    $p.Refresh()
+    $veo = "pedido: $pedido, responde: $($p.Responding), hilos: $($p.Threads.Count), ventanas: $([Ventanas]::Todas($p.Id))"
+    $p | Stop-Process -Force
+    throw "no se cerró al pedírselo ($veo)"
+  }
 }
 
 # Las ventanas como las ve Windows, en píxeles de verdad.
@@ -79,6 +87,7 @@ public static class Ventanas {
   [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr v, uint como);
   [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr m, ref Monitor i);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr v, IntPtr detras, int x, int y, int ancho, int alto, uint como);
+  [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr v, uint que, IntPtr a, IntPtr b);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
 
   static IntPtr Buscar(int proceso, string titulo) {
@@ -104,6 +113,21 @@ public static class Ventanas {
     if (!GetMonitorInfoW(MonitorFromWindow(v, 2), ref i)) return "no se pudo leer el monitor";
     string esta = Dicho(m), va = Dicho(i.Todo);
     return esta == va ? "" : "mide " + esta + " y el monitor " + va;
+  }
+  /// Lo que hace la X.
+  public static bool Cerrar(int proceso, string titulo) {
+    IntPtr v = Buscar(proceso, titulo);
+    return v != IntPtr.Zero && PostMessageW(v, 0x0010, IntPtr.Zero, IntPtr.Zero);
+  }
+  public static string Todas(int proceso) {
+    var todas = new StringBuilder();
+    EnumWindows((v, x) => {
+      uint p; GetWindowThreadProcessId(v, out p);
+      var t = new StringBuilder(200); GetWindowTextW(v, t, 200);
+      if (p == proceso && IsWindowVisible(v)) todas.Append("[" + t + "] ");
+      return true;
+    }, IntPtr.Zero);
+    return todas.ToString();
   }
   /// La achica sin avisarle, como Windows al pasarla a una pantalla con otra escala.
   public static bool Achicar(int proceso, string titulo) {
@@ -199,6 +223,16 @@ foreach ($vuelta in 'primera', 'segunda') {
   Cerrar $p
 }
 Remove-Item $llave -Recurse
+
+Write-Host '== Abrirlo y cerrarlo, diez veces'
+foreach ($i in 1..10) {
+  $p = Start-Process $exe -PassThru
+  for ($n = 0; $n -lt 200 -and [Ventanas]::Todas($p.Id) -notmatch '\[Versebeam\]'; $n++) { Start-Sleep -Milliseconds 50 }
+  # Apenas se ve, y también más tarde.
+  Start-Sleep -Milliseconds (250 * $i)
+  Cerrar $p
+}
+Write-Host 'bien · cierra siempre'
 
 Write-Host '== Rapidez'
 $p = Start-Process $exe -ArgumentList '--medir', 'empaque\prueba.mp4' -PassThru

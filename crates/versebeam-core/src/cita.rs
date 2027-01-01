@@ -636,7 +636,7 @@ fn puede_abreviar_un_libro(p: &str) -> bool {
         && p.len() > 2
         && !matches!(p.as_str(), "las" | "los")
         && (0..LIBROS.len()).any(|l| {
-            let nombres = libros::nombres_de_afuera(l).into_iter().chain([libros::clave(LIBROS[l].nombre)]);
+            let nombres = libros::nombres_de_afuera(l).iter().map(String::as_str).chain([libros::clave_de(l)]);
             nombres.into_iter().any(|n| abrevia(n.trim_start_matches(|c: char| c.is_ascii_digit())))
         })
 }
@@ -1080,9 +1080,9 @@ fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
     if letras < 3 {
         return Vec::new();
     }
-    let parecidos = |nombres: &dyn Fn(usize) -> Vec<String>| -> Vec<usize> {
+    let parecidos = |nombres: &dyn Fn(usize) -> Vec<&'static str>| -> Vec<usize> {
         // (distancia, 1 si solo se parece sin el ordinal): «jaun» es Juan, no 1 Juan.
-        let de = |nombre: &String| {
+        let de = |nombre: &&str| {
             let entero = errores(clave, nombre).map(|d| (d, 0));
             let sin = nombre.strip_prefix(['1', '2', '3']).filter(|_| !con_ordinal);
             entero.into_iter().chain(sin.and_then(|n| errores(clave, n)).map(|d| (d, 1))).min()
@@ -1092,9 +1092,13 @@ fn resolver(clave: &str, con_ordinal: bool) -> Vec<usize> {
         let minima = distancias.iter().map(|&(_, d)| d).min();
         distancias.into_iter().filter(|&(_, d)| Some(d) == minima).map(|(l, _)| l).collect()
     };
-    let hay = parecidos(&|l| vec![libros::clave(LIBROS[l].nombre)]);
+    let hay = parecidos(&|l| vec![libros::clave_de(l)]);
     // Con menos letras, un nombre de afuera se parece a cualquier cosa.
-    if hay.is_empty() && letras >= 5 { parecidos(&|l| libros::nombres_de_afuera(l).into()) } else { hay }
+    if hay.is_empty() && letras >= 5 {
+        parecidos(&|l| libros::nombres_de_afuera(l).iter().map(String::as_str).collect())
+    } else {
+        hay
+    }
 }
 
 /// Cuántos errores de dedo hay de lo escrito al nombre, si son pocos. Dos son
@@ -1128,18 +1132,13 @@ fn resolver_seguro(clave: &str, con_ordinal: bool) -> Vec<usize> {
         return vec![l];
     }
     let letras = clave.chars().filter(|c| c.is_alphabetic()).count();
-    let formas = |l: &libros::Libro| -> Vec<String> {
-        let mut f: Vec<String> = l.abreviaturas.iter().map(|a| a.to_string()).collect();
-        let nombre = libros::clave(l.nombre);
-        if !con_ordinal && nombre.starts_with(|c: char| c.is_ascii_digit()) {
-            f.push(nombre[1..].to_owned());
-        }
-        f.push(nombre);
-        f
+    let empieza = |l: usize| {
+        let nombre = libros::clave_de(l);
+        let sin = nombre.strip_prefix(['1', '2', '3']).filter(|_| !con_ordinal);
+        LIBROS[l].abreviaturas.iter().copied().chain([nombre]).chain(sin).any(|f| f.starts_with(clave))
     };
     if letras >= 2 {
-        let prefijo: Vec<usize> =
-            (0..LIBROS.len()).filter(|&l| formas(&LIBROS[l]).iter().any(|f| f.starts_with(clave))).collect();
+        let prefijo: Vec<usize> = (0..LIBROS.len()).filter(|&l| empieza(l)).collect();
         if !prefijo.is_empty() {
             return prefijo;
         }

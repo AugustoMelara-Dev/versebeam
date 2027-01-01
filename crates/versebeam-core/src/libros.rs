@@ -3,6 +3,8 @@
 //! La tabla dice cómo se llama cada libro, no cuántos capítulos o
 //! versículos tiene: eso se valida siempre contra la Biblia activa.
 
+use std::sync::LazyLock;
+
 /// Un libro del canon de 66.
 pub struct Libro {
     /// Código USFX/Paratext (`GEN`, `JHN`...).
@@ -272,22 +274,34 @@ pub fn nombre(libro: usize, idioma: Idioma) -> &'static str {
     }
 }
 
+/// `clave` de cada nombre, en español, inglés y francés: se compara con ellas
+/// cada palabra que se pega.
+static CLAVES: LazyLock<Vec<[String; 3]>> = LazyLock::new(|| {
+    let en = |l| [Idioma::Espanol, Idioma::Ingles, Idioma::Frances].map(|i| clave(nombre(l, i)));
+    (0..LIBROS.len()).map(en).collect()
+});
+
+/// Su nombre en español, como `clave`.
+pub(crate) fn clave_de(libro: usize) -> &'static str {
+    &CLAVES[libro][0]
+}
+
 /// Sus nombres en los otros idiomas, como `clave`.
-pub(crate) fn nombres_de_afuera(libro: usize) -> [String; 2] {
-    [&EN_INGLES, &EN_FRANCES].map(|t| clave(t[libro].0))
+pub(crate) fn nombres_de_afuera(libro: usize) -> &'static [String] {
+    &CLAVES[libro][1..]
 }
 
 /// El libro que se llama o se abrevia exactamente así en inglés o en francés.
 /// Sin el número pueden ser varios: «peter» son dos.
 pub(crate) fn exactos_de_afuera(buscada: &str) -> Vec<usize> {
     let es = |f: &str| f == buscada || f.strip_prefix(['1', '2', '3']).is_some_and(|f| f == buscada);
-    let hay = |t: &Nombres, es: &dyn Fn(&str) -> bool| -> Vec<usize> {
-        (0..t.len()).filter(|&l| es(&clave(t[l].0)) || t[l].1.iter().any(|a| es(a))).collect()
+    let hay = |i: usize, es: &dyn Fn(&str) -> bool| -> Vec<usize> {
+        let t = [&EN_INGLES, &EN_FRANCES][i];
+        (0..t.len()).filter(|&l| es(&nombres_de_afuera(l)[i]) || t[l].1.iter().any(|a| es(a))).collect()
     };
     // «john» es Juan, no además 1 Juan.
-    let tablas = [&EN_INGLES, &EN_FRANCES];
-    let justo = tablas.iter().map(|t| hay(t, &|f| f == buscada));
-    let sin_numero = tablas.iter().map(|t| hay(t, &es));
+    let justo = (0..2).map(|i| hay(i, &|f| f == buscada));
+    let sin_numero = (0..2).map(|i| hay(i, &es));
     justo.chain(sin_numero).find(|h| !h.is_empty()).unwrap_or_default()
 }
 
@@ -441,7 +455,7 @@ pub fn exacto(clave_buscada: &str) -> Option<usize> {
 }
 
 pub(crate) fn exacto_en_espanol(clave_buscada: &str) -> Option<usize> {
-    LIBROS.iter().position(|l| clave(l.nombre) == clave_buscada || l.abreviaturas.contains(&clave_buscada))
+    (0..LIBROS.len()).find(|&l| clave_de(l) == clave_buscada || LIBROS[l].abreviaturas.contains(&clave_buscada))
 }
 
 /// Los libros de un solo capítulo («Judas 5»). Depende del libro, no de cuántos
