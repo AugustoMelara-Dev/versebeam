@@ -802,6 +802,37 @@ fn el_numero_de_un_libro_no_es_un_himno() {
     }
 }
 
+/// Sin espacio, el himno se perdía o el 1 se iba con él.
+#[test]
+fn el_numero_del_himno_pegado_a_lo_que_sigue() {
+    for (texto, es) in [
+        ("Himno 5,1 Juan 4:8", &["5", "1 Juan 4:8"][..]),
+        ("Himno 5/1 Juan 4:8", &["5", "1 Juan 4:8"]),
+        ("Himno 5—1ª Juan 4:8", &["5", "1 Juan 4:8"]),
+        ("Himno 5- Salmo 23", &["5", "Salmos 23"]),
+        ("Himno 5;Juan 3:16", &["5", "Juan 3:16"]),
+        ("h5,1 Juan 4:8", &["5", "1 Juan 4:8"]),
+        ("Himno 1/Juan 4:8", &["1", "Juan 4:8"]),
+        ("Himno 1 (Juan 4:8)", &["1", "Juan 4:8"]),
+        ("Himno N°331 y 1 Juan 4:8", &["331. Firmes inventados", "1 Juan 4:8"]),
+        ("Himnos 5,331", &["5", "331. Firmes inventados"]),
+        ("Himnos 5; 331", &["5", "331. Firmes inventados"]),
+        ("Himno 5, 1 Juan cap. 4:8", &["5", "1 Juan 4:8"]),
+        ("Himno 5 p. 5", &["5"]),
+        ("Himno 331, 5 p. 7", &["331. Firmes inventados", "5"]),
+    ] {
+        let (hay, dice) = pegado(texto);
+        let hay: Vec<&str> = hay.iter().map(|h| if h.starts_with("1. ") { "1" } else { h }).collect();
+        assert_eq!(hay, es, "{texto}");
+        assert!(!dice.contains('«'), "{texto}: {dice}");
+    }
+    assert_eq!(pegado("Himno 1 p. 5").0.len(), 1);
+    assert!(pegado("Himno 1 p. 5").0[0].starts_with("1. "));
+    assert!(pegado("Himnos 5-7").1.contains("«Himnos 5-7»"));
+    // Una fecha.
+    assert_eq!(pegado("Himno del 12/1 Juan 3:16").0, ["Juan 3:16"]);
+}
+
 #[test]
 fn lo_que_no_se_entiende_al_pegar_se_nombra() {
     for (texto, falta) in [

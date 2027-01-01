@@ -92,7 +92,7 @@ impl Mesa {
             hay.extend(ps.into_iter().map(Cosa::Pasaje));
             dudas.extend(ds);
         };
-        let ps: Vec<&str> = r.split_whitespace().collect();
+        let ps = separar_numeros(r);
         let (mut desde, mut i) = (0, 0);
         while i < ps.len() {
             let Some((numeros, fin)) = himnos_desde(&ps, i) else {
@@ -169,6 +169,50 @@ fn une_con_el_numero(p: &str) -> bool {
     UNEN.contains(&palabra(p).as_str())
 }
 
+/// Las palabras, con los números de los himnos sueltos: «himno 5,1 Juan 4:8»,
+/// «himno 5- Salmo 23», «himnos 5,331» y «N°331».
+fn separar_numeros(r: &str) -> Vec<&str> {
+    const SIGNOS: [char; 8] = [',', ';', '/', '-', '–', '—', '.', ':'];
+    let ps: Vec<&str> = r.split_whitespace().collect();
+    let cifra = |c: char| c.is_ascii_digit();
+    let (mut hecho, mut de_himno) = (Vec::new(), false);
+    for (i, p) in ps.iter().enumerate() {
+        let (marca, n) = p.split_at(p.find(cifra).unwrap_or(p.len()));
+        de_himno = es_himno(p)
+            || matches!(marca, "h" | "H" | "h." | "H." | "HA" | "#")
+            || de_himno && (!n.is_empty() || *p == "y" || une_con_el_numero(p));
+        let mut resto = *p;
+        if de_himno && matches!(&*normalizar(marca), "n°" | "nº" | "n." | "no." | "nro.") && !n.is_empty() {
+            hecho.push(marca);
+            resto = n;
+        }
+        while de_himno && let Some(c) = resto.find(SIGNOS).filter(|&c| resto[..c].ends_with(cifra)) {
+            let signo = resto[c..].chars().next().map_or(1, char::len_utf8);
+            let sigue = &resto[c + signo..];
+            // «5-7» y «5/331» no se sabe qué son; «del 12/1» es una fecha.
+            let separa = resto[c..].starts_with([',', ';'])
+                || !sigue.starts_with(cifra)
+                || cita::empieza_con_el_numero(sigue, &ps[i + 1..]) && !(i > 0 && ps[i - 1] == "del");
+            if !separa {
+                break;
+            }
+            if resto[c..].starts_with(['/', '-', '–', '—']) {
+                hecho.extend([&resto[..c], &resto[c..c + signo]]);
+            } else {
+                hecho.push(&resto[..c + signo]);
+            }
+            resto = sigue;
+        }
+        if !resto.is_empty() {
+            hecho.push(resto);
+        }
+        if !n.is_empty() {
+            de_himno = p.ends_with([',', ';']) || ps.get(i + 1).is_some_and(|y| *y == "y");
+        }
+    }
+    hecho
+}
+
 /// «Himno 331», «himno inicial: N° 5», «himnos 5, 12 y 331», «#331», «h331»,
 /// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan. Sin
 /// números si no se sabe de quién es: «Himno 1 Juan 4:8».
@@ -202,7 +246,7 @@ pub(super) fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
     k += 1;
     loop {
         let y = ps.get(k).is_some_and(|p| *p == "y");
-        let otro = ps.get(k + usize::from(y)).filter(|_| y || ps[k - 1].ends_with(',')).and_then(|p| numero(p));
+        let otro = ps.get(k + usize::from(y)).filter(|_| y || ps[k - 1].ends_with([',', ';'])).and_then(|p| numero(p));
         // «Himno 5, 1 Juan 4:8»: ese 1 es del libro.
         let otro = otro.filter(|_| cita::libro_con_su_numero(ps, k + usize::from(y)).is_none());
         let Some(n) = otro else { return Some((hay, k)) };
