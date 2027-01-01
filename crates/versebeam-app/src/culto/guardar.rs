@@ -642,6 +642,8 @@ mod pruebas {
             preferencias: Preferencias::default(),
             canciones: Ok((Vec::new(), None)),
             programa: Ok((Default::default(), None)),
+            segunda: None,
+            companera: None,
         });
         assert_eq!(c.mesa.aviso(), None);
     }
