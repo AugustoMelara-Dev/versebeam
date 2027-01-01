@@ -69,7 +69,7 @@ const { abrir, cuenta } = require('./casa.cjs');
       const x = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (!/15 min/.test(x.nextNode().data));
       const r = document.createRange(); r.selectNodeContents(x.currentNode);
-      const { bottom, height } = r.getBoundingClientRect();
+      const { bottom, height } = [...r.getClientRects()].at(-1);
       // Un renglón es más alto que su lugar: cuenta si se ve al menos la mitad.
       const fin = bottom - height / 2;
       for (let a = x.currentNode.parentElement; a; a = a.parentElement) if (getComputedStyle(a).overflowY !== 'visible' && fin > a.getBoundingClientRect().bottom) return false;
@@ -77,6 +77,41 @@ const { abrir, cuenta } = require('./casa.cjs');
     }));
     if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-largo-${w}.png` });
   }
+
+  // Con otro momento largo después y un mensaje, el mensaje no tapa a quién le sigue.
+  await p.locator('[data-seccion]').first().getByRole('button', { name: /^Agregar a/ }).click();
+  await p.getByRole('menuitem', { name: /^Momento/ }).click();
+  await d.getByLabel('Qué es').fill('Testimonios de agradecimiento de las familias nuevas');
+  await d.getByLabel('Quién lo hace').fill('Hermano Juan Sebastián Rodríguez Domínguez');
+  await c.tecla('Enter');
+  await t.getByText(/^Hermano Juan/).waitFor();
+  ok('sigue el mensaje', await t.getByRole('alert').isVisible() && /En vivo/.test(await dice()), await dice());
+  for (const [w, h] of [[1024, 768], [1280, 720], [1920, 1080], [800, 1280]]) {
+    await t.setViewportSize({ width: w, height: h });
+    await ok(`el mensaje no tapa lo que sigue en ${w}×${h}`, () => t.evaluate(() => document.querySelector('[data-monitor]').nextElementSibling.getBoundingClientRect().bottom <= document.querySelector('[role=alert]').getBoundingClientRect().top));
+    if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-mensaje-${w}.png` });
+  }
+
+  // Con un himno en vivo hay un dato más, y también entra.
+  await menu('Pantalla de la plataforma');
+  await d.getByRole('button', { name: 'Quitar' }).first().click();
+  await t.getByRole('alert').waitFor({ state: 'detached' });
+  await d.getByRole('button', { name: 'Cerrar' }).click();
+  await c.escribir('h61');
+  await c.espera(150);
+  await c.tecla('Enter');
+  await c.llega(/Santo/);
+  await p.locator('[data-fila]', { hasText: 'enfermos' }).click();
+  await ok('dice qué momento va y qué estrofa viene', async () => /Ahora Oración.*Después/.test(await dice()), dice);
+  for (const [w, h] of [[1024, 768], [1280, 720], [1920, 1080]]) {
+    await t.setViewportSize({ width: w, height: h });
+    await ok(`con un himno en vivo entra todo en ${w}×${h}`, () => t.evaluate(() => document.querySelector('[data-monitor]').nextElementSibling.getBoundingClientRect().bottom <= innerHeight));
+    if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-himno-${w}.png` });
+  }
+  await c.escribir('juan 3 16');
+  await c.espera(150);
+  await c.tecla('Enter');
+  await c.llega(/de tal manera/);
 
   // Se va el monitor: la ventana se cierra y el proyector sigue.
   await c.pantallas('dos');

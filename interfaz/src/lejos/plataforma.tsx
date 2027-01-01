@@ -51,7 +51,7 @@ const Dato = ({ nombre, partes, children }: { nombre: string; partes?: boolean; 
 );
 
 /** Qué es y a quién le toca: cada uno con sus renglones, así ninguno tapa al otro. */
-const Momento = ({ cosa }: { cosa: Cosa }) => <><span className="line-clamp-2">{nombre(cosa)}</span>{deQuien(cosa) && <span className="line-clamp-2 text-[0.72em] text-tinta">{deQuien(cosa)}</span>}</>;
+const Momento = ({ cosa, corto }: { cosa: Cosa; corto?: boolean }) => <><span className="line-clamp-2">{nombre(cosa)}</span>{deQuien(cosa) && <span className={cn("text-[0.72em] text-tinta", corto ? "line-clamp-1" : "line-clamp-2")}>{deQuien(cosa)}</span>}</>;
 
 function Pantalla() {
   const p = usar("plataforma");
@@ -61,6 +61,9 @@ function Pantalla() {
   const fotograma = usar("fotograma");
   const falta = p.vivo?.cosa.clase === "cuenta" ? cuenta : v && v.total !== null ? v.total - v.segundos : null;
   const cortada = usarConexion() === "cortada";
+  const cartel = cortada || !!p.mensaje;
+  // El cartel de abajo, o un dato más, le saca lugar a lo que sigue.
+  const apretado = cartel || (!!p.despues && !p.negro);
   return (
     <div className="h-full bg-black [container-type:size]">
       <div className="flex h-full cursor-none flex-col gap-[2cqh] p-[2.5cqw]">
@@ -75,14 +78,14 @@ function Pantalla() {
           <Monitor className={cn("w-[min(60cqw,calc((76cqh-11cqw)*16/9))] shrink-0 portrait:w-full", !p.negro && "border-vivo/60")}>
             {p.negro ? <p className="absolute inset-0 flex items-center justify-center text-[2.4cqw] text-tenue portrait:text-[4cqw]">{t("plataforma.negro")}</p> : <CuadroDibujado cuadro={monitor} fotograma={fotograma} />}
           </Monitor>
-          <div className="flex flex-1 flex-col gap-[3cqh]">
+          <div className={cn("flex flex-1 flex-col", apretado ? "gap-[2cqh]" : "gap-[3cqh]")}>
             {p.momento && <Dato nombre={t("momento.ahora")} partes><Momento cosa={p.momento} /></Dato>}
             {p.vivo && !p.negro && <Dato nombre={t("monitor.en_vivo")}><Titulo cosa={p.vivo.cosa} /></Dato>}
             {p.despues && !p.negro && <Dato nombre={t("plataforma.despues")}>{p.despues}</Dato>}
-            <Dato nombre={t("sigue")} partes={p.sigue?.clase === "momento"}>{p.sigue ? p.sigue.clase === "momento" ? <Momento cosa={p.sigue} /> : <Titulo cosa={p.sigue} /> : <span className="text-tenue">{t("plataforma.no_hay_mas")}</span>}</Dato>
+            <Dato nombre={t("sigue")} partes={p.sigue?.clase === "momento"}>{p.sigue ? p.sigue.clase === "momento" ? <Momento cosa={p.sigue} corto={apretado} /> : <Titulo cosa={p.sigue} /> : <span className="text-tenue">{t("plataforma.no_hay_mas")}</span>}</Dato>
           </div>
         </div>
-        {(cortada || p.mensaje) && (
+        {cartel && (
           <p role="alert" className={cn("flex shrink-0 items-center justify-center gap-[2cqw] rounded-[1cqw] px-[2cqw] py-[1.5cqh] text-center text-[4.4cqw] leading-[1.1] font-semibold portrait:text-[7cqw]", cortada ? "border border-aviso text-aviso" : "bg-blanco text-negro")}>
             {cortada && <WifiOff className="size-[4cqw]" strokeWidth={1.75} />}{cortada ? t("celular.sin_conexion") : p.mensaje}
           </p>
