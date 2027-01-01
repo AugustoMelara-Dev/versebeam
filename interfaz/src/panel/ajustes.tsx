@@ -239,9 +239,9 @@ function Abiertos({ a }: { a: LosAjustes }) {
           {HOJAS.map(([nombre, I], i) => (
             <button
               key={nombre} type="button" aria-current={i === hoja ? "page" : undefined} onClick={() => ir(i)}
-              className="flex h-9 items-center gap-3 rounded-lg px-3 text-left text-tenue hover:bg-caja2 hover:text-blanco aria-[current=page]:bg-caja3 aria-[current=page]:font-semibold aria-[current=page]:text-blanco"
+              className="flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-left leading-tight text-tenue hover:bg-caja2 hover:text-blanco aria-[current=page]:bg-caja3 aria-[current=page]:font-semibold aria-[current=page]:text-blanco"
             >
-              <I className="size-4" strokeWidth={1.75} />{t(nombre)}
+              <I className="size-4 shrink-0" strokeWidth={1.75} />{t(nombre)}
             </button>
           ))}
         </nav>

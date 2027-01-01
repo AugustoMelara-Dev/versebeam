@@ -117,7 +117,7 @@ async function hasta(f, ms = 10000) {
   ok('Parar la calla', await hasta(async () => !(await suena())));
 
   await p.getByRole('button', { name: 'Biblia', exact: true }).click();
-  await p.getByRole('button', { name: /^Versión: / }).click();
+  await p.getByRole('button', { name: /Versión: / }).click();
   await p.getByRole('menuitemcheckbox', { name: 'Reina Valera Gómez', exact: true }).click();
   await hasta(async () => /Ahora se lee con la Reina Valera Gómez/.test(await p.locator('body').innerText()));
   await escribir('sal 23 1'); await tecla('Enter');

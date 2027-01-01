@@ -7,12 +7,18 @@ import { t } from "@/textos";
 import { ELIGE } from "./clics";
 import { BotonDibujo, Icono, Proyectar, Titulo } from "./piezas";
 
+/** El foco no sale del campo: por estos nombres el lector de pantalla sabe qué
+ *  quedó elegido. */
+const LISTA = "hallados";
+const idDe = (k: number) => `hallado-${k}`;
+
 /** El campo escribe solo, sin esperar a nadie: cada letra sale para Rust y
  *  nada de la página se vuelve a dibujar por ella. */
 export function Buscador() {
   const campo = useRef<HTMLInputElement>(null);
   const armando = useRef(false);
   const escrito = usarDe("busca", ([, b]) => b.consulta !== "");
+  const elegido = usarDe("busca", ([, b]) => (b.consulta && !b.exacta && b.hallados.length ? b.marcado : null));
   const escuchando = usarDe("voz", (v) => v.como === "escuchando");
   const oido = usarDe("voz", (v) => v.texto);
 
@@ -40,6 +46,8 @@ export function Buscador() {
           onCompositionStart={() => (armando.current = true)}
           onCompositionEnd={() => { armando.current = false; escribir(); }}
           placeholder={escuchando ? oido || t("voz.escuchando") : t("buscar.ejemplos")}
+          role="combobox" aria-autocomplete="list" aria-expanded={elegido !== null} aria-controls={elegido === null ? undefined : LISTA}
+          aria-activedescendant={elegido === null ? undefined : idDe(elegido)}
           aria-label={t("buscar.que")} spellCheck={false} autoComplete="off"
           className="h-full flex-1 bg-transparent font-mono text-[15px] text-blanco outline-none select-text placeholder:text-tenue"
         />
@@ -75,7 +83,7 @@ const Hallado = memo(function Hallado({ h, k, marcado, palabras }: { h: Busca["h
   }, [marcado]);
   return (
     <div
-      ref={caja} {...ELIGE} role="option" aria-selected={marcado} onClick={() => haz({ tipo: "elegirHallado", cual: k })}
+      ref={caja} {...ELIGE} id={idDe(k)} role="option" aria-selected={marcado} onClick={() => haz({ tipo: "elegirHallado", cual: k })}
       className={cn("group/uno flex h-11 items-center gap-3 @max-[560px]:h-[54px] rounded-lg border border-transparent px-3 hover:bg-caja2", marcado && "border-celeste bg-caja2")}
     >
       <Icono clase={h.cosa.clase} className={cn(marcado && "text-celeste")} />
@@ -104,7 +112,7 @@ export function Resultados() {
       </div>
     );
   return (
-    <div className="flex-1 overflow-y-auto px-5 py-2" role="listbox" aria-label={t("buscar.encontrados")}>
+    <div className="flex-1 overflow-y-auto px-5 py-2" id={LISTA} role="listbox" aria-label={t("buscar.encontrados")}>
       {GRUPOS.map(([titulo, clases]) => {
         const suyos = hallados.map((h, k) => ({ h, k })).filter(({ h }) => clases.includes(h.cosa.clase));
         return suyos.length ? (

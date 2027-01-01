@@ -139,6 +139,29 @@ async function conMomentos(ok) {
   return c.errores;
 }
 
+/** En inglés: los nombres de las hojas de Ajustes entran en su botón. */
+async function enIngles(ok) {
+  const c = await abrir();
+  const p = c.panel;
+  await p.addInitScript(() => { const leer = JSON.parse; JSON.parse = (s, ...r) => leer(typeof s === 'string' ? s.replace(/"idioma":"es"/g, '"idioma":"en"') : s, ...r); });
+  await p.reload();
+  await p.getByRole('button', { name: 'Menu', exact: true }).click();
+  await p.getByRole('menuitem', { name: 'Settings' }).click();
+  const hojas = p.getByRole('dialog').locator('nav button');
+  await hojas.nth(1).waitFor();
+  for (const [width, height] of TAMANOS) {
+    await p.setViewportSize({ width, height }); await acomodada(p, { width, height });
+    const mal = await hojas.evaluateAll((bs) => bs.filter((b) => {
+      const r = document.createRange(); r.selectNodeContents(b);
+      const [x, y] = [r.getBoundingClientRect(), b.getBoundingClientRect()];
+      return x.top < y.top + 2 || x.bottom > y.bottom - 2 || x.right > y.right;
+    }).map((b) => b.innerText));
+    ok(`Ajustes en inglés a ${width}×${height}`, !mal.length, mal.join());
+  }
+  await c.cerrar();
+  return c.errores;
+}
+
 module.exports = async () => {
   const { ok, fin } = cuenta('tamanos');
   const errores = await recorrer(async (nombre, p) => {
@@ -151,6 +174,7 @@ module.exports = async () => {
     await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(40);
   });
   errores.push(...await conMomentos(ok));
+  errores.push(...await enIngles(ok));
   ok('sin errores en las páginas', !errores.length, errores.join('\n'));
   return fin();
 };

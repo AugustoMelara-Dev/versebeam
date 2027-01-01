@@ -15,11 +15,13 @@ export function Versiones() {
   const biblias = usar("ajustes").biblias;
   const biblia = usarDe("estado", (e) => e.biblia);
   const segunda = usarDe("estado", (e) => (e.doble ? e.segunda : null));
-  const corto = biblias.find((b) => b.nombre === biblia)?.corto ?? biblia;
+  const sigla = (n: string) => biblias.find((b) => b.nombre === n)?.corto ?? n;
+  const corto = sigla(biblia);
+  const otra = segunda ? sigla(segunda) : t("biblia.dos");
   return (
     <>
       <Menu align="end" className="w-[340px]" boton={
-        <Button variant="outline" size="sm" aria-label={t("biblia.elegir", biblia)}><BookOpen strokeWidth={1.75} /><span className="max-w-48 truncate">{corto}</span><ChevronDown strokeWidth={1.75} /></Button>
+        <Button variant="outline" size="sm" aria-label={t("biblia.elegir", corto, biblia)}><BookOpen strokeWidth={1.75} /><span className="max-w-48 truncate">{corto}</span><ChevronDown strokeWidth={1.75} /></Button>
       }>
         <Rotulo>{t("biblia.version")}</Rotulo>
         {biblias.map((b) => (
@@ -31,7 +33,7 @@ export function Versiones() {
         <Opcion icono={FolderOpen} onSelect={() => haz({ tipo: "abrirBiblia" })}>{t("biblia.de_archivo")}</Opcion>
       </Menu>
       <Menu align="end" className="w-[340px]" boton={
-        <Button variant={segunda ? "outline" : "ghost"} size="sm" aria-pressed={!!segunda} aria-label={t("biblia.al_lado")}><Columns2 strokeWidth={1.75} />{segunda ? <span className="max-w-32 truncate">{biblias.find((b) => b.nombre === segunda)?.corto ?? segunda}</span> : t("biblia.dos")}</Button>
+        <Button variant={segunda ? "outline" : "ghost"} size="sm" aria-pressed={!!segunda} aria-label={`${otra}. ${t("biblia.al_lado")}`}><Columns2 strokeWidth={1.75} /><span className={cn(segunda && "max-w-32 truncate")}>{otra}</span></Button>
       }>
         <Rotulo>{t("biblia.al_lado")}</Rotulo>
         <Eleccion si={!segunda} onSelect={() => segunda && haz({ tipo: "doble" })}>{t("biblia.ninguna")}</Eleccion>
