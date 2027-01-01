@@ -907,6 +907,9 @@ pub fn sin_repetir(canciones: Vec<Arc<Cancion>>) -> Vec<Arc<Cancion>> {
     let mut hay: std::collections::HashMap<String, Arc<Cancion>> = Default::default();
     // Los títulos que ya son de otra no se usan para la renombrada.
     let de_antes: std::collections::HashSet<String> = canciones.iter().map(|c| c.clave.clone()).collect();
+    // Por dónde va la cuenta de cada título: desde (2) cada vez, miles de
+    // iguales no terminaban más.
+    let mut van: std::collections::HashMap<String, usize> = Default::default();
     let mut quedan = Vec::new();
     for c in canciones {
         let mut c = c;
@@ -914,8 +917,10 @@ pub fn sin_repetir(canciones: Vec<Arc<Cancion>>) -> Vec<Arc<Cancion>> {
             if x.letra == c.letra {
                 continue;
             }
-            let otra = (2..).find_map(|n| {
-                let n = format!(" ({n})");
+            let va = van.entry(c.clave.clone()).or_insert(2);
+            let otra = (*va..).find_map(|i| {
+                *va = i + 1;
+                let n = format!(" ({i})");
                 let corto: String = c.titulo.chars().take(MAX_TITULO - n.len()).collect();
                 let titulo = corto + &n;
                 let k = clave(&titulo);
@@ -1683,6 +1688,31 @@ mod pruebas {
         let largo = "a".repeat(MAX_TITULO);
         let v = sin_repetir(["A", "B"].map(|x| Arc::new(Cancion::new(&largo, "", x, true).unwrap())).to_vec());
         assert_eq!((v.len(), v[1].titulo().chars().count()), (2, MAX_TITULO));
+    }
+
+    /// Corre en el hilo que atiende a Esc.
+    #[test]
+    fn miles_con_el_mismo_titulo_no_frenan_el_culto() {
+        let nueva = |i: usize| Arc::new(Cancion::new("Santo", "", &format!("letra {i}"), true).unwrap());
+        let todas: Vec<_> = (0..MAX_CANCIONES).map(nueva).collect();
+        let desde = std::time::Instant::now();
+        let v = sin_repetir(todas);
+        assert!(desde.elapsed().as_secs_f32() < 2.0, "{:?}", desde.elapsed());
+        let claves: std::collections::HashSet<_> = v.iter().map(|c| c.clave()).collect();
+        assert_eq!((v.len(), claves.len(), v[4999].titulo()), (MAX_CANCIONES, MAX_CANCIONES, "Santo (5000)"));
+    }
+
+    /// Una Mac guarda la tilde aparte de su letra: es la misma canción.
+    #[test]
+    fn la_tilde_suelta_de_una_mac_es_la_misma() {
+        let (mac, windows) = ("Corazo\u{301}n de nin\u{303}o", "Corazón de niño");
+        assert_eq!(clave(mac), clave(windows));
+        assert_eq!(palabras(mac), ["corazon", "de", "nino"]);
+        let hay = [Arc::new(Cancion::new(mac, "", "tengo un corazo\u{301}n", true).unwrap())];
+        for q in ["corazon de nino", "corazón", "corazo\u{301}n"] {
+            assert_eq!(buscar(&hay, q).0.len(), 1, "{q}");
+        }
+        assert_eq!(buscar(&hay, "tengo un corazón").1.len(), 1);
     }
 
     #[test]
