@@ -769,6 +769,39 @@ fn la_numeracion_de_una_lista_no_es_el_numero_del_libro() {
     assert_eq!(pegado("1 Juan 4:8\n2 Juan 5").0, ["1 Juan 4:8", "2 Juan 5"]);
 }
 
+/// Después de «himno 5,» viene otro himno o una cita: el 1 de «1 Juan 4:8» es
+/// del libro, y sin él se proyecta Juan.
+#[test]
+fn el_numero_de_un_libro_no_es_un_himno() {
+    for (texto, es) in [
+        ("Himno 331, 1 Juan 4:8", &["331. Firmes inventados", "1 Juan 4:8"][..]),
+        ("Himno 5 y 2 Juan 5", &["5", "2 Juan 5"]),
+        ("#5, 1 Juan 4:8", &["5", "1 Juan 4:8"]),
+        ("H. 5, 3 Juan 2", &["5", "3 Juan 2"]),
+        ("Himno: 1 Juan 4:8", &["1 Juan 4:8"]),
+        ("Himno 5, 1 San Juan 4:8", &["5", "1 Juan 4:8"]),
+        ("Himno 5, 1 Jn4:8", &["5", "1 Juan 4:8"]),
+        ("Himno 5, 2 Timoteo 3:16", &["5", "2 Timoteo 3:16"]),
+        ("Himno 5, 2 Corintios 5:17", &["5", "2 Corintios 5:17"]),
+        ("Himnos 331, 5 y 1 Corintios 13", &["331. Firmes inventados", "5", "1 Corintios 13"]),
+        ("Himnos 331 y 5, Juan 3:16", &["331. Firmes inventados", "5", "Juan 3:16"]),
+    ] {
+        let (hay, dice) = pegado(texto);
+        assert_eq!(hay, es, "{texto}");
+        assert!(!dice.contains('«'), "{texto}: {dice}");
+    }
+    // Puede ser el himno 1 o la primera carta.
+    let (hay, dice) = pegado("Himno 1 Juan 4:8\nRomanos 8:28");
+    assert_eq!(hay, ["Romanos 8:28"]);
+    assert!(dice.contains("«Himno 1 Juan 4:8»"), "{dice}");
+    // Estos son el himno: entra, o se nombra porque no está.
+    for texto in ["Himno 2 Juan 3:16", "Himno 1, Juan 3:16", "Himno N° 1 Juan 3:16", "Himnos 5, 2 Juan 3:16"] {
+        let (hay, dice) = pegado(texto);
+        assert_eq!(hay.last().map(String::as_str), Some("Juan 3:16"), "{texto}");
+        assert!(hay[0].starts_with("1. ") || dice.contains("«Himno 2»"), "{texto}: {hay:?} {dice}");
+    }
+}
+
 #[test]
 fn lo_que_no_se_entiende_al_pegar_se_nombra() {
     for (texto, falta) in [

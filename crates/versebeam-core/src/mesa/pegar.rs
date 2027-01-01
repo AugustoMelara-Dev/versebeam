@@ -100,6 +100,9 @@ impl Mesa {
                 continue;
             };
             citas(&ps[desde..i], &mut hay, dudas);
+            if numeros.is_empty() {
+                dudas.push(ps[i..fin].join(" "));
+            }
             for n in numeros {
                 match self.himnario.himno(n) {
                     Some(h) => hay.push(h.cosa()),
@@ -167,7 +170,8 @@ fn une_con_el_numero(p: &str) -> bool {
 }
 
 /// «Himno 331», «himno inicial: N° 5», «himnos 5, 12 y 331», «#331», «h331»,
-/// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan.
+/// «H. 331» o «HA 331» en esa palabra: los números y dónde terminan. Sin
+/// números si no se sabe de quién es: «Himno 1 Juan 4:8».
 pub(super) fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
     let numero = |p: &str| {
         let p = p.trim_start_matches('#').trim_end_matches(['.', ',', ':', ';', ')']);
@@ -189,11 +193,18 @@ pub(super) fn himnos_desde(ps: &[&str], i: usize) -> Option<(Vec<u16>, usize)> {
             k += 1;
         }
     }
+    let es_el_numero = |p: &str| matches!(&*palabra(p), "n" | "nº" | "no" | "nro" | "num" | "numero" | "number");
+    if let Some((libro, fin)) = cita::libro_con_su_numero(ps, k).filter(|_| k > i && !es_el_numero(ps[k - 1])) {
+        let es_juan = libros::LIBROS[libro].codigo.ends_with("JN");
+        return (es_juan && !ps[k - 1].ends_with([':', ','])).then(|| (Vec::new(), fin));
+    }
     let mut hay = vec![numero(ps.get(k)?)?];
     k += 1;
     loop {
         let y = ps.get(k).is_some_and(|p| *p == "y");
         let otro = ps.get(k + usize::from(y)).filter(|_| y || ps[k - 1].ends_with(',')).and_then(|p| numero(p));
+        // «Himno 5, 1 Juan 4:8»: ese 1 es del libro.
+        let otro = otro.filter(|_| cita::libro_con_su_numero(ps, k + usize::from(y)).is_none());
         let Some(n) = otro else { return Some((hay, k)) };
         hay.push(n);
         k += 1 + usize::from(y);

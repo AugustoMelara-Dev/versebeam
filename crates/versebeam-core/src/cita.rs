@@ -312,6 +312,20 @@ fn es_de_otro(ps: &[&str], i: usize) -> Option<(usize, bool)> {
     con_numero(num(n), ps[i + 1..].iter().copied())
 }
 
+/// Lo mismo en un texto como se escribió, con su cita: «1 San Juan 4:8». Dice
+/// qué libro es y dónde termina la cita.
+pub(crate) fn libro_con_su_numero(ps: &[&str], i: usize) -> Option<(usize, usize)> {
+    let n = ps.get(i)?.trim_end_matches('.');
+    let entre = ps[i + 1..].iter().take_while(|p| libros::va_entre(sin_punto(&libros::normalizar(p)))).count();
+    let libro = i + 1 + entre;
+    let cifra = |p: &&str| p.contains(|c: char| c.is_ascii_digit());
+    let fin = (libro..ps.len().min(libro + 3))
+        .find(|&j| cifra(&ps[j]) || j > libro && !es_capitulo(&libros::normalizar(ps[j])))
+        .filter(|&j| cifra(&ps[j]))?;
+    let n = n.parse().ok().filter(|_| es_numero(n))?;
+    con_numero(n, ps[libro..].iter().copied()).filter(|(_, puede)| *puede).map(|(l, _)| (l, fin + 1))
+}
+
 /// El libro con ese número que se llama así o empieza así: con 1, «Cor.» es
 /// 1 Corintios y «Mateo» no es ninguno.
 fn numerado(n: usize, p: &str) -> Option<usize> {

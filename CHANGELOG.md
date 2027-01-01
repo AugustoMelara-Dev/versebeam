@@ -31,6 +31,7 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Los himnos 16, 96 y 394 sonaban con una tonada que no era la del himnario.
 - Pegar una lista numerada leía «1. Juan 3:16» como 1 Juan. Y lo que no se entiende al pegar ahora se nombra: antes se perdía callado.
 - «1ª Juan 4:8», con otra palabra adelante, entraba como Juan 4:8. Se entienden 1ª, 1.º, 1ra. y «Primera carta de»; «Daniel 2 y 7» son dos capítulos, y «Éxodo 20 y Deuteronomio 5», dos citas.
+- Al pegar, «Éxodo 20, ver 1 Juan 5:3» y «Himno 331, 1 Juan 4:8» ponían Juan en vez de 1 Juan. Y se leen enteras «Salmo 119: 105», con un espacio, «Salmo 23, versículos del 1 al 3» y «Éxodo 20 e Isaías 53». «Martes 7:30» ya no es Marcos.
 - Una canción traída de una Mac no se encontraba por su título y se repetía al importarla otra vez.
 - El himno 1 de la carpeta de la iglesia perdía su primer renglón si las estrofas iban numeradas.
 - Desde el celular se podían ver y mandar archivos de Descargas que nadie había agregado.
