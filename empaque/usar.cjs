@@ -1,0 +1,107 @@
+// Usa el programa instalado como un operador: teclado y mouse en el panel, y mira
+// lo que llega a la ventana de proyección. Se conecta a WebView2 por su puerto de
+// depuración (`probar-windows.ps1` lo abre). No usa nada de las pruebas del núcleo.
+//   node empaque/usar.cjs puerto carpeta-de-fotos [segunda]
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const [puerto, fotos, vuelta] = process.argv.slice(2);
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+let mal = 0;
+const ok = (que, si, mas = '') => { console.log(si ? 'bien' : 'MAL ', '·', que, si ? '' : mas); if (!si) mal++; };
+async function hasta(f, ms = 10000) {
+  for (const fin = Date.now() + ms; ;) {
+    const v = await Promise.resolve().then(f).catch(() => false);
+    if (v || Date.now() > fin) return v;
+    await espera(20);
+  }
+}
+
+(async () => {
+  let n;
+  const conecto = await hasta(async () => (n = await chromium.connectOverCDP(`http://127.0.0.1:${puerto}`)), 60000);
+  if (!conecto) throw new Error('el programa no abrió su ventana en un minuto');
+  const pagina = (que) => n.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes(que));
+  await hasta(() => pagina('index.html') && pagina('proyeccion.html'), 20000);
+  const p = pagina('index.html');
+  const q = pagina('proyeccion.html');
+  if (!p || !q) throw new Error(`faltan ventanas: ${n.contexts().flatMap((c) => c.pages()).map((x) => x.url())}`);
+  p.setDefaultTimeout(8000);
+  const errores = [];
+  for (const x of [p, q]) x.on('pageerror', (e) => errores.push(e.message));
+  const ve = () => q.evaluate(() => {
+    const v = [...document.querySelectorAll('video')].find((x) => getComputedStyle(x).visibility !== 'hidden');
+    if (v) return `video ${v.paused ? 'quieto' : 'corre'} ${v.currentTime.toFixed(1)}`;
+    const r = [...document.querySelectorAll('#raiz span')].map((s) => ({ t: s.textContent, y: s.getBoundingClientRect().y, x: s.getBoundingClientRect().x })).sort((a, b) => a.y - b.y || a.x - b.x);
+    return r.map((s) => s.t).join(' ').replace(/\s+/g, ' ').trim() || 'negro';
+  });
+  const llega = async (que) => !!(await hasta(async () => que.test(await ve()), 6000));
+  const tecla = (t) => p.keyboard.press(t);
+  const foto = async (x, nombre) => x.screenshot({ path: path.join(fotos, `${nombre}.png`) }).catch((e) => console.log('sin foto', nombre, e.message.split('\n')[0]));
+  const escribir = async (t) => { await p.locator('[data-buscador]').click(); await p.keyboard.type(t, { delay: 15 }); };
+  await p.locator('[data-buscador]').waitFor();
+  await hasta(async () => !/Abriendo/.test(await p.locator('body').innerText()));
+  await foto(p, `${vuelta ?? 'primera'}-inicio`);
+
+  if (vuelta === 'segunda') {
+    ok('el programa sigue como quedó', await hasta(async () => (await p.locator('[data-titulo="Santo, santo, santo"]').count()) === 1));
+    ok('y la pantalla abre en negro', (await ve()) === 'negro', await ve());
+    await n.close();
+    process.exit(mal ? 1 : 0);
+  }
+
+  // Lo que la iglesia tenía en la 0.5.0.
+  await p.getByRole('button', { name: 'Canciones', exact: true }).click();
+  ok('están las canciones de la versión anterior', await hasta(async () => /Cancion de la 0\.5/.test(await p.locator('main').innerText())), await p.locator('main').innerText());
+
+  ok('al abrir, la iglesia no ve nada', (await ve()) === 'negro', await ve());
+  const t0 = Date.now();
+  await escribir('jn316'); await tecla('Enter');
+  ok('un versículo', await llega(/Porque de tal manera.*Juan 3:16/), await ve());
+  console.log(`     escribirlo y verlo: ${Date.now() - t0} ms`);
+  await foto(q, 'versiculo');
+  await tecla('ArrowDown');
+  ok('el que sigue', await llega(/Juan 3:17/), await ve());
+  await tecla('F8');
+  ok('negro', await llega(/^negro$/), await ve());
+
+  await escribir('h61'); await tecla('Enter');
+  ok('un himno con su número', await llega(/Santo.*61\. Santo, santo, santo/), await ve());
+  // La música sale de la app por el sistema, como en la iglesia.
+  const suena = () => Promise.all([p, q].map((x) => x.evaluate(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && !a.error && a.currentTime > 0.5)))).then((v) => v.some(Boolean));
+  ok('y su música suena', await hasta(suena));
+  await foto(p, 'himno-panel'); await foto(q, 'himno');
+  for (const x of [p, q]) await x.evaluate(() => { const a = document.querySelector('audio'); if (a) a.currentTime = 41.5; });
+  ok('la letra pasa con la música', await llega(/En numeroso coro/), await ve());
+  await tecla('Control+l'); await tecla('Escape');
+  ok('Esc apaga', await llega(/^negro$/), await ve());
+  await p.getByRole('button', { name: 'Parar' }).click();
+  ok('Parar la calla', await hasta(async () => !(await suena())));
+
+  await p.getByRole('button', { name: 'Biblia', exact: true }).click();
+  await p.getByRole('button', { name: /^Versión: / }).click();
+  await p.getByRole('menuitemcheckbox', { name: 'Reina Valera Gómez', exact: true }).click();
+  await hasta(async () => /Ahora se lee con la Reina Valera Gómez/.test(await p.locator('body').innerText()));
+  await escribir('sal 23 1'); await tecla('Enter');
+  ok('otra Biblia', await llega(/Jehová.*Reina Valera Gómez/), await ve());
+
+  // Un MP4 de verdad (H.264 y AAC), de los que se bajan para la semana.
+  await p.getByRole('button', { name: /^Material de la semana/ }).click();
+  await p.getByRole('dialog').getByRole('button', { name: /^Agregar/ }).click();
+  await p.locator('[data-fila]', { hasText: 'Informativo' }).click();
+  await espera(1500);
+  ok('un video espera sin verse', !/corre/.test(await ve()), await ve());
+  await tecla('Enter');
+  ok('el MP4 corre', await llega(/video corre [1-9]/), await ve());
+  await foto(q, 'video');
+  await tecla('F8');
+  ok('el negro lo saca', await llega(/^negro$/), await ve());
+  await escribir('h61'); await espera(200); await tecla('Control+l'); await espera(300);
+  await tecla('Escape'); await tecla('Escape');
+  await foto(p, 'panel');
+  ok('sin errores en las páginas', !errores.length, errores.join('\n'));
+  await espera(1500);
+  await n.close();
+  console.log(mal ? `MAL: ${mal}` : 'TODO BIEN');
+  process.exit(mal ? 1 : 0);
+})().catch((e) => { console.error('MAL', e); process.exit(1); });

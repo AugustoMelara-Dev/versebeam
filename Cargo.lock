@@ -6391,6 +6391,7 @@ version = "1.0.0"
 dependencies = [
  "cosmic-text",
  "image",
+ "miniz_oxide 0.8.9",
  "serde",
  "toml 0.9.12+spec-1.1.0",
 ]

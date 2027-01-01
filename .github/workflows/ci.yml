@@ -49,6 +49,38 @@ jobs:
           path: |
             target/release/versebeam-app.exe
             target/release/versebeam.exe
+  # El mismo instalador que se publica, puesto sobre la 0.5.0 y usado en un
+  # Windows de verdad.
+  windows:
+    runs-on: windows-latest
+    env:
+      VPK_VERSION: "1.2.161"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          cache-on-failure: true
+      - run: npm install --global pnpm@10.28.0 playwright@1.63.0
+      - run: pnpm install --frozen-lockfile && pnpm build
+        shell: bash
+        working-directory: interfaz
+      - name: Dónde quedó Playwright
+        shell: bash
+        run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked -p versebeam-app --bin versebeam-app
+      - run: dotnet tool install -g vpk --version $env:VPK_VERSION
+      - run: empaque/windows.ps1
+      - timeout-minutes: 15
+        run: empaque/probar-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: versebeam-windows-usado
+          path: |
+            fotos/
+            medicion.txt
+            publicar/Versebeam-win-Setup.exe
   # El mismo instalador que se publica, abierto y usado en una Mac de verdad.
   mac:
     runs-on: macos-latest
