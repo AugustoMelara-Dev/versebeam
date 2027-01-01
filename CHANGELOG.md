@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [1.2.1] - 2027-01-01
 
 - Si leés con otra versión, o con dos, están puestas desde que se abre. Antes salía primero la Reina-Valera 1909 por un momento, y lo que se mandaba enseguida iba con esa.
 
