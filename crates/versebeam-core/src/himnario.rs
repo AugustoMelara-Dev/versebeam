@@ -294,9 +294,11 @@ fn leer(n: u16, nombre: &str, bytes: &[u8]) -> Result<(String, Cancion), String>
         && x == n
     {
         if titulo.is_empty() {
-            titulo = resto.to_owned();
+            resto.trim_end_matches([',', ';', '.', ':']).clone_into(&mut titulo);
         }
-        texto = sigue.trim_start();
+        if !es_la_primera_estrofa(r, sigue, n) {
+            texto = sigue.trim_start();
+        }
     }
     if titulo.is_empty() {
         texto.lines().next().unwrap_or_default().trim().trim_end_matches([',', ';', '.', ':']).clone_into(&mut titulo);
@@ -304,6 +306,15 @@ fn leer(n: u16, nombre: &str, bytes: &[u8]) -> Result<(String, Cancion), String>
     let c = Cancion::de_archivo(&titulo, texto)?;
     let nombre = c.titulo().to_owned();
     Ok((nombre.clone(), Cancion::new(&format!("{n}. {nombre}"), c.autor(), c.letra(), true)?.con_el_coro()))
+}
+
+/// «1. Cantad alegres al Señor,» en el himno 1 es letra: sigue sin un renglón
+/// en blanco y más abajo está el «2.», pero ningún otro «1.».
+fn es_la_primera_estrofa(renglon: &str, sigue: &str, n: u16) -> bool {
+    let hay = |x: u16| sigue.lines().any(|r| numero(r).is_some_and(|(y, _)| y == x));
+    let pegado = sigue.lines().next().is_some_and(|r| !r.trim().is_empty());
+    let dice_himno = ["himno", "hymn"].iter().any(|h| despues_de(renglon.trim_start(), h).is_some());
+    n == 1 && pegado && !dice_himno && hay(2) && !hay(1)
 }
 
 /// Tildes rotas: «oraciÃ³n» es «oración» leída con el alfabeto equivocado.
@@ -429,6 +440,29 @@ mod pruebas {
             let (h, _) = Himnario::de_archivos(vec![txt(nombre, letra.as_bytes())]);
             assert_eq!(h.himno(331).unwrap().nombre, titulo, "{nombre}: {letra}");
         }
+    }
+
+    /// En el himno 1, el «1.» de la primera estrofa no es el encabezado.
+    #[test]
+    fn el_himno_1_no_pierde_su_primer_renglon() {
+        let estrofas = "1. Canto inventado al sol,\nsegundo renglón\n\n2. Otra estrofa,\ncuarto renglón";
+        let empieza = |nombre: &str, letra: &str| {
+            let (h, i) = Himnario::de_archivos(vec![txt(nombre, letra.as_bytes())]);
+            assert!(i.rotas.is_empty(), "{:?}", i.rotas);
+            let h = h.himno(1).unwrap();
+            let letra = h.letra.as_ref().unwrap();
+            (h.nombre.clone(), letra.estrofas()[0].renglones.join("/"), letra.estrofas().len())
+        };
+        let letra = "Canto inventado al sol,/segundo renglón";
+        let sin = |x: (String, String, usize)| (x.0, x.1.trim_start_matches("1. ").to_owned(), x.2);
+        for arriba in ["", "1. Canto inventado\n\n", "1. Canto inventado\n", "HIMNO 1\n", "Himno Nº 1\n\n"] {
+            let hay = sin(empieza("001 Canto inventado", &format!("{arriba}{estrofas}")));
+            assert_eq!(hay, ("Canto inventado".into(), letra.into(), 2), "{arriba}");
+        }
+        assert_eq!(sin(empieza("001", estrofas)), ("Canto inventado al sol".into(), letra.into(), 2));
+        // Con el título arriba y las estrofas sin el 1, el título se sigue yendo.
+        let hay = empieza("001", "1. Canto inventado\n\nUno\ndos\n\n2. Tres\ncuatro");
+        assert_eq!((hay.0.as_str(), hay.1.as_str()), ("Canto inventado", "Uno/dos"));
     }
 
     #[test]
