@@ -60,6 +60,7 @@ Set-ItemProperty $llave 'versebeam.exe' '--remote-debugging-port=9333 --remote-a
 function Cerrar($p) {
   # La X del panel. La «ventana principal» de un proceso puede ser la del
   # proyector, que no se cierra sola.
+  $t0 = Get-Date
   $pedido = [Ventanas]::Cerrar($p.Id, 'Versebeam')
   if (-not $p.WaitForExit(10000)) {
     Foto 'no-cerro'
@@ -68,6 +69,8 @@ function Cerrar($p) {
     $p | Stop-Process -Force
     throw "no se cerró al pedírselo ($veo)"
   }
+  # Más de 3 segundos: se había trabado, y el programa se cortó solo.
+  Write-Host "     cerrarlo: $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
 }
 
 # Las ventanas como las ve Windows, en píxeles de verdad.

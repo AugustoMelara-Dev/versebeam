@@ -47,12 +47,16 @@ function cortados() {
 
 /** La ventana ya tiene ese tamaño, y lo de adentro está quieto hace tres cuadros:
  *  en una máquina cargada, medir antes ve el cuadro de antes. */
-async function acomodada([ancho, alto]) {
+const acomodada = (p, { width, height }) => p.evaluate(async ([ancho, alto]) => {
   const como = () => [innerWidth, innerHeight, ...[...document.querySelectorAll('body, aside, [role=dialog], [role=dialog] *')].map((e) => { const r = e.getBoundingClientRect(); return `${r.y} ${r.height}`; })].join();
-  const antes = como();
-  for (let i = 0; i < 3; i++) await new Promise((l) => requestAnimationFrame(l));
-  return innerWidth === ancho && innerHeight === alto && como() === antes;
-}
+  // La vuelta va acá adentro: `waitForFunction` no repite lo que contesta después.
+  for (let vez = 0; vez < 200; vez++) {
+    const antes = como();
+    for (let i = 0; i < 3; i++) await new Promise((l) => requestAnimationFrame(l));
+    if (innerWidth === ancho && innerHeight === alto && como() === antes) return;
+  }
+  throw new Error(`no se acomodó a ${ancho}×${alto}`);
+}, [width, height]);
 
 /** Lo que tiene que leerse entero: cuánto le falta. A lo alto cuenta un renglón,
  *  no la cola de una letra. */
@@ -65,7 +69,7 @@ async function conMomentos(ok) {
   const fila = (n) => p.locator('[data-fila]', { hasText: n }).first();
   const enCada = async (que, mirar) => {
     for (const [width, height] of [...TAMANOS, [1920, 1080]]) {
-      await p.setViewportSize({ width, height }); await p.waitForFunction(acomodada, [width, height]);
+      await p.setViewportSize({ width, height }); await acomodada(p, { width, height });
       if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}-${que.replace(/ /g, '-')}-${width}.png` });
       const mal = [...await p.evaluate(cortados), ...await mirar()].filter(Boolean);
       ok(`${que} a ${width}×${height}`, !mal.length, mal.join('\n  '));
@@ -140,7 +144,7 @@ module.exports = async () => {
   const errores = await recorrer(async (nombre, p) => {
     if (!DEL_PANEL.includes(nombre)) return;
     for (const [width, height] of TAMANOS) {
-      await p.setViewportSize({ width, height }); await p.waitForFunction(acomodada, [width, height]);
+      await p.setViewportSize({ width, height }); await acomodada(p, { width, height });
       const mal = await p.evaluate(cortados);
       ok(`${nombre} a ${width}×${height}`, !mal.length, mal.join('\n  '));
     }

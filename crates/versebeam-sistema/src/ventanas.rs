@@ -124,6 +124,16 @@ pub fn reabrir() -> std::io::Result<()> {
     std::process::Command::new(std::env::current_exe()?).env(REABIERTA, "1").spawn().map(|_| ())
 }
 
+/// Termina este proceso aunque algo haya quedado trabado. Todo lo que había que
+/// guardar ya tiene que estar en el disco.
+pub fn terminar() -> ! {
+    // En Windows `exit` espera a las bibliotecas de cada hilo, y una trabada lo
+    // deja esperando para siempre.
+    #[cfg(windows)]
+    win::cortar();
+    std::process::exit(0)
+}
+
 /// Las pantallas conectadas, en píxeles físicos (en una Mac, en puntos); `None` si no se pudo leer.
 pub fn pantallas() -> Option<Pantallas> {
     let lista = display_info::DisplayInfo::all().ok().filter(|l| !l.is_empty())?;
@@ -152,7 +162,9 @@ mod win {
     use windows::Win32::System::Power::{
         ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
     };
-    use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
+    use windows::Win32::System::Threading::{
+        CreateEventW, GetCurrentProcess, INFINITE, SetEvent, TerminateProcess, WaitForSingleObject,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         ASFW_ANY, AllowSetForegroundWindow, GetWindowRect, HWND_TOPMOST, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
@@ -185,6 +197,11 @@ mod win {
             LLAMADO.get_or_init(|| aviso.0 as isize);
             true
         }
+    }
+
+    pub fn cortar() {
+        // SAFETY: es la manija de este mismo proceso, que siempre vale.
+        let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
     }
 
     /// Mientras se proyecta, ni la pantalla ni la computadora se duermen.

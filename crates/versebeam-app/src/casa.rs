@@ -176,7 +176,7 @@ impl Casa for Ventanas {
                 });
             }
             Tarea::Instalar(b) => match versiones::instalar(&b) {
-                Ok(()) => self.app.exit(0),
+                Ok(()) => salir(&self.app),
                 Err(e) => central.con(move |c| {
                     c.mesa.avisar_problema(tf("error.actualizar", &[&e]));
                     Vec::new()
@@ -192,18 +192,10 @@ impl Casa for Ventanas {
                 });
             }
             Tarea::Reabrir => match ventanas::reabrir() {
-                Ok(()) => {
-                    self.app.exit(0);
-                    // Con las ventanas caídas, cerrarlas bien puede no terminar,
-                    // y la copia nueva está esperando.
-                    std::thread::spawn(|| {
-                        std::thread::sleep(Duration::from_secs(4));
-                        std::process::exit(0);
-                    });
-                }
+                Ok(()) => salir(&self.app),
                 Err(e) => eprintln!("no se pudo abrir de nuevo: {e}"),
             },
-            Tarea::Salir => self.app.exit(0),
+            Tarea::Salir => salir(&self.app),
             // De los hilos se ocupa `central`.
             Tarea::EnHilo(_) => {}
         }
@@ -406,6 +398,17 @@ pub fn vigilar(app: AppHandle, central: Arc<Central>, lugares: [(&'static str, L
             // Con una duda se vuelve a mirar enseguida.
             std::thread::sleep(Duration::from_millis(if vigia.duda { 150 } else { 500 }));
         }
+    });
+}
+
+/// Cierra el programa. WebView2 a veces se traba al cerrar sus páginas: las
+/// ventanas se iban, el proceso quedaba, y al abrir de nuevo no aparecía nada,
+/// porque esa copia invisible era «la que ya está abierta».
+pub fn salir(app: &AppHandle) {
+    app.exit(0);
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(3));
+        ventanas::terminar();
     });
 }
 

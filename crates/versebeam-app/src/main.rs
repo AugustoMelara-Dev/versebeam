@@ -167,7 +167,7 @@ fn correr() -> tauri::Result<()> {
                 }
             }
             // Si algo cerró una de las dos, no queda la otra huérfana.
-            tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&w.label()) => w.app_handle().exit(0),
+            tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&w.label()) => casa::salir(w.app_handle()),
             _ => {}
         })
         .run(tauri::generate_context!())
