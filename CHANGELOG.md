@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [1.2.0] - 2027-01-01
+
+### Cambiado
+- **Abre más rápido**: primero aparece el panel, listo para escribir, y enseguida se prepara la ventana del proyector.
+- Si a la computadora le falta una actualización para abrir Versebeam (Safari en una Mac, WebView2 en Windows), lo dice y explica cómo. Antes quedaba una ventana vacía.
+
 ## [1.1.0] - 2027-01-01
 
 Trae también todo lo de la 1.0.0, que no llegó a publicarse.

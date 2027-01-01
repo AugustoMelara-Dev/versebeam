@@ -40,7 +40,11 @@ fn ordenar(window: WebviewWindow, central: State<'_, Arc<Central>>, orden: Orden
 fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida) {
     let Some(de) = Para::de(window.label()) else { return };
     if de == Para::Panel && matches!(medida, Medida::Pintado { .. }) {
+        casa::a_la_vista();
         anotar_arranque(&window);
+    }
+    if let (Medida::Pasos { pasos }, Para::Panel) = (&medida, de) {
+        pasos.iter().take(20).for_each(|(que, hora)| arranque::marcar_a_la_hora(que, *hora));
     }
     if let (Medida::Medicion { filas }, Para::Panel) = (&medida, de) {
         anotar_medicion(&window, filas);
@@ -48,12 +52,18 @@ fn medir(window: WebviewWindow, central: State<'_, Arc<Central>>, medida: Medida
     central.con(move |c| c.medir(medida, de));
 }
 
+/// Dónde va la proyección, para cuando se cree su ventana.
+struct LugarDeLaProyeccion(casa::Lugar);
+
 /// La página ya escucha: recibe todo.
 #[tauri::command]
 fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
     if let Some(p) = Para::de(window.label()) {
         if p == Para::Panel {
-            casa::anda();
+            arranque::marcar("la página pide lo suyo");
+            if let Some(l) = window.try_state::<LugarDeLaProyeccion>() {
+                casa::abrir_proyeccion(window.app_handle(), l.0.clone());
+            }
         }
         central.con(move |c| c.conectar(p));
     }
@@ -61,8 +71,8 @@ fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
 
 /// `VERSEBEAM_ARRANQUE=archivo`: anota cuánto tardó en verse el panel y sale.
 fn anotar_arranque(w: &WebviewWindow) {
-    if let Some(r) = std::env::var_os("VERSEBEAM_ARRANQUE") {
-        let _ = std::fs::write(r, format!("{}\n", arranque::desde_el_inicio()));
+    if let Some(r) = std::env::var_os(arranque::DONDE) {
+        let _ = std::fs::write(r, arranque::informe());
         casa::salir(w.app_handle());
     }
 }
@@ -132,10 +142,13 @@ fn correr() -> tauri::Result<()> {
             }
         })
         .setup(|app| {
+            arranque::marcar("Tauri listo");
+            casa::ver_si_alcanza();
             let (mut culto, tareas) = Culto::abrir();
             culto.midiendo = std::env::var_os(medicion::DONDE).map(|_| Default::default());
             let casa = Ventanas::new(app.handle().clone());
             let lugares = casa.lugares();
+            app.manage(LugarDeLaProyeccion(lugares[0].1.clone()));
             let central = Central::new(culto, casa);
             central.con(move |c| {
                 if ventanas::reabierta() == Some(Reabierta::SeCayo) {
@@ -145,15 +158,9 @@ fn correr() -> tauri::Result<()> {
             });
             app.manage(central.clone());
             if let Err(e) = casa::abrir(app) {
-                // El navegador de la vez anterior se está cerrando: en un rato sí.
-                if ventanas::reabierta().is_none() && !ventanas::midiendo() {
-                    std::thread::sleep(std::time::Duration::from_secs(3));
-                    ventanas::reabrir(Reabierta::NoAbrio)?;
-                } else if !ventanas::midiendo() {
-                    casa::no_abre(&e.to_string());
-                }
-                ventanas::terminar();
+                casa::no_se_abrio(&e.to_string());
             }
+            arranque::marcar("las ventanas pedidas");
             casa::vigilar(app.handle().clone(), central.clone(), lugares);
             casa::esperar_otra_copia(app.handle().clone());
             central.latir();

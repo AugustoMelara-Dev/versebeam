@@ -2,7 +2,7 @@
 //! programa y las canciones de una iglesia grande. Abre la app de verdad varias
 //! veces, con una configuración aparte, y arma una tabla. No toca lo guardado.
 
-use crate::ventanas;
+use crate::{arranque, ventanas};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -153,13 +153,16 @@ fn medir_en(carpeta: &Path, hay_video: bool) -> Result<String, String> {
     let anota = |n: &str| carpeta.join(n);
     let mut abrir =
         Medido { que: "Abrir hasta poder escribir".into(), unidad: "ms".into(), meta: Some(1000.0), valores: vec![] };
+    // De dónde sale ese número: cada paso, contado desde el principio.
+    let mut pasos: Vec<Medido> = Vec::new();
     for n in 0..VECES {
         let donde = anota(&format!("arranque-{n}"));
-        let t = correr(carpeta, "VERSEBEAM_ARRANQUE", &donde)?;
-        abrir.valores.extend(t.trim().parse::<f64>().ok());
+        let t = correr(carpeta, arranque::DONDE, &donde)?;
+        anotar(&t, &mut abrir, &mut pasos);
     }
     let t = correr(carpeta, DONDE, &anota("medidas"))?;
     let mut filas = vec![abrir];
+    filas.extend(pasos);
     filas.extend(t.lines().filter_map(Medido::de_renglon));
     let pantallas = ventanas::pantallas().map(|p| {
         let v: Vec<String> = p.lista.iter().map(|p| format!("{}×{}", p.ancho, p.alto)).collect();
@@ -185,12 +188,26 @@ fn medir_en(carpeta: &Path, hay_video: bool) -> Result<String, String> {
 }
 
 /// Abre esta misma app con esa variable y espera a que anote y se cierre.
+/// Una apertura: el total, y debajo cada paso con cuándo llegó.
+fn anotar(informe: &str, total: &mut Medido, pasos: &mut Vec<Medido>) {
+    let mut renglones = informe.lines();
+    total.valores.extend(renglones.next().and_then(|r| r.trim().parse::<f64>().ok()));
+    for (que, ms) in renglones.filter_map(|r| r.split_once('\t')) {
+        let (que, ms) = (format!("· {que}"), ms.trim().parse::<f64>().ok());
+        match pasos.iter_mut().find(|p| p.que == que) {
+            Some(p) => p.valores.extend(ms),
+            None => pasos.push(Medido { que, unidad: "ms".into(), meta: None, valores: ms.into_iter().collect() }),
+        }
+    }
+}
+
 fn correr(carpeta: &Path, variable: &str, donde: &PathBuf) -> Result<String, String> {
     let yo = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut hija = std::process::Command::new(yo)
         .env("VERSEBEAM_CONFIG", carpeta)
         .env("VERSEBEAM_DESCARGAS", carpeta)
         .env(variable, donde)
+        .env(arranque::PEDIDO, arranque::ahora_ms().to_string())
         .spawn()
         .map_err(|e| e.to_string())?;
     let desde = Instant::now();
@@ -209,6 +226,16 @@ fn correr(carpeta: &Path, variable: &str, donde: &PathBuf) -> Result<String, Str
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn cada_apertura_dice_sus_pasos() {
+        let (mut total, mut pasos) = (de("ms", 1000.0, &[]), Vec::new());
+        anotar("900\nTauri listo\t100\nla página empieza\t400\n", &mut total, &mut pasos);
+        anotar("1100\nTauri listo\t300\n", &mut total, &mut pasos);
+        assert_eq!(total.valores, [900.0, 1100.0]);
+        let v: Vec<_> = pasos.iter().map(|p| (p.que.as_str(), p.valores.clone(), p.llega())).collect();
+        assert_eq!(v, [("· Tauri listo", vec![100.0, 300.0], None), ("· la página empieza", vec![400.0], None)]);
+    }
 
     fn de(unidad: &str, meta: f64, valores: &[f64]) -> Medido {
         Medido { que: "Algo".into(), unidad: unidad.into(), meta: Some(meta), valores: valores.to_vec() }

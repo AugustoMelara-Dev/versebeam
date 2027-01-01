@@ -5,6 +5,7 @@ Lo que más duele en un culto depende del orden en que pasan las cosas: un clic 
 | Modelo | Qué promete |
 |---|---|
 | `Pantalla` | Nada llega al proyector sin una orden; dos clics mandan lo que eligió el primero, una vez; un Enter de más al guardar un cuadro no manda; lo corregido no vuelve viejo. |
+| `Abrir` | La proyección, que se crea después del panel, termina en la pantalla que le toca y con lo que está en vivo, aunque se haya mandado algo o enchufado un cable mientras se creaba. |
 | `GuardarDisco` | Un corte de luz no rompe un archivo; cerrar no pierde nada sin decirlo; un archivo trabado no frena a los demás. |
 | `ArchivoDelDia` | El programa de la tarde no pisa al de la mañana, tampoco después de mirarlo, de una plantilla, de «Deshacer» o de «Rehacer». |
 | `LeerYElegir` | De dos Biblias, himnarios o fondos pedidos seguidos queda el último, aunque el otro tarde más. |

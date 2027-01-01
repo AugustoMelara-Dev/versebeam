@@ -348,6 +348,7 @@ export type Medida =
   | { tipo: "roto"; id: string }
   | { tipo: "fotograma"; envio: number; datos: string }
   | { tipo: "ritmo"; porSegundo: number; perdidos: number }
+  | { tipo: "pasos"; pasos: [que: string, hora: number][] }
   | { tipo: "medicion"; filas: Medido[] }
   | { tipo: "tecla"; tecla: string };
 
@@ -418,4 +419,13 @@ export const ponerEnHora = (hora: number) => void (desfase = hora - Date.now());
 /** La app se abrió con `--medir`: se usa sola y se toma el tiempo. */
 export const midiendo = "MIDIENDO" in window;
 export const medir = (m: Medida) => transporte.medir(m);
+
+const pasos: [string, number][] = [];
+/** Midiendo la apertura: cuándo terminó cada cosa de la página. */
+export const anotarPaso = (que: string) => void ("ABRIENDO" in window && pasos.push([que, Date.now()]));
+/** El panel ya se ve. */
+export function yaSeVe() {
+  if (pasos.length) medir({ tipo: "pasos", pasos });
+  medir({ tipo: "pintado", cuadro: 0 });
+}
 export const urlDe = (id: string) => transporte.medio(id);
