@@ -14,9 +14,11 @@ uno() {
   modelo=${modelo%.cfg}
   grep -qs '^\\\* termina' "$modelo.cfg" && termina=(-deadlock)
   codigo=0
-  java -XX:+UseParallelGC -Xmx3g -cp "$jar" tlc2.TLC -workers 2 "${termina[@]}" \
+  # Cada uno con su carpeta: TLC desempaqueta ahí, y dos a la vez se pisaban.
+  mkdir "$salida/$n.tmp"
+  java -Djava.io.tmpdir="$salida/$n.tmp" -XX:+UseParallelGC -Xmx3g -cp "$jar" tlc2.TLC -workers 2 "${termina[@]}" \
     -metadir "$salida/$n" -config "$1" "$modelo.tla" > "$log" 2>&1 || codigo=$?
-  rm -rf "${salida:?}/$n"
+  rm -rf "${salida:?}/$n" "${salida:?}/$n.tmp"
   estados=$(sed -n 's/.* \([0-9,]*\) distinct states found.*/\1/p' "$log" | tail -1)
   falla=$(sed -n 's/^\\\* falla: \([A-Za-z]*\).*/\1/p' "$1")
   if [ -z "$falla" ]; then
