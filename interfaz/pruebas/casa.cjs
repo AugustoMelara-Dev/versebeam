@@ -57,6 +57,24 @@ async function abrir(o = {}) {
   };
   const proyeccion = await nueva('proyeccion.html', { width: 960, height: 540 });
   const panel = await nueva('index.html');
+  // Lo que el panel pidió y todavía no le contestaron.
+  const viajan = new Set();
+  panel.on('request', (r) => DEMORA.test(r.url()) && viajan.add(r));
+  for (const fin of ['requestfinished', 'requestfailed']) panel.on(fin, (r) => viajan.delete(r));
+  let demorando = false;
+  /** Lo pedido ya se atendió y se ve. En una máquina cargada, seguir antes es
+   *  tocar lo que todavía no cambió. */
+  const quieto = async () => {
+    const fin = Date.now() + 3000;
+    for (let seguidas = 0; seguidas < 2 && Date.now() < fin; ) {
+      if (viajan.size) { seguidas = 0; await new Promise((r) => setTimeout(r, 5)); continue; }
+      await Promise.race([
+        panel.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1000)),
+      ]);
+      seguidas++;
+    }
+  };
   // Abrir no es lo que se prueba acá: en una máquina cargada tarda más que lo demás.
   await panel.locator('[data-buscador]').waitFor({ timeout: 30_000 });
   // La Biblia se lee aparte. Lo que pasa si se escribe antes lo mira `promesa.rs`.
@@ -80,7 +98,8 @@ async function abrir(o = {}) {
       const antes = lenta;
       lenta = ms;
       if (!antes) await panel.route(DEMORA, demorar);
-      await hacer();
+      demorando = true;
+      try { await hacer(); } finally { demorando = false; }
       if (!antes) await panel.unroute(DEMORA);
       lenta = antes;
     },
@@ -92,7 +111,8 @@ async function abrir(o = {}) {
       const salen = [];
       const detener = (r) => void salen.push(ya.then(() => r.continue()));
       await panel.route(DEMORA, detener);
-      try { await hacer(); } finally { soltar(); }
+      demorando = true;
+      try { await hacer(); } finally { demorando = false; soltar(); }
       await Promise.all(salen);
       await panel.unroute(DEMORA, detener);
     },
@@ -145,7 +165,11 @@ async function abrir(o = {}) {
     tardanzas: () => fetch(`${url}/prueba/tardanzas`).then((r) => r.json()),
     /** Lo que ocupa la parte de Rust, en MB. */
     memoria: () => Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${servidor.pid}/status`, 'utf8'))[1]) / 1024,
-    espera: (ms) => new Promise((r) => setTimeout(r, ms)),
+    /** Por lo menos ese rato, y hasta que lo pedido esté atendido. */
+    async espera(ms) {
+      await new Promise((r) => setTimeout(r, ms));
+      if (!demorando) await quieto();
+    },
     async cerrar() {
       await navegador.close();
       servidor.kill();

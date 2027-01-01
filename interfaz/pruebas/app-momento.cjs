@@ -55,7 +55,8 @@ const { abrir, cuenta } = require('./casa.cjs');
   await tecla('Control+l', 'Escape');
   await ok('va donde estaba el hueco', async () => /^Anuncios\|Salmos 23\|Oración/.test(await filas()), filas);
 
-  // También sin mouse: Ctrl L en la fila.
+  // También sin mouse: Ctrl L en la fila, ya sin nada escrito.
+  await espera(0);
   await fila('Himno por elegir').focus();
   await tecla('Control+l');
   await ok('Ctrl L en un momento pasa al buscador', () => p.locator('[data-buscador]').evaluate((b) => b === document.activeElement));
@@ -64,6 +65,7 @@ const { abrir, cuenta } = require('./casa.cjs');
   await espera(80);
   await tecla('Control+l', 'Escape');
   await ok('y lo que se agrega va en su lugar', async () => !/Himno por elegir/.test(await filas()) && /Salmos 24\|(?!$)/.test(await filas()), filas);
+  await espera(0);
   await tecla('Control+z');
   await ok('Ctrl Z trae el hueco', async () => /Himno por elegir/.test(await filas()), filas);
   // Con algo escrito, Ctrl L agrega eso al final, como siempre.

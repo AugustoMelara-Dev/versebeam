@@ -75,7 +75,8 @@ module.exports = async () => {
     ok('el proyector sigue igual', (await ve()) === antes, await ve());
     ok('ni hay música puesta', (await p.locator('audio').count()) === 0);
   }
-  await tecla('Escape');
+  // Atendido antes de recargar: si no, el pedido se pierde con la página.
+  await tecla('Escape'); await espera(0);
 
   // En inglés, las teclas también.
   await p.addInitScript(() => { const leer = JSON.parse; JSON.parse = (s, ...r) => leer(typeof s === 'string' ? s.replace('"idioma":"es"', '"idioma":"en"') : s, ...r); });
