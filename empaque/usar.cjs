@@ -55,6 +55,8 @@ async function hasta(f, ms = 10000) {
   ok('están las canciones de la versión anterior', await hasta(async () => /Cancion de la 0\.5/.test(await p.locator('main').innerText())), await p.locator('main').innerText());
 
   ok('al abrir, la iglesia no ve nada', (await ve()) === 'negro', await ve());
+  // Sin proyector, F5 usa esta misma pantalla.
+  if (/Sin proyector/.test(await p.locator('body').innerText())) await tecla('F5');
   const t0 = Date.now();
   await escribir('jn316'); await tecla('Enter');
   ok('un versículo', await llega(/Porque de tal manera.*Juan 3:16/), await ve());
@@ -73,8 +75,8 @@ async function hasta(f, ms = 10000) {
   await foto(p, 'himno-panel'); await foto(q, 'himno');
   for (const x of [p, q]) await x.evaluate(() => { const a = document.querySelector('audio'); if (a) a.currentTime = 41.5; });
   ok('la letra pasa con la música', await llega(/En numeroso coro/), await ve());
-  await tecla('Control+l'); await tecla('Escape');
-  ok('Esc apaga', await llega(/^negro$/), await ve());
+  await tecla('Control+l'); await tecla('F8');
+  ok('el negro lo apaga', await llega(/^negro$/), await ve());
   await p.getByRole('button', { name: 'Parar' }).click();
   ok('Parar la calla', await hasta(async () => !(await suena())));
 
@@ -86,6 +88,8 @@ async function hasta(f, ms = 10000) {
   ok('otra Biblia', await llega(/Jehová.*Reina Valera Gómez/), await ve());
 
   // Un MP4 de verdad (H.264 y AAC), de los que se bajan para la semana.
+  const programa = p.locator('header').getByRole('button', { name: /^Programa/ });
+  if (await programa.count()) await programa.click();
   await p.getByRole('button', { name: /^Material de la semana/ }).click();
   await p.getByRole('dialog').getByRole('button', { name: /^Agregar/ }).click();
   await p.locator('[data-fila]', { hasText: 'Informativo' }).click();

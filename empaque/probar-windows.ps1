@@ -51,7 +51,12 @@ $descargas = (New-Object -ComObject Shell.Application).NameSpace('shell:Download
 Copy-Item empaque\prueba.mp4 (Join-Path $descargas 'Informativo Misionero.mp4') -Force
 (Get-Item (Join-Path $descargas 'Informativo Misionero.mp4')).LastWriteTime = (Get-Date).AddMinutes(-5)
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --remote-allow-origins=*'
+$env:VERSEBEAM_IDIOMA = 'es'
+# Acá todo corre como administrador, y así WebView2 no mira las variables del
+# entorno: solo el registro de la máquina.
+$llave = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item -Path $llave -Force | Out-Null
+Set-ItemProperty $llave 'versebeam.exe' '--remote-debugging-port=9333 --remote-allow-origins=*'
 function Cerrar($p) {
   $null = $p.CloseMainWindow()
   if (-not $p.WaitForExit(10000)) { Foto 'no-cerro'; $p | Stop-Process -Force; throw 'no se cerró al pedírselo' }
@@ -65,7 +70,7 @@ foreach ($vuelta in 'primera', 'segunda') {
   if ($como -ne 0) { $p | Stop-Process -Force; throw "usarlo la $vuelta vez falló" }
   Cerrar $p
 }
-Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+Remove-Item $llave -Recurse
 
 Write-Host '== Rapidez'
 $p = Start-Process $exe -ArgumentList '--medir', 'empaque\prueba.mp4' -PassThru
