@@ -43,15 +43,15 @@ const Tiempo = ({ children, aviso }: { children: ReactNode; aviso?: boolean }) =
   <span className={cn("text-[5.2cqw] leading-none font-semibold portrait:text-[7.4cqw] tabular-nums", aviso ? "text-aviso" : "text-blanco")}>{children}</span>
 );
 
-const Dato = ({ nombre, children }: { nombre: string; children: ReactNode }) => (
+const Dato = ({ nombre, partes, children }: { nombre: string; partes?: boolean; children: ReactNode }) => (
   <div>
     <p className="text-[1.7cqw] leading-tight text-tenue portrait:text-[3.2cqw]">{nombre}</p>
-    <p className="line-clamp-3 text-[2.9cqw] leading-[1.15] text-blanco portrait:text-[5.6cqw]">{children}</p>
+    <p className={cn("text-[2.9cqw] leading-[1.15] text-blanco portrait:text-[5.6cqw]", !partes && "line-clamp-3")}>{children}</p>
   </div>
 );
 
-/** Qué es y a quién le toca. */
-const Momento = ({ cosa }: { cosa: Cosa }) => <>{nombre(cosa)}{deQuien(cosa) && <span className="block text-[0.72em] text-tinta">{deQuien(cosa)}</span>}</>;
+/** Qué es y a quién le toca: cada uno con sus renglones, así ninguno tapa al otro. */
+const Momento = ({ cosa }: { cosa: Cosa }) => <><span className="line-clamp-2">{nombre(cosa)}</span>{deQuien(cosa) && <span className="line-clamp-2 text-[0.72em] text-tinta">{deQuien(cosa)}</span>}</>;
 
 function Pantalla() {
   const p = usar("plataforma");
@@ -76,10 +76,10 @@ function Pantalla() {
             {p.negro ? <p className="absolute inset-0 flex items-center justify-center text-[2.4cqw] text-tenue portrait:text-[4cqw]">{t("plataforma.negro")}</p> : <CuadroDibujado cuadro={monitor} fotograma={fotograma} />}
           </Monitor>
           <div className="flex flex-1 flex-col gap-[3cqh]">
-            {p.momento && <Dato nombre={t("momento.ahora")}><Momento cosa={p.momento} /></Dato>}
+            {p.momento && <Dato nombre={t("momento.ahora")} partes><Momento cosa={p.momento} /></Dato>}
             {p.vivo && !p.negro && <Dato nombre={t("monitor.en_vivo")}><Titulo cosa={p.vivo.cosa} /></Dato>}
             {p.despues && !p.negro && <Dato nombre={t("plataforma.despues")}>{p.despues}</Dato>}
-            <Dato nombre={t("sigue")}>{p.sigue ? p.sigue.clase === "momento" ? <Momento cosa={p.sigue} /> : <Titulo cosa={p.sigue} /> : <span className="text-tenue">{t("plataforma.no_hay_mas")}</span>}</Dato>
+            <Dato nombre={t("sigue")} partes={p.sigue?.clase === "momento"}>{p.sigue ? p.sigue.clase === "momento" ? <Momento cosa={p.sigue} /> : <Titulo cosa={p.sigue} /> : <span className="text-tenue">{t("plataforma.no_hay_mas")}</span>}</Dato>
           </div>
         </div>
         {(cortada || p.mensaje) && (

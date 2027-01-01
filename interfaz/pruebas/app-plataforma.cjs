@@ -54,6 +54,30 @@ const { abrir, cuenta } = require('./casa.cjs');
     if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-${w}.png` });
   }
 
+  // Un momento con el nombre largo no tapa a quién le toca ni por cuánto.
+  await p.locator('[data-seccion]').first().getByRole('button', { name: /^Agregar a/ }).click();
+  await p.getByRole('menuitem', { name: /^Momento/ }).click();
+  await d.getByLabel('Qué es').fill('Oración por los enfermos y por las familias de la iglesia');
+  await d.getByLabel('Quién lo hace').fill('Hermana María de los Ángeles Fernández');
+  await d.getByLabel('Minutos').fill('15');
+  await c.tecla('Enter');
+  await p.locator('[data-fila]', { hasText: 'enfermos' }).click();
+  await t.getByText('15 min').waitFor();
+  for (const [w, h] of [[1024, 768], [1280, 720], [1920, 1080], [800, 1280]]) {
+    await t.setViewportSize({ width: w, height: h });
+    await ok(`con un nombre largo se lee quién y cuánto en ${w}×${h}`, () => t.evaluate(() => {
+      const x = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (!/15 min/.test(x.nextNode().data));
+      const r = document.createRange(); r.selectNodeContents(x.currentNode);
+      const { bottom, height } = r.getBoundingClientRect();
+      // Un renglón es más alto que su lugar: cuenta si se ve al menos la mitad.
+      const fin = bottom - height / 2;
+      for (let a = x.currentNode.parentElement; a; a = a.parentElement) if (getComputedStyle(a).overflowY !== 'visible' && fin > a.getBoundingClientRect().bottom) return false;
+      return fin <= innerHeight;
+    }));
+    if (process.env.FOTO) await t.screenshot({ path: `${process.env.FOTO}-largo-${w}.png` });
+  }
+
   // Se va el monitor: la ventana se cierra y el proyector sigue.
   await c.pantallas('dos');
   await p.getByText('La pantalla de la plataforma se cerró').waitFor();
