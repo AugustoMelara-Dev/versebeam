@@ -26,7 +26,12 @@ function Instalar($setup) {
   if ($p.ExitCode -ne 0) { throw "$setup terminó con $($p.ExitCode)" }
   Get-Process versebeam -ErrorAction SilentlyContinue | Stop-Process -Force
 }
-function Version { (& cmd /c "`"$exe`" --version" | Out-String).Trim() }
+# Un programa de ventanas no hace esperar a la consola: se espera a propósito.
+function Version {
+  if (-not (Test-Path $exe)) { Get-ChildItem $instalada -Recurse -Depth 2 | Write-Host; throw "no está $exe" }
+  Start-Process $exe -ArgumentList '--version' -Wait -RedirectStandardOutput version.tmp
+  (Get-Content version.tmp -Raw -Encoding utf8).Trim()
+}
 
 Write-Host '== La 0.5.0, con sus canciones'
 Invoke-WebRequest https://github.com/AugustoMelara-Dev/versebeam/releases/download/v0.5.0/Versebeam-win-Setup.exe -OutFile vieja.exe
