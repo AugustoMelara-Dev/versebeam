@@ -4,7 +4,7 @@
 //! Cada palabra vale según lo rara que es (idf). Gana el versículo que junta
 //! más valor, y entre parecidos el que las tiene seguidas y en orden.
 
-use crate::{Biblia, cita::Pasaje, cita::distancia_hasta, libros::Idioma, libros::normalizar};
+use crate::{Biblia, cita::Pasaje, cita::distancia_hasta, libros::Idioma, libros::normalizar, libros::normalizar_en};
 use std::collections::HashMap;
 
 /// Palabras de la búsqueda que se miran.
@@ -61,21 +61,37 @@ const EQUIVALEN: &[(&str, &str)] = &[
 
 /// Las palabras de un texto, en minúscula y sin tildes.
 pub fn palabras(texto: &str) -> Vec<String> {
-    normalizar(texto).split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).map(str::to_owned).collect()
+    sueltas(&normalizar(texto)).map(str::to_owned).collect()
+}
+
+/// Las palabras de un texto ya normalizado, sin copiarlas.
+fn sueltas(normal: &str) -> impl Iterator<Item = &str> {
+    normal.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty())
 }
 
 /// Cómo suena una palabra ya normalizada: «lloro» y «yoro», «bino» y «vino».
 pub(crate) fn como_suena(p: &str) -> String {
-    let p = p.replace("ll", "y").replace("ce", "se").replace("ci", "si").replace("qu", "k").replace("ch", "x");
-    p.chars()
-        .filter(|&c| c != 'h')
-        .map(|c| match c {
-            'v' => 'b',
-            'z' => 's',
-            'c' => 'k',
-            c => c,
-        })
-        .collect()
+    let mut suena = String::with_capacity(p.len());
+    let mut letras = p.chars().peekable();
+    while let Some(c) = letras.next() {
+        suena.push(match (c, letras.peek()) {
+            ('h', _) => continue,
+            // Dos letras, un sonido.
+            ('l', Some('l')) | ('q', Some('u')) | ('c', Some('h')) => {
+                letras.next();
+                match c {
+                    'l' => 'y',
+                    'q' => 'k',
+                    _ => 'x',
+                }
+            }
+            ('c', Some('e' | 'i')) | ('z', _) => 's',
+            ('c', _) => 'k',
+            ('v', _) => 'b',
+            _ => c,
+        });
+    }
+    suena
 }
 
 #[derive(Debug)]
@@ -99,15 +115,21 @@ impl Indice {
     pub fn new(b: &Biblia) -> Self {
         let mut versos = Vec::new();
         let mut mapa: HashMap<String, Vec<u32>> = HashMap::new();
+        let mut normal = String::new();
         for (l, caps) in b.libros.iter().enumerate() {
             for (c, vs) in caps.iter().enumerate() {
                 for (v, t) in vs.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
                     let n = versos.len() as u32;
                     versos.push((l as u8, c as u16 + 1, v as u16 + 1));
-                    for p in palabras(t) {
-                        let en = mapa.entry(p).or_default();
-                        if en.last() != Some(&n) {
-                            en.push(n);
+                    normal.clear();
+                    normalizar_en(t, &mut normal);
+                    // Casi todas ya salieron: copiar cada una tardaba segundos
+                    // en una computadora cargada, y la Biblia elegida esperaba.
+                    for p in sueltas(&normal) {
+                        match mapa.get_mut(p) {
+                            Some(en) if en.last() == Some(&n) => {}
+                            Some(en) => en.push(n),
+                            None => _ = mapa.insert(p.to_owned(), vec![n]),
                         }
                     }
                 }
@@ -357,6 +379,50 @@ mod pruebas {
         ("la palabra de dios es viva y eficaz", "Hebreos 4:12"),
         ("hasta dos mil y trescientos dias de tarde y manana", "Daniel 8:14"),
     ];
+
+    /// Armado de la manera más simple, palabra por palabra, da lo mismo.
+    #[test]
+    fn suena_igual_lo_que_se_escribe_distinto() {
+        for (una, otra) in [
+            ("lloro", "yoro"),
+            ("bino", "vino"),
+            ("zielo", "cielo"),
+            ("haser", "hacer"),
+            ("kiero", "quiero"),
+            ("accion", "aksion"),
+        ] {
+            assert_eq!(como_suena(una), como_suena(otra), "{una} {otra}");
+        }
+        assert_eq!(como_suena("noche"), "noxe");
+        assert_eq!(como_suena("ahi"), "ai");
+    }
+
+    #[test]
+    fn el_indice_tiene_cada_palabra_en_su_versiculo() {
+        for id in ["rv1909", "kjv"] {
+            let b = Biblia::incluida(id).unwrap();
+            let mut esperado = std::collections::BTreeMap::<String, Vec<(u8, u16, u16)>>::new();
+            for (l, caps) in b.libros.iter().enumerate() {
+                for (c, vs) in caps.iter().enumerate() {
+                    for (v, t) in vs.iter().enumerate() {
+                        for p in palabras(t) {
+                            let en = esperado.entry(p).or_default();
+                            let este = (l as u8, c as u16 + 1, v as u16 + 1);
+                            if en.last() != Some(&este) {
+                                en.push(este);
+                            }
+                        }
+                    }
+                }
+            }
+            let i = b.indice();
+            assert_eq!(i.vocabulario.len(), esperado.len(), "{id}");
+            for (q, (p, en)) in i.vocabulario.iter().zip(&esperado) {
+                assert_eq!(*q.texto, **p);
+                assert!(q.en.iter().map(|&n| i.versos[n as usize]).eq(en.iter().copied()), "{id}: {p}");
+            }
+        }
+    }
 
     #[test]
     fn frases_que_dice_la_gente() {

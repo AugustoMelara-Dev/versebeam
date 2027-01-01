@@ -2,6 +2,10 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+- Elegir otra Biblia, o poner una segunda al lado, tarda la mitad.
+
 ## [1.2.2] - 2027-01-01
 
 - Dos clics seguidos en «Proyectar» mandan una sola vez, también en una computadora lenta.

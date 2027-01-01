@@ -313,21 +313,29 @@ pub fn por_codigo(codigo: &str) -> Option<usize> {
 /// Pasa a minúsculas y quita tildes y diéresis, también las que una Mac guarda
 /// aparte de su letra. Deja todo lo demás.
 pub fn normalizar(texto: &str) -> String {
-    texto
-        .chars()
-        .filter(|c| !matches!(c, '\u{300}'..='\u{36F}'))
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ñ' => 'n',
-            'ç' => 'c',
-            otro => otro,
-        })
-        .collect()
+    let mut en = String::with_capacity(texto.len());
+    normalizar_en(texto, &mut en);
+    en
+}
+
+/// Lo mismo, agregado a un texto que ya está: una Biblia entera usa uno solo.
+pub(crate) fn normalizar_en(texto: &str, en: &mut String) {
+    for c in texto.chars() {
+        if c.is_ascii() {
+            en.push(c.to_ascii_lowercase());
+        } else if !matches!(c, '\u{300}'..='\u{36F}') {
+            en.extend(c.to_lowercase().map(|c| match c {
+                'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
+                'é' | 'è' | 'ê' | 'ë' => 'e',
+                'í' | 'ì' | 'î' | 'ï' => 'i',
+                'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+                'ú' | 'ù' | 'û' | 'ü' => 'u',
+                'ñ' => 'n',
+                'ç' => 'c',
+                otro => otro,
+            }));
+        }
+    }
 }
 
 /// Clave de un nombre: normalizado y sin espacios (`"1 Corintios"` → `"1corintios"`).
