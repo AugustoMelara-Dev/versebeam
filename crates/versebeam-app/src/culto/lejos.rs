@@ -123,7 +123,7 @@ struct PlataformaVista<'a> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 struct TransmisionVista {
     renglones: Vec<String>,
-    /// La cita y la versión, o de qué canto es.
+    /// A quién le toca, la cita y la versión, o de qué canto es.
     pie: String,
 }
 
@@ -465,7 +465,7 @@ impl Culto {
         // renglones. Con dos versiones va la primera: las dos no entran.
         let seguido = self.mesa.vivo().is_some_and(|l| matches!(l.cosa, Cosa::Pasaje(_)));
         let renglones = if seguido { vec![d.texto()] } else { d.lineas.iter().map(|l| l.texto.clone()).collect() };
-        let pie = std::iter::once(&d.cita).chain(&d.biblia).map(|l| l.texto.trim()).filter(|x| !x.is_empty());
+        let pie = d.turno.iter().chain([&d.cita]).chain(&d.biblia).map(|l| l.texto.trim()).filter(|x| !x.is_empty());
         Some(TransmisionVista { renglones, pie: pie.collect::<Vec<_>>().join(" · ") })
     }
 

@@ -73,6 +73,13 @@ const CAMARAS = { clara: 'linear-gradient(135deg,#fff,#d9e4ea 60%,#f6efe0)', osc
   await c.tecla('Shift+F8');
   await ok('vuelve', async () => /de tal manera/.test(await dice()));
 
+  // Por turnos dice a quién le toca, igual que la pared.
+  await c.escribir('salmos 23 1-2');
+  await c.espera(300);
+  await p.locator('button[aria-pressed]', { hasText: 'Por turnos' }).first().click();
+  await c.tecla('Enter');
+  await ok('por turnos, le toca al lector', async () => /Lector · Salmos 23:1/.test(await dice()), dice);
+
   // El más largo de la Biblia: entra, y se lee.
   await mandar('ester 8 9');
   await ok('un versículo largo', async () => /Ester 8:9/.test(await dice()), dice);

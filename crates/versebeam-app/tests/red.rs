@@ -208,6 +208,20 @@ fn lo_de_descargas_que_nadie_eligio_no_sale_por_el_wifi() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Quien sigue el culto desde su casa también sabe cuándo leer.
+#[test]
+fn la_transmision_dice_a_quien_le_toca() {
+    let p = Prueba::new();
+    let pie = |p: &Prueba| p.parte(Para::Transmision, "transmision")["pie"].as_str().unwrap_or_default().to_owned();
+    for o in [r#"{"tipo":"escribir","texto":"sal 23:1-2"}"#, r#"{"tipo":"porTurnos","id":null}"#, r#"{"tipo":"enter"}"#]
+    {
+        p.pedir(o);
+    }
+    p.hasta("el lector", |p| pie(p).starts_with("Lector · Salmos 23:1 · "));
+    p.pedir(r#"{"tipo":"paso","paso":1}"#);
+    p.hasta("todos", |p| pie(p).starts_with("Todos · Salmos 23:2 · "));
+}
+
 /// Alguien en el wifi abre conexiones y no pide nada: no junta más de las que
 /// entran, y a los pocos segundos se le cortan. La que escucha sigue.
 #[test]
