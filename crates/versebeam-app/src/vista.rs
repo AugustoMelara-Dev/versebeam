@@ -671,7 +671,7 @@ impl EstadoVista {
             vivo: vivo(m),
             listo: listo(m),
             sigue,
-            momento: m.momento().map(|f| (&f.cosa).into()),
+            momento: m.momento().map(|f| CosaVista::de(m, &f.cosa)),
             ultimo: m.ultimo(),
             seccion: m.seccion_actual(),
             pregunta: m.pregunta(),

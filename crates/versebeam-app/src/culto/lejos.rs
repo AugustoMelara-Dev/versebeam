@@ -399,7 +399,7 @@ impl Culto {
                 idioma,
                 negro: !self.mesa.al_aire(),
                 vivo: vista::vivo(&self.mesa),
-                momento: self.mesa.momento().map(|f| (&f.cosa).into()),
+                momento: self.mesa.momento().map(|f| vista::CosaVista::de(&self.mesa, &f.cosa)),
                 sigue: sigue.as_ref().map(|(_, c)| c.clone()),
                 despues: self.lo_que_viene(),
                 mensaje: &l.mensaje,
