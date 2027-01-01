@@ -409,24 +409,24 @@ pub fn traer_canciones(rutas: &[PathBuf]) -> Traidas {
     let mut x = Traidas::default();
     for r in rutas.iter().filter(|r| !medios::oculto(r)) {
         let nombre = |n: Option<&std::ffi::OsStr>| n.unwrap_or_default().to_string_lossy().into_owned();
-        // Una letra pesa unos pocos KB; 32 MB alcanzan para miles juntas.
-        let leida = std::fs::metadata(r)
-            .and_then(
-                |m| if m.len() > 32 << 20 { Err(std::io::ErrorKind::FileTooLarge.into()) } else { std::fs::read(r) },
-            )
-            .map_err(|_| t("error.leer").to_owned())
-            .and_then(|datos| {
-                if diapositivas::es(r) {
-                    let c = diapositivas::cancion(&nombre(r.file_stem()), &datos)?;
-                    return Ok(vec![Ok(c)]);
-                }
+        // Una letra pesa unos pocos KB; 32 MB alcanzan para miles juntas. De una
+        // presentación, que puede traer fotos o un video, se lee solo la letra.
+        let de_texto = || {
+            let entra = std::fs::metadata(r).is_ok_and(|m| m.len() <= 32 << 20);
+            entra.then(|| std::fs::read(r).ok()).flatten().ok_or_else(|| t("error.leer").to_owned())
+        };
+        let leida = if diapositivas::es(r) {
+            diapositivas::letra_de(r).and_then(|l| Ok(vec![Ok(Cancion::de_archivo(&nombre(r.file_stem()), &l)?)]))
+        } else {
+            de_texto().and_then(|datos| {
                 let texto = cancion::texto_de_archivo(&datos);
                 match cancion::de_texto(&texto) {
                     Some((_, malas)) if malas > 0 => Err(t("error.canciones_rotas").to_owned()),
                     Some((c, _)) => Ok(c.into_iter().map(|c| Ok(Arc::unwrap_or_clone(c))).collect()),
                     None => traer::leer(&nombre(r.file_stem()), &nombre(r.extension()), &texto),
                 }
-            });
+            })
+        };
         match leida {
             // Con una sola, el que no entró es el archivo.
             Ok(c) if c.len() == 1 => match c.into_iter().next() {

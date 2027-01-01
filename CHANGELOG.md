@@ -25,6 +25,7 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Con la música puesta sobre un video, el video queda callado.
 
 ### Arreglado
+- Un PowerPoint pesado, con fotos o un video adentro, se trae como canción: antes decía que no se pudo leer.
 - En Windows, abrirlo apenas cerrado podía dejar el programa abierto sin ninguna ventana, y volver a abrirlo no hacía nada. Ahora se da cuenta y se abre de nuevo solo; y si al cerrar algo se traba, termina igual, con todo ya guardado.
 - Dos clics en un himno o en un versículo podían proyectar otro si la lista se corría. Ahora sale justo lo que se tocó, una sola vez.
 - Los himnos 16, 96 y 394 sonaban con una tonada que no era la del himnario.

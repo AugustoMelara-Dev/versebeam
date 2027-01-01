@@ -4,10 +4,10 @@
 //! Se lee solo el texto de los `.pptx`. Los `.ppt` de antes de 2007 tienen otro
 //! formato: hay que guardarlos otra vez desde PowerPoint.
 
-use std::io::{BufReader, Cursor, Read, Seek};
+use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 use versebeam_core::buscar::palabras;
-use versebeam_core::cancion::{Cancion, MAX_LETRA};
+use versebeam_core::cancion::MAX_LETRA;
 use versebeam_core::textos::{t, tf};
 
 /// Lo que puede pesar el texto de una parte: más es otra cosa.
@@ -91,12 +91,7 @@ fn es_portada(renglones: &[String], nombre: &str) -> bool {
         && dice.iter().all(|p| suelta(p) || p.chars().all(|c| c.is_ascii_digit()) || archivo.contains(p))
 }
 
-/// La letra, con una estrofa por diapositiva.
-pub fn letra(nombre: &str, datos: &[u8]) -> Result<String, String> {
-    letra_en(nombre, Cursor::new(datos))
-}
-
-/// La de un archivo, sin leerlo entero: puede traer adentro la música o un video.
+/// La letra, con una estrofa por diapositiva, sin leer entero el archivo: puede traer adentro la música o un video.
 pub fn letra_de(ruta: &Path) -> Result<String, String> {
     let archivo = std::fs::File::open(ruta).map_err(|_| t("error.leer").to_owned())?;
     letra_en(&ruta.file_stem().unwrap_or_default().to_string_lossy(), BufReader::new(archivo))
@@ -133,15 +128,14 @@ fn letra_en(nombre: &str, datos: impl Read + Seek) -> Result<String, String> {
     Ok(hojas.iter().map(|h| h.join("\n")).collect::<Vec<_>>().join("\n\n"))
 }
 
-/// Una presentación suelta, como canción de la iglesia.
-pub fn cancion(nombre: &str, datos: &[u8]) -> Result<Cancion, String> {
-    Cancion::de_archivo(nombre, &letra(nombre, datos)?)
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use std::io::Write as _;
+    use std::io::{Cursor, Write as _};
+
+    fn letra(nombre: &str, datos: &[u8]) -> Result<String, String> {
+        letra_en(nombre, Cursor::new(datos))
+    }
 
     /// Una presentación de verdad por dentro, con el texto inventado.
     fn pptx(hojas: &[&str]) -> Vec<u8> {
@@ -182,7 +176,7 @@ mod pruebas {
         let datos = pptx(&[&uno, &dos, oculta, &coro]);
         let letra = letra("031 - Canto inventado", &datos).unwrap();
         assert_eq!(letra, "Canto & sigo\n¿así?\n\nCORO\nGloria");
-        let c = cancion("Canto inventado", &datos).unwrap();
+        let c = versebeam_core::cancion::Cancion::de_archivo("Canto inventado", &letra).unwrap();
         assert_eq!((c.titulo(), c.estrofas().len()), ("Canto inventado", 2));
         assert_eq!(c.estrofas()[1].rotulo, "CORO");
     }
@@ -226,10 +220,13 @@ mod pruebas {
         f.write_all(&pptx(&["<p:sld><a:p><a:t>Uno</a:t></a:p></p:sld>"])).unwrap();
         drop(f);
         let r = crate::himnario::leer(&dir);
+        let t = crate::archivos::traer_canciones(&[dir.join("9 Canto.pptx")]);
         std::fs::remove_dir_all(&dir).unwrap();
         let (h, i) = r.unwrap();
         assert_eq!(i.rotas, []);
         assert_eq!(h.himno(9).unwrap().letra.as_ref().unwrap().letra(), "Uno");
+        assert_eq!(t.fallidas, []);
+        assert_eq!(t.canciones[0].letra(), "Uno");
     }
 
     #[test]

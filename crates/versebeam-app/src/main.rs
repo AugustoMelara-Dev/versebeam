@@ -13,6 +13,7 @@ use versebeam_app::central::Central;
 use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Que};
 use versebeam_core::mesa::Accion;
 use versebeam_core::textos::t;
+use versebeam_sistema::ventanas::Reabierta;
 use versebeam_sistema::{archivos, arranque, medicion, ventanas, versiones};
 
 const AYUDA: &str = "Versebeam: proyecta el culto entero.
@@ -62,7 +63,7 @@ fn conectar(window: WebviewWindow, central: State<'_, Arc<Central>>) {
 fn anotar_arranque(w: &WebviewWindow) {
     if let Some(r) = std::env::var_os("VERSEBEAM_ARRANQUE") {
         let _ = std::fs::write(r, format!("{}\n", arranque::desde_el_inicio()));
-        w.app_handle().exit(0);
+        casa::salir(w.app_handle());
     }
 }
 
@@ -74,7 +75,7 @@ fn anotar_medicion(w: &WebviewWindow, filas: &[Medicion]) {
         medicion::Medido { que, unidad, meta: f.meta, valores }.a_renglon()
     };
     let _ = std::fs::write(r, filas.iter().map(renglon).collect::<Vec<_>>().join("\n"));
-    w.app_handle().exit(0);
+    casa::salir(w.app_handle());
 }
 
 /// Mide y deja la tabla en la carpeta donde se pidió.
@@ -137,7 +138,7 @@ fn correr() -> tauri::Result<()> {
             let lugares = casa.lugares();
             let central = Central::new(culto, casa);
             central.con(move |c| {
-                if ventanas::reabierta() {
+                if ventanas::reabierta() == Some(Reabierta::SeCayo) {
                     c.mesa.avisar_problema(t("caida.todo"));
                 }
                 tareas
@@ -145,12 +146,13 @@ fn correr() -> tauri::Result<()> {
             app.manage(central.clone());
             if let Err(e) = casa::abrir(app) {
                 // El navegador de la vez anterior se está cerrando: en un rato sí.
-                if !ventanas::reabierta() {
+                if ventanas::reabierta().is_none() && !ventanas::midiendo() {
                     std::thread::sleep(std::time::Duration::from_secs(3));
-                    ventanas::reabrir()?;
-                    ventanas::terminar();
+                    ventanas::reabrir(Reabierta::NoAbrio)?;
+                } else if !ventanas::midiendo() {
+                    casa::no_abre(&e.to_string());
                 }
-                return Err(e.into());
+                ventanas::terminar();
             }
             casa::vigilar(app.handle().clone(), central.clone(), lugares);
             casa::esperar_otra_copia(app.handle().clone());
@@ -189,6 +191,8 @@ fn main() -> ExitCode {
     // desinstalar; en esos casos hace lo suyo y sale.
     velopack::VelopackApp::build().run();
     arranque::empezar_reloj();
+    // SAFETY: todavía no hay otros hilos.
+    unsafe { ventanas::quitar_marca() };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let version = env!("CARGO_PKG_VERSION");
     let resultado = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {

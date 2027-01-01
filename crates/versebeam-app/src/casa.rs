@@ -17,6 +17,7 @@ use versebeam_core::textos::{t, tf};
 #[cfg(windows)]
 use versebeam_sistema::arranque;
 use versebeam_sistema::imagen::EXTENSIONES as IMAGENES;
+use versebeam_sistema::ventanas::Reabierta;
 use versebeam_sistema::{medicion, oido, ventanas, versiones};
 
 pub const PANEL: &str = "panel";
@@ -191,7 +192,7 @@ impl Casa for Ventanas {
                     }
                 });
             }
-            Tarea::Reabrir => match ventanas::reabrir() {
+            Tarea::Reabrir => match ventanas::reabrir(Reabierta::SeCayo) {
                 Ok(()) => salir(&self.app),
                 Err(e) => eprintln!("no se pudo abrir de nuevo: {e}"),
             },
@@ -375,21 +376,35 @@ pub fn anda() {
 /// una sola vez; si tampoco, se cierra, para que el próximo intento empiece de
 /// cero. La segunda espera es más larga: puede ser una computadora muy lenta.
 fn si_no_abre() {
+    if ventanas::midiendo() {
+        return;
+    }
     std::thread::spawn(|| {
         // De a poco: con la computadora dormida no corre el tiempo.
-        for _ in 0..if ventanas::reabierta() { 1200 } else { 300 } {
+        for _ in 0..if ventanas::reabierta().is_some() { 1200 } else { 300 } {
             std::thread::sleep(Duration::from_millis(100));
             if ANDA.load(Ordering::Relaxed) {
                 return;
             }
         }
-        if !ventanas::reabierta()
-            && let Err(e) = ventanas::reabrir()
-        {
+        if ventanas::reabierta().is_some() {
+            // En una Mac un cuadro solo sale del hilo principal, y está ocupado.
+            #[cfg(not(target_os = "macos"))]
+            no_abre(t("error.no_abre_ventanas"));
+        } else if let Err(e) = ventanas::reabrir(Reabierta::NoAbrio) {
             eprintln!("no se pudo abrir de nuevo: {e}");
         }
         ventanas::terminar();
     });
+}
+
+/// Sin ventanas donde decirlo, lo dice un cuadro del sistema.
+pub fn no_abre(por: &str) {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Versebeam")
+        .set_description(tf("error.no_abre", &[&por]))
+        .show();
 }
 
 /// Mira las pantallas cada medio segundo: Tauri no avisa cuando se enchufa o

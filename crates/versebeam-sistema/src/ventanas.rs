@@ -107,21 +107,48 @@ impl Cuidado {
 /// otra, la trae al frente: dos se pisarían la lista y la portada.
 pub fn unica() -> bool {
     // Medir abre la app aunque la del usuario esté abierta.
-    std::env::var_os("VERSEBEAM_ARRANQUE").is_some()
-        || std::env::var_os(crate::medicion::DONDE).is_some()
-        || primera_copia(&carpeta_config().unwrap_or_default(), if reabierta() { 100 } else { 0 })
+    midiendo() || primera_copia(&carpeta_config().unwrap_or_default(), if reabierta().is_some() { 100 } else { 0 })
 }
 
-/// Lleva la copia que se abre sola en lugar de otra que se cayó.
+/// Por qué se abrió sola esta copia, en lugar de otra.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reabierta {
+    SeCayo,
+    /// La otra no llegó a mostrar nada.
+    NoAbrio,
+}
+
 const REABIERTA: &str = "VERSEBEAM_REABIERTA";
 
-pub fn reabierta() -> bool {
-    std::env::var_os(REABIERTA).is_some()
+pub fn reabierta() -> Option<Reabierta> {
+    static COMO: std::sync::OnceLock<Option<Reabierta>> = std::sync::OnceLock::new();
+    *COMO.get_or_init(|| de_la_marca(std::env::var(REABIERTA).ok().as_deref()))
+}
+
+fn de_la_marca(marca: Option<&str>) -> Option<Reabierta> {
+    marca.map(|m| if m == "no_abrio" { Reabierta::NoAbrio } else { Reabierta::SeCayo })
+}
+
+/// Lee la marca y la saca: si no, la heredaría la versión nueva que abre el
+/// instalador, y diría que Versebeam falló.
+///
+/// # Safety
+/// Se llama al principio de `main`, antes de crear otros hilos.
+pub unsafe fn quitar_marca() {
+    reabierta();
+    // SAFETY: lo promete quien llama.
+    unsafe { std::env::remove_var(REABIERTA) };
 }
 
 /// Abre otra copia, que espera a que esta termine de cerrarse.
-pub fn reabrir() -> std::io::Result<()> {
-    std::process::Command::new(std::env::current_exe()?).env(REABIERTA, "1").spawn().map(|_| ())
+pub fn reabrir(por: Reabierta) -> std::io::Result<()> {
+    let marca = if por == Reabierta::NoAbrio { "no_abrio" } else { "se_cayo" };
+    std::process::Command::new(std::env::current_exe()?).env(REABIERTA, marca).spawn().map(|_| ())
+}
+
+/// Esta copia la abrió quien mide, que la espera y la corta él.
+pub fn midiendo() -> bool {
+    std::env::var_os("VERSEBEAM_ARRANQUE").is_some() || std::env::var_os(crate::medicion::DONDE).is_some()
 }
 
 /// Termina este proceso aunque algo haya quedado trabado. Todo lo que había que
@@ -581,6 +608,15 @@ mod pruebas {
         insistir(&p, poner, || Some((0, 0, 1, 1)));
         assert_eq!(veces.get(), 3);
         assert!(!insistir(&p, || false, || None), "no se pudo poner");
+    }
+
+    /// Abrirse de nuevo porque no aparecía no es haber fallado en el culto.
+    #[test]
+    fn se_sabe_por_que_se_abrio_sola() {
+        assert_eq!(de_la_marca(None), None);
+        assert_eq!(de_la_marca(Some("no_abrio")), Some(Reabierta::NoAbrio));
+        // «1» la dejaba la 1.0.
+        assert_eq!(de_la_marca(Some("1")), Some(Reabierta::SeCayo));
     }
 
     #[test]

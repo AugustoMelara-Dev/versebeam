@@ -41,9 +41,12 @@ impl std::fmt::Debug for Bajada {
     }
 }
 
-/// Cierra la app, instala lo bajado y la vuelve a abrir. Solo vuelve si falla.
+/// Deja al instalador esperando que esta copia se cierre, para poner lo bajado
+/// y abrirla de nuevo. Cerrarla es de quien llama: `apply_updates_and_restart`
+/// la corta con `exit`, que se puede trabar.
 pub fn instalar(b: &Bajada) -> Result<(), String> {
-    administrador().ok_or(t("error.no_instalada"))?.apply_updates_and_restart(&b.0).map_err(|e| e.to_string())
+    let m = administrador().ok_or(t("error.no_instalada"))?;
+    m.wait_exit_then_apply_updates(&b.0, false, true, Vec::<String>::new()).map_err(|e| e.to_string())
 }
 
 /// Baja la versión nueva, sin instalarla. Tarda: va en otro hilo. Si algo
