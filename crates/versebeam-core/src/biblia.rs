@@ -65,6 +65,10 @@ pub const MAX_NOMBRE: usize = 60;
 /// (Ester 8:9) tiene unas 530; uno de decenas de miles congelaba la app.
 pub const MAX_LETRAS: usize = 2000;
 
+/// Hasta dónde llegan los capítulos y los versículos: el Salmo 119 tiene 176, y
+/// alguna Biblia trae el Salmo 151. Se reserva lugar para todos los de antes.
+const MAX_NUMERO: u16 = 200;
+
 /// Una versión completa, cargada en memoria.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Biblia {
@@ -251,6 +255,12 @@ impl Biblia {
     pub(crate) fn poner(&mut self, libro: usize, cap: u16, vers: u16, texto: String) -> Result<(), String> {
         if cap == 0 || vers == 0 {
             return Err("capítulo y versículo empiezan en 1.".into());
+        }
+        if cap.max(vers) > MAX_NUMERO {
+            return Err(format!(
+                "{} {cap}:{vers} no existe: ningún capítulo ni versículo pasa de {MAX_NUMERO}.",
+                LIBROS[libro].nombre
+            ));
         }
         let caps = &mut self.libros[libro];
         if caps.len() < usize::from(cap) {
@@ -481,7 +491,8 @@ pub(crate) fn entidades(s: &str) -> String {
     while let Some(i) = resto.find('&') {
         out.push_str(&resto[..i]);
         resto = &resto[i..];
-        let Some(fin) = resto.find(';').filter(|&f| f <= 10) else {
+        // Solo cerca: hasta el final por cada «&», un archivo raro no termina.
+        let Some(fin) = resto.bytes().take(11).position(|b| b == b';') else {
             out.push('&');
             resto = &resto[1..];
             continue;
@@ -542,6 +553,26 @@ mod pruebas {
         assert_eq!(b.versiculo(42, 3, 17), Some("Otro."));
         assert_eq!(b.versiculo(42, 3, 15), None);
         assert_eq!(b.total_versiculos(), 2);
+    }
+
+    /// Cada número pide lugar para todos los de antes: 6000 renglones así
+    /// cerraban la app.
+    #[test]
+    fn un_numero_imposible_no_pide_memoria() {
+        for cita in ["Juan 1:65535", "Juan 65535:1", "Juan 3:201"] {
+            let e = Biblia::leer_texto(&format!("#nombre: X\n{cita}\tUno.\n")).unwrap_err();
+            assert!(e.contains(cita), "{e}");
+        }
+        let b = Biblia::leer_texto("#nombre: X\nSalmos 119:176\tUno.\nSalmos 151:1\tDos.\n").unwrap();
+        assert_eq!(b.total_versiculos(), 2);
+    }
+
+    #[test]
+    fn muchos_signos_sueltos_terminan_enseguida() {
+        assert_eq!(entidades("a &amp; b & c &#233; &ñandúes; &lt"), "a & b & c é &ñandúes; &lt");
+        let desde = std::time::Instant::now();
+        assert_eq!(entidades(&"&".repeat(2_000_000)).len(), 2_000_000);
+        assert!(desde.elapsed().as_secs_f32() < 3.0, "{:?}", desde.elapsed());
     }
 
     #[test]

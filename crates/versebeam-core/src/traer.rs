@@ -23,7 +23,8 @@ pub const EXTENSIONES: [&str; 8] = ["txt", "json", "xml", "cho", "crd", "pro", "
 
 /// Una más de las que entran: con esa se avisa que no entraron todas.
 const MAX: usize = MAX_CANCIONES + 1;
-/// Más pantallas que estas no son una canción.
+/// Más pantallas que estas no son una canción. Los que leen paran ahí: cada una
+/// se compara con las de antes, y miles no terminaban.
 const MAX_PARTES: usize = 500;
 
 /// Cada canción del archivo, o cómo se llama la que no entra y por qué.
@@ -194,7 +195,8 @@ fn una_de_holyrics(nombre: &str, c: &Value) -> Result<Cancion, (String, String)>
     let orden: Vec<String> =
         dice(c, "order").split(',').map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).collect();
     // Un orden que nombra lo que no hay no se entiende: van todas.
-    let vale = orden.iter().all(|n| partes.iter().any(|p| p.codigo == *n));
+    let codigos: std::collections::HashSet<&str> = partes.iter().map(|p| p.codigo.as_str()).collect();
+    let vale = orden.iter().all(|n| codigos.contains(n.as_str()));
     let autor = Some(dice(c, "author")).filter(|a| !a.trim().is_empty()).unwrap_or_else(|| dice(c, "artist"));
     armar(nombre, &dice(c, "title"), &autor, &partes, if vale { &orden } else { &[] })
 }
@@ -369,7 +371,7 @@ fn openlyrics(nombre: &str, hay: &[Trozo<'_>]) -> Result<Cancion, (String, Strin
     let titulo = titulos.iter().find(|(e, _)| atributo(e, "lang").starts_with("es")).or(titulos.first());
     let mut autores: Vec<String> = Vec::new();
     for (_, a) in textos(hay, "author") {
-        if !autores.contains(&a) {
+        if autores.len() < MAX_PARTES && !autores.contains(&a) {
             autores.push(a);
         }
     }
@@ -390,6 +392,9 @@ fn opensong(nombre: &str, hay: &[Trozo<'_>]) -> Result<Cancion, (String, String)
     let mut hojas: Vec<(String, String, String)> = Vec::new();
     let (mut seccion, mut vacio) = (String::new(), true);
     for r in limpiar(&dice("lyrics")).lines() {
+        if hojas.len() > MAX_PARTES {
+            break;
+        }
         let (tipo, resto) = (r.chars().next().unwrap_or(' '), r.get(1..).unwrap_or_default());
         if r.trim().is_empty() {
             // Sin secciones, un renglón en blanco separa; con ellas, no.
@@ -496,6 +501,9 @@ fn una_de_chordpro(nombre: &str, renglones: &[&str]) -> Result<Cancion, (String,
     let (mut orden, mut coro) = (Vec::new(), None);
     let (mut seccion, mut rotulada, mut abierta, mut salta) = (0, String::new(), false, false);
     for r in renglones {
+        if hojas.len().max(orden.len()) > MAX_PARTES {
+            break;
+        }
         let d = directiva(r);
         // «[Coro]» no es un acorde.
         let suelto = r.trim().strip_prefix('[').and_then(|r| r.strip_suffix(']')).unwrap_or(r.trim());
@@ -748,6 +756,27 @@ mod pruebas {
         assert!(leer("x", "json", &hondo).is_err());
         let todas = "Título: a\nb\n\n".repeat(MAX + 10);
         assert_eq!(leer("x", "txt", &todas).unwrap().len(), MAX);
+        // Miles de partes distintas: cada una se comparaba con todas.
+        let muchas = |x: &dyn Fn(usize) -> String| (0..80_000).map(x).collect::<String>();
+        let secciones = format!("<song><lyrics>{}</lyrics></song>", muchas(&|i| format!("[S{i}]\n a\n")));
+        let autores = format!(
+            "<song><authors>{}</authors><verse name=\"v1\"><lines>a</lines></verse></song>",
+            muchas(&|i| format!("<author>{i}</author>"))
+        );
+        let orden = format!(
+            r#"{{"title":"X","order":"{}","slides":[{}{{"text":"a"}}]}}"#,
+            muchas(&|i| format!("{},", 80_000 - i)),
+            muchas(&|_| r#"{"text":"a"},"#.to_owned())
+        );
+        let rotulos = muchas(&|i| format!("{{c: Coro {i}}}\na\n"));
+        for (ext, texto, entra) in
+            [("xml", &secciones, false), ("xml", &autores, true), ("json", &orden, false), ("cho", &rotulos, false)]
+        {
+            let desde = std::time::Instant::now();
+            let hay = leer("x", ext, texto).unwrap();
+            assert_eq!(hay[0].is_ok(), entra, "{ext}");
+            assert!(desde.elapsed().as_secs_f32() < 3.0, "{ext}: {:?}", desde.elapsed());
+        }
         // Cortados y con letras cambiadas, siempre los mismos.
         let mut n = 7u64;
         let mut azar = |hasta: usize| {
