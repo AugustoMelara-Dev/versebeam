@@ -6404,6 +6404,7 @@ dependencies = [
  "cpal",
  "dirs",
  "display-info",
+ "flate2",
  "image",
  "jiff",
  "libloading 0.8.9",
