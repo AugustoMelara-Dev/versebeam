@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import {
-  AlarmClock, BookOpen, Church, Clapperboard, FileText, Image, type LucideIcon, Megaphone, MonitorUp, Music, Music2, Volume2,
+  AlarmClock, BookOpen, Church, CircleDashed, Clapperboard, FileText, Image, type LucideIcon, Megaphone, MonitorUp, Music, Music2, Volume2,
 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { idioma, t } from "@/textos";
 
 const ICONOS: Record<TipoCosa, LucideIcon> = {
   biblia: BookOpen, himno: Music, cancion: Music2, aviso: Megaphone, video: Clapperboard, audio: Volume2,
-  imagen: Image, pdf: FileText, cuenta: AlarmClock, portada: Church,
+  imagen: Image, pdf: FileText, cuenta: AlarmClock, portada: Church, momento: CircleDashed,
 };
 
 export function Icono({ clase, className }: { clase: TipoCosa; className?: string }) {
@@ -31,6 +31,9 @@ export function Titulo({ cosa }: { cosa: Cosa }) {
     </>
   );
 }
+
+/** «Ana · 5 min»: lo que se sabe de un momento. */
+export const deQuien = (c: Cosa) => (c.clase === "momento" ? [c.detalle, duracion(c)].filter(Boolean).join(" · ") : "");
 
 export const hora = (minutos: number) => `${Math.floor(minutos / 60)}:${String(minutos % 60).padStart(2, "0")}`;
 

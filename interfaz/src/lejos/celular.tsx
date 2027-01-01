@@ -9,7 +9,7 @@ import "@/estilo.css";
 import { Button } from "@/components/ui/button";
 import { CuadroDibujado, reloj, usarFalta } from "@/cuadro";
 import { alCambiar, conectar, leer, type Ofrecida, usar } from "@/nucleo";
-import { Icono, Monitor, nombre, Senal, Titulo } from "@/panel/piezas";
+import { deQuien, Icono, Monitor, nombre, Senal, Titulo } from "@/panel/piezas";
 import { cuando, pedir, usarConexion } from "@/red";
 import { elegirIdioma, t } from "@/textos";
 import { Pin } from "./pin";
@@ -124,14 +124,25 @@ function Fila({ o, orden, como, sigue }: { o: Ofrecida; orden: object; como: "vi
   );
 }
 
+/** Oración, sermón: se ve para no perderse, y no se aprieta. */
+function Momento({ o, ahora, sigue }: { o: Ofrecida; ahora: boolean; sigue: boolean }) {
+  return (
+    <div data-momento className="flex min-h-10 items-center gap-3 px-3 py-1">
+      <Icono clase={o.clase} />
+      <span className={cn("line-clamp-2 flex-1 leading-tight", ahora ? "text-blanco" : "text-tinta")}>{nombre(o)}{deQuien(o) && <span className="text-sm text-tenue"> · {deQuien(o)}</span>}</span>
+      {(ahora || sigue) && <span className={cn("text-sm", ahora ? "font-semibold text-blanco" : "text-tenue")}>{t(ahora ? "momento.ahora" : "sigue")}</span>}
+    </div>
+  );
+}
+
 function Programa() {
-  const { vivo, sigue, negro, presentando } = usar("celular");
+  const { vivo, sigue, momento, negro, presentando } = usar("celular");
   const secciones = usar("ofrecidas").filter(([, f]) => f.length);
   if (!secciones.length) return <p className="py-6 text-center text-tenue">{t("celular.programa_vacio")}</p>;
   return secciones.map(([titulo, filas], k) => (
     <section key={k} className="flex flex-col gap-2 pb-3">
       <h2 className="pt-1 font-semibold text-blanco">{titulo}</h2>
-      {filas.map((o) => <Fila key={o.id} o={o} orden={{ tipo: "fila", id: o.id, huella: o.huella }} como={vivo?.fila !== o.id ? "" : negro || !presentando ? "negro" : "vivo"} sigue={sigue === o.id && vivo?.fila !== o.id} />)}
+      {filas.map((o) => o.clase === "momento" ? <Momento key={o.id} o={o} ahora={momento === o.id} sigue={sigue === o.id} /> : <Fila key={o.id} o={o} orden={{ tipo: "fila", id: o.id, huella: o.huella }} como={vivo?.fila !== o.id ? "" : negro || !presentando ? "negro" : "vivo"} sigue={sigue === o.id && vivo?.fila !== o.id} />)}
     </section>
   ));
 }

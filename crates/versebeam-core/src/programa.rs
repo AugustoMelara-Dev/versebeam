@@ -11,6 +11,8 @@ pub const MAX_FILAS: usize = 500;
 pub const MAX_SECCIONES: usize = 20;
 /// Letras del nombre de una sección, de un título o de una hora.
 const MAX_NOMBRE: usize = 80;
+/// Lo que puede durar una cuenta o un momento.
+const MAX_MINUTOS: u16 = 600;
 /// Letras de una bienvenida o de un anuncio corto.
 pub const MAX_AVISO: usize = 600;
 
@@ -110,6 +112,14 @@ pub enum Cosa {
         hasta: Hasta,
     },
     Medio(Medio),
+    /// Oración, sermón, ofrenda: pasa en el culto y no en el proyector. Nunca
+    /// se manda (ADR 0015).
+    Momento {
+        nombre: String,
+        /// Quién lo hace. Puede faltar.
+        quien: String,
+        minutos: Option<u16>,
+    },
 }
 
 impl Cosa {
@@ -122,12 +132,24 @@ impl Cosa {
             Cosa::Portada => t("portada").into(),
             Cosa::Aviso { titulo, .. } | Cosa::Cuenta { titulo, .. } => titulo.clone(),
             Cosa::Medio(m) => m.titulo.clone(),
+            Cosa::Momento { nombre, .. } => nombre.clone(),
         }
+    }
+
+    /// Un momento del culto. Sin nombre no es nada.
+    pub fn momento(n: &str, quien: &str, minutos: Option<u16>) -> Option<Self> {
+        let minutos = minutos.filter(|m| *m > 0).map(|m| m.min(MAX_MINUTOS));
+        Some(nombre(n)).filter(|n| !n.is_empty()).map(|n| Cosa::Momento { nombre: n, quien: nombre(quien), minutos })
+    }
+
+    pub fn es_momento(&self) -> bool {
+        matches!(self, Cosa::Momento { .. })
     }
 
     /// La misma cosa, aunque el título se haya vuelto a escribir distinto.
     pub fn es_lo_mismo(&self, otra: &Cosa) -> bool {
         match (self, otra) {
+            (Cosa::Pasaje(a), Cosa::Pasaje(b)) => Pasaje { turnos: a.turnos, ..*b } == *a,
             (Cosa::Canto(a), Cosa::Canto(b)) => cancion::clave(a) == cancion::clave(b),
             (Cosa::Himno { numero: a, .. }, Cosa::Himno { numero: b, .. }) => a == b,
             (Cosa::Medio(a), Cosa::Medio(b)) => (a.clase, &a.ruta) == (b.clase, &b.ruta),
@@ -169,6 +191,10 @@ impl Cosa {
                 let dura = m.segundos.map(|s| s.to_string()).unwrap_or_default();
                 format!("{}\t{}\t{}\t{dura}", m.clase.clave(), plano(&m.titulo), plano(&m.ruta))
             }
+            Cosa::Momento { nombre, quien, minutos } => {
+                let minutos = minutos.map(|m| m.to_string()).unwrap_or_default();
+                format!("momento\t{}\t{}\t{minutos}", plano(nombre), plano(quien))
+            }
         }
     }
 
@@ -189,11 +215,15 @@ impl Cosa {
             "cuenta" => {
                 let n: u16 = partes.get(2)?.parse().ok()?;
                 let hasta = match *partes.get(1)? {
-                    "minutos" if (1..=600).contains(&n) => Hasta::Minutos(n),
+                    "minutos" if (1..=MAX_MINUTOS).contains(&n) => Hasta::Minutos(n),
                     "hora" if n < 24 * 60 => Hasta::Hora(n),
                     _ => return None,
                 };
                 Cosa::Cuenta { titulo: lleno(parte(0))?, hasta }
+            }
+            "momento" => {
+                let minutos = partes.get(2).and_then(|m| m.trim().parse().ok());
+                Cosa::momento(partes.first()?, partes.get(1).unwrap_or(&""), minutos)?
             }
             _ => Cosa::Medio(Medio {
                 clase: Clase::de_clave(que)?,
@@ -327,6 +357,33 @@ impl Programa {
             None => 0,
         };
         self.filas().nth(i)
+    }
+
+    /// Cambia lo que dice una fila. Devuelve si cambió algo.
+    pub fn corregir(&mut self, id: u32, nueva: Cosa) -> bool {
+        let fila = self.secciones.iter_mut().flat_map(|s| &mut s.filas).find(|f| f.id == id);
+        fila.is_some_and(|f| std::mem::replace(&mut f.cosa, nueva.clone()) != nueva)
+    }
+
+    /// Lo próximo que se proyecta: los momentos no cuentan.
+    pub fn sigue_en_el_proyector(&self, id: Option<u32>) -> Option<&Fila> {
+        let van = id.and_then(|id| self.filas().position(|f| f.id == id)).map_or(0, |i| i + 1);
+        self.filas().skip(van).find(|f| !f.cosa.es_momento())
+    }
+
+    /// Lo saca y pone eso en su lugar. Devuelve cuántas entraron.
+    pub fn cambiar_por(&mut self, id: u32, cosas: Vec<Cosa>) -> usize {
+        let Some((s, _)) = self.lugar(id) else { return 0 };
+        let mut entraron = 0;
+        for c in cosas {
+            let Some(nueva) = self.agregar(s, c) else { break };
+            self.mover(nueva, s, Some(id));
+            entraron += 1;
+        }
+        if entraron > 0 {
+            self.quitar(id);
+        }
+        entraron
     }
 
     /// La agrega al final de la sección. `None`: ya no entra.
@@ -583,6 +640,7 @@ mod pruebas {
         };
         for c in [
             Cosa::Pasaje(Pasaje::versiculo(42, 14, 1)),
+            Cosa::Pasaje(Pasaje { hasta: 6, turnos: true, ..Pasaje::versiculo(18, 23, 1) }),
             canto("Sublime gracia"),
             Cosa::Himno { numero: 331, nombre: "Firmes y adelante".into() },
             Cosa::Himno { numero: 5, nombre: String::new() },
@@ -594,6 +652,8 @@ mod pruebas {
             medio(Clase::Audio, "/música/coro.mp3"),
             medio(Clase::Imagen, "a.png"),
             medio(Clase::Pdf, "b.pdf"),
+            Cosa::momento("Oración", "Ana", Some(3)).unwrap(),
+            Cosa::momento("Informe secretarial", "", None).unwrap(),
         ] {
             p.agregar(1, c).unwrap();
         }
@@ -608,6 +668,38 @@ mod pruebas {
         assert_eq!((orden(&p), malos), ("Portada | Santo".into(), 3));
         assert!(Programa::de_texto("otra cosa").is_none());
         assert_eq!(Programa::de_texto("versebeam-programa 1\n").unwrap().0.secciones.len(), 2);
+    }
+
+    /// Lo que se escribe a mano también se entiende: lo que falta, falta.
+    #[test]
+    fn un_momento_puede_tener_solo_el_nombre() {
+        let t = "versebeam-programa 1\nsección\tCulto\nmomento\tOración\nmomento\tSermón\tPr. Luis\nmomento\t\tAna\t5\nmomento\tOfrenda\t\tx\n";
+        let (p, malos) = Programa::de_texto(t).unwrap();
+        assert_eq!((orden(&p), malos), ("Oración Sermón Ofrenda".into(), 1));
+        assert_eq!(p.filas().nth(1).unwrap().cosa, Cosa::momento("Sermón", "Pr. Luis", None).unwrap());
+    }
+
+    /// Una versión de antes no conoce «momento»: es un renglón que no entiende,
+    /// y el resto queda. Con esa misma regla se lee acá lo que no existe.
+    #[test]
+    fn un_renglon_de_otra_version_no_se_lleva_el_resto() {
+        let mut p = Programa::con_secciones(&[("Culto".into(), String::new())]);
+        for c in [canto("Santo"), Cosa::momento("Oración", "Ana", Some(3)).unwrap(), Cosa::Portada] {
+            p.agregar(0, c).unwrap();
+        }
+        let de_otra = p.a_texto().replace("momento\t", "algonuevo\t");
+        let (q, malos) = Programa::de_texto(&de_otra).unwrap();
+        assert_eq!((orden(&q), malos), ("Santo Portada".into(), 1));
+    }
+
+    /// Las versiones de antes leen los cinco números y no miran el nombre: la
+    /// marca va en el nombre, y los números son los de siempre.
+    #[test]
+    fn la_marca_de_los_turnos_no_estorba_a_las_versiones_de_antes() {
+        let p = Pasaje { hasta: 6, ..Pasaje::versiculo(18, 23, 1) };
+        let (sin, con) = (p.renglon(), Pasaje { turnos: true, ..p }.renglon());
+        assert_eq!(con, "Salmos 23:1-6 (por turnos)\t18 23 1 6 0");
+        assert_eq!(sin.split_once('\t').unwrap().1, con.split_once('\t').unwrap().1);
     }
 
     #[test]

@@ -175,8 +175,9 @@ impl Mesa {
             enteras.iter().all(|b| ps.contains(b)) && ps.iter().any(|p| p.starts_with(ultima.as_str()))
         };
         let mut hay: Vec<Hallado> = Vec::new();
-        let del_programa =
-            self.programa.filas().filter(|f| !matches!(f.cosa, Cosa::Pasaje(_) | Cosa::Canto(_) | Cosa::Himno { .. }));
+        // Lo de texto ya se buscó, y un momento no tiene nada para mandar.
+        let otro = |c: &Cosa| matches!(c, Cosa::Pasaje(_) | Cosa::Canto(_) | Cosa::Himno { .. } | Cosa::Momento { .. });
+        let del_programa = self.programa.filas().filter(|f| !otro(&f.cosa));
         let del_programa = del_programa.map(|f| (f.cosa.clone(), Some(f.id)));
         let biblioteca = self.biblioteca.iter().map(|m| (Cosa::Medio(m.clone()), None));
         for (cosa, fila) in del_programa.chain(biblioteca).chain([(Cosa::Portada, None)]) {

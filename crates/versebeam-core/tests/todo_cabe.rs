@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use versebeam_core::{
     Biblia,
+    cita::Turno,
     libros::LIBROS,
     maqueta::{Apariencia, Diapositiva, LAMINA_MAX, Medidor, SIN_CARAS, TAMANOS, fuentes, lamina_cabe},
 };
@@ -198,6 +199,77 @@ fn todo_cabe_con_cualquier_apariencia() {
                             });
                         if !bien {
                             mal.push(format!("{w}x{h} t{tam} lámina {lamina} sans {sans} centro {centro}: {texto}"));
+                        }
+                    }
+                }
+                mal
+            })
+        });
+        hilos.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    assert!(mal.is_empty(), "{} casos: {:#?}", mal.len(), &mal[..mal.len().min(5)]);
+}
+
+/// En una lectura por turnos hay un renglón más arriba y otra letra: también
+/// cabe todo, en una versión o en dos, y cada turno se distingue sin el color.
+#[test]
+fn todo_cabe_por_turnos() {
+    let b = Biblia::rv1909();
+    let mut todos: Vec<&str> = b.libros.iter().flatten().flatten().map(|t| &**t).collect();
+    todos.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let elegidos: Vec<&str> =
+        todos.iter().enumerate().filter(|(i, _)| *i < 60 || i % 40 == 0).map(|(_, t)| *t).collect();
+    let formas = [(false, false), (true, false), (false, true), (true, true)];
+    let mal: Vec<String> = std::thread::scope(|s| {
+        let hilos = formas.map(|(sans, centro)| {
+            let elegidos = &elegidos;
+            s.spawn(move || {
+                let mut m = Medidor::default();
+                m.apariencia = Apariencia { sans, centro };
+                let mut mal = Vec::new();
+                let casos = RESOLUCIONES.into_iter().flat_map(|r| {
+                    [(r, 0, true, false), (r, 3, false, false), (r, -3, true, false), (r, 3, false, true)]
+                });
+                for ((w, h), tam, lamina, doble) in casos {
+                    let (wf, hf) = (w as f32, h as f32);
+                    let borde =
+                        if lamina && lamina_cabe(wf, hf) { wf - LAMINA_MAX * hf * (1.0 - SIN_CARAS) } else { wf };
+                    let (_, _, arriba, abajo) = m.estilo.caja(wf, hf, lamina);
+                    for texto in elegidos {
+                        let mut pesos = Vec::new();
+                        for turno in [Turno::Lector, Turno::Todos] {
+                            m.turno = Some(turno);
+                            let d = if doble {
+                                m.maquetar_doble([(texto, "Una"), (texto, "Otra")], "Juan 3:16", w, h, tam)
+                            } else {
+                                m.maquetar(texto, "Juan 3:16", "Reina-Valera 1909", w, h, tam, lamina)
+                            };
+                            let partes: Vec<&Diapositiva> =
+                                d.iter().flat_map(|x| [Some(x), x.otra.as_deref()]).flatten().collect();
+                            pesos.push(d[0].peso);
+                            let unido = d.iter().map(Diapositiva::texto).collect::<Vec<_>>().join(" ");
+                            let bien = unido == **texto
+                                && partes.iter().all(|x| {
+                                    let pie = x.biblia.iter().map(|b| b.y).fold(x.cita.y, f32::max) + x.cita_alto_linea;
+                                    x.turno.as_ref().is_some_and(|t| {
+                                        t.y >= arriba - 0.5
+                                            && t.y + x.cita_alto_linea <= x.lineas[0].y + 0.5
+                                            && t.x >= 0.0
+                                            && t.x + m.ancho(&t.texto, x.cita_tam, fuentes::PANEL, 600) < borde
+                                    }) && pie <= abajo + 0.5
+                                        && x.lineas.iter().all(|l| {
+                                            let real = m.ancho_en(x, &l.texto);
+                                            l.x >= 0.0 && l.x + real < borde && (real - l.ancho).abs() < wf * 0.02
+                                        })
+                                });
+                            if !bien {
+                                mal.push(format!(
+                                    "{w}x{h} t{tam} {turno:?} doble {doble} sans {sans} centro {centro}: {texto}"
+                                ));
+                            }
+                        }
+                        if pesos[0] == pesos[1] {
+                            mal.push(format!("los dos turnos van con el mismo peso (sans {sans})"));
                         }
                     }
                 }

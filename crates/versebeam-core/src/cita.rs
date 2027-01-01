@@ -19,7 +19,29 @@ pub struct Pasaje {
     pub entero: bool,
     /// El libro tiene un solo capítulo («Judas 5»).
     pub unico: bool,
+    /// Se lee por turnos: un versículo quien dirige, otro la iglesia.
+    pub turnos: bool,
 }
+
+/// A quién le toca en una lectura por turnos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Turno {
+    Lector,
+    Todos,
+}
+
+impl Turno {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Turno::Lector => t("turno.lector"),
+            Turno::Todos => t("turno.todos"),
+        }
+    }
+}
+
+/// Cómo se guarda. Va pegada al nombre, que las versiones de antes no leen:
+/// abren el pasaje igual, sin los turnos.
+const MARCA_TURNOS: &str = " (por turnos)";
 
 impl Pasaje {
     /// Cómo se lee el pasaje: «Juan 3:16-18», «Salmos 23», «Judas 5».
@@ -39,16 +61,26 @@ impl Pasaje {
     /// versículos que la Reina-Valera 1909 no).
     pub fn renglon(&self) -> String {
         let Self { libro, capitulo, desde, hasta, entero, .. } = self;
-        format!("{}\t{libro} {capitulo} {desde} {hasta} {}", self.titulo(), u8::from(*entero))
+        let marca = if self.turnos { MARCA_TURNOS } else { "" };
+        format!("{}{marca}\t{libro} {capitulo} {desde} {hasta} {}", self.titulo(), u8::from(*entero))
     }
 
     pub fn de_renglon(r: &str) -> Option<Self> {
-        let n: Vec<u16> = r.split_once('\t')?.1.split(' ').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+        let (nombre, numeros) = r.split_once('\t')?;
+        let n: Vec<u16> = numeros.split(' ').map(|n| n.parse().ok()).collect::<Option<_>>()?;
         let &[libro, capitulo, desde, hasta, entero] = &n[..] else { return None };
         let libro = usize::from(libro);
         let bien = libro < LIBROS.len() && capitulo > 0 && (1..=hasta).contains(&desde) && entero < 2;
         let unico = bien && crate::libros::un_capitulo(libro);
-        bien.then_some(Self { libro, capitulo, desde, hasta, entero: entero == 1, unico })
+        bien.then_some(Self {
+            libro,
+            capitulo,
+            desde,
+            hasta,
+            entero: entero == 1,
+            unico,
+            turnos: nombre.ends_with(MARCA_TURNOS),
+        })
     }
 
     /// La cita de un versículo del pasaje: «Juan 3:17».
@@ -57,9 +89,28 @@ impl Pasaje {
         if self.unico { format!("{nombre} {vers}") } else { format!("{nombre} {}:{vers}", self.capitulo) }
     }
 
+    /// A quién le toca ese versículo. Empieza quien dirige.
+    pub fn turno(&self, vers: u16) -> Option<Turno> {
+        let le_toca = self.turnos && self.de_varios() && (self.desde..=self.hasta).contains(&vers);
+        le_toca.then(|| if (vers - self.desde).is_multiple_of(2) { Turno::Lector } else { Turno::Todos })
+    }
+
+    /// Tiene más de un versículo: se puede leer por turnos.
+    pub fn de_varios(&self) -> bool {
+        self.desde < self.hasta
+    }
+
     /// Un solo versículo.
     pub fn versiculo(libro: usize, capitulo: u16, vers: u16) -> Self {
-        Self { libro, capitulo, desde: vers, hasta: vers, entero: false, unico: crate::libros::un_capitulo(libro) }
+        Self {
+            libro,
+            capitulo,
+            desde: vers,
+            hasta: vers,
+            entero: false,
+            unico: crate::libros::un_capitulo(libro),
+            turnos: false,
+        }
     }
 }
 
@@ -602,7 +653,7 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     if entero {
         // En una Biblia parcial el capítulo empieza en el primer versículo que hay.
         let desde = (1..=total as u16).find(|&v| b.versiculo(libro, cap, v).is_some()).unwrap_or(1);
-        return Ok(Pasaje { libro, capitulo: cap, desde, hasta: total as u16, entero: true, unico });
+        return Ok(Pasaje { libro, capitulo: cap, desde, hasta: total as u16, entero: true, unico, turnos: false });
     }
     let donde = if unico { nombre.to_owned() } else { format!("{nombre} {cap}") };
     if desde == 0 || hasta == 0 {
@@ -617,7 +668,7 @@ fn validar(b: &Biblia, libro: usize, cap: u32, desde: u32, hasta: u32, entero: b
     if let Some(falta) = (desde..=hasta).find(|&v| b.versiculo(libro, cap, v as u16).is_none()) {
         return Err(tf("cita.no_esta", &[&donde, &falta]));
     }
-    Ok(Pasaje { libro, capitulo: cap, desde: desde as u16, hasta: hasta as u16, entero: false, unico })
+    Ok(Pasaje { libro, capitulo: cap, desde: desde as u16, hasta: hasta as u16, entero: false, unico, turnos: false })
 }
 
 #[cfg(test)]

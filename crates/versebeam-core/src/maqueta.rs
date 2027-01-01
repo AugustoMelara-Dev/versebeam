@@ -3,6 +3,7 @@
 //! Se mide con cosmic-text 0.15 y las mismas fuentes que dibuja iced, así
 //! que lo que se mide es lo que se ve. Cada línea sale con su posición.
 
+use crate::cita::Turno;
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight, Wrap, fontdb};
 use std::collections::HashMap;
 
@@ -213,6 +214,9 @@ pub struct Diapositiva {
     pub primera: usize,
     /// Las palabras marcadas, con su lugar. En `lineas` siguen enteras.
     pub marcas: Vec<Marca>,
+    /// A quién le toca leer, arriba del texto (Source Sans 3 Semibold, del
+    /// tamaño de la cita).
+    pub turno: Option<Linea>,
 }
 
 /// Un pedazo de un renglón con palabras marcadas.
@@ -235,7 +239,7 @@ impl Diapositiva {
     /// se mueven juntos.
     fn centrar(&mut self, izq: f32, der: f32) {
         let medio = |l: &mut Linea| l.x = (izq + (der - izq - l.ancho) / 2.0).max(izq).round();
-        self.lineas.iter_mut().for_each(medio);
+        self.lineas.iter_mut().chain(&mut self.turno).for_each(medio);
         let al_lado = self.biblia.first().filter(|b| b.y == self.cita.y).map(|b| b.x + b.ancho);
         match al_lado {
             Some(fin) => {
@@ -256,8 +260,9 @@ const REF: f32 = 100.0;
 /// se reserva este margen y la prueba `todo_cabe` lo verifica con la línea entera.
 const SEGURIDAD: f32 = 0.985;
 
-/// Texto, cita, Biblia, ancho, alto, tamaño de letra, si hay lámina y qué letra.
-type Clave = (String, String, String, u32, u32, i8, Lugar, Apariencia);
+/// Texto, cita, Biblia, ancho, alto, tamaño de letra, si hay lámina, qué letra
+/// y a quién le toca.
+type Clave = (String, String, String, u32, u32, i8, Lugar, Apariencia, Option<&'static str>);
 
 /// Cuánto de la pantalla usa el versículo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -279,6 +284,8 @@ pub struct Medidor {
     pub estilo: Estilo,
     /// La letra y la alineación de lo próximo que se reparta.
     pub apariencia: Apariencia,
+    /// A quién le toca lo próximo que se reparta, en una lectura por turnos.
+    pub turno: Option<Turno>,
 }
 
 impl Default for Medidor {
@@ -300,6 +307,7 @@ impl Medidor {
             cache: HashMap::new(),
             estilo,
             apariencia: Apariencia::default(),
+            turno: None,
         }
     }
 
@@ -373,8 +381,19 @@ impl Medidor {
         self.ancho(texto, d.tam, familia, d.peso)
     }
 
-    fn palabra(&mut self, p: &str, peso: u16) -> f32 {
+    /// Familia y peso de lo que se reparte. Por turnos, quien dirige va fino y
+    /// todos en seminegra, con cualquiera de las dos letras.
+    fn letra(&self, peso: u16) -> (&'static str, u16) {
         let (familia, peso) = self.apariencia.letra(peso);
+        match self.turno {
+            None => (familia, peso),
+            Some(Turno::Lector) => (familia, 400),
+            Some(Turno::Todos) => (familia, 600),
+        }
+    }
+
+    fn palabra(&mut self, p: &str, peso: u16) -> f32 {
+        let (familia, peso) = self.letra(peso);
         if let Some(&w) = self.palabras.get(&(familia, peso)).and_then(|m| m.get(p)) {
             return w;
         }
@@ -440,7 +459,7 @@ impl Medidor {
                 let y = arriba(&d).min(arriba(&o));
                 let correr = |d: &mut Diapositiva, dx: f32| {
                     let dy = y - arriba(d);
-                    for l in d.lineas.iter_mut().chain([&mut d.cita]).chain(&mut d.biblia) {
+                    for l in d.lineas.iter_mut().chain([&mut d.cita]).chain(&mut d.biblia).chain(&mut d.turno) {
                         l.x += dx;
                         l.y += dy;
                     }
@@ -512,7 +531,9 @@ impl Medidor {
         tamano: i8,
         lugar: Lugar,
     ) -> Vec<Diapositiva> {
-        let clave = (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lugar, self.apariencia);
+        let turno = self.turno.map(Turno::nombre);
+        let clave =
+            (texto.to_owned(), cita.to_owned(), biblia.to_owned(), ancho, alto, tamano, lugar, self.apariencia, turno);
         if let Some(d) = self.cache.get(&clave) {
             return d.clone();
         }
@@ -563,10 +584,13 @@ impl Medidor {
         let anchos: Vec<f32> = base.iter().map(|b| b * tam / REF).collect();
         let espacio = espacio_ref * tam / REF;
         let limite = util_x * SEGURIDAD;
+        // A quién le toca va arriba, en un renglón como el de la cita.
+        let turno = self.turno.map(|t| (t.nombre(), self.ancho_rotulo(t.nombre(), cita_tam, 600)));
+        let cabeza = if turno.is_some() { cita_alto + (h * 0.012).round() } else { 0.0 };
         // Reparte el versículo dejando lugar abajo para `pie` (la cita, en uno
         // o dos renglones).
         let reparte = |pie: f32| {
-            let util_y = abajo_caja - arriba_caja - separacion - pie;
+            let util_y = abajo_caja - arriba_caja - cabeza - separacion - pie;
             let max_lineas = ((util_y / alto_linea).floor() as usize).max(1);
             repartir(&palabras, &anchos, &|i: usize, j: usize| {
                 lineas(&anchos[i..j], espacio, limite).len() <= max_lineas
@@ -621,13 +645,15 @@ impl Medidor {
             })
             .collect();
         let Apariencia { sans, centro } = self.apariencia;
-        let (_, peso) = self.apariencia.letra(e.peso);
+        let (_, peso) = self.letra(e.peso);
         (0..partes)
             .map(|k| {
                 let (i, j) = (cortes[k], cortes[k + 1]);
                 let filas = equilibrar(&anchos[i..j], espacio, limite);
-                let bloque = filas.len() as f32 * alto_linea + separacion + pie;
+                let bloque = cabeza + filas.len() as f32 * alto_linea + separacion + pie;
                 let arriba = (arriba_caja + (abajo_caja - arriba_caja - bloque) / 2.0).max(arriba_caja).round();
+                let turno = turno.map(|(n, ancho)| Linea { texto: n.to_owned(), x: izq.round(), y: arriba, ancho });
+                let arriba = arriba + cabeza;
                 let lineas = filas
                     .iter()
                     .enumerate()
@@ -661,6 +687,7 @@ impl Medidor {
                     otra: None,
                     primera: 0,
                     marcas: Vec::new(),
+                    turno,
                 };
                 if centro {
                     d.centrar(izq, der);

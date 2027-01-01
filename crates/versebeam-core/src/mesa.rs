@@ -13,6 +13,7 @@ use crate::cita::{self, Lectura, Pasaje};
 use crate::estado::{Cuadro, Estado, Fondo, Iglesia, Mensaje, Pantallas, Propio};
 use crate::himnario::Himnario;
 use crate::maqueta::{Apariencia, Diapositiva};
+use crate::plantilla::Plantilla;
 use crate::programa::{Clase, Cosa, Hasta, MAX_AVISO, Medio, Programa};
 use crate::textos::{t, tf};
 use crate::{Biblia, preferencias::Preferencias};
@@ -151,6 +152,21 @@ pub enum Accion {
     AgregarPortada {
         seccion: usize,
     },
+    /// Oración, sermón, ofrenda: se anota y se marca al pasar, nunca se manda.
+    AgregarMomento {
+        seccion: usize,
+        nombre: String,
+        quien: String,
+        minutos: Option<u16>,
+    },
+    /// Una fila del programa (o lo que está listo) se lee por turnos, o deja de.
+    PorTurnos {
+        id: Option<u32>,
+    },
+    /// Lo próximo que se agregue va en lugar de ese momento («Himno por elegir»).
+    LlenarMomento {
+        id: u32,
+    },
     /// Cambia el texto de una bienvenida, un anuncio o una cuenta del programa.
     Corregir {
         id: u32,
@@ -177,6 +193,10 @@ pub enum Accion {
     },
     Deshacer,
     VaciarPrograma,
+    /// Un programa ya armado para empezar. Si el que hay tiene algo, pregunta.
+    UsarPlantilla {
+        cual: Plantilla,
+    },
     NombrarSeccion {
         seccion: usize,
         nombre: String,
@@ -292,6 +312,8 @@ pub enum Pregunta {
     Terminar,
     Cerrar,
     Duplicadas,
+    /// El programa que hay se cambia por una plantilla.
+    Plantilla,
 }
 
 /// Lo que saldría con Enter, o lo último que salió.
@@ -404,6 +426,8 @@ pub struct Mesa {
     faltan: HashSet<String>,
     /// La sección elegida para lo próximo que se agregue.
     agregar_en: Option<usize>,
+    /// El momento que deja su lugar a lo próximo que se agregue.
+    en_lugar_de: Option<u32>,
     /// Los que el motor de video no pudo abrir.
     rotos: HashSet<String>,
     /// Por dónde va el programa: lo último suyo que salió.
@@ -416,6 +440,8 @@ pub struct Mesa {
     /// El que está a la vista, y desde cuándo.
     aviso_visto: Option<(Aviso, u64)>,
     pregunta: Option<Pregunta>,
+    /// La plantilla por la que se pregunta.
+    plantilla: Option<Plantilla>,
     /// El número que le puso el panel, o 0. Con el número, una respuesta vieja
     /// no se confunde con la del que se abrió después.
     formulario: u32,
@@ -464,12 +490,14 @@ impl Mesa {
             paginas_de: HashMap::new(),
             faltan: HashSet::new(),
             agregar_en: None,
+            en_lugar_de: None,
             rotos: HashSet::new(),
             ultimo: None,
             mostrados: Vec::new(),
             aviso: None,
             aviso_visto: None,
             pregunta: None,
+            plantilla: None,
             formulario: 0,
             suelta: false,
             novedad: None,
@@ -614,6 +642,11 @@ impl Mesa {
 
     pub fn ultimo(&self) -> Option<u32> {
         self.ultimo
+    }
+
+    /// El momento por el que va el culto, si el programa va por uno.
+    pub fn momento(&self) -> Option<&crate::programa::Fila> {
+        self.programa.fila(self.ultimo?).filter(|f| f.cosa.es_momento())
     }
 
     pub fn mostrados(&self) -> &[Listo] {
@@ -869,6 +902,10 @@ impl Mesa {
         }
     }
 
+    fn poner_plantilla(&mut self, x: Plantilla) {
+        self.abrir_programa(x.programa(), Some(tf("plantilla.puesta", &[&x.nombre()])));
+    }
+
     /// El programa con que se abre la app. Lo que se agregó mientras se leía
     /// queda después, y deshacerlo no saca lo leído.
     pub fn poner_programa(&mut self, p: Programa) {
@@ -1028,6 +1065,11 @@ impl Mesa {
                 Some(Pregunta::Terminar) => self.terminar(),
                 Some(Pregunta::Cerrar) => pedidos.push(Pedido::Salir),
                 Some(Pregunta::Duplicadas) => self.abrir(),
+                Some(Pregunta::Plantilla) => {
+                    if let Some(x) = self.plantilla.take() {
+                        self.poner_plantilla(x);
+                    }
+                }
                 None => {}
             },
             Accion::Cancelar => self.pregunta = None,
@@ -1085,7 +1127,7 @@ impl Mesa {
             Accion::ComoAgregar { seccion } => {
                 if let Some(s) = self.programa.secciones.get(seccion) {
                     let texto = tf("agregar.como", &[&s.nombre]);
-                    self.agregar_en = Some(seccion);
+                    (self.agregar_en, self.en_lugar_de) = (Some(seccion), None);
                     self.avisar(texto);
                 }
             }
@@ -1112,6 +1154,20 @@ impl Mesa {
                 if let Some(c) = armar_cuenta(&titulo, minutos, hora) {
                     self.formulario = 0;
                     self.agregar(vec![c], Some(seccion));
+                }
+            }
+            Accion::AgregarMomento { seccion, nombre, quien, minutos } => {
+                if let Some(c) = Cosa::momento(&nombre, &quien, minutos) {
+                    self.formulario = 0;
+                    self.agregar(vec![c], Some(seccion));
+                }
+            }
+            Accion::PorTurnos { id } => self.por_turnos(id),
+            Accion::LlenarMomento { id } => {
+                if let Some(f) = self.programa.fila(id).filter(|f| f.cosa.es_momento()) {
+                    let texto = tf("momento.llenar_como", &[&f.cosa.titulo()]);
+                    (self.agregar_en, self.en_lugar_de) = (None, Some(id));
+                    self.avisar(texto);
                 }
             }
             Accion::AgregarPortada { seccion } => self.agregar(vec![Cosa::Portada], Some(seccion)),
@@ -1143,6 +1199,14 @@ impl Mesa {
                 *p = Programa::con_secciones(&p.nombres());
                 habia
             }),
+            Accion::UsarPlantilla { cual } => {
+                self.formulario = 0;
+                if self.programa.is_empty() {
+                    self.poner_plantilla(cual);
+                } else {
+                    (self.plantilla, self.pregunta) = (Some(cual), Some(Pregunta::Plantilla));
+                }
+            }
             Accion::NombrarSeccion { seccion, nombre, hora } => {
                 self.formulario = 0;
                 self.cambiar_programa(t("programa.seccion_cambiada").into(), |p| p.nombrar(seccion, &nombre, &hora));
@@ -1318,6 +1382,9 @@ impl Mesa {
     fn preparar(&mut self, mut l: Listo) {
         self.por_voz = None;
         self.aviso = None;
+        if l.cosa.es_momento() {
+            return self.pasar_por(&l);
+        }
         let falta = self.falta(&l.cosa);
         self.limpiar_busqueda();
         if let Some(f) = falta {
@@ -1334,6 +1401,15 @@ impl Mesa {
             self.avisar_problema(d);
         }
         self.listo = Some(l);
+    }
+
+    /// Un momento del programa: se marca que va por ahí y no queda nada listo.
+    /// Así Enter no manda otra cosa creyendo que es esta.
+    fn pasar_por(&mut self, l: &Listo) {
+        self.limpiar_busqueda();
+        self.listo = None;
+        self.ultimo = l.fila.or(self.ultimo);
+        self.avisar(tf("momento.paso", &[&l.cosa.titulo()]));
     }
 
     /// Por qué no se puede usar, si ya no está.
@@ -1364,6 +1440,7 @@ impl Mesa {
     }
 
     fn preparar_fila(&mut self, id: u32) {
+        self.en_lugar_de = None;
         let l = self.programa.fila(id).map(|f| Listo { cosa: f.cosa.clone(), i: 0, fila: Some(id) });
         self.preparar_si_esta(l);
     }
@@ -1390,6 +1467,10 @@ impl Mesa {
     /// Lo único que cambia lo que ve la iglesia por otra cosa. Dice si salió;
     /// si no, el aviso dice por qué.
     fn poner(&mut self, l: &Listo, pedidos: &mut Vec<Pedido>) -> bool {
+        if l.cosa.es_momento() {
+            self.avisar(t("momento.no_se_manda"));
+            return false;
+        }
         // Lo que solo suena no toca la pantalla.
         let suena = match &l.cosa {
             Cosa::Medio(m) if m.clase == Clase::Audio => Some(m.clone()),
@@ -1421,6 +1502,7 @@ impl Mesa {
                 }
                 self.e.poner_portada(self.fondo)
             }
+            Cosa::Momento { .. } => return false,
             Cosa::Cuenta { .. } | Cosa::Medio(_) => match self.preparar_rodando(l) {
                 Ok(r) => {
                     let hay_donde = self.e.despejar();
@@ -1461,11 +1543,11 @@ impl Mesa {
         }
     }
 
-    /// Lo mandado a mano que era justo lo que seguía también avanza el
-    /// programa.
+    /// Lo mandado a mano que era justo lo que seguía en el proyector también
+    /// avanza el programa.
     fn anotar_por_donde_va(&mut self, l: &Listo) {
         let era_lo_que_seguia =
-            || self.programa.sigue(self.ultimo, 1).filter(|f| f.cosa.es_lo_mismo(&l.cosa)).map(|f| f.id);
+            || self.programa.sigue_en_el_proyector(self.ultimo).filter(|f| f.cosa.es_lo_mismo(&l.cosa)).map(|f| f.id);
         self.ultimo = l.fila.or_else(era_lo_que_seguia).or(self.ultimo);
     }
 
@@ -1562,9 +1644,11 @@ impl Mesa {
     }
 
     fn escape(&mut self) {
-        if self.pregunta.take().is_some() {
+        if let Some(p) = self.pregunta.take() {
             // Con una sola pantalla la proyección se había corrido para preguntar.
-            self.tapar();
+            if p != Pregunta::Plantilla {
+                self.tapar();
+            }
             return;
         }
         if self.formulario != 0 {
@@ -1573,6 +1657,7 @@ impl Mesa {
         if !self.consulta.is_empty() {
             return self.escribir("");
         }
+        self.en_lugar_de = None;
         // Una sola pantalla: Esc deja ver el panel y otra vez Esc lo tapa. Con
         // las pantallas duplicadas la iglesia vería el panel: solo negro.
         if self.e.superpuesta() && !self.e.pantallas.duplicadas {
@@ -1621,6 +1706,7 @@ impl Mesa {
                 }
                 let mut q = Pasaje::versiculo(p.libro, p.capitulo, v);
                 q.hasta = if p.entero { v } else { p.hasta.max(v) };
+                q.turnos = p.turnos;
                 self.ancla = Some(v);
                 Some(Listo { cosa: Cosa::Pasaje(q), ..l })
             }
@@ -1651,6 +1737,8 @@ impl Mesa {
         let ancla = self.ancla.filter(|a| extender && self.e.biblia.versiculo(l, c, *a).is_some());
         if let Some(a) = ancla {
             (p.desde, p.hasta) = (a.min(versiculo), a.max(versiculo));
+            // Estirar o acortar lo elegido no le saca los turnos.
+            p.turnos = matches!(&self.listo, Some(Listo { cosa: Cosa::Pasaje(q), .. }) if q.turnos);
         }
         self.preparar(Listo::de(Cosa::Pasaje(p)));
         self.ancla = Some(ancla.unwrap_or(versiculo));
@@ -1725,6 +1813,15 @@ impl Mesa {
     }
 
     fn agregar(&mut self, cosas: Vec<Cosa>, seccion: Option<usize>) {
+        // Dicha su sección, también: «Video» se elige en el menú de ella.
+        let va_ahi = |id: &u32| {
+            self.programa.fila(*id).is_some_and(|f| f.cosa.es_momento())
+                && seccion.is_none_or(|s| self.programa.lugar(*id).is_some_and(|(x, _)| x == s))
+        };
+        if let Some(id) = self.en_lugar_de.filter(va_ahi) {
+            self.en_lugar_de = None;
+            return self.llenar(id, cosas);
+        }
         let s = seccion.unwrap_or_else(|| self.seccion_actual()).min(self.programa.secciones.len().saturating_sub(1));
         let Some(destino) = self.programa.secciones.get(s) else { return };
         // Agregar dos veces seguidas lo mismo no lo repite.
@@ -1744,6 +1841,44 @@ impl Mesa {
             entran > 0
         });
         if afuera {
+            self.avisar_problema(tf("programa.lleno", &[&crate::programa::MAX_FILAS]));
+        }
+    }
+
+    /// Lo que salió del programa cambia ahí también: queda guardado. Lo que ve
+    /// la iglesia sigue como se mandó.
+    fn por_turnos(&mut self, id: Option<u32>) {
+        let id = id.or(self.listo.as_ref().and_then(|l| l.fila));
+        let cosa = match id {
+            Some(id) => self.programa.fila(id).map(|f| &f.cosa),
+            None => self.listo.as_ref().map(|l| &l.cosa),
+        };
+        let Some(Cosa::Pasaje(p)) = cosa else { return };
+        if !p.de_varios() {
+            return;
+        }
+        let p = Pasaje { turnos: !p.turnos, ..*p };
+        let aviso = tf(if p.turnos { "turnos.si" } else { "turnos.no" }, &[&p.titulo()]);
+        if let Some(l) = self.listo.as_mut().filter(|l| l.fila == id) {
+            l.cosa = Cosa::Pasaje(p);
+        }
+        let Some(id) = id else { return self.avisar(aviso) };
+        self.cambiar_programa(aviso, |x| x.corregir(id, Cosa::Pasaje(p)));
+    }
+
+    fn llenar(&mut self, id: u32, cosas: Vec<Cosa>) {
+        let Some(destino) = self.programa.lugar(id).and_then(|(s, _)| self.programa.secciones.get(s)) else { return };
+        let aviso = match &cosas[..] {
+            [c] => tf("programa.agregado", &[&c.titulo(), &destino.nombre]),
+            _ => tf("programa.agregados", &[&cosas.len(), &destino.nombre]),
+        };
+        let cuantas = cosas.len();
+        let mut entraron = 0;
+        self.cambiar_programa(aviso, |p| {
+            entraron = p.cambiar_por(id, cosas);
+            entraron > 0
+        });
+        if entraron < cuantas {
             self.avisar_problema(tf("programa.lleno", &[&crate::programa::MAX_FILAS]));
         }
     }
@@ -1807,6 +1942,8 @@ impl Mesa {
         let nueva = match self.programa.fila(id).map(|f| &f.cosa) {
             Some(Cosa::Aviso { .. }) => self.armar_aviso(titulo, texto),
             Some(Cosa::Cuenta { .. }) => armar_cuenta(titulo, minutos, hora),
+            // En un momento, el texto es quién lo hace.
+            Some(Cosa::Momento { .. }) => Cosa::momento(titulo, texto, minutos),
             _ => None,
         };
         let Some(nueva) = nueva else { return };
@@ -1818,10 +1955,7 @@ impl Mesa {
             l.cosa = nueva.clone();
         }
         let aviso = tf("programa.corregido", &[&nueva.titulo()]);
-        self.cambiar_programa(aviso, |p| {
-            let fila = p.secciones.iter_mut().flat_map(|s| &mut s.filas).find(|f| f.id == id);
-            fila.is_some_and(|f| std::mem::replace(&mut f.cosa, nueva.clone()) != nueva)
-        });
+        self.cambiar_programa(aviso, |p| p.corregir(id, nueva));
         self.cuidar_pagina();
     }
 

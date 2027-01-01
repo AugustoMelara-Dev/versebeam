@@ -1304,12 +1304,15 @@ impl Estado {
         let (w, h) = self.resolucion();
         let (cita, tam) = (v.pasaje.cita(v.versiculo), self.tamano);
         self.medidor.apariencia = v.apariencia;
-        match &v.segundo {
+        self.medidor.turno = v.pasaje.turno(v.versiculo);
+        let d = match &v.segundo {
             Some((texto, biblia)) => {
                 self.medidor.maquetar_doble([(&v.texto, &v.biblia), (texto, biblia)], &cita, w, h, tam)
             }
             None => self.medidor.maquetar(&v.texto, &cita, &v.biblia, w, h, tam, self.fondo.lamina()),
-        }
+        };
+        self.medidor.turno = None;
+        d
     }
 
     /// En una Biblia parcial faltan versículos y capítulos: se salta al

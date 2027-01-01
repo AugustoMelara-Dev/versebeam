@@ -1,6 +1,6 @@
 // La derecha del panel: lo que ve la iglesia y lo que está listo.
 import { cn } from "cn";
-import { ArrowDown, ArrowUp, Eraser, Eye, EyeOff, Pause, Play, Volume2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eraser, Eye, EyeOff, Pause, Play, UsersRound, Volume2 } from "lucide-react";
 import { type PointerEvent, type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -9,7 +9,7 @@ import { Pista } from "@/components/ui/tooltip";
 import { CuadroDibujado, reloj, usarFalta } from "@/cuadro";
 import { type Estado, haz, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
-import { alBuscador, BotonDibujo, Monitor, nombre, Senal, Titulo } from "./piezas";
+import { alBuscador, BotonDibujo, deQuien, Monitor, nombre, Senal, Titulo } from "./piezas";
 
 /** Por qué no sale nada al proyector, y qué hacer. */
 function problema(e: Estado): { titulo: string; ayuda: string; boton?: [string, () => void] } | null {
@@ -117,7 +117,7 @@ function Avance({ e }: { e: Estado }) {
 
 function Listo() {
   const listo = usar("estado").listo;
-  const sigue = usar("estado").sigue;
+  const { sigue, momento } = usar("estado");
   const porVoz = usarDe("estado", (e) => e.porVoz);
   const previa = usar("previa");
   const conMusica = usarDe("estado", (e) => e.conMusica && !!e.listo?.conMusica);
@@ -127,6 +127,11 @@ function Listo() {
       <div className="flex h-6 items-center gap-3">
         <Senal tipo={listo ? "listo" : "nada"} />
         {porVoz && listo && <span className="text-sm text-celeste">{t("voz.lo_oyo")}</span>}
+        {listo && listo.cosa.turnos !== null && (
+          <Button variant="outline" size="sm" className="ml-auto h-7" aria-pressed={listo.cosa.turnos} title={t("turnos.ayuda")} onClick={() => { haz({ tipo: "porTurnos", id: null }); alBuscador(); }}>
+            <UsersRound strokeWidth={1.75} />{t("turnos.corto")}
+          </Button>
+        )}
       </div>
       <div className="mt-2.5 flex h-[clamp(104px,19vh,220px)] gap-4 bajo:mt-1.5 bajo:h-[68px]">
         {listo ? (
@@ -142,12 +147,13 @@ function Listo() {
           </>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bajo:flex-row border-linea2 px-5 text-center">
+            {momento && <p className="line-clamp-1 text-blanco"><span className="text-tenue">{t("momento.ahora")}</span> {nombre(momento)}{deQuien(momento) && <span className="text-tenue"> · {deQuien(momento)}</span>}</p>}
             {sigue ? (
               <>
                 <p className="line-clamp-2 text-tenue">{t("sigue")} <span className="text-blanco"><Titulo cosa={sigue} /></span></p>
-                <Button variant="outline" size="sm" onClick={() => haz({ tipo: "delPrograma", paso: 1 })}>{t("listo.dejar")} <Kbd>Ctrl ↓</Kbd></Button>
+                <Button variant="outline" size="sm" onClick={() => haz({ tipo: "delPrograma", paso: 1 })}>{t(sigue.clase === "momento" ? "momento.pasar" : "listo.dejar")} <Kbd>Ctrl ↓</Kbd></Button>
               </>
-            ) : <p className="text-tenue">{t("listo.que_hacer")}</p>}
+            ) : !momento && <p className="text-tenue">{t("listo.que_hacer")}</p>}
           </div>
         )}
       </div>

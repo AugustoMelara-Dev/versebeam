@@ -5,7 +5,7 @@ Imprimila y dejala al lado de la computadora.
 ## Antes de que llegue la gente
 
 1. Conectá el proyector y abrí Versebeam. El proyector espera en negro: está bien.
-2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos o una cuenta regresiva. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
+2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. Para no empezar de cero, **Empezar con una plantilla** pone las partes del culto en orden; en cada «por elegir», la lupa de la fila busca lo que va ahí. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos, una cuenta regresiva, o un momento que no se proyecta: oración, sermón, ofrenda. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
 3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**.
 4. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
 5. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
@@ -24,6 +24,8 @@ Imprimila y dejala al lado de la computadora.
 | La estrofa o el versículo que sigue | **↓** |
 | Volver atrás | **↑** |
 | Lo que sigue en el programa | **Ctrl ↓**, y **Enter** cuando sea el momento |
+| Pasar por la oración o el sermón | **Ctrl ↓**: la fila dice **Ahora**. En la pared no cambia nada |
+| Leer entre quien dirige y la iglesia | **Por turnos**, abajo a la derecha cuando el pasaje está listo, o en su fila. Con **↓**, un versículo dice «Lector» y el otro «Todos» |
 | La música de un himno | el botón **Poner la música**, arriba de la letra: suena enseguida |
 | Pausar el video, o la música | **Ctrl Espacio** |
 | **Sacar todo de la pared** | **F8** o **Esc** |

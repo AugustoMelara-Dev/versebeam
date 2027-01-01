@@ -58,7 +58,7 @@ export interface Proxima {
   medio: Medio | null;
 }
 
-export type TipoCosa = "biblia" | "cancion" | "himno" | "portada" | "aviso" | "cuenta" | Clase;
+export type TipoCosa = "biblia" | "cancion" | "himno" | "portada" | "aviso" | "cuenta" | "momento" | Clase;
 
 export interface Cosa {
   clase: TipoCosa;
@@ -68,6 +68,8 @@ export interface Cosa {
   detalle: string | null;
   minutos: number | null;
   hora: number | null;
+  /** Un pasaje de varios versículos: si se lee por turnos. */
+  turnos: boolean | null;
 }
 
 export interface Punto {
@@ -97,9 +99,11 @@ export interface Estado {
   vivo: Punto | null;
   listo: Punto | null;
   sigue: Cosa | null;
+  /** Por dónde va el culto, si es algo que no se proyecta: oración, sermón… */
+  momento: Cosa | null;
   ultimo: number | null;
   seccion: number;
-  pregunta: "terminar" | "cerrar" | "duplicadas" | null;
+  pregunta: "terminar" | "cerrar" | "duplicadas" | "plantilla" | null;
   formulario: number;
   aviso: { texto: string; deshace: boolean; problema: boolean } | null;
   fondo: "lamina" | "oscuro" | "claro" | "propio";
@@ -157,7 +161,7 @@ export interface Seccion {
 
 export interface Propuesta extends Cosa {
   id: string;
-  que: "informativo" | "repaso" | "probad" | "otro";
+  que: "informativo" | "repaso" | "promocion" | "probad" | "otro";
   porque: string;
   seccion: number;
   elegida: boolean;
@@ -243,8 +247,8 @@ export interface Partes {
   semana: { carpeta: string; propia: boolean; nuevas: number; propuestas: Propuesta[] };
   fotograma: string | null;
   lejos: Lejos;
-  plataforma: { idioma: string; negro: boolean; vivo: Punto | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
-  celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; sigue: number | null };
+  plataforma: { idioma: string; negro: boolean; vivo: Punto | null; momento: Cosa | null; sigue: Cosa | null; despues: string | null; mensaje: string; fin: number | null };
+  celular: { idioma: string; iglesia: string; cuadro: number; presentando: boolean; negro: boolean; vivo: Punto | null; momento: number | null; sigue: number | null };
   transmision: { renglones: string[]; pie: string } | null;
   ofrecidas: [string, Ofrecida[]][];
   /** Solo con `--medir`: el último cuadro que se vio y el ritmo de la proyección. */
@@ -254,6 +258,9 @@ export interface Partes {
 }
 
 // ───────── Lo que se pide ─────────
+
+/** Los programas para empezar, en el orden en que se ofrecen. */
+export const PLANTILLAS = ["sabado", "breve", "cena", "oracion", "jovenes", "campana"] as const;
 
 type Simple<T extends string> = { tipo: T };
 
@@ -271,7 +278,9 @@ export type Accion =
   | { tipo: "ver"; que: "inicio" | "biblia" | "libros" | "himnos" | "canciones" }
   | { tipo: "abrirCapitulo"; libro: number; capitulo: number }
   | { tipo: "conMusica" | "seguirMusica"; si: boolean }
-  | { tipo: "elegirPantalla" | "tocarFila" | "enterEnFila" | "quitar"; id: number }
+  | { tipo: "elegirPantalla" | "tocarFila" | "enterEnFila" | "quitar" | "llenarMomento"; id: number }
+  | { tipo: "porTurnos"; id: number | null }
+  | { tipo: "usarPlantilla"; cual: (typeof PLANTILLAS)[number] }
   | { tipo: "clic"; versiculo: number; extender: boolean }
   | { tipo: "tocarEstrofa"; estrofa: number }
   | { tipo: "prepararCancion"; titulo: string; estrofa: number }
@@ -280,6 +289,7 @@ export type Accion =
   | { tipo: "agregarHallado"; cual: number; seccion: number | null }
   | { tipo: "agregarAviso"; seccion: number; titulo: string; texto: string }
   | { tipo: "agregarCuenta"; seccion: number; titulo: string; minutos: number | null; hora: number | null }
+  | { tipo: "agregarMomento"; seccion: number; nombre: string; quien: string; minutos: number | null }
   | { tipo: "agregarPortada" | "quitarSeccion"; seccion: number }
   | { tipo: "corregir"; id: number; titulo: string; texto: string; minutos: number | null; hora: number | null }
   | { tipo: "pegarCitas"; texto: string; seccion: number | null }

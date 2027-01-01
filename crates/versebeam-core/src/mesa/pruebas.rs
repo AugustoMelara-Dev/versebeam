@@ -1235,3 +1235,252 @@ fn la_cancion_corregida_o_borrada_mientras_se_busca_tambien() {
         assert_eq!(m.listo().map(|l| l.cosa.titulo()).as_deref(), queda);
     }
 }
+
+/// Un himno, la oración y el sermón: lo que se proyecta y lo que no.
+fn con_momentos() -> Mesa {
+    let mut m = mesa();
+    cartel(&mut m, "Uno");
+    for (n, q, x) in [("Oración", "Ana", Some(3)), ("Sermón", "", None)] {
+        m.hacer(Accion::AgregarMomento { seccion: 0, nombre: n.into(), quien: q.into(), minutos: x });
+    }
+    cartel(&mut m, "Dos");
+    m
+}
+
+fn sigue(m: &mut Mesa) {
+    m.hacer(Accion::DelPrograma { paso: 1 });
+}
+
+/// Pasar por la oración la marca y sigue: lo que ve la iglesia no cambia, ni
+/// con Enter, ni con el botón, ni con la fila apretada.
+#[test]
+fn un_momento_se_marca_y_nunca_sale() {
+    let mut m = con_momentos();
+    sigue(&mut m);
+    enter(&mut m);
+    assert_eq!(ve(&m), ": Cartel Uno");
+    for nombre in ["Oración", "Sermón"] {
+        sigue(&mut m);
+        assert_eq!(m.listo(), None, "{nombre}: nada quedó listo para Enter");
+        assert_eq!(m.programa.fila(m.ultimo().unwrap()).unwrap().cosa.titulo(), nombre);
+        assert!(aviso(&m).contains(nombre), "{}", aviso(&m));
+        for a in [Accion::Enter, Accion::Mandar, Accion::Ya { cual: None }] {
+            m.tic(m.ahora() + 1000);
+            m.hacer(a);
+            assert_eq!(ve(&m), ": Cartel Uno");
+        }
+    }
+    sigue(&mut m);
+    enter(&mut m);
+    assert_eq!(ve(&m), ": Cartel Dos");
+}
+
+/// Enter o un clic en la fila: lo que estaba listo ya no es lo elegido.
+#[test]
+fn elegir_un_momento_suelta_lo_listo() {
+    for a in [|id| Accion::TocarFila { id }, |id| Accion::EnterEnFila { id }] {
+        let mut m = con_momentos();
+        let filas: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+        m.hacer(Accion::TocarFila { id: filas[3] });
+        m.hacer(a(filas[1]));
+        enter(&mut m);
+        enter(&mut m);
+        assert_eq!((ve(&m).as_str(), m.ultimo()), ("negro", Some(filas[1])));
+    }
+}
+
+/// Lo mandado a mano que era lo próximo que se proyecta avanza el programa,
+/// aunque en el medio haya una oración.
+#[test]
+fn a_mano_tambien_se_saltan_los_momentos() {
+    let mut m = con_momentos();
+    sigue(&mut m);
+    enter(&mut m);
+    let dos = m.programa.filas().last().unwrap().clone();
+    m.mandar_de_lejos(Listo { cosa: dos.cosa, i: 0, fila: None }).unwrap();
+    assert_eq!(m.ultimo(), Some(dos.id));
+}
+
+#[test]
+fn un_momento_no_sale_desde_el_celular_ni_del_buscador() {
+    let mut m = con_momentos();
+    let f = m.programa.filas().nth(1).unwrap().clone();
+    let r = m.mandar_de_lejos(Listo { cosa: f.cosa, i: 0, fila: Some(f.id) });
+    assert_eq!((r, ve(&m).as_str()), (Err(t("momento.no_se_manda").to_owned()), "negro"));
+    escribir(&mut m, "Oración");
+    assert!(m.hallados().iter().all(|h| !h.cosa.es_momento()), "{:?}", m.hallados());
+}
+
+#[test]
+fn un_momento_se_corrige_y_se_deshace() {
+    let mut m = con_momentos();
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::Corregir {
+        id,
+        titulo: "Oración pastoral".into(),
+        texto: String::new(),
+        minutos: Some(9999),
+        hora: None,
+    });
+    assert_eq!(m.programa.fila(id).unwrap().cosa, Cosa::momento("Oración pastoral", "", Some(600)).unwrap());
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.programa.fila(id).unwrap().cosa, Cosa::momento("Oración", "Ana", Some(3)).unwrap());
+    m.hacer(Accion::AgregarMomento { seccion: 0, nombre: "  ".into(), quien: "Ana".into(), minutos: None });
+    assert_eq!(m.programa.len(), 4);
+}
+
+/// «Himno por elegir»: lo que se agrega después va en ese lugar, una sola vez.
+#[test]
+fn un_momento_se_cambia_por_lo_que_se_elige() {
+    let mut m = con_momentos();
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::LlenarMomento { id });
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(titulos(&m), ["Uno", "Juan 3:16", "Sermón", "Dos"]);
+    escribir(&mut m, "jn317");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(titulos(&m), ["Uno", "Juan 3:16", "Sermón", "Dos", "Juan 3:17"]);
+    m.hacer(Accion::Deshacer);
+    m.hacer(Accion::Deshacer);
+    assert_eq!(titulos(&m), ["Uno", "Oración", "Sermón", "Dos"]);
+    // Se fue a otra fila: aquello ya no cuenta.
+    m.hacer(Accion::LlenarMomento { id });
+    let uno = m.programa.filas().next().unwrap().id;
+    m.hacer(Accion::TocarFila { id: uno });
+    escribir(&mut m, "jn317");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(titulos(&m), ["Uno", "Oración", "Sermón", "Dos", "Juan 3:17"]);
+}
+
+/// Un video se elige en el menú de la sección: si es la del hueco, va ahí. En
+/// otra sección, al final de esa.
+#[test]
+fn dicha_la_seccion_del_hueco_tambien_va_en_su_lugar() {
+    for (seccion, queda) in
+        [(0, ["Uno", "Juan 3:16", "Sermón", "Dos"].as_slice()), (1, &["Uno", "Oración", "Sermón", "Dos", "Juan 3:16"])]
+    {
+        let mut m = con_momentos();
+        let id = m.programa.filas().nth(1).unwrap().id;
+        m.hacer(Accion::LlenarMomento { id });
+        escribir(&mut m, "jn316");
+        m.hacer(Accion::Agregar { seccion: Some(seccion) });
+        assert_eq!(titulos(&m), queda);
+    }
+}
+
+/// A quién le toca lo que se ve, y con qué peso va la letra.
+fn turno(m: &Mesa) -> Option<(String, u16)> {
+    let Visible::Texto(Cuadro::Diapositiva(d)) = m.visible() else { return None };
+    d.turno.as_ref().map(|l| (l.texto.clone(), d.peso))
+}
+
+/// Salmo 23 por turnos: uno el que dirige, otro todos, con su nombre y con
+/// otra letra. Se pasa con ↓, y al salirse del pasaje ya no le toca a nadie.
+#[test]
+fn una_lectura_por_turnos_dice_a_quien_le_toca() {
+    let mut m = mesa();
+    escribir(&mut m, "sal 23:2-4");
+    m.hacer(Accion::Agregar { seccion: Some(0) });
+    let id = m.programa.filas().next().unwrap().id;
+    m.hacer(Accion::PorTurnos { id: Some(id) });
+    m.hacer(Accion::TocarFila { id });
+    let previa = m.vista_de(&m.listo().unwrap().clone()).unwrap();
+    assert_eq!(previa.turno.unwrap().texto, "Lector");
+    enter(&mut m);
+    let mut visto = Vec::new();
+    for _ in 0..4 {
+        let uno = turno(&m);
+        if visto.last() != Some(&uno) {
+            visto.push(uno);
+        }
+        while m.hay_mas(true) && turno(&m) == *visto.last().unwrap() {
+            m.hacer(Accion::Paso { paso: 1 });
+            if turno(&m).is_none() {
+                break;
+            }
+        }
+    }
+    let (lector, todos) = (Some(("Lector".to_owned(), 400)), Some(("Todos".to_owned(), 600)));
+    assert_eq!(visto[..4], [lector.clone(), todos, lector, None]);
+}
+
+/// La opción se guarda con la fila, se deshace, y no toca lo que se ve.
+#[test]
+fn los_turnos_se_guardan_con_la_fila() {
+    let mut m = mesa();
+    escribir(&mut m, "sal 23");
+    m.hacer(Accion::Agregar { seccion: Some(0) });
+    let id = m.programa.filas().next().unwrap().id;
+    let por_turnos = |m: &Mesa| matches!(m.programa.fila(id).unwrap().cosa, Cosa::Pasaje(p) if p.turnos);
+    m.hacer(Accion::TocarFila { id });
+    enter(&mut m);
+    let antes = (ve(&m), turno(&m));
+    // Lo listo salió de esa fila: cambia con ella, y sigue siendo de ahí.
+    m.hacer(Accion::TocarFila { id });
+    m.hacer(Accion::PorTurnos { id: None });
+    assert!(por_turnos(&m));
+    assert_eq!(m.listo().unwrap().fila, Some(id));
+    assert_eq!(m.vivo().unwrap().fila, Some(id), "lo vivo sigue siendo esa fila");
+    assert_eq!((ve(&m), turno(&m)), antes, "lo que ve la iglesia no cambia hasta mandarlo");
+    m.hacer(Accion::Deshacer);
+    assert!(!por_turnos(&m));
+    m.hacer(Accion::PorTurnos { id: Some(id) });
+    m.hacer(Accion::PorTurnos { id: Some(id) });
+    assert!(!por_turnos(&m));
+}
+
+/// Sin programa: se prepara el pasaje, se elige y se manda.
+#[test]
+fn lo_listo_se_puede_leer_por_turnos() {
+    let mut m = mesa();
+    escribir(&mut m, "sal 23:1-3");
+    m.hacer(Accion::PorTurnos { id: None });
+    enter(&mut m);
+    assert_eq!(turno(&m).unwrap().0, "Lector");
+    // Un solo versículo no tiene turnos.
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::PorTurnos { id: None });
+    enter(&mut m);
+    assert_eq!(turno(&m), None);
+}
+
+/// Con el programa vacío, la plantilla entra de una. Con algo, primero se
+/// pregunta: no se pisa el trabajo de nadie, y además se deshace.
+#[test]
+fn una_plantilla_no_pisa_el_programa_sin_preguntar() {
+    let mut m = mesa();
+    m.hacer(Accion::Formulario { cual: 7 });
+    m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+    assert_eq!((m.pregunta(), m.formulario()), (None, 0));
+    assert_eq!(titulos(&m)[..2], ["Anuncios", "Himno por elegir"]);
+    assert!(m.aviso().unwrap().deshace);
+
+    m.hacer(Accion::VaciarPrograma);
+    cartel(&mut m, "Lo mío");
+    m.hacer(Accion::UsarPlantilla { cual: Plantilla::Cena });
+    assert_eq!((m.pregunta(), titulos(&m)), (Some(Pregunta::Plantilla), vec!["Lo mío".to_owned()]));
+    m.hacer(Accion::Cancelar);
+    m.hacer(Accion::Confirmar);
+    assert_eq!(titulos(&m), ["Lo mío"], "dijo que no");
+    m.hacer(Accion::UsarPlantilla { cual: Plantilla::Cena });
+    m.hacer(Accion::Confirmar);
+    assert_eq!(m.programa, Plantilla::Cena.programa());
+    m.hacer(Accion::Deshacer);
+    assert_eq!(titulos(&m), ["Lo mío"]);
+}
+
+/// Con una sola pantalla y la proyección corrida, Esc contesta que no y nada
+/// más: no le tapa el panel a quien está armando el programa.
+#[test]
+fn decir_que_no_a_una_plantilla_no_tapa_el_panel() {
+    let mut m = sin_proyector();
+    cartel(&mut m, "Lo mío");
+    m.hacer(Accion::Presentar);
+    mandar(&mut m, "jn316");
+    m.hacer(Accion::Escape);
+    assert!(!m.estado().superpuesta_visible());
+    m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+    m.hacer(Accion::Escape);
+    assert_eq!((m.pregunta(), m.estado().superpuesta_visible()), (None, false));
+}

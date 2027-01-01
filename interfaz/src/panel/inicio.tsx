@@ -5,7 +5,7 @@ import { haz, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { ELIGE, mandar } from "./clics";
 import { Icono, Proyectar, Titulo } from "./piezas";
-import { Novedad, Repetir, usarALaVista } from "./programa";
+import { ConPlantilla, Novedad, Repetir, usarALaVista } from "./programa";
 import { AvisoSemana } from "./semana";
 
 const TARJETAS: [string, LucideIcon, "libros" | "himnos" | "canciones", string[]][] = [
@@ -55,7 +55,7 @@ export function Inicio() {
         {!programa && (
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={() => haz({ tipo: "verPrograma", si: true })}><ListChecks strokeWidth={1.75} />{t("inicio.programa")}</Button>
-            {!hayFilas && <Repetir />}
+            {!hayFilas && <><ConPlantilla /><Repetir /></>}
             <AvisoSemana />
             <Novedad />
           </div>

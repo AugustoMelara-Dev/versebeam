@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Campo, CampoLargo, Elegir, Interruptor } from "@/components/ui/campo";
 import { Botones, Cuerpo, Dialogo } from "@/components/ui/dialogo";
 import { Kbd } from "@/components/ui/kbd";
-import { haz, type Orden, usar, usarDe } from "@/nucleo";
+import { haz, type Orden, PLANTILLAS, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { cerrar, type Dialogo as Abierto, type Letra, usarDialogo } from "./dialogos";
 import { fecha, hora } from "./piezas";
@@ -83,7 +83,7 @@ function CancionForm({ antes }: { antes: Letra | null }) {
   );
 }
 
-function AvisoForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" }> }) {
+function AvisoForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" | "momento" }> }) {
   const [titulo, ponerTitulo] = useState(d.fila?.titulo ?? "");
   const [texto, ponerTexto] = useState(d.fila?.detalle ?? "");
   return (
@@ -106,7 +106,44 @@ const enMinutos = (h: string) => {
   return m && +m[1]! < 24 && +m[2]! < 60 ? +m[1]! * 60 + +m[2]! : null;
 };
 
-function CuentaForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" }> }) {
+/** Oración, sermón, ofrenda: con el nombre alcanza. */
+function MomentoForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" | "momento" }> }) {
+  const [nombre, ponerNombre] = useState(d.fila?.titulo ?? "");
+  const [quien, ponerQuien] = useState(d.fila?.detalle ?? "");
+  const [m, ponerM] = useState(String(d.fila?.minutos ?? ""));
+  const minutos = Math.min(Math.round(Number(m)), 600) || null;
+  return (
+    <Formulario
+      titulo={t(d.fila ? "momento.corregir" : "momento.nuevo")} ayuda={t("momento.ayuda")} guardar={t(d.fila ? "guardar" : "agregar")} puede={!!nombre.trim()}
+      orden={() => d.fila
+        ? { tipo: "corregir", id: d.fila.id, titulo: nombre, texto: quien, minutos, hora: null }
+        : { tipo: "agregarMomento", seccion: d.seccion, nombre, quien, minutos }}
+    >
+      <Campo nombre={t("momento.nombre")} placeholder={t("momento.ejemplo")} value={nombre} onChange={(ev) => ponerNombre(ev.target.value)} maxLength={80} autoFocus />
+      <div className="grid grid-cols-[1fr_9rem] gap-4">
+        <Campo nombre={t("momento.quien")} ayuda={t("momento.opcional")} value={quien} onChange={(ev) => ponerQuien(ev.target.value)} maxLength={80} />
+        <Campo type="number" min={1} max={600} nombre={t("momento.minutos")} ayuda={t("momento.opcional")} value={m} onChange={(ev) => ponerM(ev.target.value)} className="font-mono" />
+      </div>
+    </Formulario>
+  );
+}
+
+function PlantillasForm() {
+  return (
+    <Dialogo titulo={t("plantillas")} ayuda={t("plantillas.ayuda")} alCerrar={cerrar}>
+      <Cuerpo className="gap-0.5 px-4 pb-5">
+        {PLANTILLAS.map((cual, i) => (
+          <button key={cual} type="button" autoFocus={!i} className="rounded-lg px-3 py-2 text-left hover:bg-caja2" onClick={() => haz({ tipo: "usarPlantilla", cual })}>
+            <span className="block text-blanco">{t(`plantilla.${cual}`)}</span>
+            <span className="block text-sm text-tenue">{t(`plantilla.${cual}.ayuda`)}</span>
+          </button>
+        ))}
+      </Cuerpo>
+    </Dialogo>
+  );
+}
+
+function CuentaForm({ d }: { d: Extract<Abierto, { que: "aviso" | "cuenta" | "momento" }> }) {
   const [titulo, ponerTitulo] = useState(d.fila?.titulo ?? t("cuenta.titulo"));
   const [como, elegir] = useState<"minutos" | "hora">(d.fila?.minutos ? "minutos" : "hora");
   const [m, ponerM] = useState(String(d.fila?.minutos ?? 5));
@@ -289,6 +326,7 @@ function Pregunta() {
   const [titulo, ayuda, accion, hacer] = {
     terminar: ["pregunta.terminar", "pregunta.terminar.ayuda", "presentar.terminar", si],
     cerrar: ["pregunta.cerrar", "pregunta.cerrar.ayuda", "cerrar", si],
+    plantilla: ["pregunta.plantilla", "pregunta.plantilla.ayuda", "plantilla.usar", si],
     duplicadas: ["pregunta.duplicadas", "pregunta.duplicadas.ayuda", "confirmar.extender", extender],
   }[que] as [string, string, string, () => void];
   return (
@@ -324,6 +362,8 @@ function ElAbierto() {
     case "cancion": return <CancionForm antes={d.antes} />;
     case "aviso": return <AvisoForm d={d} />;
     case "cuenta": return <CuentaForm d={d} />;
+    case "momento": return <MomentoForm d={d} />;
+    case "plantillas": return <PlantillasForm />;
     case "citas": return <CitasForm seccion={d.seccion} />;
     case "pegados": return <PegadosForm />;
     case "seccion": return <SeccionForm seccion={d.seccion} />;

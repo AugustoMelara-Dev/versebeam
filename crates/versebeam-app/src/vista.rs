@@ -179,7 +179,7 @@ fn renglon(l: &Linea, w: f32, tam: f32, alto: f32, familia: &'static str, peso: 
 
 fn renglones(d: &Diapositiva) -> Vec<Renglon> {
     let w = d.ancho as f32;
-    let (familia, peso) = if d.sans { (PANEL, 600) } else { (LIBRO, d.peso) };
+    let (familia, peso) = (if d.sans { PANEL } else { LIBRO }, d.peso);
     let mut r = Vec::with_capacity(d.lineas.len() + 2);
     for (i, l) in d.lineas.iter().enumerate() {
         let uno = |l: &Linea| renglon(l, w, d.tam, d.alto_linea, familia, peso);
@@ -191,6 +191,7 @@ fn renglones(d: &Diapositiva) -> Vec<Renglon> {
             None => r.push(uno(l)),
         }
     }
+    r.extend(d.turno.iter().map(|l| renglon(l, w, d.cita_tam, d.cita_alto_linea, PANEL, 600)));
     r.push(renglon(&d.cita, w, d.cita_tam, d.cita_alto_linea, PANEL, 600));
     r.extend(d.biblia.iter().map(|l| renglon(l, w, d.biblia_tam, d.cita_alto_linea, PANEL, 400)));
     r.extend(d.otra.iter().flat_map(|o| renglones(o)));
@@ -269,10 +270,12 @@ pub struct CosaVista {
     titulo: String,
     numero: Option<u16>,
     segundos: Option<u32>,
-    /// El texto de un anuncio, o a qué hora termina una cuenta.
+    /// El texto de un anuncio, o quién hace un momento.
     detalle: Option<String>,
     minutos: Option<u16>,
     hora: Option<u16>,
+    /// Un pasaje de varios versículos: si se lee por turnos.
+    turnos: Option<bool>,
 }
 
 impl From<&Cosa> for CosaVista {
@@ -285,9 +288,13 @@ impl From<&Cosa> for CosaVista {
             detalle: None,
             minutos: None,
             hora: None,
+            turnos: None,
         };
         v.clase = match c {
-            Cosa::Pasaje(_) => "biblia",
+            Cosa::Pasaje(p) => {
+                v.turnos = p.de_varios().then_some(p.turnos);
+                "biblia"
+            }
             Cosa::Canto(_) => "cancion",
             Cosa::Himno { numero, nombre } => {
                 v.numero = Some(*numero);
@@ -305,6 +312,11 @@ impl From<&Cosa> for CosaVista {
                     Hasta::Hora(h) => v.hora = Some(*h),
                 }
                 "cuenta"
+            }
+            Cosa::Momento { quien, minutos, .. } => {
+                v.detalle = Some(quien.clone()).filter(|q| !q.is_empty());
+                v.minutos = *minutos;
+                "momento"
             }
             Cosa::Medio(m) => {
                 v.segundos = m.segundos;
@@ -512,6 +524,9 @@ pub fn vivo(m: &Mesa) -> Option<Punto> {
     if let (Cosa::Pasaje(_), Some(v)) = (&l.cosa, m.estado().vivo()) {
         (p.desde, p.hasta) = (v.versiculo, v.versiculo);
         p.lugar = Pasaje::versiculo(v.pasaje.libro, v.pasaje.capitulo, v.versiculo).titulo();
+        if let Some(x) = v.pasaje.turno(v.versiculo) {
+            p.lugar = format!("{} · {}", p.lugar, x.nombre());
+        }
     }
     // Un versículo, una estrofa o un anuncio que no entra en una pantalla.
     let texto = matches!(l.cosa, Cosa::Pasaje(_) | Cosa::Canto(_) | Cosa::Himno { .. } | Cosa::Aviso { .. });
@@ -590,6 +605,8 @@ pub struct EstadoVista {
     listo: Option<Punto>,
     /// Lo que sigue del programa.
     sigue: Option<CosaVista>,
+    /// El momento por el que va el culto: oración, sermón…
+    momento: Option<CosaVista>,
     ultimo: Option<u32>,
     seccion: usize,
     pregunta: Option<Pregunta>,
@@ -641,6 +658,7 @@ impl EstadoVista {
             vivo: vivo(m),
             listo: listo(m),
             sigue,
+            momento: m.momento().map(|f| (&f.cosa).into()),
             ultimo: m.ultimo(),
             seccion: m.seccion_actual(),
             pregunta: m.pregunta(),

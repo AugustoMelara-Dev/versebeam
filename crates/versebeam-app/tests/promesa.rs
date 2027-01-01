@@ -876,3 +876,52 @@ fn la_plataforma_no_toca_el_proyector() {
     p.recibir();
     assert!(p.en_negro());
 }
+
+/// La oración se ve en el panel, en la plataforma y en el celular. En el
+/// proyector, nada: ni pasando por ella ni pidiéndola desde el celular.
+#[test]
+fn un_momento_se_ve_en_todos_lados_menos_en_el_proyector() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"agregar","seccion":0}"#);
+    p.pedir(r#"{"tipo":"agregarMomento","seccion":0,"nombre":"Oración","quien":"Ana","minutos":3}"#);
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    let vivo = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    assert_eq!(p.lejos[&(Para::Plataforma, "plataforma")]["sigue"]["titulo"], "Oración");
+    assert_eq!(*p.pedir(r#"{"tipo":"delPrograma","paso":1}"#), vivo);
+    let id = p.panel["programa"][0]["filas"][1]["id"].clone();
+    for momento in [&p.panel["estado"]["momento"], &p.lejos[&(Para::Plataforma, "plataforma")]["momento"]] {
+        assert_eq!((&momento["clase"], &momento["titulo"]), (&"momento".into(), &"Oración".into()), "{momento}");
+        assert_eq!((&momento["detalle"], &momento["minutos"]), (&"Ana".into(), &3.into()), "{momento}");
+    }
+    assert_eq!(p.lejos[&(Para::Celular, "celular")]["momento"], id);
+    let huella = p.lejos[&(Para::Celular, "ofrecidas")][0][1][1]["huella"].as_str().unwrap().to_owned();
+    let orden = DeLejos::Fila { id: id.as_u64().unwrap() as u32, huella };
+    let ahora = i64::try_from(p.culto.mesa.ahora()).unwrap();
+    assert!(p.culto.de_lejos(orden, ahora).is_err());
+    p.recibir();
+    assert_eq!(p.proyectado, vivo);
+}
+
+/// Por turnos: a quién le toca llega a la página, arriba y con otra letra,
+/// también con la letra sin remates.
+#[test]
+fn por_turnos_la_pagina_recibe_a_quien_le_toca() {
+    for moderna in [false, true] {
+        let mut p = Paginas::new(&biblia(), 2);
+        p.pedir(&format!(r#"{{"tipo":"apariencia","moderna":{moderna},"centro":false}}"#));
+        p.pedir(r#"{"tipo":"escribir","texto":"sal 23:1-2"}"#);
+        p.pedir(r#"{"tipo":"porTurnos","id":null}"#);
+        let uno = p.pedir(r#"{"tipo":"enter"}"#).clone();
+        let dos = p.pedir(r#"{"tipo":"paso","paso":1}"#).clone();
+        let peso = |v: &serde_json::Value| v["renglones"][0]["peso"].as_u64().unwrap();
+        assert_eq!((peso(&uno), peso(&dos)), (400, 600));
+        for (v, quien) in [(&uno, "Lector"), (&dos, "Todos")] {
+            let r = v["renglones"].as_array().unwrap();
+            let rotulo = r.iter().find(|x| x["texto"] == quien).unwrap_or_else(|| panic!("{quien}: {v}"));
+            assert!(r.iter().all(|x| x["y"].as_f64() >= rotulo["y"].as_f64()), "{quien} va arriba");
+        }
+        assert_eq!(p.panel["estado"]["vivo"]["lugar"], "Salmos 23:2 · Todos");
+    }
+}

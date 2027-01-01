@@ -6,8 +6,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/estilo.css";
 import { CuadroDibujado, reloj, usarFalta } from "@/cuadro";
-import { ahora, alCambiar, conectar, leer, ponerEnHora, usar } from "@/nucleo";
-import { Monitor, Titulo } from "@/panel/piezas";
+import { ahora, alCambiar, conectar, type Cosa, leer, ponerEnHora, usar } from "@/nucleo";
+import { deQuien, Monitor, nombre, Titulo } from "@/panel/piezas";
 import { usarConexion } from "@/red";
 import { elegirIdioma, idioma, t } from "@/textos";
 import { enVentana } from "@/transporte";
@@ -50,6 +50,9 @@ const Dato = ({ nombre, children }: { nombre: string; children: ReactNode }) => 
   </div>
 );
 
+/** Qué es y a quién le toca. */
+const Momento = ({ cosa }: { cosa: Cosa }) => <>{nombre(cosa)}{deQuien(cosa) && <span className="block text-[0.72em] text-tinta">{deQuien(cosa)}</span>}</>;
+
 function Pantalla() {
   const p = usar("plataforma");
   const { video: v } = usar("tiempos");
@@ -73,9 +76,10 @@ function Pantalla() {
             {p.negro ? <p className="absolute inset-0 flex items-center justify-center text-[2.4cqw] text-tenue portrait:text-[4cqw]">{t("plataforma.negro")}</p> : <CuadroDibujado cuadro={monitor} fotograma={fotograma} />}
           </Monitor>
           <div className="flex flex-1 flex-col gap-[3cqh]">
+            {p.momento && <Dato nombre={t("momento.ahora")}><Momento cosa={p.momento} /></Dato>}
             {p.vivo && !p.negro && <Dato nombre={t("monitor.en_vivo")}><Titulo cosa={p.vivo.cosa} /></Dato>}
             {p.despues && !p.negro && <Dato nombre={t("plataforma.despues")}>{p.despues}</Dato>}
-            <Dato nombre={t("sigue")}>{p.sigue ? <Titulo cosa={p.sigue} /> : <span className="text-tenue">{t("plataforma.no_hay_mas")}</span>}</Dato>
+            <Dato nombre={t("sigue")}>{p.sigue ? p.sigue.clase === "momento" ? <Momento cosa={p.sigue} /> : <Titulo cosa={p.sigue} /> : <span className="text-tenue">{t("plataforma.no_hay_mas")}</span>}</Dato>
           </div>
         </div>
         {(cortada || p.mensaje) && (

@@ -121,6 +121,7 @@ impl Medidor {
                     otra: None,
                     primera: 0,
                     marcas: Vec::new(),
+                    turno: None,
                 };
                 if centro {
                     d.centrar(izq, der);

@@ -11,6 +11,7 @@ use versebeam_core::estado::{Estado, Iglesia, Propio};
 use versebeam_core::himnario::{Archivo, Himnario};
 use versebeam_core::maqueta::Medidor;
 use versebeam_core::mesa::{Accion, Hoja, Mesa, Visible};
+use versebeam_core::plantilla::Plantilla;
 use versebeam_core::programa::{Clase, Cosa, Medio, Programa};
 use versebeam_core::{Biblia, estado::Cuadro};
 
@@ -80,6 +81,10 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::AgregarAviso { .. }
         | Accion::AgregarCuenta { .. }
         | Accion::AgregarPortada { .. }
+        | Accion::AgregarMomento { .. }
+        | Accion::LlenarMomento { .. }
+        | Accion::PorTurnos { .. }
+        | Accion::UsarPlantilla { .. }
         | Accion::Corregir { .. }
         | Accion::PegarCitas { .. }
         | Accion::Quitar { .. }
@@ -183,10 +188,13 @@ fn accion(r: &mut Azar) -> Accion {
         49 if seccion == 0 => Accion::ComoAgregar { seccion },
         49 => Accion::Agregar { seccion: Some(seccion).filter(|s| *s > 0) },
         50 => Accion::AgregarHallado { cual: r.hasta(4), seccion: None },
-        51 => match r.hasta(4) {
+        51 => match r.hasta(7) {
             0 => Accion::AgregarAviso { seccion, titulo: "Bienvenida".into(), texto: "Feliz sábado".into() },
             1 => Accion::AgregarCuenta { seccion, titulo: String::new(), minutos: Some(1), hora: None },
             2 => Accion::AgregarPortada { seccion },
+            3 => Accion::AgregarMomento { seccion, nombre: "Oración".into(), quien: titulo, minutos: Some(3) },
+            4 => Accion::LlenarMomento { id },
+            5 => Accion::PorTurnos { id: Some(id).filter(|i| i % 2 == 0) },
             _ => Accion::Corregir { id, titulo, texto: "Otro texto".into(), minutos: None, hora: Some(600) },
         },
         52 => Accion::PegarCitas { texto: "Santo\nJuan 3:16\nCanta".into(), seccion: None },
@@ -194,11 +202,12 @@ fn accion(r: &mut Azar) -> Accion {
         54 => Accion::Mover { id, seccion, antes_de: Some(r.hasta(12) as u32) },
         55 => Accion::Correr { id, paso },
         56 => Accion::Deshacer,
-        57 => match r.hasta(5) {
+        57 => match r.hasta(6) {
             0 => Accion::VaciarPrograma,
             1 => Accion::NombrarSeccion { seccion, nombre: titulo, hora: "9:00".into() },
             2 => Accion::AgregarSeccion { nombre: titulo },
             3 => Accion::QuitarSeccion { seccion },
+            4 => Accion::UsarPlantilla { cual: *r.de(&Plantilla::TODAS) },
             _ => Accion::MoverSeccion { seccion, paso },
         },
         58 => Accion::Capitulo { paso },

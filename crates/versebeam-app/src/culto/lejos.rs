@@ -107,6 +107,8 @@ struct PlataformaVista<'a> {
     idioma: &'static str,
     negro: bool,
     vivo: Option<vista::Punto>,
+    /// Oración, sermón: lo que pasa ahora y no está en el proyector.
+    momento: Option<vista::CosaVista>,
     sigue: Option<vista::CosaVista>,
     /// Cómo empieza la estrofa que viene.
     despues: Option<String>,
@@ -131,6 +133,7 @@ struct CelularVista {
     presentando: bool,
     negro: bool,
     vivo: Option<vista::Punto>,
+    momento: Option<u32>,
     sigue: Option<u32>,
 }
 
@@ -392,6 +395,7 @@ impl Culto {
                 idioma,
                 negro: !self.mesa.al_aire(),
                 vivo: vista::vivo(&self.mesa),
+                momento: self.mesa.momento().map(|f| (&f.cosa).into()),
                 sigue: sigue.as_ref().map(|(_, c)| c.clone()),
                 despues: self.lo_que_viene(),
                 mensaje: &l.mensaje,
@@ -409,6 +413,7 @@ impl Culto {
                 presentando: self.mesa.estado().presentando(),
                 negro: self.mesa.negro(),
                 vivo: vista::vivo(&self.mesa),
+                momento: self.mesa.momento().map(|f| f.id),
                 sigue: sigue.map(|(id, _)| id),
             };
             self.anotar(s, Para::Celular, "celular", &v);
