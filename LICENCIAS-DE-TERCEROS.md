@@ -23,7 +23,19 @@ Gustave Doré, de *La Sainte Bible* (1866) y de ediciones posteriores con sus gr
 
 **Reina-Valera 1909**, de dominio público. La fuente es la edición USFX del proyecto open-bibles. La división de capítulos y versículos se corrigió contra Wikisource en once capítulos (ver `docs/adr/0003-biblia-y-citas.md`), sin tocar las palabras.
 
-**La Biblia en Español Sencillo 2026**, de Irma Flores ([AudioBiblia.org](https://audiobiblia.org)), de dominio público. La fuente es la edición USFX de [eBible.org](https://ebible.org/spabes/) del 25 de diciembre de 2026, sin tocar las palabras: solo se quitaron títulos y notas. Su 1 Samuel 13:1 viene sin texto: se muestra el de la 1909, con su nombre. No se incluye ninguna otra versión.
+**La Biblia en Español Sencillo 2026**, de Irma Flores ([AudioBiblia.org](https://audiobiblia.org)), de dominio público. La fuente es la edición USFX de [eBible.org](https://ebible.org/spabes/) del 25 de diciembre de 2026, sin tocar las palabras: solo se quitaron títulos y notas. Su 1 Samuel 13:1 viene sin texto: se muestra el de la 1909, con su nombre.
+
+**Reina Valera Gómez**, © 2004, 2010, 2023 Dr. Humberto Gómez Caballero. Se puede reproducir para repartirla gratis, sin cambiar ninguna palabra; **no se puede vender**. Quien reparta Versebeam cobrando tiene que sacarla. La fuente es [eBible.org](https://ebible.org/sparvg/).
+
+**Versión Biblia Libre**, © 2025 Jonathan Gallagher y Shelly Barrios de Avila, con licencia [Creative Commons Atribución-CompartirIgual 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.es). La fuente es [eBible.org](https://ebible.org/spavbl/). Le faltan 16 versículos, que se muestran de la 1909, con su nombre.
+
+**King James Version**, de dominio público, salvo en el Reino Unido, donde la Corona tiene la patente de impresión. La fuente es [eBible.org](https://ebible.org/eng-kjv2006/).
+
+A las tres solo se les quitaron títulos, notas y marcas de párrafo, y se arreglaron espacios: las palabras son las de sus autores.
+
+## Himnos
+
+35 himnos del Himnario Adventista cuya letra en español y cuya tonada son de dominio público. La música se tocó con el banco de sonidos **FluidR3 GM**, de Frank Wen (licencia MIT), a partir de partituras del [Open Hymnal Project](http://openhymnal.org). De dónde sale cada cosa: [`crates/versebeam-core/datos/himnos/LEEME.md`](crates/versebeam-core/datos/himnos/LEEME.md).
 
 ## Reconocedor de voz (no va en el programa)
 

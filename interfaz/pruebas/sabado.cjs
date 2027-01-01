@@ -29,7 +29,7 @@ const p95 = (v) => (v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 
   await p.getByRole('dialog').getByRole('button', { name: /Himnario/ }).click();
   await c.elegira(m.himnario);
   await p.getByRole('dialog').getByRole('button', { name: /[Ee]legir/ }).first().click();
-  await p.getByText('3 letras y 3 audios', { exact: true }).waitFor();
+  await p.getByText('3 letras, 3 audios y 0 videos', { exact: true }).waitFor();
   await tecla('Escape');
   await p.getByRole('dialog').waitFor({ state: 'hidden' });
   for (const x of ['h331', 'juan 3 16', 'h001', 'salmos 23']) { await escribir(x); await espera(100); await tecla('Control+l'); await espera(100); }

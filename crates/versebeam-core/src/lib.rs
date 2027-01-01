@@ -14,6 +14,7 @@ pub mod buscar;
 pub mod cambios;
 pub mod cancion;
 pub mod cita;
+pub mod clasicos;
 pub mod color;
 pub mod estado;
 pub mod himnario;
@@ -28,7 +29,6 @@ pub mod pegados;
 pub mod preferencias;
 pub mod programa;
 pub mod semana;
-pub mod sol;
 pub mod textos;
 pub mod voz;
 

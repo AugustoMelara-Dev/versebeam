@@ -22,6 +22,7 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
     if (eligiendo) return { tipo: "marcar", paso };
     return ev.repeat ? null : { tipo: "paso", paso };
   }
+  if (ctrl && ev.key === "Enter") return ev.repeat ? null : { tipo: "ya", cual: null };
   if (ctrl) {
     switch (ev.key.toLowerCase()) {
       case " ": return { tipo: "pausa" };
@@ -49,6 +50,8 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
       return { tipo: "enterEnFila", id: Number(fila) };
     }
     case "Escape": return { tipo: "escape" };
+    case "F3": return { tipo: "ver", que: "libros" };
+    case "F4": return { tipo: "ver", que: "himnos" };
     case "F5": return { tipo: "presentar" };
     case "F6": return { tipo: "prepararPortada" };
     case "F7": return { tipo: "verCanciones" };

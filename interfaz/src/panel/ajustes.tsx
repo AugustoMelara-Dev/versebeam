@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Campo, Elegir, Interruptor } from "@/components/ui/campo";
 import { Dialogo } from "@/components/ui/dialogo";
 import { CuadroDibujado } from "@/cuadro";
-import { type Ajustes as LosAjustes, type Cuadro, haz, urlDe, SENCILLA, usar, usarDe } from "@/nucleo";
+import { type Ajustes as LosAjustes, type Cuadro, haz, urlDe, usar, usarDe } from "@/nucleo";
 import { t } from "@/textos";
 import { abrir } from "./dialogos";
 import { Monitor } from "./piezas";
@@ -119,7 +119,7 @@ function Libros({ a }: { a: LosAjustes }) {
       <Parte titulo={t("himnario")} ayuda={t("himnario.ayuda")}>
         {h && (
           <div className="rounded-lg border border-linea2 px-3.5 py-3">
-            <p className="font-semibold text-blanco">{t("himnario.tiene", h.letras, h.audios)}</p>
+            <p className="font-semibold text-blanco">{t("himnario.tiene", h.letras, h.audios, h.videos)}</p>
             <p className="truncate font-mono text-[13px] text-tenue" title={h.carpeta}>{h.carpeta}</p>
             {h.sinLetra.length > 0 && <p className="mt-2 text-sm text-tinta">{t("himnario.sin_letra", cuales(h.sinLetra))}</p>}
             {h.sinAudio.length > 0 && h.audios > 0 && <p className="mt-1 text-sm text-tinta">{t("himnario.sin_audio", cuales(h.sinAudio))}</p>}
@@ -132,9 +132,15 @@ function Libros({ a }: { a: LosAjustes }) {
           {h && <Button variant="ghost" onClick={() => haz({ tipo: "quitarHimnario" })}>{t("ajustes.quitar")}</Button>}
         </div>
       </Parte>
-      <Parte titulo={t("biblia.version")} ayuda={t("biblia.version.ayuda", biblia)}>
-        {biblia !== SENCILLA && <div><Button variant="outline" onClick={() => haz({ tipo: "usarSencilla" })}>{t("biblia.usar", SENCILLA)}</Button></div>}
-        {biblia === SENCILLA && segunda && <div><Button variant="outline" onClick={() => haz({ tipo: "intercambiar" })}>{t("biblia.usar", segunda)}</Button></div>}
+      <Parte titulo={t("biblia.version")} ayuda={t("biblia.version.ayuda", a.biblias.length)}>
+        <div role="radiogroup" aria-label={t("biblia.version")} className="grid grid-cols-2 gap-2">
+          {a.biblias.map((b) => (
+            <button key={b.id} type="button" role="radio" aria-checked={b.nombre === biblia} onClick={() => haz({ tipo: "usarBiblia", cual: b.id })}
+              className={cn("rounded-lg border px-3.5 py-2.5 text-left hover:border-gris hover:bg-caja2", b.nombre === biblia ? "border-celeste bg-caja2" : "border-linea2")}>
+              <span className="block truncate font-semibold text-blanco">{b.nombre}</span><span className="block truncate text-sm text-tenue">{b.detalle}</span>
+            </button>
+          ))}
+        </div>
       </Parte>
       <Parte titulo={t("pegados")} ayuda={t("pegados.ayuda", "Reina-Valera 1909")}>
         <div><Button variant="outline" onClick={() => { haz({ tipo: "verAjustes", si: false }); abrir({ que: "pegados" }); }}><ClipboardPaste strokeWidth={1.75} />{t("pegados.pegar")}</Button></div>

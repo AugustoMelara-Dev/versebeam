@@ -364,6 +364,8 @@ pub enum PaginaVista {
         falta: Option<String>,
     },
     Canciones,
+    Himnos,
+    Libros,
     Letra {
         cosa: CosaVista,
         autor: String,
@@ -371,6 +373,9 @@ pub enum PaginaVista {
         pie: bool,
         estrofas: Vec<(String, String)>,
         con_musica: bool,
+        con_video: bool,
+        /// Se sabe cuándo empieza cada estrofa: la letra va sola.
+        sigue: bool,
     },
     Cosa {
         cosa: CosaVista,
@@ -392,6 +397,8 @@ impl PaginaVista {
         match m.pagina() {
             Pagina::Inicio => Self::Inicio,
             Pagina::Canciones => Self::Canciones,
+            Pagina::Himnos => Self::Himnos,
+            Pagina::Libros => Self::Libros,
             Pagina::Capitulo(l, c) => {
                 let b = &m.estado().biblia;
                 let nombre = versebeam_core::libros::LIBROS[*l].nombre;
@@ -411,9 +418,11 @@ impl PaginaVista {
                 let cosa: CosaVista = c.into();
                 match (m.letra_de(c), c) {
                     (Some(l), _) => {
-                        let musica = |n| m.himnario.himno(n).is_some_and(|h| h.audio.is_some());
+                        let himno = cosa.numero.and_then(|n| m.himnario.himno(n));
                         Self::Letra {
-                            con_musica: cosa.numero.is_some_and(musica),
+                            con_musica: himno.is_some_and(|h| h.audio.is_some()),
+                            con_video: himno.is_some_and(|h| h.video.is_some()),
+                            sigue: himno.is_some_and(|h| h.audio.is_some() && m.tiempos_de(h).is_some()),
                             cosa,
                             autor: l.autor().to_owned(),
                             letra: l.letra().to_owned(),
@@ -600,6 +609,8 @@ pub struct EstadoVista {
     se_puede_deshacer: bool,
     volumen: u8,
     volumen_musica: u8,
+    /// Los himnos salen con su música.
+    con_musica: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -647,6 +658,7 @@ impl EstadoVista {
             se_puede_deshacer: m.se_puede_deshacer(),
             volumen: m.volumen,
             volumen_musica: m.volumen_musica,
+            con_musica: m.con_musica,
         }
     }
 }
@@ -682,6 +694,9 @@ pub struct MusicaVista {
     total: Option<f64>,
     saltos: u32,
     desde: f64,
+    /// La letra en vivo puede ir con ella, y si va.
+    puede_seguir: bool,
+    sigue: bool,
 }
 
 /// Cuándo termina una cuenta que corre, en milisegundos desde 1970.
@@ -709,6 +724,8 @@ impl Tiempos {
                 total: x.total,
                 saltos: x.saltos,
                 desde: x.salto_a,
+                puede_seguir: m.puede_seguir(),
+                sigue: x.sigue,
             }),
         }
     }
@@ -718,7 +735,10 @@ impl Tiempos {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CantosVista {
     canciones: Vec<(String, String)>,
-    himnos: Vec<(u16, String, bool, bool)>,
+    /// Número, nombre, y si tiene letra, música y video.
+    himnos: Vec<(u16, String, bool, bool, bool)>,
+    /// De esos, los que trae el programa.
+    incluidos: usize,
 }
 
 impl CantosVista {
@@ -727,10 +747,11 @@ impl CantosVista {
             canciones: m.estado().canciones.iter().map(|c| (c.titulo().into(), c.autor().into())).collect(),
             himnos: m
                 .himnario
-                .himnos()
+                .todos()
                 .iter()
-                .map(|h| (h.numero, h.nombre.clone(), h.letra.is_some(), h.audio.is_some()))
+                .map(|h| (h.numero, h.nombre.clone(), h.letra.is_some(), h.audio.is_some(), h.video.is_some()))
                 .collect(),
+            incluidos: versebeam_core::clasicos::todos().len(),
         }
     }
 }
@@ -773,9 +794,43 @@ struct HimnarioVista {
     carpeta: String,
     letras: usize,
     audios: usize,
+    videos: usize,
     sin_letra: Vec<u16>,
     sin_audio: Vec<u16>,
     rotas: Vec<String>,
+}
+
+/// Los libros de la Biblia que se lee y cuántos capítulos tiene cada uno. En
+/// cero, esa Biblia no lo trae.
+pub fn libros(m: &Mesa) -> Vec<(&'static str, u16)> {
+    let b = &m.estado().biblia;
+    versebeam_core::libros::LIBROS.iter().enumerate().map(|(i, l)| (l.nombre, b.capitulos(i))).collect()
+}
+
+/// Una Biblia para elegir.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct BibliaVista {
+    id: &'static str,
+    nombre: String,
+    corto: String,
+    detalle: &'static str,
+}
+
+fn biblias(propia: Option<&str>) -> Vec<BibliaVista> {
+    use versebeam_core::textos::t;
+    let de_adentro = versebeam_core::biblia::INCLUIDAS.iter().map(|i| BibliaVista {
+        id: i.id,
+        nombre: i.nombre.into(),
+        corto: i.corto.into(),
+        detalle: t(i.detalle),
+    });
+    let suya = propia.map(|n| BibliaVista {
+        id: "propia",
+        nombre: n.into(),
+        corto: n.into(),
+        detalle: t("biblia.detalle_propia"),
+    });
+    suya.into_iter().chain(de_adentro).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -808,6 +863,9 @@ pub struct AjustesVista {
     novedades: bool,
     colores: Vec<String>,
     himnario: Option<HimnarioVista>,
+    biblias: Vec<BibliaVista>,
+    /// El programa a la vista; `null`, cuando hay algo en él.
+    ver_programa: Option<bool>,
     pantallas: Vec<PantallaVista>,
     version: &'static str,
     muestra: Option<CuadroVista>,
@@ -828,6 +886,7 @@ impl AjustesVista {
             carpeta: r.display().to_string(),
             letras: x.letras,
             audios: x.audios,
+            videos: x.videos,
             sin_letra: x.sin_letra.clone(),
             sin_audio: x.sin_audio.clone(),
             rotas: x.rotas.iter().map(|(n, e)| format!("{n}: {e}")).collect(),
@@ -849,6 +908,8 @@ impl AjustesVista {
             novedades: e.buscar_novedades,
             colores: color::MUESTRAS.iter().map(|x| css(*x)).collect(),
             himnario,
+            biblias: biblias(o.biblia_propia.as_deref()),
+            ver_programa: o.programa,
             pantallas: e
                 .pantallas
                 .lista

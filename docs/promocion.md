@@ -28,14 +28,14 @@ Imágenes: `docs/proyeccion.png`, `docs/capturas/canciones.png`, `docs/capturas/
 >
 > Hola:
 >
-> Les comparto Versebeam, un programa para proyectar el culto: versículos, canciones, videos y el programa del sábado. Trae la Reina-Valera 1909 completa y se puede abrir otra versión que la iglesia tenga derecho a usar. Se instala en un minuto y la primera vez una guía pide el nombre y el logo.
+> Les comparto Versebeam, un programa para proyectar el culto: versículos, canciones, videos y el programa del sábado. Trae cinco Biblias completas, entre ellas la Reina-Valera 1909, y 35 himnos del Himnario Adventista con su música, y se puede abrir otra versión que la iglesia tenga derecho a usar. Se instala en un minuto y la primera vez una guía pide el nombre y el logo.
 >
-> Lo que no hace: videos de fondo detrás de la letra, ni YouTube. Tampoco trae letras de canciones, porque casi todas tienen dueño: se pegan o se importan las propias.
+> Lo que no hace: videos de fondo detrás de la letra, ni YouTube. Tampoco trae el himnario entero ni canciones modernas, porque tienen dueño: se carga lo que tenga la iglesia.
 >
 > Se baja de https://augustomelara-dev.github.io/versebeam/. Al instalarlo, Windows puede mostrar un aviso porque el programa todavía no está firmado; en la página está explicado.
 
 ## Lo que no hay que decir
 
 - Que es un programa oficial de una iglesia o denominación. No lo es.
-- Que trae canciones, u otra Biblia que no sea la Reina-Valera 1909.
+- Que trae el Himnario Adventista completo, música cantada o la Reina-Valera 1995. No es así.
 - Que la voz acierta siempre, o que manda sola. Solo deja listo el versículo.

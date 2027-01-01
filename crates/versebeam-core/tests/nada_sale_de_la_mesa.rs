@@ -10,8 +10,8 @@ use versebeam_core::cancion::Cancion;
 use versebeam_core::estado::{Estado, Iglesia, Propio};
 use versebeam_core::himnario::{Archivo, Himnario};
 use versebeam_core::maqueta::Medidor;
-use versebeam_core::mesa::{Accion, Mesa, Visible};
-use versebeam_core::programa::{Clase, Medio, Programa};
+use versebeam_core::mesa::{Accion, Hoja, Mesa, Visible};
+use versebeam_core::programa::{Clase, Cosa, Medio, Programa};
 use versebeam_core::{Biblia, estado::Cuadro};
 
 const SECUENCIAS: usize = 100_000;
@@ -45,6 +45,9 @@ fn puede_cambiar(a: &Accion) -> bool {
     match a {
         Accion::Enter
         | Accion::Mandar
+        | Accion::Ya { .. }
+        // Con el himno en vivo y su música sonando: la letra va a donde va ella.
+        | Accion::SeguirMusica { .. }
         | Accion::Paso { .. }
         | Accion::Apagar
         | Accion::Volver
@@ -90,6 +93,8 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::MoverSeccion { .. }
         | Accion::Capitulo { .. }
         | Accion::VerCanciones
+        | Accion::Ver { .. }
+        | Accion::AbrirCapitulo { .. }
         | Accion::AbrirCancion { .. }
         | Accion::GuardarCancion { .. }
         | Accion::BorrarCancion { .. }
@@ -110,11 +115,13 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::PararMusica
         | Accion::VolumenMusica { .. }
         | Accion::MusicaDeHimno { .. }
+        | Accion::VideoDeHimno { .. }
+        | Accion::ConMusica { .. }
         | Accion::ComoAgregar { .. } => false,
     }
 }
 
-const CONSULTAS: [&str; 18] = [
+const CONSULTAS: [&str; 19] = [
     "jn316",
     "sal 23",
     "1co13:4-7",
@@ -133,6 +140,7 @@ const CONSULTAS: [&str; 18] = [
     "est 8:9",
     "portada",
     "himno 1",
+    "grato es decir",
 ];
 
 fn cancion(t: &str, l: &str) -> Arc<Cancion> {
@@ -146,10 +154,11 @@ fn accion(r: &mut Azar) -> Accion {
     let segundos = *r.de(&[0.0, 5.0, 1e9, -3.0, f64::NAN]);
     let titulo = (*r.de(&["Santo", "Canta", "Otra"])).to_owned();
     // Lo que más se usa, más veces.
-    match r.hasta(74) {
+    match r.hasta(77) {
         0..=9 => Accion::Escribir { texto: (*r.de(&CONSULTAS)).into() },
         10..=17 => Accion::Enter,
-        18 | 19 => Accion::Mandar,
+        18 => Accion::Mandar,
+        19 => Accion::Ya { cual: Some(r.hasta(4)).filter(|c| *c > 0) },
         20..=23 => Accion::Paso { paso },
         24 | 25 => Accion::Apagar,
         26 | 27 => Accion::Volver,
@@ -168,7 +177,7 @@ fn accion(r: &mut Azar) -> Accion {
         43 => Accion::TocarEstrofa { estrofa: r.hasta(4) },
         44 => Accion::PrepararPortada,
         45 => Accion::PrepararCancion { titulo, estrofa: r.hasta(4) },
-        46 => Accion::PrepararHimno { numero: r.hasta(4) as u16 },
+        46 => Accion::PrepararHimno { numero: *r.de(&[1, 2, 3, 61, 302]) },
         47 => Accion::PrepararMostrado { cual: r.hasta(4) },
         48 => Accion::LoDeAntes,
         49 if seccion == 0 => Accion::ComoAgregar { seccion },
@@ -193,7 +202,11 @@ fn accion(r: &mut Azar) -> Accion {
             _ => Accion::MoverSeccion { seccion, paso },
         },
         58 => Accion::Capitulo { paso },
-        59 => Accion::VerCanciones,
+        59 => match r.hasta(3) {
+            0 => Accion::VerCanciones,
+            1 => Accion::Ver { que: *r.de(&[Hoja::Inicio, Hoja::Biblia, Hoja::Libros, Hoja::Himnos, Hoja::Canciones]) },
+            _ => Accion::AbrirCapitulo { libro: *r.de(&[18, 42, 70]), capitulo: *r.de(&[0, 3, 14]) },
+        },
         60 => Accion::AbrirCancion { titulo },
         61 => Accion::GuardarCancion {
             antes: (r.hasta(3) > 0).then(|| titulo.clone()),
@@ -214,14 +227,23 @@ fn accion(r: &mut Azar) -> Accion {
             (r.de(&[Accion::Ir { segundos }, Accion::IrMusica { segundos }, Accion::Volumen { volumen: 200 }])).clone()
         }
         72 => (r.de(&[Accion::PausaMusica, Accion::PararMusica, Accion::VolumenMusica { volumen: 3 }])).clone(),
-        _ => Accion::MusicaDeHimno { numero: r.hasta(4) as u16 },
+        73 => Accion::ConMusica { si: r.hasta(4) > 0 },
+        74 => Accion::SeguirMusica { si: r.hasta(4) > 0 },
+        75 => Accion::VideoDeHimno { numero: r.hasta(4) as u16 },
+        _ => Accion::MusicaDeHimno { numero: *r.de(&[1, 2, 3, 61, 302]) },
     }
 }
 
 /// Lo que llega sin que el operador haga nada. Solo puede dejar en negro.
 fn solo(m: &mut Mesa, r: &mut Azar, otra: &Arc<Biblia>, h: &Himnario) -> &'static str {
     let envio = m.rodando().map_or(1, |x| x.envio) + r.n() % 2;
-    match r.hasta(12) {
+    match r.hasta(18) {
+        12..=17 => {
+            if let Some(envio) = m.musica.as_ref().map(|x| x.envio) {
+                m.avance(envio, *r.de(&[3.0, 12.0, 45.0, 90.0, 170.0, f64::NAN]), 200.0);
+            }
+            "música"
+        }
         0 | 1 => {
             m.pantallas(comun::pantallas(r));
             "pantallas"
@@ -241,7 +263,7 @@ fn solo(m: &mut Mesa, r: &mut Azar, otra: &Arc<Biblia>, h: &Himnario) -> &'stati
         }
         5 => {
             m.avance(envio, *r.de(&[1.0, -1.0, f64::NAN]), 60.0);
-            "avance"
+            if m.musica.as_ref().is_some_and(|x| x.envio == envio) { "música" } else { "avance" }
         }
         6 => {
             m.termino(envio);
@@ -299,6 +321,7 @@ fn nada_sale_sin_que_lo_manden() {
         nombre: n.into(),
         ruta: n.into(),
         letra: l.map(|l| l.as_bytes().to_vec()),
+        video: false,
     };
     let (h, _) = Himnario::de_archivos(vec![
         archivo("1 - Himno santo", Some("Uno\n\ndos\n\ntres")),
@@ -315,7 +338,7 @@ fn nada_sale_sin_que_lo_manden() {
 
 fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
     let mut medidor = Medidor::default();
-    let (mut envios, mut medios) = (0, 0);
+    let (mut envios, mut medios, mut cantadas) = (0, 0, 0);
     for n in (hilo..SECUENCIAS).step_by(HILOS) {
         let mut r = Azar(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0x2545_F491));
         let mut m = mesa(Estado::con_medidor(biblia.clone(), medidor), h);
@@ -329,9 +352,25 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
             m.tic(m.ahora() + *r.de(&[0, 100, 700, 700, 5000]));
             assert_eq!(visto(&m), antes, "el reloj cambió algo: {historia:?}");
             if r.hasta(5) == 0 {
+                let himno = m.vivo().filter(|v| matches!(v.cosa, Cosa::Himno { .. })).map(|v| v.cosa.clone());
                 let que = solo(&mut m, &mut r, otra, h);
                 historia.push(que.into());
                 let ahora = visto(&m);
+                // La música de un himno lleva su letra: solo la suya, y nunca saca el negro.
+                if que == "música" && ahora != antes {
+                    let suena = m.musica.as_ref().and_then(|x| x.himno);
+                    assert!(
+                        matches!((&antes, &ahora), (Visto::Texto(..), Visto::Texto(..))),
+                        "secuencia {n}: {historia:?}"
+                    );
+                    assert!(
+                        matches!(&himno, Some(Cosa::Himno { numero, .. }) if suena == Some(*numero))
+                            && m.vivo().map(|v| &v.cosa) == himno.as_ref(),
+                        "secuencia {n}: {historia:?}"
+                    );
+                    cantadas += 1;
+                    continue;
+                }
                 assert!(
                     ahora == antes || matches!(ahora, Visto::Negro | Visto::Nada),
                     "secuencia {n}: «{que}» mostró {ahora:?} en lugar de {antes:?}\n{historia:?}"
@@ -355,14 +394,21 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
                 Accion::Enter | Accion::Mandar if muestra => {
                     let l = listo.unwrap_or_else(|| panic!("no había nada listo. {}", donde()));
                     assert_eq!(m.vivo().map(|v| &v.cosa), Some(&l.cosa), "{}", donde());
-                    if let versebeam_core::programa::Cosa::Pasaje(p) = &l.cosa {
+                    if let Cosa::Pasaje(p) = &l.cosa {
                         assert!(matches!(&ahora, Visto::Texto(_, c) if *c == p.cita(p.desde)), "{}", donde());
                     }
                     envios += 1;
                     medios += usize::from(matches!(ahora, Visto::Medio(..)));
                 }
+                // Buscado y mandado en un solo gesto.
+                Accion::Ya { .. } if muestra => {
+                    envios += 1;
+                    medios += usize::from(matches!(ahora, Visto::Medio(..)));
+                }
                 // En negro, avanzar no muestra nada.
-                Accion::Paso { .. } => assert!(!muestra || antes != Visto::Negro, "{}", donde()),
+                Accion::Paso { .. } | Accion::SeguirMusica { .. } => {
+                    assert!(!muestra || antes != Visto::Negro, "{}", donde())
+                }
                 // Con proyector, Esc solo apaga. Con una sola pantalla, corre la proyección.
                 Accion::Escape => assert!(!muestra || antes == Visto::Nada, "{}", donde()),
                 Accion::Volver => assert_eq!(m.mostrados().last(), mandados.as_ref(), "{}", donde()),
@@ -375,4 +421,5 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
     }
     // Si casi nada saliera, la prueba no probaría nada.
     assert!(envios > SECUENCIAS / HILOS / 2 && medios > 500, "salieron {envios}, {medios} de ellos medios");
+    assert!(cantadas > 100, "la música pasó {cantadas} estrofas");
 }

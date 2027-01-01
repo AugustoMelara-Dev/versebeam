@@ -18,6 +18,8 @@ Lo peor que puede pasar en un culto es que en la pantalla aparezca algo que nadi
 - Si el cable se va, la proyección se cierra y el panel queda a la vista; cuando vuelve, aparece en negro.
 - El aviso de versión nueva nunca se busca, se muestra ni se instala mientras se presenta (si terminó de bajar durante el culto, espera otro clic), y nunca va al proyector.
 
+> La decisión [0014](0014-ahora.md) suma tres maneras de mandar a propósito: Ctrl Enter, dos clics en un renglón y el botón «Proyectar». Un clic solo sigue sin mostrar nada.
+
 ## Cómo se prueba
 
 `tests/nada_sale_por_error.rs`: 100.000 secuencias aleatorias de mensajes (citas, pantallas que van y vienen, Biblias dañadas, portada, avisos, versiones nuevas) y, después de cada uno, se compara lo que se ve con lo que se pidió: después de Enter, justo la cita que estaba en «Sigue». Tiene que dar 0 violaciones.

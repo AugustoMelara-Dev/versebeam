@@ -5,20 +5,22 @@ Imprimila y dejala al lado de la computadora.
 ## Antes de que llegue la gente
 
 1. Conectá el proyector y abrí Versebeam. El proyector espera en negro: está bien.
-2. Armá el programa, a la izquierda. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos o una cuenta regresiva. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
-3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**. La hora de la puesta de sol se agrega con **+ → Puesta de sol**.
+2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos o una cuenta regresiva. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y dice lo que no entendió.
+3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**.
 4. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
 5. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
 
 ## Durante el culto
 
-**Escribí, y Enter.** A la pared siempre se llega en dos pasos: primero queda **Listo** (verde, abajo a la derecha) y Enter lo manda.
+**Escribí, y Enter.** Un clic solo elige: queda **Listo** (verde, abajo a la derecha) y Enter lo manda. Dos clics lo mandan de una.
 
 | Quiero | Hago |
 |---|---|
 | Un versículo que pidieron recién | `jn316` y **Enter** |
 | Uno que no sé dónde está | algunas palabras: `no se turbe`. **Enter** elige, y otro **Enter** manda |
-| Un himno | `h331`, o su nombre |
+| Un himno | `h61` y **Enter**, o su nombre: sale con su música. **Solo letra**, arriba de los himnos, para cantarlo sin ella |
+| Buscarlo con el mouse | **Biblia** o **Himnos**, arriba; dos clics lo mandan |
+| Cambiar de Biblia, o mostrar dos | **Versión**, arriba del texto |
 | La estrofa o el versículo que sigue | **↓** |
 | Volver atrás | **↑** |
 | Lo que sigue en el programa | **Ctrl ↓**, y **Enter** cuando sea el momento |

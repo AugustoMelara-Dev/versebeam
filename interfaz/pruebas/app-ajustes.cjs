@@ -42,7 +42,7 @@ module.exports = async () => {
   await dialogo.locator('nav button').nth(2).click();
   await c.elegira(m.himnario);
   await dialogo.getByRole('button', { name: /carpeta/i }).first().click();
-  ok('el himnario se lee', await dice(/3 letras y 3 audios/), (await dialogo.innerText()).slice(0, 400));
+  ok('el himnario se lee', await dice(/3 letras, 3 audios y 0 videos/), (await dialogo.innerText()).slice(0, 400));
   await tecla('Escape'); await espera(150);
   await escribir('h331'); await espera(80);
   ok('el himno se ve en el panel', await dice(/Firmes en la ribera/));

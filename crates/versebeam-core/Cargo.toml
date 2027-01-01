@@ -13,12 +13,14 @@ serde = ["dep:serde"]
 
 [dependencies]
 cosmic-text = "=0.15.0"
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
 serde = { version = "1", features = ["derive"], optional = true }
 
 [lints]
 workspace = true
 
 [build-dependencies]
+miniz_oxide = "0.8"
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 

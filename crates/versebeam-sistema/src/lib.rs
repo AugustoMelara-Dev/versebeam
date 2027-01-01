@@ -7,6 +7,7 @@
 
 pub mod archivos;
 pub mod arranque;
+pub mod diapositivas;
 pub mod himnario;
 pub mod imagen;
 pub mod medicion;

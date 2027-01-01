@@ -29,7 +29,6 @@ mod lejos;
 mod orden;
 mod pegados;
 mod semana;
-mod sol;
 
 pub use lejos::{DeLejos, OfrecidaVista, PedidoRed, Red, preguntar};
 pub use orden::{Medicion, Medida, Orden};
@@ -61,7 +60,10 @@ pub enum Que {
     Logo,
     Foto,
     Canciones,
-    Segunda,
+    /// Una Biblia para leer con ella, o para ponerla al lado.
+    Biblia {
+        segunda: bool,
+    },
     Exportar,
     Importar,
     /// Videos, audios, imágenes y PDF para esa sección.
@@ -231,7 +233,6 @@ pub struct Culto {
     pegados_sin_leer: bool,
     /// Si el panel los pidió.
     pegados_vistos: Option<Vec<pegados::PegadoVista>>,
-    sol: Option<sol::SolVista>,
     /// Un cambio del himnario, para mandar la lista otra vez.
     himnarios: u64,
 
@@ -253,7 +254,6 @@ impl Culto {
             pegados: Pegados::default(),
             pegados_sin_leer: false,
             pegados_vistos: None,
-            sol: None,
             mesa: Mesa::new(Estado::new(biblia)),
             medios: Tabla::default(),
             nacimiento: reloj::ahora(),
@@ -522,14 +522,13 @@ impl Culto {
             self.enviado.cantos = Some((cambios.canciones, self.himnarios));
             self.anotar(&mut s, Para::Panel, "cantos", &vista::CantosVista::de(&self.mesa));
         }
+        self.anotar(&mut s, Para::Panel, "libros", &vista::libros(&self.mesa));
         self.anotar(&mut s, Para::Panel, "mostrados", &vista::mostrados(&self.mesa));
         self.anotar(&mut s, Para::Panel, "voz", &vista::VozVista::from(&self.voz));
         let guardados = self.guardados.clone();
         self.anotar(&mut s, Para::Panel, "guardados", &guardados);
         let pegados = self.pegados_vistos.clone();
         self.anotar(&mut s, Para::Panel, "pegados", &pegados);
-        let sol = self.sol.clone();
-        self.anotar(&mut s, Para::Panel, "sol", &sol);
         let guia = self.vista_de_la_guia();
         self.anotar(&mut s, Para::Panel, "guia", &guia);
         if let Some(a) = self.vista_de_ajustes() {

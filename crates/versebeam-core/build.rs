@@ -1,4 +1,5 @@
 //! Pasa `laminas/laminas.toml` a una tabla de Rust con cada JPG incrustado.
+//! Y comprime las Biblias: enteras ocuparían 22 MB del programa.
 //! No valida nada: eso lo hace la prueba `laminas`, que dice qué falla.
 
 use serde::Deserialize;
@@ -24,6 +25,7 @@ struct Lamina {
 }
 
 fn main() {
+    comprimir_biblias();
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../laminas");
     let toml_ = raiz.join("laminas.toml");
     println!("cargo:rerun-if-changed={}", toml_.display());
@@ -47,4 +49,16 @@ fn main() {
     s.push_str("];\n");
     let salida = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("laminas.rs");
     std::fs::write(salida, s).expect("no se pudo escribir la tabla de láminas");
+}
+
+fn comprimir_biblias() {
+    let datos = Path::new(env!("CARGO_MANIFEST_DIR")).join("datos");
+    let salida = std::env::var("OUT_DIR").expect("OUT_DIR");
+    for id in ["rv1909", "gomez", "sencilla", "libre", "kjv"] {
+        let de = datos.join(format!("{id}.txt"));
+        println!("cargo:rerun-if-changed={}", de.display());
+        let texto = std::fs::read(&de).expect("falta una Biblia en datos/");
+        let z = miniz_oxide::deflate::compress_to_vec(&texto, 9);
+        std::fs::write(Path::new(&salida).join(format!("{id}.z")), z).expect("no se pudo escribir la Biblia");
+    }
 }

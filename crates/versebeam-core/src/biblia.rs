@@ -77,12 +77,66 @@ pub struct Biblia {
     indice: crate::buscar::Perezoso,
 }
 
-/// La Reina-Valera 1909 que viene dentro del ejecutable.
-pub const RV1909: &str = include_str!("../datos/rv1909.txt");
+/// Una versión completa que viene en el programa, comprimida.
+pub struct Incluida {
+    /// Con esto se la nombra en los archivos guardados: no se cambia.
+    pub id: &'static str,
+    pub nombre: &'static str,
+    /// El botón que la elige.
+    pub corto: &'static str,
+    /// Una línea que ayuda a elegir.
+    pub detalle: &'static str,
+    datos: &'static [u8],
+}
 
-/// La otra que viene adentro, completa y en el español de hoy.
-const SENCILLA: &str = include_str!("../datos/sencilla.txt");
+macro_rules! texto {
+    ($id:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/", $id, ".z"))
+    };
+}
+
+/// La de siempre: la primera de la lista.
+pub const BASE: &str = "Reina-Valera 1909";
 pub const NOMBRE_SENCILLA: &str = "Biblia en Español Sencillo";
+
+/// De dónde salen y con qué permiso: `LICENCIAS-DE-TERCEROS.md`.
+pub static INCLUIDAS: &[Incluida] = &[
+    Incluida {
+        id: "rv1909",
+        nombre: BASE,
+        corto: "RV 1909",
+        detalle: "biblia.detalle_rv1909",
+        datos: texto!("rv1909"),
+    },
+    Incluida {
+        id: "gomez",
+        nombre: "Reina Valera Gómez",
+        corto: "RV Gómez",
+        detalle: "biblia.detalle_gomez",
+        datos: texto!("gomez"),
+    },
+    Incluida {
+        id: "sencilla",
+        nombre: NOMBRE_SENCILLA,
+        corto: "Sencilla",
+        detalle: "biblia.detalle_sencilla",
+        datos: texto!("sencilla"),
+    },
+    Incluida {
+        id: "libre",
+        nombre: "Versión Biblia Libre",
+        corto: "Libre",
+        detalle: "biblia.detalle_libre",
+        datos: texto!("libre"),
+    },
+    Incluida {
+        id: "kjv",
+        nombre: "King James Version",
+        corto: "KJV",
+        detalle: "biblia.detalle_kjv",
+        datos: texto!("kjv"),
+    },
+];
 
 impl Biblia {
     pub fn vacia(nombre: &str) -> Self {
@@ -94,21 +148,49 @@ impl Biblia {
         }
     }
 
-    /// La Biblia incluida. La prueba `rv1909` comprueba que se lee entera; si
-    /// algún día no se pudiera, la app abre sin versículos en vez de caerse.
+    /// La de siempre. La prueba `biblias_incluidas` comprueba que se lee
+    /// entera; si algún día no se pudiera, la app abre sin versículos en vez
+    /// de caerse.
     pub fn rv1909() -> Self {
-        Self::leer_texto(RV1909).unwrap_or_else(|_| Self::vacia("Reina-Valera 1909"))
+        Self::incluida("rv1909").unwrap_or_else(|_| Self::vacia(BASE))
     }
 
-    /// La del español de hoy. Su fuente trae un solo versículo sin texto
-    /// (1 Samuel 13:1, «***»): ese se muestra de la 1909, y lo dice.
-    pub fn sencilla() -> Result<Self, String> {
-        let mut b = Self::leer_texto(SENCILLA)?;
-        if let Some(l) = libros::por_codigo("1SA") {
+    /// Una de las que vienen en el programa.
+    pub fn incluida(id: &str) -> Result<Self, String> {
+        let i = INCLUIDAS.iter().find(|i| i.id == id).ok_or_else(|| id.to_owned())?;
+        let texto = miniz_oxide::inflate::decompress_to_vec(i.datos).map_err(|e| e.to_string())?;
+        let mut b = Self::leer_texto(&String::from_utf8(texto).map_err(|e| e.to_string())?)?;
+        // Su fuente trae un solo versículo sin texto (1 Samuel 13:1, «***»):
+        // ese se muestra de la 1909, y lo dice.
+        if let Some(l) = libros::por_codigo("1SA").filter(|_| id == "sencilla") {
             let de_la_1909 = "Había ya Saúl reinado un año; y reinado que hubo dos años sobre Israel,";
-            b.prestar((l, 13, 1), de_la_1909, "Reina-Valera 1909");
+            b.prestar((l, 13, 1), de_la_1909, BASE);
+        }
+        // No trae los versículos que faltan en los manuscritos más antiguos
+        // (Juan 5:4, Hechos 8:37…). Quien los pida los ve de la 1909.
+        if id == "libre" {
+            b.completar_con(&Self::rv1909());
         }
         Ok(b)
+    }
+
+    fn completar_con(&mut self, otra: &Self) {
+        for (l, caps) in otra.libros.iter().enumerate() {
+            for (c, vs) in (1..).zip(caps) {
+                for (v, texto) in (1..).zip(vs) {
+                    if self.versiculo(l, c, v).is_some() {
+                        continue;
+                    }
+                    let lugar = self.libros.get_mut(l).and_then(|x| x.get_mut(usize::from(c) - 1));
+                    let Some(capitulo) = lugar else { continue };
+                    if capitulo.len() < usize::from(v) {
+                        capitulo.resize(usize::from(v), "".into());
+                    }
+                    capitulo[usize::from(v) - 1] = texto.clone();
+                    self.prestados.insert((l, c, v), otra.nombre.clone().into());
+                }
+            }
+        }
     }
 
     /// Para buscar por palabras. La primera vez tarda: la app lo arma en el

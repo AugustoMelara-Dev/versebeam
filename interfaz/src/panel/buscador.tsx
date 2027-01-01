@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import { alCambiar, type Busca, escritura, haz, leer, type TipoCosa, usar, usarDe, verCambio } from "@/nucleo";
 import { t } from "@/textos";
-import { BotonDibujo, Icono, Titulo } from "./piezas";
+import { BotonDibujo, Icono, Proyectar, Titulo } from "./piezas";
 
 /** El campo escribe solo, sin esperar a nadie: cada letra sale para Rust y
  *  nada de la página se vuelve a dibujar por ella. */
@@ -75,7 +75,7 @@ const Hallado = memo(function Hallado({ h, k, marcado, palabras }: { h: Busca["h
   return (
     <div
       ref={caja} role="option" aria-selected={marcado} onClick={() => haz({ tipo: "elegirHallado", cual: k })}
-      className={cn("flex h-11 items-center gap-3 rounded-lg border border-transparent px-3 hover:bg-caja2", marcado && "border-celeste bg-caja2")}
+      className={cn("group/uno flex h-11 items-center gap-3 rounded-lg border border-transparent px-3 hover:bg-caja2", marcado && "border-celeste bg-caja2")}
     >
       <Icono clase={h.cosa.clase} className={cn(marcado && "text-celeste")} />
       <span className="max-w-[55%] shrink-0 truncate font-semibold text-blanco"><Titulo cosa={h.cosa} /></span>
@@ -83,6 +83,7 @@ const Hallado = memo(function Hallado({ h, k, marcado, palabras }: { h: Busca["h
         <Marcado texto={h.texto} palabras={palabras.split(" ").filter((p) => p.length > 1)} />
       </span>
       {marcado && <span className="flex shrink-0 items-center gap-2 text-sm text-tenue"><Kbd>Enter</Kbd> {t("buscar.lo_deja_listo")}</span>}
+      <Proyectar siempre={marcado} alTocar={() => haz({ tipo: "ya", cual: k })} />
     </div>
   );
 }, (a, b) => a.k === b.k && a.marcado === b.marcado && a.palabras === b.palabras && JSON.stringify(a.h) === JSON.stringify(b.h));

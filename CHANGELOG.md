@@ -7,19 +7,20 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones:
 El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva las canciones, la lista, la portada y los ajustes. La guía de una página para el sábado está en [`docs/guia.md`](docs/guia.md).
 
 ### Nuevo
+- **Un versículo ahora, un himno ahora.** Sin armar nada antes: escribís y Enter, o lo buscás con el mouse en las pestañas **Biblia** e **Himnos** y lo mandás con dos clics o con **Proyectar**. Ctrl Enter manda el primero que encuentra. El programa queda a un costado y se puede esconder.
+- **Himnos con su letra y su música, adentro.** 35 del Himnario Adventista, con su número, que ya son de dominio público: `h61`, Enter, y salen. La letra pasa sola con la música, y las flechas mandan igual. La música es instrumental.
+- **Cinco Biblias**, y cualquiera al lado de otra: Reina-Valera 1909, Reina Valera Gómez, Biblia en Español Sencillo, Versión Biblia Libre y King James. Se cambian con un clic, arriba del texto.
 - Un solo buscador para la Biblia, los himnos, las canciones, los videos y lo que está en el programa.
 - El programa del culto por secciones: se ordena arrastrando o con Alt ↑↓, se guarda con un nombre y se abre otra semana. Todo cambio se deshace con Ctrl Z.
-- El himnario de tu iglesia, desde su carpeta: `h331` deja listo el himno, con su letra y su música. Versebeam no trae letras ni audios.
+- El himnario de tu iglesia, desde su carpeta: letras de texto o PowerPoint, audios cantados y videos. `h331` muestra el himno con su música.
 - Videos, música, imágenes y PDF. El panel muestra cuánto falta.
 - Cuenta regresiva, por hora o por minutos, y música de llamado.
 - El material de la semana: lo que bajaste estos días aparece propuesto. Nada entra al programa sin que lo elijas.
 - La pantalla de la plataforma: hora, tiempo para hablar, lo que sigue y mensajes, en un tercer monitor o en una tablet.
 - Control desde el celular por el wifi de la iglesia. Está apagado cada vez que se abre la app, pide un PIN, y manda o vuelve del negro solo manteniendo apretado.
 - **Para Mac**, además de Windows: un `.dmg` para los dos procesadores, desde macOS 11, con las teclas de Mac.
-- Otra Biblia completa adentro, en el español de hoy: la Biblia en Español Sencillo 2026, de dominio público. Se elige con un clic, arriba a la derecha, y no hay que pegar nada.
 - Reina-Valera 1995, 1960, DHH y TLA: pegás los versículos que vas a leer y salen con su sigla. La 1909 sigue siendo la que viene. Cómo usar la 1995 entera: [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
 - Se abren más archivos de Biblia: OSIS, Zefania y OpenSong, además de USFX y texto.
-- La puesta de sol del viernes y del sábado de tu ciudad, como un aviso del programa. Se calcula sin internet.
 - La computadora y el proyector no se duermen mientras se proyecta.
 - Shift F8 vuelve a mostrar lo que había antes del negro. F2 corrige una fila del programa y Supr la quita.
 

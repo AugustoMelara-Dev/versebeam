@@ -1,7 +1,9 @@
 //! Lo que queda guardado en esta computadora: preferencias, portada, canciones,
 //! lista, Biblias y fotos.
 
+use crate::diapositivas;
 use crate::imagen::FotoLeida;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use versebeam_core::cancion::{self, Cancion, Item};
@@ -145,15 +147,36 @@ pub fn leer_biblia(datos: &[u8]) -> Result<Arc<Biblia>, String> {
     Ok(Arc::new(b))
 }
 
-/// La del español de hoy, que viene en el programa.
-pub fn leer_sencilla() -> Result<Arc<Biblia>, String> {
-    let b = Biblia::sencilla()?;
+/// Una de las que vienen en el programa, con la búsqueda lista.
+pub fn leer_incluida(id: &str) -> Result<Arc<Biblia>, String> {
+    let b = Biblia::incluida(id)?;
     b.indice();
     Ok(Arc::new(b))
 }
 
-/// En lugar de un archivo: la Biblia sencilla, que viene en el programa.
-pub const INCLUIDA: &str = "incluida:sencilla";
+/// En lugar de un archivo: una de las Biblias que vienen en el programa.
+const INCLUIDA: &str = "incluida:";
+
+pub fn ruta_incluida(id: &str) -> PathBuf {
+    format!("{INCLUIDA}{id}").into()
+}
+
+/// La Biblia que la iglesia abrió de un archivo: queda copiada, y se puede
+/// volver a ella aunque ahora se use otra.
+pub fn leer_propia() -> Result<(Arc<Biblia>, PathBuf), String> {
+    let ruta = carpeta_config().ok_or_else(|| t("error.leer").to_owned())?.join(COPIA_SEGUNDA);
+    let datos = std::fs::read(&ruta).map_err(|_| t("error.leer").to_owned())?;
+    Ok((leer_biblia(&datos)?, ruta))
+}
+
+pub fn hay_propia() -> bool {
+    ruta_propia().is_some()
+}
+
+/// Dónde está esa copia, si hay.
+pub fn ruta_propia() -> Option<PathBuf> {
+    carpeta_config().map(|d| d.join(COPIA_SEGUNDA)).filter(|r| r.is_file())
+}
 
 /// La segunda versión que se usó la última vez.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,8 +197,8 @@ pub fn segunda_guardada() -> Option<Result<(SegundaGuardada, Arc<Biblia>), Strin
     let ruta = PathBuf::from(renglones.next()?);
     let como = renglones.next().unwrap_or_default();
     let g = SegundaGuardada { ruta, primera: como.contains("primera"), doble: como.contains("doble") };
-    if g.ruta.as_os_str() == INCLUIDA {
-        return Some(leer_sencilla().map(|b| (g, b)));
+    if let Some(id) = g.ruta.to_str().and_then(|r| r.strip_prefix(INCLUIDA)) {
+        return Some(leer_incluida(id).map(|b| (g, b)));
     }
     let leer = |r: &std::path::Path| {
         let datos = std::fs::read(r).ok()?;
@@ -207,6 +230,7 @@ pub fn copiar_segunda(datos: &[u8]) {
 pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
     let dir = carpeta_lista()?;
     let ruta = dir.join("segunda.txt");
+    let era_incluida = std::fs::read_to_string(&ruta).is_ok_and(|t| t.starts_with(INCLUIDA));
     match g {
         Some(g) => {
             let como =
@@ -215,6 +239,8 @@ pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
         }
         None => match std::fs::remove_file(ruta) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            // Se quitó una del programa: la de la iglesia no tiene la culpa.
+            _ if era_incluida => Ok(()),
             _ => {
                 let _ = std::fs::remove_file(dir.join(COPIA_SEGUNDA));
                 Ok(())
@@ -243,6 +269,28 @@ pub fn leer_pegados() -> (Pegados, Result<usize, String>) {
 
 pub fn guardar_pegados(p: &Pegados) -> Result<(), String> {
     escribir(&[(carpeta_lista()?.join(PEGADOS), p.a_texto().into_bytes())])
+}
+
+const TIEMPOS: &str = "tiempos.txt";
+
+/// En qué segundo empieza cada estrofa de la música de la iglesia, por la ruta
+/// del audio. Si se pierde, se aprende de nuevo.
+pub fn leer_tiempos() -> BTreeMap<String, Vec<f64>> {
+    let texto = carpeta_config().and_then(|d| std::fs::read_to_string(d.join(TIEMPOS)).ok()).unwrap_or_default();
+    let uno = |r: &str| {
+        let (ruta, t) = r.split_once('\t')?;
+        let t: Vec<f64> =
+            t.split(' ').map(|x| x.parse().ok().filter(|x: &f64| x.is_finite())).collect::<Option<_>>()?;
+        t.is_sorted().then(|| (ruta.to_owned(), t))
+    };
+    texto.lines().filter_map(uno).collect()
+}
+
+pub fn guardar_tiempos(t: &BTreeMap<String, Vec<f64>>) -> Result<(), String> {
+    let uno = |(r, t): (&String, &Vec<f64>)| {
+        format!("{r}\t{}\n", t.iter().map(|x| format!("{x:.1}")).collect::<Vec<_>>().join(" "))
+    };
+    escribir(&[(carpeta_lista()?.join(TIEMPOS), t.iter().map(uno).collect::<String>().into_bytes())])
 }
 
 /// Donde quedan las canciones de la iglesia.
@@ -302,6 +350,10 @@ pub fn traer_canciones(rutas: &[PathBuf]) -> Traidas {
             )
             .map_err(|_| t("error.leer").to_owned())
             .and_then(|datos| {
+                if diapositivas::es(r) {
+                    let c = diapositivas::cancion(&nombre(r.file_stem()), &datos)?;
+                    return Ok(vec![Arc::new(c)]);
+                }
                 let texto = cancion::texto_de_archivo(&datos);
                 match cancion::de_texto(&texto) {
                     Some((_, malas)) if malas > 0 => Err(t("error.canciones_rotas").to_owned()),

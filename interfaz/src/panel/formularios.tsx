@@ -139,25 +139,6 @@ function CitasForm({ seccion }: { seccion: number | null }) {
   );
 }
 
-/** La puesta de sol del viernes y del sábado, para anunciarla. */
-function SolForm({ seccion }: { seccion: number }) {
-  const sol = usar("sol");
-  const [lugar, poner] = useState<string | null>(null);
-  // La primera vez, la ciudad que se usó la última.
-  useEffect(() => haz({ tipo: "verSol", lugar: "" }), []);
-  const escrito = lugar ?? sol?.lugar ?? "";
-  return (
-    <Formulario titulo={t("sol")} ayuda={t("sol.ayuda")} guardar={t("agregar")} puede={!!sol?.dice && sol.lugar === escrito} ancho="w-[460px]" orden={() => ({ tipo: "agregarSol", seccion, lugar: escrito })}>
-      <Campo
-        nombre={t("sol.lugar")} ayuda={t("sol.lugar_ayuda")} list="ciudades" value={escrito} autoFocus
-        onChange={(ev) => { poner(ev.target.value); haz({ tipo: "verSol", lugar: ev.target.value || " " }); }}
-      />
-      <datalist id="ciudades">{sol?.ciudades.map((c) => <option key={c} value={c} />)}</datalist>
-      <p role="status" className="min-h-14 font-serif text-[19px] leading-snug whitespace-pre-line text-blanco">{sol?.lugar === escrito && sol.dice}</p>
-    </Formulario>
-  );
-}
-
 const VERSIONES = [["RVR 95", "RV 1995"], ["RVR 1960", "RV 1960"], ["DHH", "DHH"], ["TLA", "TLA"]] as const;
 
 /** Versículos de una versión con dueño: los que se van a citar. */
@@ -273,8 +254,8 @@ function AbrirForm() {
 }
 
 const TECLAS: [string, [string, string][]][] = [
-  ["teclas.mostrar", [["Enter", "teclas.mandar"], ["↓ ↑", "teclas.flechas"], ["Esc", "teclas.esc"], ["F8", "teclas.negro"], ["Shift F8", "teclas.volver"], ["F6", "teclas.portada"], ["Ctrl Espacio", "teclas.pausa"], ["F5", "teclas.abrir"]]],
-  ["teclas.preparar", [["Shift ↓", "teclas.empezar"], ["Ctrl ↓", "teclas.programa"], ["Ctrl L", "teclas.agregar"], ["Ctrl H", "teclas.antes"], ["Ctrl Z", "teclas.deshacer"], ["F7", "teclas.canciones"]]],
+  ["teclas.mostrar", [["Enter", "teclas.mandar"], ["Ctrl Enter", "teclas.ya"], ["↓ ↑", "teclas.flechas"], ["Esc", "teclas.esc"], ["F8", "teclas.negro"], ["Shift F8", "teclas.volver"], ["F6", "teclas.portada"], ["Ctrl Espacio", "teclas.pausa"], ["F5", "teclas.abrir"]]],
+  ["teclas.preparar", [["Shift ↓", "teclas.empezar"], ["Ctrl ↓", "teclas.programa"], ["Ctrl L", "teclas.agregar"], ["Ctrl H", "teclas.antes"], ["Ctrl Z", "teclas.deshacer"], ["F3", "teclas.biblia"], ["F4", "teclas.himnos"], ["F7", "teclas.canciones"]]],
   ["teclas.fila", [["Tab", "teclas.llegar"], ["Alt ↓", "teclas.mover"], ["Supr", "teclas.quitar"]]],
   ["teclas.aspecto", [["Ctrl T", "teclas.fondo"], ["Ctrl + −", "teclas.letra"], ["Ctrl M", "teclas.marcar"], ["Ctrl D", "teclas.doble"], ["Ctrl B", "teclas.cambiar"]]],
 ];
@@ -344,7 +325,6 @@ function ElAbierto() {
     case "aviso": return <AvisoForm d={d} />;
     case "cuenta": return <CuentaForm d={d} />;
     case "citas": return <CitasForm seccion={d.seccion} />;
-    case "sol": return <SolForm seccion={d.seccion} />;
     case "pegados": return <PegadosForm />;
     case "seccion": return <SeccionForm seccion={d.seccion} />;
     case "guardar": return <GuardarForm />;

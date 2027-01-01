@@ -100,25 +100,42 @@ fn ortografia_de_1909_y_texto_corrido() {
     }
 }
 
-/// La otra Biblia incluida: entera, y sin restos de otro formato.
+/// Todas las que vienen en el programa: enteras, con los mismos versículos que
+/// la de siempre y sin restos de otro formato.
 #[test]
-fn la_sencilla_esta_entera() {
-    use versebeam_core::biblia::NOMBRE_SENCILLA;
-    let (b, rv) = (Biblia::sencilla().unwrap(), Biblia::rv1909());
-    assert_eq!((b.nombre.as_str(), b.total_versiculos()), (NOMBRE_SENCILLA, 31_102));
-    for (l, caps) in rv.libros.iter().enumerate() {
-        for (c, vs) in caps.iter().enumerate() {
-            let otros = b.capitulo(l, c as u16 + 1).unwrap();
-            assert_eq!(otros.len(), vs.len(), "{} {}", libros::LIBROS[l].nombre, c + 1);
-            assert!(
-                otros.iter().all(|t| t.chars().any(char::is_alphabetic) && !t.contains(['<', '>', '\\', '|', '&']))
-            );
+fn biblias_incluidas() {
+    use versebeam_core::biblia::{BASE, INCLUIDAS};
+    let rv = Biblia::rv1909();
+    for i in INCLUIDAS {
+        let b = Biblia::incluida(i.id).unwrap_or_else(|e| panic!("{}: {e}", i.id));
+        assert_eq!((b.nombre.as_str(), b.total_versiculos()), (i.nombre, 31_102));
+        let mut de_la_1909 = 0;
+        for (l, caps) in rv.libros.iter().enumerate() {
+            assert_eq!(b.libros[l].len(), caps.len(), "{} {}", i.id, libros::LIBROS[l].nombre);
+            for (c, vs) in (1..).zip(caps) {
+                let otros = b.capitulo(l, c).unwrap();
+                assert_eq!(otros.len(), vs.len(), "{} {} {c}", i.id, libros::LIBROS[l].nombre);
+                for (v, t) in (1..).zip(otros) {
+                    let bien = t.chars().any(char::is_alphabetic) && !t.contains(['<', '>', '\\', '|', '&', '¶', '*']);
+                    assert!(bien && !t.contains("  "), "{} {} {c}:{v}: {t}", i.id, libros::LIBROS[l].nombre);
+                    de_la_1909 += usize::from(i.nombre != BASE && b.nombre_en(l, c, v) == BASE);
+                }
+            }
         }
+        // Lo que esa versión no trae sale de la 1909, y lo dice.
+        let espera = match i.id {
+            "sencilla" => 1,
+            "libre" => 16,
+            _ => 0,
+        };
+        assert_eq!(de_la_1909, espera, "{}", i.id);
     }
-    let samuel = libros::por_codigo("1SA").unwrap();
-    assert_eq!(b.versiculo(samuel, 13, 1), rv.versiculo(samuel, 13, 1));
-    assert_eq!(b.nombre_en(samuel, 13, 1), "Reina-Valera 1909");
-    empieza(&b, "EXO", 20, 8, "Recuerda el sábado");
-    empieza(&b, "JHN", 14, 1, "No se turbe el corazón de ustedes");
-    termina(&b, "REV", 14, 12, "los que guardan los mandamientos de Dios y la fe de Jesús.");
+    let de = |id| Biblia::incluida(id).unwrap();
+    empieza(&de("sencilla"), "EXO", 20, 8, "Recuerda el sábado");
+    empieza(&de("sencilla"), "JHN", 14, 1, "No se turbe el corazón de ustedes");
+    termina(&de("sencilla"), "REV", 14, 12, "los que guardan los mandamientos de Dios y la fe de Jesús.");
+    termina(&de("gomez"), "REV", 14, 12, "los que guardan los mandamientos de Dios y la fe de Jesús.");
+    empieza(&de("gomez"), "PSA", 23, 1, "Jehová es mi pastor; nada me faltará.");
+    empieza(&de("libre"), "GEN", 1, 1, "En el principio, Dios creó");
+    empieza(&de("kjv"), "JHN", 3, 16, "For God so loved the world");
 }

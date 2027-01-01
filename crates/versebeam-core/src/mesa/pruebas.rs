@@ -16,7 +16,7 @@ fn pantallas(n: u32, duplicadas: bool) -> Pantallas {
 fn sin_proyector() -> Mesa {
     let mut m = Mesa::new(Estado::new(Arc::new(Biblia::rv1909())));
     let letra = b"Uno, dos\ntres\n\nCoro\nCanta, canta\n\nCuatro, cinco".to_vec();
-    let archivo = |n: &str, letra| Archivo { nombre: n.into(), ruta: format!("{n}.x"), letra };
+    let archivo = |n: &str, letra| Archivo { nombre: n.into(), ruta: format!("{n}.x"), letra, video: false };
     let (h, _) = Himnario::de_archivos(vec![
         archivo("331 - Firmes inventados", Some(letra)),
         archivo("331", None),
@@ -878,4 +878,201 @@ fn el_mas_de_una_seccion_lleva_ahi_lo_que_se_busca() {
     escribir(&mut m, "h331");
     m.hacer(Accion::Agregar { seccion: None });
     assert_eq!(m.programa.secciones[0].filas.len(), 0);
+}
+
+// ---- Cantar con la música ----
+
+fn himno(titulo: &str) -> u16 {
+    crate::clasicos::todos().iter().find(|h| h.nombre.starts_with(titulo)).unwrap().numero
+}
+
+fn suena(m: &mut Mesa, segundos: f64) {
+    let envio = m.musica.as_ref().unwrap().envio;
+    m.avance(envio, segundos, 200.0);
+}
+
+fn en_estrofa(m: &Mesa) -> usize {
+    m.vivo().unwrap().i
+}
+
+#[test]
+fn un_himno_del_programa_sale_con_su_musica_y_la_letra_la_sigue() {
+    let mut m = mesa();
+    escribir(&mut m, "grato es contar");
+    m.hacer(Accion::Ya { cual: None });
+    assert!(ve(&m).contains("302. Grato es contar la historia"), "{}", ve(&m));
+    let musica = m.musica.as_ref().unwrap();
+    assert!(musica.corre && musica.medio.ruta == "incluido:302");
+    assert!(m.puede_seguir());
+    suena(&mut m, 9.0);
+    assert_eq!(en_estrofa(&m), 0, "en la entrada");
+    suena(&mut m, 48.0);
+    assert_eq!(en_estrofa(&m), 1, "el coro, un poco antes de cantarlo");
+    suena(&mut m, 70.0);
+    assert_eq!(en_estrofa(&m), 2);
+    // Otra cosa en el proyector: la música que vino con el himno se va.
+    mandar(&mut m, "jn316");
+    assert!(m.musica.is_none());
+}
+
+#[test]
+fn las_flechas_mandan_mas_que_la_musica() {
+    let mut m = mesa();
+    m.hacer(Accion::PrepararHimno { numero: himno("Santo, santo") });
+    m.hacer(Accion::Mandar);
+    suena(&mut m, 10.0);
+    m.hacer(Accion::Paso { paso: 1 });
+    suena(&mut m, 12.0);
+    assert_eq!(en_estrofa(&m), 1, "adelantó: no vuelve atrás");
+    m.hacer(Accion::Paso { paso: 1 });
+    suena(&mut m, 42.0);
+    assert_eq!(en_estrofa(&m), 1, "en la que sigue se encuentran");
+    m.hacer(Accion::SeguirMusica { si: false });
+    suena(&mut m, 100.0);
+    assert_eq!(en_estrofa(&m), 1);
+    m.hacer(Accion::SeguirMusica { si: true });
+    assert_eq!(en_estrofa(&m), 2);
+    // En negro sigue la música y no se ve nada; al volver, está donde va.
+    m.hacer(Accion::Apagar);
+    suena(&mut m, 115.0);
+    assert_eq!(ve(&m), "negro");
+    m.hacer(Accion::Volver);
+    suena(&mut m, 115.2);
+    assert_eq!(en_estrofa(&m), 3);
+}
+
+#[test]
+fn mandar_otra_estrofa_no_vuelve_a_empezar_la_musica() {
+    let mut m = mesa();
+    let numero = himno("Santo, santo");
+    m.hacer(Accion::PrepararHimno { numero });
+    m.hacer(Accion::TocarEstrofa { estrofa: 2 });
+    m.hacer(Accion::Mandar);
+    let (envio, desde) = m.musica.as_ref().map(|m| (m.envio, m.salto_a)).unwrap();
+    assert!((desde - 75.4).abs() < 0.2, "empieza en la que se mandó: {desde}");
+    suena(&mut m, 80.0);
+    m.hacer(Accion::TocarEstrofa { estrofa: 0 });
+    m.hacer(Accion::Mandar);
+    assert_eq!(m.musica.as_ref().unwrap().envio, envio);
+    suena(&mut m, 81.0);
+    assert_eq!(en_estrofa(&m), 0, "la que se mandó se queda");
+}
+
+#[test]
+fn sin_musica_si_asi_lo_quieren() {
+    let mut m = mesa();
+    m.hacer(Accion::ConMusica { si: false });
+    m.hacer(Accion::PrepararHimno { numero: himno("Roca") });
+    m.hacer(Accion::Mandar);
+    assert!(m.musica.is_none() && ve(&m).contains("Roca"));
+    // La música de fondo que alguien puso aparte no se corta al mandar otra cosa.
+    m.hacer(Accion::MusicaDeHimno { numero: 5 });
+    mandar(&mut m, "jn316");
+    assert!(m.musica.is_some());
+}
+
+#[test]
+fn los_tiempos_de_la_musica_de_la_iglesia_se_aprenden_al_pasarla() {
+    let mut m = mesa();
+    mandar(&mut m, "h331");
+    assert!(!m.puede_seguir() && m.musica.is_some());
+    suena(&mut m, 20.0);
+    assert_eq!(en_estrofa(&m), 0, "no se sabe: espera al operador");
+    m.hacer(Accion::Paso { paso: 1 });
+    suena(&mut m, 33.0);
+    m.hacer(Accion::Paso { paso: 1 });
+    suena(&mut m, 50.0);
+    // El coro vuelve al final: son cuatro.
+    m.hacer(Accion::Paso { paso: 1 });
+    let aprendido: Vec<_> = m.aprendidos().values().cloned().collect();
+    assert_eq!((aprendido, m.cambios().aprendidos), (vec![vec![0.0, 20.0, 33.0, 50.0]], 1));
+    // La próxima vez va sola.
+    mandar(&mut m, "jn316");
+    mandar(&mut m, "h331");
+    suena(&mut m, 34.0);
+    assert_eq!(en_estrofa(&m), 2);
+}
+
+#[test]
+fn mover_la_musica_o_correr_las_estrofas_no_ensena_nada() {
+    let mut m = mesa();
+    mandar(&mut m, "h331");
+    for s in [5.0, 6.0, 7.0] {
+        suena(&mut m, s);
+        m.hacer(Accion::Paso { paso: 1 });
+    }
+    assert!(m.aprendidos().is_empty(), "las estaba mirando");
+    mandar(&mut m, "jn316");
+    mandar(&mut m, "h331");
+    m.hacer(Accion::IrMusica { segundos: 30.0 });
+    for s in [35.0, 45.0, 55.0] {
+        suena(&mut m, s);
+        m.hacer(Accion::Paso { paso: 1 });
+    }
+    assert!(m.aprendidos().is_empty());
+}
+
+#[test]
+fn los_himnos_que_vienen_se_piden_por_su_numero_del_himnario() {
+    let mut m = mesa();
+    escribir(&mut m, "h378");
+    m.hacer(Accion::Ya { cual: None });
+    assert!(
+        ve(&m).contains("378. ¡Oh, qué amigo nos es Cristo!") || ve(&m).contains("378. Oh, qué amigo"),
+        "{}",
+        ve(&m)
+    );
+    escribir(&mut m, "santo santo santo");
+    assert_eq!(m.hallados()[0].cosa.titulo(), "61. Santo, santo, santo");
+}
+
+#[test]
+fn ahora_es_ahora() {
+    let mut m = mesa();
+    escribir(&mut m, "no se turbe vuestro corazon");
+    m.hacer(Accion::Ya { cual: None });
+    assert!(ve(&m).starts_with("Juan 14:1"), "{}", ve(&m));
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Ya { cual: None });
+    assert!(ve(&m).starts_with("Juan 3:16"));
+    // Lo que no se encuentra no manda lo que había quedado listo.
+    m.hacer(Accion::PrepararHimno { numero: 331 });
+    escribir(&mut m, "zzzz qqqq");
+    m.hacer(Accion::Ya { cual: None });
+    assert!(ve(&m).starts_with("Juan 3:16"), "{}", ve(&m));
+}
+
+#[test]
+fn un_paso_antes_de_la_primera_nota_no_se_deshace() {
+    let mut m = mesa();
+    m.hacer(Accion::PrepararHimno { numero: himno("Santo, santo") });
+    m.hacer(Accion::Mandar);
+    m.hacer(Accion::Paso { paso: 1 });
+    suena(&mut m, 0.2);
+    assert_eq!(en_estrofa(&m), 1);
+}
+
+/// Mirar otra pestaña es solo mirar: lo listo y lo que se ve quedan igual.
+#[test]
+fn las_pestanas_no_tocan_lo_que_esta_listo() {
+    let mut m = mesa();
+    escribir(&mut m, "jn 14:1");
+    let (listo, se_ve) = (m.listo().cloned(), ve(&m));
+    assert!(listo.is_some());
+    for (que, pagina) in [
+        (Hoja::Himnos, Pagina::Himnos),
+        (Hoja::Canciones, Pagina::Canciones),
+        (Hoja::Libros, Pagina::Libros),
+        (Hoja::Biblia, Pagina::Capitulo(42, 14)),
+        (Hoja::Inicio, Pagina::Inicio),
+    ] {
+        m.hacer(Accion::Ver { que });
+        assert_eq!((m.pagina(), m.consulta()), (&pagina, ""));
+        assert_eq!((m.listo().cloned(), ve(&m)), (listo.clone(), se_ve.clone()));
+    }
+    m.hacer(Accion::AbrirCapitulo { libro: 42, capitulo: 3 });
+    let hay = m.pagina().clone();
+    m.hacer(Accion::AbrirCapitulo { libro: 99, capitulo: 0 });
+    assert_eq!(m.pagina(), &hay, "un capítulo que no existe no abre nada");
+    assert_eq!(m.listo().cloned(), listo);
 }

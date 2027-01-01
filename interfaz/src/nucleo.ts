@@ -58,9 +58,6 @@ export interface Proxima {
   medio: Medio | null;
 }
 
-/** La otra Biblia que viene en el programa. */
-export const SENCILLA = "Biblia en Español Sencillo";
-
 export type TipoCosa = "biblia" | "cancion" | "himno" | "portada" | "aviso" | "cuenta" | Clase;
 
 export interface Cosa {
@@ -117,6 +114,16 @@ export interface Estado {
   sePuedeDeshacer: boolean;
   volumen: number;
   volumenMusica: number;
+  /** Los himnos salen con su música. */
+  conMusica: boolean;
+}
+
+/** Una de las Biblias del programa, o la que abrió la iglesia (`propia`). */
+export interface Version {
+  id: string;
+  nombre: string;
+  corto: string;
+  detalle: string;
 }
 
 export interface Busca {
@@ -129,9 +136,9 @@ export interface Busca {
 
 export type Pagina =
   | { tipo: "inicio" }
-  | { tipo: "canciones" }
+  | { tipo: "canciones" | "himnos" | "libros" }
   | { tipo: "capitulo"; titulo: string; biblia: string; libro: number; capitulo: number; versiculos: string[]; falta: string | null }
-  | { tipo: "letra"; cosa: Cosa; autor: string; letra: string; pie: boolean; estrofas: [string, string][]; conMusica: boolean }
+  | { tipo: "letra"; cosa: Cosa; autor: string; letra: string; pie: boolean; estrofas: [string, string][]; conMusica: boolean; conVideo: boolean; sigue: boolean }
   | { tipo: "cosa"; cosa: Cosa; paginas: number | null; falta: string | null; id: string | null };
 
 export interface Fila extends Cosa {
@@ -160,6 +167,8 @@ export interface Tiempos {
   video: { corre: boolean; segundos: number; total: number | null; fin: number | null; falta: number | null; termino: boolean } | null;
   musica: {
     envio: number; id: string; titulo: string; corre: boolean; segundos: number; total: number | null; saltos: number; desde: number;
+    /** La letra puede ir sola con la música, y si va. */
+    puedeSeguir: boolean; sigue: boolean;
   } | null;
 }
 
@@ -178,11 +187,14 @@ export interface Ajustes {
   centro: boolean;
   novedades: boolean;
   colores: string[];
-  himnario: { carpeta: string; letras: number; audios: number; sinLetra: number[]; sinAudio: number[]; rotas: string[] } | null;
+  himnario: { carpeta: string; letras: number; audios: number; videos: number; sinLetra: number[]; sinAudio: number[]; rotas: string[] } | null;
   pantallas: { id: number; ancho: number; alto: number; panel: boolean; proyector: boolean }[];
   version: string;
   muestra: Cuadro | null;
   portada: Cuadro | null;
+  biblias: Version[];
+  /** Si el programa está a la vista; `null`: cuando tenga algo. */
+  verPrograma: boolean | null;
 }
 
 /** Algo que se puede mandar desde el celular. */
@@ -216,12 +228,14 @@ export interface Partes {
   pagina: Pagina;
   tiempos: Tiempos;
   programa: Seccion[];
-  cantos: { canciones: [string, string][]; himnos: [number, string, boolean, boolean][] };
+  /** Los himnos: número, título, si tiene letra, si tiene música y si tiene video. */
+  cantos: { canciones: [string, string][]; himnos: [number, string, boolean, boolean, boolean][]; incluidos: number };
+  /** Cada libro de la Biblia y cuántos capítulos tiene. */
+  libros: [string, number][];
   mostrados: Cosa[];
   voz: { como: "apagada" | "pregunta" | "bajando" | "escuchando"; texto: string; va: number };
   guardados: [string, string][] | null;
   pegados: { lugar: Lugar; cita: string; version: string; texto: string }[] | null;
-  sol: { lugar: string; dice: string | null; ciudades: string[] } | null;
   guia: { consulta: string; hechas: number; cuadro: Cuadro; previa: Cuadro | null } | null;
   ajustes: Ajustes;
   semana: { carpeta: string; propia: boolean; nuevas: number; propuestas: Propuesta[] };
@@ -249,11 +263,16 @@ export type Accion =
   | { tipo: "escribir"; texto: string }
   | { tipo: "marcar" | "paso" | "delPrograma" | "empezar" | "capitulo" | "letra"; paso: number }
   | { tipo: "elegirHallado" | "prepararMostrado"; cual: number }
+  /** Lo deja listo y lo manda, en un solo gesto. */
+  | { tipo: "ya"; cual: number | null }
+  | { tipo: "ver"; que: "inicio" | "biblia" | "libros" | "himnos" | "canciones" }
+  | { tipo: "abrirCapitulo"; libro: number; capitulo: number }
+  | { tipo: "conMusica" | "seguirMusica"; si: boolean }
   | { tipo: "elegirPantalla" | "tocarFila" | "enterEnFila" | "quitar"; id: number }
   | { tipo: "clic"; versiculo: number; extender: boolean }
   | { tipo: "tocarEstrofa"; estrofa: number }
   | { tipo: "prepararCancion"; titulo: string; estrofa: number }
-  | { tipo: "prepararHimno" | "musicaDeHimno"; numero: number }
+  | { tipo: "prepararHimno" | "musicaDeHimno" | "videoDeHimno"; numero: number }
   | { tipo: "agregar"; seccion: number | null }
   | { tipo: "agregarHallado"; cual: number; seccion: number | null }
   | { tipo: "agregarAviso"; seccion: number; titulo: string; texto: string }
@@ -277,12 +296,13 @@ export type Orden =
   | Accion
   | Simple<
       | "elegirLogo" | "quitarLogo" | "elegirFoto" | "quitarFondo" | "exportar" | "importar" | "importarCanciones"
-      | "elegirSegunda" | "usarSencilla" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
+      | "elegirSegunda" | "abrirBiblia" | "elegirHimnario" | "quitarHimnario" | "leerHimnario" | "verGuardados" | "abrirGuia"
       | "cerrarGuia" | "microfono" | "actualizar" | "verSemana" | "noSemana" | "elegirCarpetaSemana" | "semanaEnDescargas"
       | "echarCelulares" | "verPegados"
     >
   | { tipo: "iglesia"; nombre: string; ciudad: string }
-  | { tipo: "esquina" | "novedades" | "verAjustes" | "bajarVoz" | "celular"; si: boolean }
+  | { tipo: "usarBiblia"; cual: string; segunda?: boolean }
+  | { tipo: "esquina" | "novedades" | "verPrograma" | "verAjustes" | "bajarVoz" | "celular"; si: boolean }
   | { tipo: "color"; hex: string }
   | { tipo: "apariencia"; moderna: boolean; centro: boolean }
   | { tipo: "agregarArchivos"; seccion: number | null }
@@ -291,8 +311,6 @@ export type Orden =
   | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
   | { tipo: "pegarVersiculos"; version: string; texto: string }
   | { tipo: "quitarPegado"; lugar: Lugar }
-  | { tipo: "verSol"; lugar: string }
-  | { tipo: "agregarSol"; seccion: number; lugar: string }
   | { tipo: "otraDireccion"; ip: string }
   | { tipo: "plataforma"; id: number | null }
   | { tipo: "mensaje"; texto: string }

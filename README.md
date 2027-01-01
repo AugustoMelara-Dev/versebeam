@@ -38,7 +38,7 @@
 - **Rápido de verdad.** Escribís la cita como te salga (`jn316`, `juan 3 16`, `sal 23`, `1co 13:4-7`) y Enter la manda. Los himnos, igual: `h331`.
 - **Todo el sábado en un lugar.** El programa por secciones, con himnos, videos, PDF y cuenta regresiva. Se arma una vez y la semana que viene se cambia solo lo que cambió.
 - **Nada sale por error.** El proyector solo cambia cuando el operador lo pide. Buscar, escribir, hacer clic o conectar el cable no muestran nada, y un video no suena hasta que lo mandás. En cada cambio del código lo comprueban 100.000 secuencias al azar y otra prueba que recorre todos los estados de un culto.
-- **Pensado para iglesias adventistas.** Escuela Sabática y culto por secciones, himnario, material de la semana, puesta de sol y los versículos que quieras en Reina-Valera 1995.
+- **Pensado para iglesias adventistas.** Escuela Sabática y culto por secciones, himnario, material de la semana y los versículos que quieras en Reina-Valera 1995.
 - **Se lee desde el último banco.** Letra grande, con un contraste de 7 a 1 o más en los 31.102 versículos, sobre un grabado de Gustave Doré, un fondo oscuro, uno claro o el tuyo.
 - **Hecho para el culto.** Funciona sin internet, con el control remoto del proyector, con el celular y con una, dos o tres pantallas. Si se desconecta el cable, vuelve en negro.
 - **Gratis y abierto.** Sin cuentas, sin publicidad y sin telemetría. Licencia MIT.
@@ -48,8 +48,6 @@
 | El programa del sábado | Un himno en vivo |
 |---|---|
 | ![El panel: el programa por secciones a la izquierda, un himno listo en el medio y Apocalipsis 14:12 en vivo a la derecha](docs/capturas/app/vivo.webp) | ![Un himno: las estrofas en el medio, con el coro en vivo, y lo que ve la iglesia a la derecha](docs/capturas/app/himno.webp) |
-| **La puesta de sol de tu ciudad** | **En el proyector** |
-| ![El cuadro «Puesta de sol»: se elige la ciudad y muestra la hora del viernes y del sábado](docs/capturas/app/puesta-de-sol.webp) | ![La puesta de sol del viernes y del sábado, proyectada](docs/capturas/app/puesta-de-sol-proyectada.webp) |
 | **Buscar mientras se presenta** | **Un video en vivo** |
 | ![Buscando «no se turbe vuestro corazon»: el panel ofrece Juan 14:1 y otros versículos, sin cambiar el proyector](docs/capturas/app/buscar.webp) | ![Un video en vivo: el panel muestra en grande cuánto falta para que termine](docs/capturas/app/video.webp) |
 | **Fondo con grabado** | **Fondo oscuro** |
@@ -101,7 +99,8 @@ En las teclas de abajo, <kbd>Ctrl</kbd> es <kbd>⌘</kbd> en una Mac, menos <kbd
 | <kbd>Ctrl</kbd> <kbd>L</kbd> | Suma lo que está listo al programa |
 | <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deshace el último cambio del programa |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Deja listo lo que se mostró antes |
-| <kbd>F7</kbd> | Himnos y canciones |
+| <kbd>Ctrl</kbd> <kbd>Enter</kbd> | Manda lo encontrado en un solo paso |
+| <kbd>F3</kbd> / <kbd>F4</kbd> / <kbd>F7</kbd> | Biblia / himnos / canciones |
 | <kbd>F6</kbd> | Deja lista la portada: el nombre de la iglesia, la ciudad y el logo |
 | <kbd>F5</kbd> | Abre o cierra la proyección |
 | <kbd>Ctrl</kbd> <kbd>−</kbd> / <kbd>Ctrl</kbd> <kbd>+</kbd> | Letra más chica o más grande |
@@ -115,11 +114,11 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **El programa.** A la izquierda, por secciones: Escuela Sabática, Culto, las que uses. El **+** de cada una suma versículos, himnos, videos, imágenes, PDF, avisos o una cuenta regresiva; **Pegar citas del sermón** entiende una lista entera. Se guarda solo, y con un nombre queda para otra semana. Un clic en una fila la deja lista: no muestra nada.
 
-**El himnario.** Elegís la carpeta donde tu iglesia ya tiene las letras (`001 Título.txt`) y los audios (`001.mp3`), y `h1` encuentra el himno. La música se pone aparte y nunca cambia lo que se ve. Versebeam no trae letras ni audios del himnario: tienen dueño.
+**Un versículo ahora, un himno ahora.** No hace falta armar un programa. Escribís `jn316` o `h61` y Enter. O con el mouse: **Biblia → Juan → 3**, y dos clics en el versículo; **Himnos**, y dos clics en el himno. **Con música** o **Solo letra** se elige arriba.
+
+**El himnario.** Vienen 35 himnos del Himnario Adventista, con su número, su letra y su música: los que ya son de dominio público, como *Santo, santo, santo* (61), *Oh, qué amigo nos es Cristo* (378) o *Castillo fuerte* (400). La letra pasa sola con la música, y con ↓ y ↑ mandás vos. La música es instrumental, y alguna palabra puede ser distinta de la edición de 2009. Los demás himnos tienen dueño y no pueden venir: si tu iglesia los tiene, elegís la carpeta y quedan todos. Lee letras en texto (`001 Título.txt`) y en PowerPoint (`.pptx`), audios cantados (`001.mp3`) y videos.
 
 **Videos, música, imágenes y PDF.** Se eligen de la computadora. Un video espera listo, en silencio, hasta que lo mandás; al terminar, la pantalla queda en negro. El negro también lo calla. Versebeam no baja videos ni muestra los de YouTube, porque sus condiciones no permiten pasarlos en público.
-
-**La puesta de sol.** Elegís tu ciudad y queda en el programa un aviso con la hora del viernes y la del sábado. Se calcula en tu computadora, sin internet.
 
 **El material de la semana.** Si bajaste el informativo misionero, el repaso o Probad y Ved, Versebeam los encuentra en Descargas y los propone. Elegís cuáles van y a qué sección.
 
@@ -131,7 +130,7 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **Buscar por palabras.** Si no te acordás de la cita, escribí lo que recuerdes. No hacen falta los acentos, perdona errores de tecleo y entiende muchas palabras de otras versiones («angustie» por «turbe»). No acierta siempre: con 30 frases que no conocía encontró 26.
 
-**Dos versiones a la vez.** Se abre otro archivo de Biblia y el versículo sale en las dos, lado a lado. Con dos versiones no hay grabado: el texto usa todo el ancho.
+**Dos versiones a la vez.** **Otra versión al lado**, arriba del texto, y el versículo sale en las dos: español e inglés, por ejemplo. Con dos versiones no hay grabado: el texto usa todo el ancho.
 
 **Escuchar al predicador.** La app oye el micrófono y deja listo el versículo que se nombra: «Juan catorce, tres», «primera de Corintios trece», «y el versículo cinco». Nunca lo manda: hace falta tu Enter. Todo pasa en esa computadora. La primera vez pregunta y baja el reconocedor ([Vosk](https://alphacephei.com/vosk/), 55 MB); después funciona sin internet. No conoce los nombres Miqueas, Nahúm, Sofonías ni Hageo: esos se escriben. Funciona solo en español.
 
@@ -145,11 +144,19 @@ Sirve casi cualquier logo: PNG, JPG, SVG, WebP, GIF, BMP, ICO o TIFF. La app lo 
 
 **Idioma.** La interfaz sigue el idioma de la computadora: español, o inglés para cualquier otro. `VERSEBEAM_IDIOMA=es` la fuerza en español.
 
-**Dos Biblias completas.** La Reina-Valera 1909 y la Biblia en Español Sencillo 2026, en el español de hoy («No se turbe el corazón de ustedes. Crean en Dios»). Las dos son de dominio público. Se cambia arriba a la derecha, o en Ajustes → Himnario y Biblia. La Sencilla es una traducción nueva, de AudioBiblia.org: leé antes lo que vas a proyectar.
+**Cinco Biblias completas.** Se cambian con un clic, arriba del texto:
+
+- **Reina-Valera 1909**, la de siempre.
+- **Reina Valera Gómez**, en un español más de hoy, y muy cerca de la Reina-Valera.
+- **Biblia en Español Sencillo 2026**, para leer fácil («No se turbe el corazón de ustedes. Crean en Dios»).
+- **Versión Biblia Libre**, de 2025.
+- **King James Version**, en inglés.
+
+Las que no son la 1909 quizás no las conoce tu iglesia: leé antes lo que vas a proyectar.
 
 **Reina-Valera 1995.** Tiene dueño, así que no puede venir en el programa. Podés pegar los versículos que vas a leer: salen en esa versión, con su sigla, y se buscan como cualquier otro. Las tres formas de usarla, y la carta para pedir el permiso, en [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
 
-**Otra Biblia.** En Ajustes → Himnario y Biblia se abre otro archivo:
+**Otra Biblia.** En **Versión → Abrir otra desde un archivo** se abre la tuya:
 
 - **Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 
@@ -199,7 +206,8 @@ Para avisar de un problema de seguridad, mirá [SECURITY.md](SECURITY.md).
 
 - Grabados: Gustave Doré, *La Sainte Bible* (1866) y la Biblia de 1874, de dominio público. Cada lámina, con su fuente, en [`laminas/CREDITOS.md`](laminas/CREDITOS.md).
 - Fuentes: Source Serif 4 y Source Sans 3, de Adobe (SIL Open Font License 1.1).
-- Texto bíblico: Reina-Valera 1909 y Biblia en Español Sencillo 2026 ([eBible.org](https://ebible.org/spabes/)), de dominio público.
+- Texto bíblico: Reina-Valera 1909, Biblia en Español Sencillo 2026 y King James, de dominio público; Reina Valera Gómez, © Humberto Gómez Caballero, para repartir gratis; Versión Biblia Libre, © Jonathan Gallagher y Shelly Barrios de Avila (CC BY-SA 4.0). De [eBible.org](https://ebible.org).
+- Himnos: letras de himnarios de 1893 a 1915 y tonadas de dominio público, con partituras del [Open Hymnal Project](http://openhymnal.org) y sonidos FluidR3 GM, de Frank Wen (MIT). El detalle: [`datos/himnos`](crates/versebeam-core/datos/himnos/LEEME.md).
 - Iconos: [Lucide](https://lucide.dev) (ISC).
 
 El detalle de cada licencia está en [`LICENCIAS-DE-TERCEROS.md`](LICENCIAS-DE-TERCEROS.md). El código de Versebeam tiene licencia [MIT](LICENSE).
