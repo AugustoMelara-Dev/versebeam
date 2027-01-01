@@ -4,6 +4,10 @@ import { escritura, haz, leer, type Orden } from "@/nucleo";
 import { abrir, tapado } from "./dialogos";
 import { alBuscador } from "./piezas";
 
+/** Lo último que se deshizo o rehizo fue lo escrito, no el programa. */
+let corregido = false;
+const DE_CORREGIR = /^([zy]|Control|Meta|Shift)$/i;
+
 const ordenDe = (ev: KeyboardEvent): Orden | null => {
   const [leidas, busca] = leer("busca");
   const campo = document.querySelector<HTMLInputElement>("[data-buscador]");
@@ -26,12 +30,20 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
   if (ctrl) {
     switch (ev.key.toLowerCase()) {
       case " ": return { tipo: "pausa" };
-      // Con algo escrito, Ctrl Z corrige lo escrito. Apretada de más no sigue
-      // con el programa, ni trae algo que ya se había borrado del buscador.
-      case "z": case "y":
-        if (escrito) return null;
+      // Con algo escrito, Ctrl Z corrige lo escrito, y Ctrl Y lo trae aunque
+      // haya quedado vacío. Apretada de más no sigue con el programa, ni trae
+      // algo que ya se había borrado del buscador.
+      case "z": case "y": {
+        const rehace = ev.shiftKey || ev.key.toLowerCase() === "y";
+        if (escrito || (rehace && corregido)) {
+          corregido = true;
+          return null;
+        }
         ev.preventDefault();
-        return ev.repeat ? null : { tipo: ev.shiftKey || ev.key.toLowerCase() === "y" ? "rehacer" : "deshacer" };
+        if (ev.repeat) return null;
+        corregido = false;
+        return { tipo: rehace ? "rehacer" : "deshacer" };
+      }
       // Lo sumado queda elegido: lo próximo que se escriba lo reemplaza.
       // Apretada de más no agrega: desde la fila de un momento, la primera elige dónde.
       case "l": if (ev.repeat) return null; campo?.select(); return { tipo: "agregar", seccion: null };
@@ -74,6 +86,7 @@ let delCuadro = -Infinity;
 const MS_ENTER_REPETIDO = 500;
 
 function tecla(ev: KeyboardEvent) {
+  if (!DE_CORREGIR.test(ev.key)) corregido = false;
   if (ev.key !== "Enter") {
     if (ev.key !== "Control" && ev.key !== "Meta") delCuadro = -Infinity;
   } else if (ev.defaultPrevented || tapado()) {
@@ -104,6 +117,7 @@ function tecla(ev: KeyboardEvent) {
 
 /** Un clic no se lleva el foco: Enter sigue siendo «Mandar». */
 function clic(ev: MouseEvent) {
+  corregido = false;
   delCuadro = -Infinity;
   const e = ev.target as HTMLElement;
   if (!e.closest("input,textarea,[role=slider],[role=dialog],[role=menu]")) ev.preventDefault();

@@ -33,7 +33,7 @@ Imprimila y dejala al lado de la computadora.
 | Volver a lo que estaba | **Shift F8** |
 | Deshacer un cambio del programa | **Ctrl Z**. **Ctrl Y** lo rehace |
 
-En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. Todo se puede hacer con el mouse.
+En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. Todo se puede hacer con el mouse, menos rehacer.
 
 ## Si algo pasa
 

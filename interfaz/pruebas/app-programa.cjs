@@ -36,6 +36,17 @@ module.exports = async () => {
   await mantener('Control', 'z');
   await es('sobre lo escrito no toca el programa', tres);
   ok('y borra lo escrito', (await p.locator('[data-buscador]').inputValue()) === '');
+  await tecla('Control+y');
+  ok('Ctrl Y trae lo escrito', (await p.locator('[data-buscador]').inputValue()) === 'jn15', await p.locator('[data-buscador]').inputValue());
+  // Sin nada más que rehacer en lo escrito, vuelve a ser del programa.
+  await tecla('Control+z', 'Control+z');
+  await es('vacío, Ctrl Z sigue con el programa', /^Juan 3:16\|Salmos? 23:1$/);
+  await tecla('Control+y');
+  await es('y Ctrl Y lo rehace', tres);
+  ok('sin traer lo escrito', (await p.locator('[data-buscador]').inputValue()) === '');
+  await tecla('Control+z');
+  await escribir('jn15'); await espera(80); await tecla('Control+z', 'Escape', 'Control+y');
+  await es('después de otra tecla, Ctrl Y es del programa', tres);
 
   // Arrastrar con el mouse.
   const arrastrar = async (de, a, abajo = false) => {
