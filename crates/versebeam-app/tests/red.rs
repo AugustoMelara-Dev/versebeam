@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use versebeam_app::central::{Casa, Central};
 use versebeam_app::culto::{Culto, Escritura, Para, Que, Salida, Tarea};
-use versebeam_app::red::Servidor;
+use versebeam_app::red::{PUERTO, Servidor};
 use versebeam_core::Biblia;
 use versebeam_core::estado::{Pantalla, Pantallas};
 
@@ -44,7 +44,7 @@ impl Prueba {
     fn new() -> Self {
         let turno = TURNO.lock().unwrap_or_else(PoisonError::into_inner);
         let paginas = |r: &str| (!r.contains("falta")).then(|| (r.as_bytes().to_vec(), "text/html".to_owned()));
-        let servidor = Servidor::new(Box::new(paginas), Some(Ipv4Addr::LOCALHOST));
+        let servidor = Servidor::new(Box::new(paginas), Some((Ipv4Addr::LOCALHOST, PUERTO)));
         let partes = Partes::default();
         let mut culto = Culto::new(Arc::new(Biblia::rv1909()));
         let p = |id, x| Pantalla { id, x, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };

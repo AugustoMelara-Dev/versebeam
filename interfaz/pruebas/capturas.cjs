@@ -71,7 +71,7 @@ async function recorrer(mirar, tam = [1366, 768]) {
   await d.getByRole('switch').click(); await d.locator('[data-pin]').waitFor();
   await foto('celular-panel');
   const pin = await d.locator('[data-pin]').textContent();
-  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4}/)[0]}`;
+  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4,5}/)[0]}`;
   await tecla('Escape');
   await menu('Pantalla de la plataforma'); await foto('plataforma-panel'); await tecla('Escape');
   await escribir('jn 14:1'); await espera(150); await tecla('Enter');

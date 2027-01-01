@@ -46,7 +46,7 @@ const p95 = (v) => (v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 
   await d.getByRole('switch').click();
   await d.locator('[data-pin]').waitFor();
   const pin = await d.locator('[data-pin]').textContent();
-  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4}/)[0]}`;
+  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4,5}/)[0]}`;
   const otro = await c.navegador.newContext({ ...devices['iPhone 13'], locale: 'es-AR' });
   const [celular, tablet] = [await otro.newPage(), await otro.newPage()];
   otro.setDefaultTimeout(4000);

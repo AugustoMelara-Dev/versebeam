@@ -107,7 +107,7 @@ const { abrir, cuenta } = require('./casa.cjs');
   await d.getByRole('switch').click();
   await d.locator('[data-pin]').waitFor();
   const pin = await d.locator('[data-pin]').textContent();
-  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4}/)[0]}`;
+  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4,5}/)[0]}`;
   const entrar = async (ruta, viewport) => {
     const t = await (await c.navegador.newContext({ viewport, locale: 'es-AR' })).newPage();
     await t.goto(dir + ruta);

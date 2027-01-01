@@ -19,7 +19,7 @@ const { abrir, cuenta } = require('./casa.cjs');
 
   await d.getByRole('button', { name: 'Usar un celular' }).click();
   await d.getByText(/\/plataforma$/).waitFor();
-  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4}\/plataforma/)[0]}`;
+  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4,5}\/plataforma/)[0]}`;
   const pin = (await d.textContent()).match(/PIN\s*(\d{6})/)[1];
   const t = await (await c.navegador.newContext({ viewport: { width: 1280, height: 800 }, locale: 'es-AR' })).newPage();
   const errores = [];
