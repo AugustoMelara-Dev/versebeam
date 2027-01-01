@@ -50,7 +50,7 @@ tributemos nuestra adoración.
 
 Coro
 
-= 16 | A nuestro Padre Dios | Estrella de Belén · Música: Italian Hymn, de Felice de Giardini, 1769 | 6.75 24.75
+= 16 | A nuestro Padre Dios | Estrella de Belén · Música: Olivet, de Lowell Mason, 1832 | 10.5 34.5
 A nuestro Padre Dios
 alcemos nuestra voz,
 ¡gloria a él!
@@ -171,7 +171,7 @@ Venid, adoremos,
 venid, adoremos,
 venid, adoremos a Cristo el Señor.
 
-= 96 | Al contemplar la excelsa cruz | Isaac Watts · Música: Rockingham, de Edward Miller, 1790 | 6.231 22.846
+= 96 | Al contemplar la excelsa cruz | Isaac Watts · Música: McCabe, de E. S. Widdemer, 1881 | 10.568 33.409
 Al contemplar la excelsa cruz
 do el Rey del cielo sucumbió,
 cuantos tesoros ven la luz
@@ -306,6 +306,39 @@ su gloria cantaremos.
 
 Coro
 
+= 159 | Yo espero la mañana | Tr. Pedro Grado · Música: James H. Fillmore, 1881 | 10.938 19.375 20.625
+Yo espero la mañana
+de aquel día sin igual,
+de donde la dicha emana
+y do el goce es eternal.
+
+Coro
+Esperando, esperando
+otra vida sin dolor,
+do me den la bienvenida
+de Jesús, mi Salvador.
+
+Yo espero la victoria,
+de la muerte al fin triunfar,
+recibir la eterna gloria
+y mis sienes coronar.
+
+Coro
+
+Yo espero ir al cielo,
+donde reina eterno amor;
+peregrino soy, y anhelo
+las moradas del Señor.
+
+Coro
+
+Pronto espero unir mi canto
+al triunfante y celestial,
+y poder cambiar mi llanto
+por un canto angelical.
+
+Coro
+
 = 198 | Desciende, Espíritu de amor | J. B. Cabrera · Música: St. Agnes, de John B. Dykes, 1866 | 4.5 18.643
 Desciende, Espíritu de amor,
 Paloma celestial,
@@ -425,7 +458,7 @@ y protección.
 
 Coro
 
-= 249 | Tal como soy | Música: Woodworth, de William B. Bradbury, 1849 | 11.7 33.3
+= 249 | Tal como soy | Tr. T. M. Westrup · Música: Woodworth, de William B. Bradbury, 1849 | 11.7 33.3
 Tal como soy de pecador,
 sin más confianza que tu amor,
 ya que me llamas, acudí;
@@ -507,7 +540,7 @@ vida de ti traiga.
 
 Coro
 
-= 302 | Grato es contar la historia | Kate Hankey · Música: William G. Fischer, 1869 | 9.9 38.4 19.8
+= 302 | Grato es contar la historia | Kate Hankey, tr. J. B. Cabrera · Música: William G. Fischer, 1869 | 9.9 38.4 19.8
 Grato es contar la historia
 del celestial favor,
 de Cristo y de su gloria,
@@ -556,7 +589,7 @@ que tanto supe amar.
 
 Coro
 
-= 304 | Mi Redentor, el Rey de gloria | Tr. T. M. Westrup · Música: George C. Stebbins | 12.5 22.857 35
+= 304 | Mi Redentor, el Rey de gloria | Tr. T. M. Westrup · Música: arr. de George C. Stebbins, 1887 | 12.5 22.857 35
 Mi Redentor, el Rey de gloria,
 que vive, yo seguro estoy;
 y da coronas de victoria;
@@ -613,6 +646,58 @@ en tu augusto tribunal,
 sé mi escondedero fiel,
 Roca de la eternidad.
 
+= 316 | Hay un mundo feliz más allá | Tr. H. G. Jackson · Música: Joseph P. Webster, 1868 | 10.5 19.2 19.8
+Hay un mundo feliz más allá,
+donde cantan los santos en luz,
+tributando su eterno loor
+al invicto, glorioso Jesús.
+
+Coro
+En el mundo feliz, en el mundo feliz,
+reinaremos con nuestro Señor;
+en el mundo feliz, en el mundo feliz,
+reinaremos con nuestro Señor.
+
+Cantaremos con gozo a Jesús,
+al Cordero que nos rescató,
+y con sangre vertida en la cruz
+los pecados del mundo quitó.
+
+Coro
+
+Para siempre en el mundo feliz
+con los santos daremos honor
+al invicto, glorioso Jesús,
+a Jesús, nuestro Rey y Señor.
+
+Coro
+
+= 374 | Dulce comunión | Tr. Pedro Grado · Música: Anthony J. Showalter, 1887 | 9.519 18.462 19.038
+Dulce comunión la que gozo ya
+en los brazos de mi Salvador.
+¡Qué gran bendición en su paz me da!
+¡Oh!, yo siento en mí su tierno amor.
+
+Coro
+Libre, salvo
+de cuidados y temor;
+libre, salvo,
+en los brazos de mi Salvador.
+
+¡Cuán dulce es vivir, cuán dulce es gozar
+en los brazos de mi Salvador!
+Quiero ir allí, siempre allí morar,
+siendo objeto de su tierno amor.
+
+Coro
+
+No habré de temer ni aun desconfiar
+en los brazos de mi Salvador;
+en él puedo yo bien seguro estar
+de los lazos del vil tentador.
+
+Coro
+
 = 378 | Oh, qué amigo nos es Cristo | Tr. L. Garza y Mora · Música: Charles C. Converse, 1868 | 5.1 38.7
 ¡Oh, qué amigo nos es Cristo!
 Él llevó nuestro dolor,
@@ -641,30 +726,35 @@ en su muerte él sufrió;
 Cristo es un amigo eterno;
 ¡solo en él confío yo!
 
-= 394 | Cuán firme cimiento | Tr. V. Mendoza · Música: Foundation, tonada de Estados Unidos, 1832 | 7.44 31.44
+= 394 | Cuán firme cimiento | Tr. V. Mendoza · Música: Adeste Fideles, de John F. Wade, 1743 | 8.75 40.75
 ¡Cuán firme cimiento se ha dado a la fe
 de Dios en su eterna Palabra de amor!
 ¿Qué más él pudiera en su libro añadir
+si todo a sus hijos lo ha dicho el Señor,
 si todo a sus hijos lo ha dicho el Señor?
 
 «Ya te halles enfermo o en plena salud,
 ya rico, ya pobre se encuentre tu ser,
 en casa o viajando por tierra o por mar,
+conforme a tus años será tu poder,
 conforme a tus años será tu poder».
 
 «No temas por nada, contigo yo soy;
 tu Dios yo soy solo, tu ayuda seré;
 tu fuerza y firmeza en mi diestra estarán,
+y en ella sostén y poder te daré,
 y en ella sostén y poder te daré».
 
 «No habrán de anegarte las ondas del mar
 si en aguas profundas te ordeno salir;
 pues siempre contigo seré en tus angustias
+y todas tus penas podré bendecir,
 y todas tus penas podré bendecir».
 
 «La llama no puede dañarte jamás
 si en medio del fuego te ordeno pasar;
 el oro de tu alma más puro será,
+pues solo la escoria se habrá de quemar,
 pues solo la escoria se habrá de quemar».
 
 = 400 | Castillo fuerte es nuestro Dios | Tr. J. B. Cabrera · Música: Ein feste Burg, de Martín Lutero, 1529 | 5.727 40.636
@@ -910,7 +1000,7 @@ quiero oírte a ti decir:
 «Nada temas ya del mar,
 tu piloto siempre soy».
 
-= 492 | Trabajad, trabajad | Música: William H. Doane, 1871 | 11.786 22.857 23.571
+= 492 | Trabajad, trabajad | Fanny Crosby, tr. T. M. Westrup · Música: William H. Doane, 1871 | 11.786 22.857 23.571
 ¡Trabajad! ¡Trabajad! Somos siervos de Dios;
 seguiremos la senda que el Maestro trazó;
 renovando las fuerzas con bienes que da,

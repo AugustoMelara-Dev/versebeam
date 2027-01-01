@@ -98,7 +98,7 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 
 - **Program.** In sections, on the left. The **+** of each one adds verses, hymns, videos, images, PDFs, announcements or a countdown, and it understands a pasted list of references. It saves itself, and with a name you can open it again another week.
 - **Right now.** No program needed: type `jn316` or `h61` and press Enter, or double-click a verse or a hymn.
-- **Hymnal.** 35 hymns of the Spanish Adventist hymnal that are in the public domain come inside, with their number, lyrics and instrumental music; the words advance with the music. For the rest, pick the folder where your church keeps its lyrics (`001 Title.txt` or `.pptx`), audio (`001.mp3`) and videos. Use what you have the right to project.
+- **Hymnal.** 38 hymns of the Spanish Adventist hymnal that are in the public domain come inside, with their number, lyrics and instrumental music; the words advance with the music. For the rest, pick the folder where your church keeps its lyrics (`001 Title.txt` or `.pptx`), audio (`001.mp3`) and videos. Use what you have the right to project.
 - **Videos, music, images and PDFs.** From your computer. A video waits, silent, until you send it, and the screen goes black when it ends. No downloads and no YouTube: its terms do not allow public screenings.
 - **This week's material.** What you downloaded these days is suggested. Nothing enters the program until you choose it.
 - **Stage display.** A third screen or a tablet for whoever is speaking: the time, how long they have left, what is next and your messages.
