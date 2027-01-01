@@ -296,10 +296,12 @@ pub fn por_codigo(codigo: &str) -> Option<usize> {
     LIBROS.iter().position(|l| l.codigo.eq_ignore_ascii_case(codigo))
 }
 
-/// Pasa a minúsculas y quita tildes y diéresis. Deja todo lo demás.
+/// Pasa a minúsculas y quita tildes y diéresis, también las que una Mac guarda
+/// aparte de su letra. Deja todo lo demás.
 pub fn normalizar(texto: &str) -> String {
     texto
         .chars()
+        .filter(|c| !matches!(c, '\u{300}'..='\u{36F}'))
         .flat_map(char::to_lowercase)
         .map(|c| match c {
             'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
@@ -319,12 +321,116 @@ pub fn clave(nombre: &str) -> String {
     normalizar(nombre).chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
+/// Cómo se escribe el número de un libro que lleva número, sin sus puntos.
+const ORDINALES: [&[&str]; 3] = [
+    &[
+        "1ª", "1º", "1°", "1a", "1o", "1ra", "1ro", "1era", "1ero", "1er", "1st", "1re", "1ere", "primera", "primero",
+        "primer", "first", "premiere", "premier",
+    ],
+    &[
+        "2ª", "2º", "2°", "2a", "2o", "2da", "2do", "2nd", "2d", "2e", "2eme", "2nde", "segunda", "segundo", "second",
+        "seconde", "deuxieme",
+    ],
+    &[
+        "3ª",
+        "3º",
+        "3°",
+        "3a",
+        "3o",
+        "3ra",
+        "3ro",
+        "3era",
+        "3ero",
+        "3er",
+        "3rd",
+        "3e",
+        "3eme",
+        "tercera",
+        "tercero",
+        "tercer",
+        "third",
+        "troisieme",
+    ],
+];
+
+/// Lo que va entre el número y el libro: «1ª carta del apóstol San Pablo a los
+/// Corintios».
+const ENTRE: [&str; 34] = [
+    "de",
+    "del",
+    "a",
+    "la",
+    "las",
+    "los",
+    "of",
+    "to",
+    "the",
+    "des",
+    "aux",
+    "au",
+    "carta",
+    "epistola",
+    "epistle",
+    "letter",
+    "epitre",
+    "lettre",
+    "libro",
+    "book",
+    "livre",
+    "universal",
+    "general",
+    "catolica",
+    "apostol",
+    "apostle",
+    "apotre",
+    "san",
+    "santo",
+    "saint",
+    "st",
+    "s",
+    "pablo",
+    "paul",
+];
+
+/// «1ª», «2da» o «Tercera», ya normalizado y sin puntos.
+pub(crate) fn de_ordinal(p: &str) -> Option<usize> {
+    ORDINALES.iter().position(|o| o.contains(&p)).map(|n| n + 1)
+}
+
+pub(crate) fn va_entre(p: &str) -> bool {
+    ENTRE.contains(&p)
+}
+
 /// Libro cuyo nombre completo o abreviatura es exactamente `clave`, en español
-/// o, si en español no es ninguno, en inglés o en francés.
+/// o, si en español no es ninguno, en inglés o en francés. El número puede ir
+/// de cualquier forma: «1ª Juan», «Primera carta de Juan».
 pub fn exacto(clave_buscada: &str) -> Option<usize> {
-    exacto_en_espanol(clave_buscada).or_else(|| match exactos_de_afuera(clave_buscada)[..] {
-        [l] => Some(l),
-        _ => None,
+    let asi = |c: &str| {
+        exacto_en_espanol(c).or_else(|| match exactos_de_afuera(c)[..] {
+            [l] => Some(l),
+            _ => None,
+        })
+    };
+    asi(clave_buscada).or_else(|| {
+        let formas = (1..).zip(ORDINALES).flat_map(|(n, os)| os.iter().map(move |o| (n, o)));
+        let restos = formas.filter_map(|(n, o)| Some((n, clave_buscada.strip_prefix(o)?)));
+        // Ningún nombre es tan largo: un renglón entero no se prueba.
+        restos.filter(|(_, resto)| resto.len() < 80).find_map(|(n, resto)| {
+            let mut probar = vec![resto];
+            let mut i = 0;
+            while let Some(&resto) = probar.get(i).filter(|r| !r.is_empty()) {
+                if let Some(l) = asi(&format!("{n}{resto}")) {
+                    return Some(l);
+                }
+                for sin in ENTRE.iter().filter_map(|e| resto.strip_prefix(e)) {
+                    if !sin.is_empty() && !probar.contains(&sin) {
+                        probar.push(sin);
+                    }
+                }
+                i += 1;
+            }
+            None
+        })
     })
 }
 
@@ -385,5 +491,34 @@ mod pruebas {
         assert_eq!(clave("1 Corintios"), "1corintios");
         assert_eq!(exacto("jn"), Some(42));
         assert_eq!(exacto("1co"), Some(45));
+    }
+
+    /// Una Mac guarda la tilde aparte de su letra.
+    #[test]
+    fn la_tilde_suelta_es_la_misma() {
+        assert_eq!(normalizar("Ge\u{301}nesis A\u{301}N\u{303}U\u{308}"), "genesis anu");
+        assert_eq!(exacto(&clave("E\u{301}xodo")), Some(1));
+    }
+
+    #[test]
+    fn el_numero_del_libro_de_cualquier_forma() {
+        for (nombre, es) in [
+            ("1ª Juan", "1 Juan"),
+            ("1.º Juan", "1 Juan"),
+            ("1° Corintios", "1 Corintios"),
+            ("2da. Timoteo", "2 Timoteo"),
+            ("Primera de Juan", "1 Juan"),
+            ("Primera carta a los Corintios", "1 Corintios"),
+            ("Segundo libro de los Reyes", "2 Reyes"),
+            ("1ª S", "1 Samuel"),
+            ("2ème Pierre", "2 Pedro"),
+            ("3rd John", "3 Juan"),
+        ] {
+            assert_eq!(exacto(&clave(nombre)).map(|l| LIBROS[l].nombre), Some(es), "{nombre}");
+        }
+        // No hay 1 Mateo, ni 4 Juan, ni un libro que se llame «Primera».
+        for nombre in ["1ª Mateo", "4ª Juan", "Primera", "1ª", "Primera carta de", "Segunda lectura"] {
+            assert_eq!(exacto(&clave(nombre)), None, "{nombre}");
+        }
     }
 }
