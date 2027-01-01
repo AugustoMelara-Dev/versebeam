@@ -36,10 +36,11 @@ module.exports = async () => {
   await mantener('Control', 'z');
   await es('sobre lo escrito no toca el programa', tres);
   ok('y borra lo escrito', (await p.locator('[data-buscador]').inputValue()) === '');
-  await tecla('Control+y');
+  // El navegador junta las letras según lo rápido que se escribió: puede traerlas de a partes.
+  await mantener('Control', 'y');
   ok('Ctrl Y trae lo escrito', (await p.locator('[data-buscador]').inputValue()) === 'jn15', await p.locator('[data-buscador]').inputValue());
   // Sin nada más que rehacer en lo escrito, vuelve a ser del programa.
-  await tecla('Control+z', 'Control+z');
+  await mantener('Control', 'z'); await tecla('Control+z');
   await es('vacío, Ctrl Z sigue con el programa', /^Juan 3:16\|Salmos? 23:1$/);
   await tecla('Control+y');
   await es('y Ctrl Y lo rehace', tres);
