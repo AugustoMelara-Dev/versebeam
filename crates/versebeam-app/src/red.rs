@@ -615,10 +615,10 @@ async fn buscar(State(m): State<Mostrador>, Query(q): Query<HashMap<String, Stri
     }
 }
 
-/// Las imágenes de lo que se ve. Los videos no viajan por el wifi: de esos va
+/// Las imágenes de lo que se ve, y ninguna otra. Los videos no viajan por el wifi: de esos va
 /// la foto chica que ya manda la proyección.
 async fn medio(State(m): State<Mostrador>, Path(id): Path<String>) -> Response {
-    let Ok(p) = culto::preguntar(&m.central, move |x| x.fuente(&id)).await else {
+    let Ok(p) = culto::preguntar(&m.central, move |x| x.fuente_de_lejos(&id)).await else {
         return no(StatusCode::INTERNAL_SERVER_ERROR, "");
     };
     if p.es_largo() {

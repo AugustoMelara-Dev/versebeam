@@ -76,7 +76,7 @@ impl Mesa {
             return;
         }
         (self.listo, self.pagina) = antes;
-        self.hallados = self.juntar(&self.consulta, &self.lectura);
+        self.hallados = self.juntar(&self.consulta, &self.lectura, &self.biblioteca);
         if let (Lectura::Problema(_), Some(p)) = (&self.lectura, self.himno_que_no_esta(&self.consulta)) {
             self.lectura = Lectura::Problema(p);
         }
@@ -100,6 +100,8 @@ impl Mesa {
     }
 
     /// Lo mismo que el buscador, sin tocar lo que el operador está escribiendo.
+    /// Es para el celular: lo de la carpeta de descargas que nadie puso en el
+    /// programa no se nombra, puede ser privado.
     /// El error dice por qué no se entiende.
     pub fn buscar_aparte(&self, consulta: &str) -> Result<Vec<Hallado>, String> {
         let consulta: String = consulta.chars().take(MAX_CONSULTA).collect();
@@ -112,7 +114,7 @@ impl Mesa {
             let texto = self.e.biblia.versiculo(p.libro, p.capitulo, p.desde).unwrap_or_default().to_owned();
             return Ok(vec![Hallado { cosa: Cosa::Pasaje(p), i: 0, fila: None, texto }]);
         }
-        let hay = self.juntar(&consulta, &lectura);
+        let hay = self.juntar(&consulta, &lectura, &[]);
         match lectura {
             Lectura::Problema(p) if hay.is_empty() => Err(self.himno_que_no_esta(&consulta).unwrap_or(p)),
             _ => Ok(hay),
@@ -135,7 +137,7 @@ impl Mesa {
     /// Todo lo que dice algo así. El orden es el de la pantalla: por título
     /// (himnos y canciones), el programa y los archivos, la Biblia y, al final,
     /// lo que solo lo dice en la letra.
-    fn juntar(&self, consulta: &str, lectura: &Lectura) -> Vec<Hallado> {
+    fn juntar(&self, consulta: &str, lectura: &Lectura, biblioteca: &[Medio]) -> Vec<Hallado> {
         let pasajes = |ps: &[Pasaje]| -> Vec<Hallado> {
             let texto =
                 |p: &Pasaje| self.e.biblia.versiculo(p.libro, p.capitulo, p.desde).unwrap_or_default().to_owned();
@@ -164,7 +166,7 @@ impl Mesa {
         let (cantos, cantos_letra) = cancion::buscar(&self.e.canciones, consulta);
         let mut hay: Vec<Hallado> = himnos.into_iter().filter_map(himno).collect();
         hay.extend(cantos.into_iter().map(canto));
-        hay.extend(self.medios_que_dicen(consulta));
+        hay.extend(self.medios_que_dicen(consulta, biblioteca));
         hay.extend(frases);
         hay.extend(himnos_letra.into_iter().filter_map(himno));
         hay.extend(cantos_letra.into_iter().map(canto));
@@ -172,7 +174,7 @@ impl Mesa {
     }
 
     /// Los archivos, y lo del programa que no es texto, por su nombre.
-    fn medios_que_dicen(&self, consulta: &str) -> Vec<Hallado> {
+    fn medios_que_dicen(&self, consulta: &str, biblioteca: &[Medio]) -> Vec<Hallado> {
         let buscadas = crate::buscar::palabras(consulta);
         let Some((ultima, enteras)) = buscadas.split_last() else { return Vec::new() };
         if buscadas.concat().chars().count() < 2 {
@@ -187,7 +189,7 @@ impl Mesa {
         let otro = |c: &Cosa| matches!(c, Cosa::Pasaje(_) | Cosa::Canto(_) | Cosa::Himno { .. } | Cosa::Momento { .. });
         let del_programa = self.programa.filas().filter(|f| !otro(&f.cosa));
         let del_programa = del_programa.map(|f| (f.cosa.clone(), Some(f.id)));
-        let biblioteca = self.biblioteca.iter().map(|m| (Cosa::Medio(m.clone()), None));
+        let biblioteca = biblioteca.iter().map(|m| (Cosa::Medio(m.clone()), None));
         for (cosa, fila) in del_programa.chain(biblioteca).chain([(Cosa::Portada, None)]) {
             if dice(&cosa.titulo()) && !hay.iter().any(|h| h.cosa.es_lo_mismo(&cosa)) {
                 let texto = match &cosa {

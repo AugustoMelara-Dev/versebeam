@@ -7,7 +7,7 @@ use std::net::{Ipv4Addr, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use versebeam_app::central::{Casa, Central};
-use versebeam_app::culto::{Culto, Escritura, Para, Salida, Tarea};
+use versebeam_app::culto::{Culto, Escritura, Para, Que, Salida, Tarea};
 use versebeam_app::red::Servidor;
 use versebeam_core::Biblia;
 use versebeam_core::estado::{Pantalla, Pantallas};
@@ -149,6 +149,63 @@ fn un_pedido_a_medias_no_sale_despues_de_echarlo() {
     // El que vuelve a entrar sí puede.
     let mas = format!("Origin: http://{a}\r\nCookie: {}", p.entrar());
     assert_eq!(estado(&pedido(&a, "POST /orden", &mas, &orden(hora(&p)))), 204);
+}
+
+/// Lo que se bajó a esta computadora puede ser privado. El celular lo ve recién
+/// cuando el operador lo pone en el programa, y lo baja solo si está en vivo.
+#[test]
+fn lo_de_descargas_que_nadie_eligio_no_sale_por_el_wifi() {
+    let dir = std::env::temp_dir().join(format!("versebeam-red-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (nombre, datos) in [("recibo de sueldo.pdf", "%PDF-1.4 PRIVADO"), ("foto del documento.png", "PNG PRIVADO")] {
+        let r = dir.join(nombre);
+        std::fs::write(&r, datos).unwrap();
+        let antes = std::time::SystemTime::now() - Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&r).unwrap().set_modified(antes).unwrap();
+    }
+    let p = Prueba::new();
+    let (a, mas) = (p.anfitrion(), format!("Cookie: {}", p.entrar()));
+    let carpeta = dir.clone();
+    p.central.con(move |c| c.elegido(Que::Semana, vec![carpeta]));
+    let propuestas = |p: &Prueba| p.parte(Para::Panel, "semana")["propuestas"].as_array().cloned().unwrap_or_default();
+    p.hasta("se proponen", |p| propuestas(p).len() == 2);
+    let numero = |titulo: &str| {
+        let x = propuestas(&p).into_iter().find(|x| x["titulo"] == titulo).unwrap();
+        x["id"].as_str().unwrap().to_owned()
+    };
+    let (recibo, foto) = (numero("recibo de sueldo"), numero("foto del documento"));
+    let pide = |id: &str| pedido(&a, &format!("GET /medio/{id}"), &mas, "");
+    let busca = |q: &str| pedido(&a, &format!("GET /buscar?q={q}"), &mas, "");
+    for id in [&recibo, &foto] {
+        assert_eq!(estado(&pide(id)), 404, "{id}");
+    }
+    for (q, titulo) in [("recibo", "recibo de sueldo"), ("documento", "foto del documento")] {
+        assert!(!busca(q).contains(titulo), "{}", busca(q));
+    }
+
+    // En el programa se puede buscar y mandar; todavía no lo ve nadie.
+    p.pedir(&format!(r#"{{"tipo":"agregarSemana","elegidas":[{{"id":"{foto}","seccion":0}}]}}"#));
+    p.hasta("está en el programa", |p| p.parte(Para::Celular, "ofrecidas").to_string().contains("foto del documento"));
+    assert!(busca("documento").contains("foto del documento"), "{}", busca("documento"));
+    assert_eq!(estado(&pide(&foto)), 404);
+    let o = p.parte(Para::Celular, "ofrecidas")[0][1][0].clone();
+    let hora = p.parte(Para::Celular, "hora")[0].as_i64().unwrap();
+    let orden = format!(r#"{{"cuando":{hora},"orden":{{"tipo":"fila","id":{},"huella":{}}}}}"#, o["id"], o["huella"]);
+    let r = pedido(&a, "POST /orden", &format!("Origin: http://{a}\r\n{mas}"), &orden);
+    assert_eq!(estado(&r), 204, "{r}");
+    let r = pide(&foto);
+    assert!(estado(&r) == 200 && r.contains("image/png") && r.ends_with("PNG PRIVADO"), "{r}");
+    assert_eq!(estado(&pide(&recibo)), 404, "lo demás sigue sin darse");
+    // En negro el celular lo sigue mostrando, apagado: es lo que trae «Volver».
+    p.pedir(r#"{"tipo":"apagar"}"#);
+    p.hasta("negro", |p| p.proyectado().contains("negro"));
+    assert_eq!(estado(&pide(&foto)), 200);
+    // Con otra cosa en vivo ya no.
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    p.pedir(r#"{"tipo":"enter"}"#);
+    p.hasta("sale otra cosa", |p| p.proyectado().contains("Juan 3:16"));
+    assert_eq!(estado(&pide(&foto)), 404);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Alguien en el wifi abre conexiones y no pide nada: no junta más de las que

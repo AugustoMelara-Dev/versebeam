@@ -53,6 +53,8 @@ pub struct Lejos {
     qr: Option<(String, Qr)>,
     programa: Option<(u64, Idioma)>,
     hora: Option<u64>,
+    /// Lo último que se les mandó para dibujar.
+    monitor: CuadroVista,
 
     /// La pantalla que mira la plataforma.
     abierta: Option<u32>,
@@ -314,6 +316,12 @@ impl Culto {
         Ok(hay.into_iter().take(MAX_HALLADOS).map(una).collect())
     }
 
+    /// Lo que pide una página de afuera: solo lo que está en vivo. Los números se
+    /// adivinan, y también los tiene lo de descargas que nadie eligió.
+    pub fn fuente_de_lejos(&self, id: &str) -> Pedida {
+        if self.lejos.monitor.usa(id) { self.fuente(id) } else { Pedida::Nada }
+    }
+
     // ---- La plataforma ----
 
     /// Las pantallas donde se puede poner: la del panel no, y la del proyector
@@ -363,6 +371,7 @@ impl Culto {
     pub(super) fn novedades_de_lejos(&mut self, s: &mut Vec<Salida>, monitor: &CuadroVista) {
         // Se sacan un momento para poder anotar.
         let mut l = std::mem::take(&mut self.lejos);
+        l.monitor.clone_from(monitor);
         let url = l.red.direccion.as_ref().map(|d| format!("http://{d}"));
         if url.as_deref() != l.qr.as_ref().map(|(u, _)| u.as_str()) {
             l.qr = url.and_then(|u| qr(&u).map(|q| (u, q)));

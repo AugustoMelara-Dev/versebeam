@@ -249,6 +249,17 @@ impl CuadroVista {
         Self::Cuenta { titulo, fin, falta, fondo: FondoVista::de(fondo, None) }
     }
 
+    /// Para dibujarlo hace falta ese archivo o esa imagen.
+    pub fn usa(&self, id: &str) -> bool {
+        let de_fondo = |f: &FondoVista| f.imagen.as_deref() == Some(id);
+        match self {
+            Self::Negro { .. } => false,
+            Self::Texto { fondo, logo, .. } => de_fondo(fondo) || logo.as_ref().is_some_and(|l| l.id == id),
+            Self::Cuenta { fondo, .. } => de_fondo(fondo),
+            Self::Medio(m) => m.id == id,
+        }
+    }
+
     pub fn hace_falta(&self) -> Proxima {
         match self {
             Self::Negro { .. } => Proxima::default(),

@@ -589,6 +589,13 @@ fn buscar_desde_el_celular_no_cambia_nada() {
     assert!(m.buscar_aparte("no se turbe").unwrap().len() > 1);
     assert!(m.buscar_aparte("juan 90").is_err());
     assert_eq!(m.buscar_aparte("").unwrap(), []);
+    // Lo de descargas lo encuentra el operador; el celular, cuando está en el programa.
+    m.biblioteca = vec![video("Recibo de sueldo")];
+    let lo_halla = |m: &Mesa| m.buscar_aparte("recibo").unwrap().iter().any(|h| h.cosa.titulo() == "Recibo de sueldo");
+    assert!(!lo_halla(&m));
+    m.agregar_medios(vec![video("Recibo de sueldo")], None);
+    assert!(lo_halla(&m));
+    let antes = (antes.0, antes.1, m.pagina().clone(), antes.3);
     assert_eq!((ve(&m), m.listo().cloned(), m.pagina().clone(), m.consulta().to_owned()), antes);
 }
 

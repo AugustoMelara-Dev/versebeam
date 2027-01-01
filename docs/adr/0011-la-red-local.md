@@ -14,6 +14,7 @@ Quien predica o dirige el canto quiere pasar las estrofas desde su celular, y ve
 - **Mandar es mantener apretado.** Un roce no manda nada. Pasar, negro y pausa son un toque.
 - **La orden dice sobre qué es.** Lleva el número del cuadro que se estaba mirando, o la huella de la fila que se apretó, y la hora. Si mientras tanto cambió algo, o llegó más de tres segundos tarde, no se cumple y el celular lo dice. Lo que se manda tampoco sale si, entre que se apretó y que llegó, el operador u otro celular cambió lo que se ve. El negro se cumple siempre. Si la respuesta no llega, el celular dice que no sabe qué pasó.
 - **No toca lo del operador**: ni lo que tiene listo, ni lo que está escribiendo. Un aviso le dice qué se mandó desde el celular.
+- **Solo lo que eligió el operador.** El celular busca en la Biblia, los himnos, las canciones y el programa. Lo que la app encontró en Descargas no se nombra hasta que está en el programa. Y de los archivos se da solo la imagen o el PDF que está en vivo, no cualquier número.
 - **Si se corta el wifi el proyector no cambia.** El servidor vive en sus propios hilos y le habla al culto por la misma cola que el panel.
 - **La plataforma solo mira.** Es una ventana en otra pantalla o una página en una tablet. No se puede poner en la pantalla de la iglesia, y si el proyector pasa a usar la suya, se cierra antes.
 
