@@ -56,12 +56,13 @@ export function Monitor({ className, children, ...p }: ComponentProps<"div">) {
   return <div {...p} data-monitor className={cn("relative aspect-video overflow-hidden rounded-lg border border-linea bg-black", className)}>{children}</div>;
 }
 
-/** «2026-12-26» como lo diría una persona. Otro nombre queda igual. */
+/** «2026-12-26» como lo diría una persona, también el segundo de ese día,
+ *  «2026-12-26 (2)». Otro nombre queda igual. */
 export function fecha(f: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f);
+  const m = /^(\d{4})-(\d{2})-(\d{2})( \(\d+\))?$/.exec(f);
   if (!m) return f;
   const otro = +m[1]! !== new Date().getFullYear();
-  return new Intl.DateTimeFormat(idioma, { weekday: "long", day: "numeric", month: "long", ...(otro && { year: "numeric" }) }).format(new Date(+m[1]!, +m[2]! - 1, +m[3]!));
+  return new Intl.DateTimeFormat(idioma, { weekday: "long", day: "numeric", month: "long", ...(otro && { year: "numeric" }) }).format(new Date(+m[1]!, +m[2]! - 1, +m[3]!)) + (m[4] ?? "");
 }
 
 export function hoy(corto = false) {

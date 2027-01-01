@@ -86,11 +86,12 @@ impl Culto {
 
     // ---- El logo ----
 
-    pub(super) fn leer_logo(ruta: PathBuf) -> Tarea {
+    pub(super) fn leer_logo(ruta: PathBuf, turno: Turno) -> Tarea {
         en_hilo(move || {
             let l = std::fs::read(&ruta).map_err(|_| t("error.leer")).and_then(|d| LogoLeido::de(&d, ruta));
             Box::new(move |c| {
                 match l {
+                    _ if !turno.sigue() => {}
                     Ok(l) => {
                         c.poner_logo(l);
                         c.guardar_el_logo();
@@ -129,6 +130,7 @@ impl Culto {
     }
 
     pub(super) fn quitar_logo(&mut self) {
+        elegir(&self.elecciones.logo);
         self.logo = None;
         self.guardar_el_logo();
         self.cambio_ajustes();
@@ -136,14 +138,17 @@ impl Culto {
 
     // ---- El fondo propio ----
 
-    pub(super) fn leer_foto(ruta: PathBuf) -> Tarea {
+    pub(super) fn leer_foto(ruta: PathBuf, turno: Turno) -> Tarea {
         en_hilo(move || {
             let f = FotoLeida::leer(&ruta).map_err(str::to_owned).and_then(|f| {
-                archivos::guardar_foto(&f)?;
+                if turno.sigue() {
+                    archivos::guardar_foto(&f)?;
+                }
                 Ok((jpg_de(&f), f))
             });
             Box::new(move |c| {
                 match f {
+                    _ if !turno.sigue() => {}
                     Ok((jpg, f)) => {
                         let p = Propio::Foto(f.huella);
                         c.poner_foto(f, jpg);
@@ -186,6 +191,11 @@ impl Culto {
             self.mesa.avisar_problema(t("config.presentando"));
             return Vec::new();
         }
+        // Lo que se está leyendo del disco pisaría lo importado.
+        if self.leyendo {
+            self.mesa.avisar_problema(t("biblia.cargando"));
+            return Vec::new();
+        }
         // Lo de hoy, primero al disco: lo que el archivo cambie queda en la copia.
         if let Err(e) = self.guardar_ya() {
             self.mesa.avisar_problema(tf("error.guardar", &[&e]));
@@ -193,6 +203,8 @@ impl Culto {
         }
         match archivos::importar(ruta) {
             Ok(x) => {
+                elegir(&self.elecciones.fondo);
+                elegir(&self.elecciones.logo);
                 self.mesa.aplicar(&x.paquete.preferencias);
                 let revisada = x.paquete.iglesia.as_ref().and_then(|i| revisar_iglesia(i).ok());
                 let acortada = revisada.as_ref().is_some_and(|(_, a)| *a);

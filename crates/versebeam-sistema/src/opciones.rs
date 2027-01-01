@@ -21,6 +21,9 @@ pub struct Opciones {
     /// Las dos Biblias que se usan, si ninguna es la de siempre: una está en
     /// `segunda.txt` y esta es la otra.
     pub companera: Option<String>,
+    /// Con qué nombre se guarda solo el programa de hoy: a la tarde puede
+    /// haber otro.
+    pub del_dia: Option<String>,
 }
 
 impl Default for Opciones {
@@ -34,6 +37,7 @@ impl Default for Opciones {
             programa: None,
             biblia_propia: None,
             companera: None,
+            del_dia: None,
         }
     }
 }
@@ -52,6 +56,7 @@ impl Opciones {
                 "programa" => o.programa = Some(valor.trim() == "si"),
                 "biblia" => o.biblia_propia = Some(valor.trim().to_owned()).filter(|v| !v.is_empty()),
                 "companera" => o.companera = Some(valor.trim().to_owned()).filter(|v| !v.is_empty()),
+                "hoy" => o.del_dia = Some(valor.trim().to_owned()).filter(|v| !v.is_empty()),
                 _ => {}
             }
         }
@@ -71,6 +76,9 @@ impl Opciones {
         }
         if let Some(b) = &self.companera {
             s += &format!("companera\t{b}\n");
+        }
+        if let Some(d) = &self.del_dia {
+            s += &format!("hoy\t{d}\n");
         }
         for (clave, ruta) in [("himnario", &self.himnario), ("semana", &self.semana)] {
             if let Some(r) = ruta {
@@ -105,6 +113,7 @@ mod pruebas {
             programa: Some(false),
             biblia_propia: Some("Mi versión".into()),
             companera: Some("gomez".into()),
+            del_dia: Some("2027-01-02 (2)".into()),
         };
         assert_eq!(Opciones::de_texto(&o.a_texto()), o);
         assert_eq!(Opciones::de_texto("volumen\t300\nzzz\nmusica\tx"), Opciones::default());

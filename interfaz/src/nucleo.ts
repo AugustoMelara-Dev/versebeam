@@ -235,6 +235,8 @@ export interface Partes {
   mostrados: Cosa[];
   voz: { como: "apagada" | "pregunta" | "bajando" | "escuchando"; texto: string; va: number };
   guardados: [string, string][] | null;
+  /** Lo que no se pudo escribir en el disco, mientras dure. */
+  sinGuardar: { texto: string; falta: string } | null;
   pegados: { lugar: Lugar; cita: string; version: string; texto: string }[] | null;
   guia: { consulta: string; hechas: number; cuadro: Cuadro; previa: Cuadro | null } | null;
   ajustes: Ajustes;

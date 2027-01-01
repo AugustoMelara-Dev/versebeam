@@ -222,15 +222,23 @@ impl Culto {
         self.escrito.al_dia(vistos);
         self.escrito.mirar(self.mesa.consulta());
         match o {
+            // La de siempre, que es la que queda, todavía no se leyó.
+            Orden::Mesa(Accion::QuitarSegunda) if self.leyendo => self.mesa.avisar_problema(t("biblia.cargando")),
             Orden::Mesa(Accion::QuitarSegunda) => {
+                let turno = elegir(&self.elecciones.segunda);
                 self.opciones.companera = None;
                 let e = self.mesa.estado();
                 let es_la_base = |b: &Arc<Biblia>| b.nombre == self.base.nombre;
                 // Dos distintas de la de siempre: queda la primera.
                 if !es_la_base(&e.biblia) && e.segunda.as_ref().is_some_and(|s| !es_la_base(s)) {
-                    let primera = e.biblia.clone();
-                    return self.traer_biblia("rv1909".into(), move |c, base| {
-                        c.mesa.leer_con(primera, Some(base), false);
+                    return self.traer_biblia("rv1909".into(), turno, move |c, base| {
+                        // La primera de ahora: pudo cambiar mientras se leía.
+                        let p = c.mesa.estado().biblia.clone();
+                        if p.nombre == base.nombre {
+                            c.mesa.leer_con(base, None, false);
+                        } else {
+                            c.mesa.leer_con(p, Some(base), false);
+                        }
                         c.cambio_la_biblia();
                     });
                 }
@@ -253,11 +261,17 @@ impl Culto {
                 self.cambio_ajustes();
             }
             Orden::Color { hex } => match color::de_hex(&hex) {
-                Some(c) => self.poner_fondo(Some(Propio::Color(c))),
+                Some(c) => {
+                    elegir(&self.elecciones.fondo);
+                    self.poner_fondo(Some(Propio::Color(c)));
+                }
                 None => self.mesa.avisar_problema(t("error.color")),
             },
             Orden::ElegirFoto => return vec![Tarea::Elegir(Que::Foto)],
-            Orden::QuitarFondo => self.poner_fondo(None),
+            Orden::QuitarFondo => {
+                elegir(&self.elecciones.fondo);
+                self.poner_fondo(None);
+            }
             Orden::Apariencia { moderna, centro } => {
                 self.mesa.apariencia(Apariencia { sans: moderna, centro });
                 self.cambio_ajustes();
@@ -290,12 +304,13 @@ impl Culto {
             Orden::AgregarArchivos { seccion } => return vec![Tarea::Elegir(Que::Archivos(seccion))],
             Orden::ElegirHimnario => return vec![Tarea::Elegir(Que::Himnario)],
             Orden::QuitarHimnario => {
+                elegir(&self.elecciones.himnario);
                 self.opciones.himnario = None;
                 self.poner_himnario(Default::default());
             }
             Orden::LeerHimnario => {
                 if let Some(r) = self.opciones.himnario.clone() {
-                    return vec![Self::leer_himnario(r, true)];
+                    return vec![Self::leer_himnario(r, true, elegir(&self.elecciones.himnario))];
                 }
             }
 
@@ -314,10 +329,13 @@ impl Culto {
                 }
                 Err(e) => self.mesa.avisar_problema(tf("programa.no_guardado", &[&e])),
             },
+            // El que se está leyendo se mezclaría con el que se abre.
+            Orden::AbrirPrograma { .. } if self.leyendo => self.mesa.avisar_problema(t("biblia.cargando")),
             Orden::AbrirPrograma { nombre } => match programas::abrir(&nombre) {
                 Ok((p, roto)) => {
                     self.mesa.listo_el_formulario();
                     self.mesa.abrir_programa(p, Some(tf("programa.abierto", &[&reloj::en_palabras(&nombre)])));
+                    self.otro_programa(Some(nombre));
                     if let Some(r) = roto {
                         self.mesa.avisar_problema(r);
                     }
@@ -369,19 +387,24 @@ impl Culto {
     pub fn de_la_mesa(&mut self, a: Accion) -> Vec<Tarea> {
         // Cerrar dos veces seguidas pierde lo que no se pudo guardar.
         if a != Accion::Cerrar {
-            self.guardado.insistio = false;
+            self.guardado.sigue_trabajando();
         }
         if a == Accion::Apagar {
             self.un_gesto();
         }
         let pantalla = matches!(a, Accion::ElegirPantalla { .. });
+        let deshace = (a == Accion::Deshacer).then(|| self.mesa.cambios().programa);
         let pedidos = self.mesa.hacer(a);
+        if let Some(antes) = deshace {
+            self.vuelve_el_programa(antes);
+        }
         if pantalla {
             self.ajustes.cambio();
         }
         let mut tareas = Vec::new();
         for p in pedidos {
             match p {
+                Pedido::Salir if self.leyendo && !self.guardado.insistio => self.cerrar_al_leer(),
                 Pedido::Salir if self.se_puede_cerrar() => tareas.push(Tarea::Salir),
                 Pedido::Salir => {}
                 Pedido::ExtenderPantallas => tareas.push(Tarea::Extender),
@@ -482,6 +505,7 @@ impl Culto {
         let propia = self.opciones.biblia_propia.clone().filter(|_| cual == "propia");
         let de_adentro = INCLUIDAS.iter().find(|i| i.id == cual).map(|i| i.nombre.to_owned());
         let Some(nombre) = de_adentro.or(propia) else { return Vec::new() };
+        let turno = self.elegir_biblia(segunda);
         let e = self.mesa.estado();
         let esta_al_lado = e.segunda.as_ref().is_some_and(|b| b.nombre == nombre);
         if e.biblia.nombre == nombre || esta_al_lado {
@@ -494,24 +518,41 @@ impl Culto {
             self.cambio_la_biblia();
             return Vec::new();
         }
-        self.traer_biblia(cual, move |c, b| c.poner_biblia(b, segunda))
+        if cual == "rv1909" && self.leyendo {
+            // Sin leer está vacía.
+            self.mesa.avisar_problema(t("biblia.cargando"));
+            return Vec::new();
+        }
+        self.traer_biblia(cual, turno, move |c, b| c.poner_biblia(b, segunda))
     }
 
-    /// Lee una Biblia en otro hilo y hace algo con ella.
-    fn traer_biblia(&self, cual: String, despues: impl FnOnce(&mut Self, Arc<Biblia>) + Send + 'static) -> Vec<Tarea> {
-        let (base, pegados) = (self.base.clone(), self.pegados.clone());
+    fn elegir_biblia(&self, segunda: bool) -> Turno {
+        elegir(if segunda { &self.elecciones.segunda } else { &self.elecciones.biblia })
+    }
+
+    /// Lee una Biblia en otro hilo y hace algo con ella, si no se eligió otra.
+    fn traer_biblia(
+        &self,
+        cual: String,
+        turno: Turno,
+        despues: impl FnOnce(&mut Self, Arc<Biblia>) + Send + 'static,
+    ) -> Vec<Tarea> {
+        let (base, pegados, copia) = (self.base.clone(), self.pegados.clone(), self.guardado.copia.clone());
         vec![en_hilo(move || {
-            let r = match &*cual {
-                "propia" => archivos::leer_propia().map(|(b, _)| b),
-                "rv1909" => {
+            let r = match (&*cual, copia) {
+                // Todavía no llegó al disco.
+                ("propia", Some(d)) => archivos::leer_biblia(&d),
+                ("propia", None) => archivos::leer_propia().map(|(b, _)| b),
+                ("rv1909", _) => {
                     let b = pegados.sobre(&base);
                     b.indice();
                     Ok(Arc::new(b))
                 }
-                id => archivos::leer_incluida(id),
+                (id, _) => archivos::leer_incluida(id),
             };
             Box::new(move |c| {
                 match r {
+                    _ if !turno.sigue() => {}
                     Ok(b) => despues(c, b),
                     Err(e) => c.mesa.avisar_problema(e),
                 }
@@ -526,6 +567,9 @@ impl Culto {
         let (p, otra, doble) = (e.biblia.clone(), e.segunda.clone(), e.doble);
         let es_la_base = |b: &Arc<Biblia>| b.nombre == self.base.nombre;
         let (primera, al_lado, doble) = match otra {
+            // Ya es una de las dos: nunca la misma de los dos lados.
+            otra if b.nombre == p.nombre => (b, otra, doble),
+            Some(s) if s.nombre == b.nombre && !segunda => (b, Some(p), doble),
             _ if segunda => (p, Some(b), true),
             Some(s) if doble => (b, Some(s), true),
             // Una sola: la de siempre queda a mano para volver.
@@ -576,29 +620,25 @@ impl Culto {
     pub fn elegido(&mut self, que: Que, rutas: Vec<PathBuf>) -> Vec<Tarea> {
         let Some(ruta) = rutas.first().cloned() else { return Vec::new() };
         match que {
-            Que::Logo => vec![Self::leer_logo(ruta)],
-            Que::Foto => vec![Self::leer_foto(ruta)],
+            Que::Logo => vec![Self::leer_logo(ruta, elegir(&self.elecciones.logo))],
+            Que::Foto => vec![Self::leer_foto(ruta, elegir(&self.elecciones.fondo))],
             Que::Canciones => vec![Self::traer_canciones(rutas)],
-            Que::Biblia { segunda } => vec![en_hilo(move || {
-                let r = std::fs::read(&ruta).map_err(|_| t("error.leer").to_owned());
-                let b = r.and_then(|d| {
-                    let b = archivos::leer_biblia(&d)?;
-                    archivos::copiar_segunda(&d);
-                    Ok(b)
-                });
-                Box::new(move |c| {
-                    match b {
-                        Ok(b) => {
-                            c.opciones.biblia_propia = Some(b.nombre.clone());
-                            c.guardado.archivo_segunda = Some((b.nombre.clone(), ruta));
-                            c.poner_biblia(b, segunda);
+            Que::Biblia { segunda } => {
+                let turno = self.elegir_biblia(segunda);
+                vec![en_hilo(move || {
+                    let r = std::fs::read(&ruta).map_err(|_| t("error.leer").to_owned());
+                    let b = r.and_then(|d| Ok((archivos::leer_biblia(&d)?, d)));
+                    Box::new(move |c| {
+                        match b {
+                            _ if !turno.sigue() => {}
+                            Ok((b, d)) => c.abrio_biblia(b, d, ruta, segunda),
+                            Err(e) => c.mesa.segunda_leida(Err(e)),
                         }
-                        Err(e) => c.mesa.segunda_leida(Err(e)),
-                    }
-                    c.cambio_ajustes();
-                    Vec::new()
-                })
-            })],
+                        c.cambio_ajustes();
+                        Vec::new()
+                    })
+                })]
+            }
             Que::Archivos(seccion) => {
                 let hay: Vec<_> = rutas.iter().filter_map(|r| medios::medio(r)).collect();
                 // Soltadas junto con los videos pueden venir letras.
@@ -610,13 +650,29 @@ impl Culto {
                 }
                 if letras.is_empty() { Vec::new() } else { vec![Self::traer_canciones(letras)] }
             }
-            Que::Himnario => vec![Self::leer_himnario(ruta, true)],
+            Que::Himnario => vec![Self::leer_himnario(ruta, true, elegir(&self.elecciones.himnario))],
             Que::Semana => self.carpeta_elegida_para_la_semana(Some(ruta)),
             Que::Exportar => {
                 self.exportar(&ruta);
                 Vec::new()
             }
             Que::Importar => self.importar(&ruta),
+        }
+    }
+
+    /// Una Biblia de un archivo. La copia la escribe quien guarda todo, en su
+    /// orden: con dos abiertas de apuro queda la última.
+    fn abrio_biblia(&mut self, b: Arc<Biblia>, datos: Vec<u8>, ruta: PathBuf, segunda: bool) {
+        self.opciones.biblia_propia = Some(b.nombre.clone());
+        self.guardado.copia = Some(Arc::new(datos));
+        self.guardado.archivo_segunda = Some((b.nombre.clone(), ruta));
+        let nombre = b.nombre.clone();
+        self.poner_biblia(b, segunda);
+        let e = self.mesa.estado();
+        let de_archivo = |n: &str| n != nombre && n != self.base.nombre && INCLUIDAS.iter().all(|i| i.nombre != n);
+        let otra = [Some(&e.biblia), e.segunda.as_ref()].into_iter().flatten().find(|b| de_archivo(&b.nombre));
+        if let Some(o) = otra.map(|o| o.nombre.clone()) {
+            self.mesa.avisar_problema(tf("biblia.una_de_archivo", &[&nombre, &o]));
         }
     }
 
@@ -677,11 +733,12 @@ impl Culto {
         if malas { self.mesa.avisar_problema(texto) } else { self.mesa.avisar(texto) }
     }
 
-    pub(super) fn leer_himnario(ruta: PathBuf, avisar: bool) -> Tarea {
+    pub(super) fn leer_himnario(ruta: PathBuf, avisar: bool, turno: Turno) -> Tarea {
         en_hilo(move || {
             let r = himnario::leer(&ruta);
             Box::new(move |c| {
                 match r {
+                    _ if !turno.sigue() => {}
                     Ok((h, informe)) => {
                         c.opciones.himnario = Some(ruta);
                         if avisar {

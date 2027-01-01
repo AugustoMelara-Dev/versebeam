@@ -275,6 +275,29 @@ impl Programa {
         self.filas().next().is_none()
     }
 
+    /// El número de lo próximo que se agregue.
+    pub(crate) fn proximo(&self) -> u32 {
+        self.proximo
+    }
+
+    /// Pone adelante lo de otro programa, sección por sección. Sus filas se
+    /// numeran desde `desde`: lo que ya estaba acá no cambia de número.
+    pub(crate) fn poner_antes(&mut self, otro: &Self, desde: u32) {
+        let (mut secciones, mut n) = (otro.secciones.clone(), desde);
+        for f in secciones.iter_mut().flat_map(|s| &mut s.filas) {
+            (f.id, n) = (n, n + 1);
+        }
+        let de_fabrica = Self::default().secciones;
+        for s in std::mem::take(&mut self.secciones) {
+            match secciones.iter_mut().find(|x| x.nombre == s.nombre) {
+                Some(x) => x.filas.extend(s.filas),
+                None if de_fabrica.contains(&s) => {}
+                None => secciones.push(s),
+            }
+        }
+        *self = Self { secciones, proximo: n };
+    }
+
     pub fn fila(&self, id: u32) -> Option<&Fila> {
         self.filas().find(|f| f.id == id)
     }
@@ -502,6 +525,19 @@ mod pruebas {
             assert_eq!(vistos.iter().rfind(|x| **x == orden(&p)), Some(&orden(&p)));
         }
         assert_eq!(orden(&p), "a b | c d");
+    }
+
+    #[test]
+    fn lo_leido_va_adelante_sin_cambiar_los_numeros_de_aca() {
+        let (leido, _) = abcd();
+        let mut p = Programa::default();
+        let e = p.agregar(1, canto("e")).unwrap();
+        p.agregar_seccion("Jóvenes");
+        p.poner_antes(&leido, 2);
+        assert_eq!(orden(&p), "a b | c d e | ");
+        assert_eq!(p.fila(e).unwrap().cosa, canto("e"));
+        let ids: std::collections::HashSet<u32> = p.filas().map(|f| f.id).collect();
+        assert_eq!((ids.len(), p.agregar(0, canto("f"))), (5, Some(6)));
     }
 
     #[test]

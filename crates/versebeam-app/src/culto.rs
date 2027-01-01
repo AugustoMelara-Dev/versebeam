@@ -110,6 +110,29 @@ impl Turno {
     }
 }
 
+/// Lo que se elige y tarda en leerse. Cada elección sube el número de lo suyo,
+/// también la que no lee nada: una lectura con un número viejo no se aplica, y
+/// gana lo último que se eligió, no lo que terminó más tarde.
+#[derive(Default)]
+struct Elecciones {
+    biblia: Arc<AtomicU64>,
+    /// La que va al lado: elegirla no anula la primera que se está leyendo.
+    segunda: Arc<AtomicU64>,
+    himnario: Arc<AtomicU64>,
+    fondo: Arc<AtomicU64>,
+    logo: Arc<AtomicU64>,
+}
+
+/// El operador eligió: lo que se estaba leyendo de antes ya no vale.
+fn elegir(de: &Arc<AtomicU64>) -> Turno {
+    Turno(de.fetch_add(1, Ordering::Relaxed) + 1, de.clone())
+}
+
+/// Lo de la última vez: vale si el operador todavía no eligió nada.
+fn de_antes(de: &Arc<AtomicU64>) -> Turno {
+    Turno(0, de.clone())
+}
+
 /// El nombre medido depende de la pantalla y de si hay grabado y logo.
 type ClavePortada = (String, (u32, u32), bool, bool);
 
@@ -236,6 +259,7 @@ pub struct Culto {
     /// Cuándo puso el negro el control remoto.
     negro_del_control: Option<u64>,
     guardado: guardar::Guardado,
+    elecciones: Elecciones,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
     /// La Biblia que trae el programa, sin nada pegado encima.
@@ -293,6 +317,7 @@ impl Culto {
             faltan: faltan::Faltan::default(),
             negro_del_control: None,
             guardado: guardar::Guardado::default(),
+            elecciones: Elecciones::default(),
             guardados: None,
             himnarios: 0,
             voz: Voz::Apagada,
@@ -576,6 +601,8 @@ impl Culto {
         self.anotar(&mut s, Para::Panel, "guardados", &guardados);
         let pegados = self.pegados_vistos.clone();
         self.anotar(&mut s, Para::Panel, "pegados", &pegados);
+        let sin_guardar = self.sin_guardar();
+        self.anotar(&mut s, Para::Panel, "sinGuardar", &sin_guardar);
         let guia = self.vista_de_la_guia();
         self.anotar(&mut s, Para::Panel, "guia", &guia);
         if let Some(a) = self.vista_de_ajustes() {
@@ -624,7 +651,7 @@ impl Culto {
     }
 
     fn turno(&mut self) -> Turno {
-        Turno(self.turno.fetch_add(1, Ordering::Relaxed) + 1, self.turno.clone())
+        elegir(&self.turno)
     }
 
     /// Lo que se ve del culto, para las pruebas.

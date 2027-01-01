@@ -65,6 +65,19 @@ pub fn guardar_como(p: &Programa, nombre: &str) -> Result<String, String> {
     Ok(nombre)
 }
 
+/// Con qué nombre se guarda solo otro programa de ese día: «2027-01-02» o, si
+/// ya está, «2027-01-02 (2)».
+pub fn libre(fecha: &str) -> String {
+    let esta = |n: &String| carpeta().is_ok_and(|d| d.join(format!("{n}.txt")).exists());
+    let otros = (2..1000).map(|i| format!("{fecha} ({i})"));
+    std::iter::once(fecha.to_owned()).chain(otros).find(|n| !esta(n)).unwrap_or_else(|| fecha.to_owned())
+}
+
+/// El que se guardó solo ese día, no uno con un nombre parecido.
+pub fn es_del_dia(nombre: &str, fecha: &str) -> bool {
+    reloj::con_numero(nombre).0 == fecha
+}
+
 /// Los guardados, el más nuevo primero: nombre y fecha en que se guardó.
 pub fn guardados() -> Vec<(String, String)> {
     let Ok(dir) = carpeta() else { return Vec::new() };
@@ -117,5 +130,14 @@ mod pruebas {
             assert_eq!(archivo(nombre).as_deref(), queda, "{nombre}");
         }
         assert!(ruta_de("../secreto").is_err());
+    }
+
+    #[test]
+    fn los_del_mismo_dia() {
+        for (n, si) in
+            [("2027-01-02", true), ("2027-01-02 (3)", true), ("2027-01-02 jóvenes", false), ("2027-01-0", false)]
+        {
+            assert_eq!(es_del_dia(n, "2027-01-02"), si, "{n}");
+        }
     }
 }

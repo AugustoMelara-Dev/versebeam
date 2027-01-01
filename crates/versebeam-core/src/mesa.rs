@@ -818,18 +818,6 @@ impl Mesa {
         self.releer();
     }
 
-    /// La segunda versión de la última vez, como había quedado. No avisa nada.
-    pub fn segunda_de_antes(&mut self, b: Arc<Biblia>, primera: bool, doble: bool) {
-        let aviso = self.aviso.take();
-        self.segunda_leida(Ok(b));
-        self.e.doble = doble;
-        if primera {
-            self.al_estado(Mensaje::Intercambiar);
-            self.releer();
-        }
-        self.aviso = aviso;
-    }
-
     /// Canciones leídas del disco o traídas de archivos.
     pub fn sumar_canciones(&mut self, nuevas: Vec<Arc<Cancion>>) {
         self.al_estado(Mensaje::Canciones(nuevas));
@@ -860,9 +848,21 @@ impl Mesa {
         }
     }
 
-    /// El programa con que se abre la app: no hay nada que deshacer.
+    /// El programa con que se abre la app. Lo que se agregó mientras se leía
+    /// queda después, y deshacerlo no saca lo leído.
     pub fn poner_programa(&mut self, p: Programa) {
-        self.programa = p;
+        let todos = || self.historia.iter().map(|(p, _)| p).chain([&self.programa]);
+        let desde = todos().map(Programa::proximo).max().unwrap_or(1);
+        for x in self.historia.iter_mut().map(|(p, _)| p).chain([&mut self.programa]) {
+            x.poner_antes(&p, desde);
+        }
+    }
+
+    /// El capítulo de la última vez, que se entiende recién con la Biblia
+    /// leída. Nada más cambia: ya puede haber algo en vivo.
+    pub fn volver_al_capitulo(&mut self, capitulo: (usize, u16)) {
+        self.e.aplicar(&Preferencias { capitulo, ..self.e.preferencias() });
+        self.capitulo = self.e.capitulo.unwrap_or(self.capitulo);
     }
 
     pub fn aplicar(&mut self, p: &Preferencias) {

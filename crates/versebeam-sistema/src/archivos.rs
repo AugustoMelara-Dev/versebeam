@@ -37,6 +37,20 @@ pub fn leer_preferencias() -> Preferencias {
         .map_or_else(Preferencias::default, |t| Preferencias::de_texto(&t))
 }
 
+/// Por qué no se pudo, como se lo diría una persona a otra.
+fn motivo(e: &std::io::Error) -> String {
+    use std::io::ErrorKind::{PermissionDenied, QuotaExceeded, ReadOnlyFilesystem, StorageFull};
+    // Lo tiene abierto el antivirus o una copia en la nube.
+    let en_uso = cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33));
+    let clave = match e.kind() {
+        _ if en_uso => "error.en_uso",
+        PermissionDenied | ReadOnlyFilesystem => "error.sin_permiso",
+        StorageFull | QuotaExceeded => "error.disco_lleno",
+        _ => return tf("error.sin_escribir", &[e]),
+    };
+    t(clave).to_owned()
+}
+
 /// Escribe varios archivos sin pisar ninguno hasta que todos estén enteros en
 /// el disco: si falta lugar o se corta la luz, queda lo de antes.
 pub fn escribir(archivos: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
@@ -54,14 +68,14 @@ pub fn escribir(archivos: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
         for (ruta, _) in archivos {
             let _ = std::fs::remove_file(nuevo(ruta));
         }
-        e.to_string()
+        motivo(&e)
     })
 }
 
 /// La misma, creada si no estaba.
 pub fn carpeta_lista() -> Result<PathBuf, String> {
     let dir = carpeta_config().ok_or(t("error.sin_carpeta"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| motivo(&e))?;
     Ok(dir)
 }
 
@@ -171,12 +185,12 @@ pub fn leer_propia() -> Result<(Arc<Biblia>, PathBuf), String> {
 }
 
 pub fn hay_propia() -> bool {
-    ruta_propia().is_some()
+    ruta_propia().is_some_and(|r| r.is_file())
 }
 
-/// Dónde está esa copia, si hay.
+/// Dónde va esa copia, aunque todavía se esté escribiendo.
 pub fn ruta_propia() -> Option<PathBuf> {
-    carpeta_config().map(|d| d.join(COPIA_SEGUNDA)).filter(|r| r.is_file())
+    carpeta_config().map(|d| d.join(COPIA_SEGUNDA))
 }
 
 /// La segunda versión que se usó la última vez.
@@ -220,14 +234,26 @@ pub fn segunda_guardada() -> Option<Result<(SegundaGuardada, Arc<Biblia>), Strin
 const COPIA_SEGUNDA: &str = "segunda-biblia.txt";
 
 /// Si no se puede copiar no queda la de antes: sería otra Biblia.
-pub fn copiar_segunda(datos: &[u8]) {
-    let Ok(dir) = carpeta_lista() else { return };
-    let copia = dir.join(COPIA_SEGUNDA);
-    if escribir(&[(copia.clone(), datos.to_vec())]).is_err() {
+pub fn guardar_copia(datos: &[u8]) -> Result<(), String> {
+    let copia = carpeta_lista()?.join(COPIA_SEGUNDA);
+    escribir(&[(copia.clone(), datos.to_vec())]).inspect_err(|_| {
         let _ = std::fs::remove_file(copia);
+    })
+}
+
+pub fn copiar_segunda(datos: &[u8]) {
+    let _ = guardar_copia(datos);
+}
+
+/// Ya no sale una segunda. La copia queda: el menú la sigue ofreciendo.
+pub fn soltar_segunda() -> Result<(), String> {
+    match std::fs::remove_file(carpeta_lista()?.join("segunda.txt")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(motivo(&e)),
+        _ => Ok(()),
     }
 }
 
+/// Con `None` se va también la copia: la app de antes no tiene cómo volver a ella.
 pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
     let dir = carpeta_lista()?;
     let ruta = dir.join("segunda.txt");
@@ -238,15 +264,14 @@ pub fn guardar_segunda(g: Option<&SegundaGuardada>) -> Result<(), String> {
                 [(g.primera, "primera"), (g.doble, "doble")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>();
             escribir(&[(ruta, format!("{}\n{}\n", g.ruta.display(), como.join(" ")).into_bytes())])
         }
-        None => match std::fs::remove_file(ruta) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        None => {
+            soltar_segunda()?;
             // Se quitó una del programa: la de la iglesia no tiene la culpa.
-            _ if era_incluida => Ok(()),
-            _ => {
+            if !era_incluida {
                 let _ = std::fs::remove_file(dir.join(COPIA_SEGUNDA));
-                Ok(())
             }
-        },
+            Ok(())
+        }
     }
 }
 
@@ -560,4 +585,22 @@ pub fn importar(ruta: &std::path::Path) -> Result<Importado, String> {
         quitar_otros_logos(&dir, logo.as_ref());
     }
     Ok(Importado { paquete, logo, foto, reemplazadas })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn el_motivo_en_palabras() {
+        for (k, clave) in [
+            (ErrorKind::PermissionDenied, "error.sin_permiso"),
+            (ErrorKind::ReadOnlyFilesystem, "error.sin_permiso"),
+            (ErrorKind::StorageFull, "error.disco_lleno"),
+        ] {
+            assert_eq!(motivo(&Error::from(k)), t(clave));
+        }
+        assert!(motivo(&Error::other("raro")).contains("(raro)"));
+    }
 }

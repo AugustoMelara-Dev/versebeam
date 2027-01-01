@@ -24,6 +24,7 @@ import { Pagina } from "./pagina";
 import { BotonDibujo, Titulo } from "./piezas";
 import { Programa, usarALaVista } from "./programa";
 import { Proyector } from "./proyector";
+import { SinGuardar } from "./singuardar";
 import { escucharTeclado } from "./teclado";
 
 function MenuGeneral() {
@@ -166,7 +167,7 @@ function Panel() {
       <div className={cn("grid h-full grid-rows-[60px_minmax(0,1fr)]", programa ? "grid-cols-[clamp(220px,20vw,272px)_minmax(0,1fr)_clamp(340px,30vw,600px)]" : "grid-cols-[minmax(0,1fr)_clamp(392px,33vw,640px)]")}>
         <Arriba programa={programa} />
         {programa && <Programa />}
-        <main className="@container flex flex-col"><Pagina /><Pie /></main>
+        <main className="@container flex flex-col"><Pagina /><SinGuardar /><Pie /></main>
         <Proyector arriba={<Aspecto />} />
       </div>
       <Cuadros />
@@ -177,7 +178,7 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", ...(midiendo ? (["medicion"] as const) : [])],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", "sinGuardar", ...(midiendo ? (["medicion"] as const) : [])],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();
