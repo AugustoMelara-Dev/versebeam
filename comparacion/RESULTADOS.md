@@ -4,12 +4,12 @@ Lo arma `cargo xtask comparar`; no se edita a mano. Lo de Versebeam se mide; lo 
 
 Datos de los demás: 2026-12-21.
 
-| | Versebeam 1.0.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
+| | Versebeam 1.1.0 | [FreeShow](https://freeshow.app/) 1.6.8 | [OpenLP](https://openlp.org/) 3.1.7 | [Quelea](https://quelea.org/) 2027.0 | [EasyWorship](https://easyworship.com/) 8.1.120 | [ProPresenter](https://www.renewedvision.com/propresenter) 22.1 | [VideoPsalm](https://myvideopsalm.weebly.com/) 1.29 |
 |---|---|---|---|---|---|---|---|
 | **Costo** | | | | | | | |
 | Precio por año (USD) | **0** | **0** | **0** | **0** | 210 | 289 | **0** |
 | Código abierto | **sí** | **sí** | **sí** | **sí** | sin dato | sin dato | sin dato |
-| Sistemas | Windows | Windows, macOS, Linux | Windows, macOS, Linux, FreeBSD | Windows, macOS, Linux | Windows, macOS | Windows, macOS | Windows |
+| Sistemas | Windows, macOS | Windows, macOS, Linux | Windows, macOS, Linux, FreeBSD | Windows, macOS, Linux | Windows, macOS | Windows, macOS | Windows |
 | **Instalar** | | | | | | | |
 | Instalador para Windows (MB) | sin dato | **128.8** | 204.5 | 316.0 | sin dato | sin dato | sin dato |
 | Trae una Biblia en español ya instalada | **sí** | noᶜ | no | noᶜ | sin dato | no | no |

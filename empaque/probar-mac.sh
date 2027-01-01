@@ -34,6 +34,10 @@ dicho=$("$exe" --version)
 
 export VERSEBEAM_CONFIG=$temporal/config
 mkdir "$VERSEBEAM_CONFIG"
+# Sin la guía de la primera vez, que pide el nombre de la iglesia.
+touch "$VERSEBEAM_CONFIG/preferencias.txt"
+export VERSEBEAM_IDIOMA=es
+foto antes
 # Si algo queda esperando, esta foto dice qué.
 (sleep 60 && screencapture -x fotos/midiendo.png) > /dev/null 2>&1 &
 "$exe" --medir "$@"

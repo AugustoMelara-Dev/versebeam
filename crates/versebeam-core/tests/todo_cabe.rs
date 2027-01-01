@@ -240,7 +240,7 @@ fn todo_cabe_por_turnos() {
                         for turno in [Turno::Lector, Turno::Todos] {
                             m.turno = Some(turno);
                             let d = if doble {
-                                m.maquetar_doble([(texto, "Una"), (texto, "Otra")], "Juan 3:16", w, h, tam)
+                                m.maquetar_doble([(texto, "Juan 3:16", "Una"), (texto, "Juan 3:16", "Otra")], w, h, tam)
                             } else {
                                 m.maquetar(texto, "Juan 3:16", "Reina-Valera 1909", w, h, tam, lamina)
                             };

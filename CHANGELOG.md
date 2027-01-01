@@ -2,9 +2,48 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
+## [1.1.0] - 2027-01-01
+
+Trae también todo lo de la 1.0.0, que no llegó a publicarse.
+
+### Nuevo
+- **Plantillas de culto** para no empezar de cero, con cada parte en orden y los huecos para llenar. El programa lleva también lo que no se proyecta: la oración, el sermón, la ofrenda. Pasar por eso no cambia lo que ve la iglesia.
+- **Lectura por turnos**: el pasaje dice a quién le toca cada versículo, al lector o a todos, con otra letra.
+- **Canciones de otros programas**: Importar lee archivos de Holyrics (JSON o TXT), OpenLP (OpenLyrics), OpenSong y ChordPro, muchas de una vez y sin los acordes. También se sueltan sobre la ventana.
+- **Para transmitir con OBS**, en la misma computadora: una página con el texto en vivo y el fondo transparente. Está en ☰, Celular.
+- Tres himnos más, con letra y música: Yo espero la mañana (159), Hay un mundo feliz más allá (316) y Dulce comunión (374). Ya son 38.
+- Las citas se escriben también en inglés y en francés (`john 3:16`, `jean 3:16`), y el libro se ve en el idioma de la Biblia elegida.
+- «Probar sonido», en Ajustes, con qué revisar si no se oye.
+- El material de la semana reconoce también Nuevo Horizonte, salud, mayordomía y los nombres en francés.
+
+### Cambiado
+- Si falla la página del proyector o la del panel, se abre de nuevo sola y sigue con lo que estaba en vivo. Si la del proyector falla dos veces seguidas, queda en negro.
+- Los versículos más conocidos salen primeros como los dice la gente, en las cuatro Biblias en español.
+- La carpeta del himnario entiende «Himno Nº 6», «(010)» y más subcarpetas, y prefiere el original a la copia. Ajustes dice qué archivos no se usaron y por qué. Con otro himnario, en inglés por ejemplo, no se mezclan los que trae el programa.
+- Al agregar archivos, se nombra el que no sirve y qué hacer: guardarlo como PDF, convertirlo a MP4. Un video que no se va a ver se avisa al agregarlo, no en medio del culto.
+- Un segundo programa el mismo día se guarda aparte, con «(2)».
+- Con la música puesta sobre un video, el video queda callado.
+
+### Arreglado
+- Dos clics en un himno o en un versículo podían proyectar otro si la lista se corría. Ahora sale justo lo que se tocó, una sola vez.
+- Los himnos 16, 96 y 394 sonaban con una tonada que no era la del himnario.
+- Pegar una lista numerada leía «1. Juan 3:16» como 1 Juan. Y lo que no se entiende al pegar ahora se nombra: antes se perdía callado.
+- Un libro mal escrito podía abrir otro: «james 1:5» daba Amós.
+- Lo que se hacía apenas abierta la app podía reemplazar al programa y a las canciones guardadas. Ahora se suma.
+- De dos Biblias, himnarios, fondos o portadas elegidos seguidos podía quedar el primero. Queda el último.
+- Quitar la segunda versión borraba la copia de la Biblia que había abierto la iglesia.
+- Un archivo que no se puede escribir ya no frena a los demás. El panel dice qué está sin guardar y por qué, mientras dure, y vuelve a probar solo.
+- El video y la música sonaban juntos al volver del negro. Y al volver, sale directamente la estrofa que se está cantando.
+- Con el wifi lento, una orden del celular podía llegar tarde y pisar al operador. «Desconectar a todos» corta también los pedidos que ya habían empezado.
+- La proyección no cubría toda la pantalla si la laptop y el proyector tenían distinta escala.
+- Un anuncio o una canción corregidos mientras había algo escrito volvían con el texto viejo.
+- La cuenta regresiva se corría si la computadora corregía su hora.
+- El panel cortaba textos en pantallas chicas y con Windows agrandado al 125 o 150 %.
+- Erratas en las Biblias: Job 16:11 y 32:2 en la Reina-Valera 1909, y Génesis 30:35 en la Versión Biblia Libre.
+
 ## [1.0.0] - 2026-12-31
 
-El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva las canciones, la lista, la portada y los ajustes. La guía de una página para el sábado está en [`docs/guia.md`](docs/guia.md).
+El culto entero, con una interfaz nueva. Se instala sobre la 0.5.0 y conserva las canciones, la lista, la portada y los ajustes. No llegó a publicarse: salió con la 1.1.0. La guía de una página para el sábado está en [`docs/guia.md`](docs/guia.md).
 
 ### Nuevo
 - **Un versículo ahora, un himno ahora.** Sin armar nada antes: escribís y Enter, o lo buscás con el mouse en las pestañas **Biblia** e **Himnos** y lo mandás con dos clics o con **Proyectar**. Ctrl Enter manda el primero que encuentra. El programa queda a un costado y se puede esconder.
