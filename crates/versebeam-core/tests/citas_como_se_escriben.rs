@@ -124,6 +124,7 @@ fn lo_que_puede_ser_otro_libro_se_nombra() {
         ("Día 2° Juan 3:16 y Mateo 5:3", "Mateo 5:3 ¿2° Juan 3:16?"),
         ("Lectura: 1.Juan 4", "¿1.Juan 4?"),
         ("El 1 Juan 3:16", "¿El 1 Juan 3:16?"),
+        ("Oseas 2:1 - 3 Juan 1:8", "Oseas 2:1 ¿- 3 Juan 1:8?"),
     ]);
 }
 
@@ -154,7 +155,14 @@ fn las_listas_con_ordinales_o_romanos() {
         ("1.º Corintios 13:4\n2.º Corintios 5:17", "1 Corintios 13:4 2 Corintios 5:17"),
         ("I Juan 4:8\nII Pedro 1:3", "1 Juan 4:8 2 Pedro 1:3"),
         ("I. Juan 4:8\nII. Pedro 1:3", "2 Pedro 1:3 ¿I. Juan 4:8?"),
+        ("1.ª Juan 4:8\n2.ª Pedro 1:3", "1 Juan 4:8 2 Pedro 1:3"),
+        ("1.ra Juan 4:8\n2.da Pedro 1:3", "1 Juan 4:8 2 Pedro 1:3"),
+        ("- 1º Juan 4:8\n- 2º Juan 5", "1 Juan 4:8 2 Juan 5"),
+        ("1º San Juan 4:8\n2º San Pedro 1:3", "1 Juan 4:8 2 Pedro 1:3"),
+        ("*1º Juan 4:8*\n*2º Pedro 1:3*", "1 Juan 4:8 2 Pedro 1:3"),
         // El número es de la lista.
+        ("- 1º Juan 3:16\n- 2º Mateo 5:3", "Juan 3:16 Mateo 5:3"),
+        ("1.ª Juan 3:16\n2.ª Mateo 5:3", "Juan 3:16 Mateo 5:3"),
         ("1º Juan 3:16\n2º Mateo 5:3", "Juan 3:16 Mateo 5:3"),
         ("1° Mateo 5:3\n2° Juan 3:16\n3° Salmo 23", "Mateo 5:3 Juan 3:16 Salmos 23"),
         ("1º) Juan 3:16\n2º) Mateo 5:3", "Juan 3:16 Mateo 5:3"),
@@ -220,6 +228,7 @@ fn rangos() {
         ("Reading: John 3:16 and 17", "Juan 3:16-17"),
         ("Lecture: Jean 3:16 à 18", "Juan 3:16-18"),
         ("Lectura: Juan 3:16 - 1 Juan 4:8", "Juan 3:16 1 Juan 4:8"),
+        ("Oseas 1:1 - II Juan 10", "Oseas 1:1 2 Juan 10"),
         ("Juan 3:16 - 10:30 am", "Juan 3:16"),
         ("Repaso 9:45 - 10:30", ""),
     ]);
@@ -232,6 +241,72 @@ fn las_tildes_sueltas_de_una_mac() {
         ("Ge\u{301}nesis 1:1", "Génesis 1:1"),
         ("Premie\u{300}re Corinthiens 13:4", "1 Corintios 13:4"),
         ("Leer E\u{301}xodo 20:8 y Juan capi\u{301}tulo 3, versi\u{301}culo 16", "Éxodo 20:8 Juan 3:16"),
+    ]);
+}
+
+/// El número del libro pegado a un signo o a lo de antes: se perdía y entraba
+/// Juan.
+#[test]
+fn el_numero_pegado_a_otra_cosa() {
+    comprobar(&[
+        ("Lectura:1ª Juan 4:8", "1 Juan 4:8"),
+        ("Lectura:1 Juan 4:8", "1 Juan 4:8"),
+        ("Lectura:I Juan 4:8", "1 Juan 4:8"),
+        ("Lectura:Primera de Juan 4:8", "1 Juan 4:8"),
+        ("Lectura—1 Juan 4:8", "1 Juan 4:8"),
+        ("Lectura/1 Juan 4:8", "1 Juan 4:8"),
+        ("Lectura:Mt 1", "Mateo 1"),
+        // La negrita y los dibujos de WhatsApp.
+        ("*1ª Juan 4:8*", "1 Juan 4:8"),
+        ("Lectura: *1ª Juan 4:8*", "1 Juan 4:8"),
+        ("Lectura: _1 Juan 4:8_", "1 Juan 4:8"),
+        ("📖1ª Juan 4:8", "1 Juan 4:8"),
+        ("Ver *Juan 3:16*, *1 Juan 4:8* y *2 Juan 5*", "Juan 3:16 1 Juan 4:8 2 Juan 5"),
+        // Después de un capítulo o de un versículo.
+        ("Juan 3:16+1 Juan 4:8", "Juan 3:16 1 Juan 4:8"),
+        ("Juan 3:16.1ª Juan 4:8", "Juan 3:16 1 Juan 4:8"),
+        ("Juan 3/1 Juan 4:8", "Juan 3 1 Juan 4:8"),
+        ("2 Pedro 3/2ª Juan 5", "2 Pedro 3 2 Juan 5"),
+        ("Juan 3:4 y 5,2ª Juan 4", "Juan 3:4-5 2 Juan 4"),
+        // Estos números no son del libro.
+        ("Salmo 23:1-3 Juan 3:16", "Salmos 23:1-3 Juan 3:16"),
+        ("Salmo 23:1-3. Juan 3:16", "Salmos 23:1-3 Juan 3:16"),
+        ("Salmo 23:1,3 Juan 3:16", "Salmos 23:1 Salmos 23:3 Juan 3:16"),
+        ("Oseas 3:2 y 3 San Juan 2", "Oseas 3:2-3 Juan 2"),
+        ("Domingo 12/1 Juan 3:16", "Juan 3:16"),
+        ("De Mateo 1 a Juan 3", "Juan 3"),
+        ("Ver 1. Ap 21:4", "Apocalipsis 21:4"),
+    ]);
+}
+
+/// Otras formas de escribir el 1, que entraban como Juan.
+#[test]
+fn el_uno_que_no_es_un_uno() {
+    comprobar(&[
+        ("Lectura: Iª Juan 4:8", "1 Juan 4:8"),
+        ("Lectura: I° Juan 4:8", "1 Juan 4:8"),
+        ("Lectura: 1ª Ep. de Juan 4:8", "1 Juan 4:8"),
+        ("Lectura: 1ra Epist. Juan 4:8", "1 Juan 4:8"),
+        ("Lectura: Ira. Juan 4:8", "¿Ira. Juan 4:8?"),
+        ("Lectura: l Juan 4:8", "¿l Juan 4:8?"),
+        ("Lectura: ¹ Juan 4:8", "¿¹ Juan 4:8?"),
+        ("Lectura: Uno de Juan 4:8", "¿Uno de Juan 4:8?"),
+        ("La ira Juan 3:36", "Juan 3:36"),
+    ]);
+}
+
+#[test]
+fn en_mayusculas_y_con_coma() {
+    comprobar(&[
+        ("LECTURA: PRIMERA DE JUAN 4:8", "1 Juan 4:8"),
+        ("DANIEL 2 Y 7", "¿DANIEL 2 Y 7?"),
+        ("LECTURA: JUAN 3:16 AL 18", "Juan 3:16-18"),
+        ("JUAN 3:16 Y 17", "Juan 3:16-17"),
+        ("LECTURA: MATEO 24:36 AL 25:13", "Mateo 24:36 ¿MATEO 24:36 AL 25:13?"),
+        ("Daniel 2 & 7", "¿Daniel 2 & 7?"),
+        ("Leer Daniel capítulos 2 y 7", "¿Daniel 2 y 7?"),
+        ("Lectura: Juan 3,16", "¿Juan 3,16?"),
+        ("Daniel 2,7 y 8", "¿Daniel 2,7 y 8?"),
     ]);
 }
 

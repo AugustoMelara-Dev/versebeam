@@ -355,7 +355,7 @@ const ORDINALES: [&[&str]; 3] = [
 
 /// Lo que va entre el número y el libro: «1ª carta del apóstol San Pablo a los
 /// Corintios».
-const ENTRE: [&str; 34] = [
+const ENTRE: [&str; 36] = [
     "de",
     "del",
     "a",
@@ -370,6 +370,8 @@ const ENTRE: [&str; 34] = [
     "au",
     "carta",
     "epistola",
+    "epist",
+    "ep",
     "epistle",
     "letter",
     "epitre",
@@ -412,6 +414,10 @@ pub fn exacto(clave_buscada: &str) -> Option<usize> {
         })
     };
     asi(clave_buscada).or_else(|| {
+        // «1. Ap» es Apocalipsis en una lista, no «1a P».
+        if clave_buscada.strip_prefix(['1', '2', '3']).is_some_and(|resto| asi(resto).is_some()) {
+            return None;
+        }
         let formas = (1..).zip(ORDINALES).flat_map(|(n, os)| os.iter().map(move |o| (n, o)));
         let restos = formas.filter_map(|(n, o)| Some((n, clave_buscada.strip_prefix(o)?)));
         // Ningún nombre es tan largo: un renglón entero no se prueba.
@@ -517,7 +523,9 @@ mod pruebas {
             assert_eq!(exacto(&clave(nombre)).map(|l| LIBROS[l].nombre), Some(es), "{nombre}");
         }
         // No hay 1 Mateo, ni 4 Juan, ni un libro que se llame «Primera».
-        for nombre in ["1ª Mateo", "4ª Juan", "Primera", "1ª", "Primera carta de", "Segunda lectura"] {
+        for nombre in
+            ["1. Ap", "2 Ep", "1 Os", "1ª Mateo", "4ª Juan", "Primera", "1ª", "Primera carta de", "Segunda lectura"]
+        {
             assert_eq!(exacto(&clave(nombre)), None, "{nombre}");
         }
     }

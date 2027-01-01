@@ -198,7 +198,7 @@ pub fn leer_texto(texto: &str, biblia: &Biblia) -> (Vec<Pasaje>, Vec<String>) {
     let mut dudas = Vec::new();
     let texto = sin_numeracion(&texto.replace(['«', '»', '"', '“', '”'], " "));
     for renglon in texto.split(['\n', '\r', '•', '(', ')', '[', ']', '|', '\t']) {
-        let renglon = separar_versiculos(&juntar_versiculo(&con_el_numero(&separar_citas(renglon))));
+        let renglon = separar_versiculos(&juntar_versiculo(&con_el_numero(&separar_citas(&separar_signos(renglon)))));
         // «Juan 3:16; 4:24»: la segunda es del mismo libro.
         let (mut libro, mut antes) = (None, "");
         for tramo in renglon.split(';') {
@@ -253,6 +253,12 @@ fn sin_la_lista(texto: &str, cifra: fn(&char) -> bool, numero: impl Fn(&str) -> 
         let signo = resto.trim_start_matches(' ');
         let signo = if signo.starts_with(['-', '–', ')']) { signo } else { resto };
         let sigue = signo.trim_start_matches(['.', ')', '-', '–', 'º', '°']);
+        // «1.ª Juan» y «2.da Pedro»: la marca sigue después del punto.
+        let marca = &sigue[..sigue.find(|c: char| !c.is_alphabetic()).unwrap_or(sigue.len())];
+        let tras = sigue[marca.len()..].trim_start_matches('.');
+        let es_marca =
+            signo.starts_with('.') && libros::de_ordinal(&format!("{n}{}", libros::normalizar(marca))).is_some();
+        let sigue = if es_marca && lleva_numero(n, tras) { tras } else { sigue };
         // «8.28» y «4555-1234» no numeran nada.
         let numera = sigue.len() < signo.len() && !sigue.starts_with(|c: char| c.is_ascii_digit());
         (numera && !sigue.trim().is_empty()).then(|| (n, r.len() - sigue.len()))
@@ -262,7 +268,9 @@ fn sin_la_lista(texto: &str, cifra: fn(&char) -> bool, numero: impl Fn(&str) -> 
     // se sabe; con «I.», hace falta uno que no sea Juan.
     let (mut del_libro, mut otro) = (true, false);
     for (n, (signo, resto)) in items() {
-        let marca = signo.contains(['º', '°']) && !signo.contains([')', '-', '–']);
+        let signo = signo.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
+        let marca = signo.trim_start_matches(|c| cifra(&c)).contains(|c: char| c.is_alphabetic() || c == '°')
+            && !signo.contains([')', '-', '–']);
         let romano = signo.ends_with('.') && !signo.contains(|c: char| c.is_ascii_digit());
         del_libro &= (marca || romano) && lleva_numero(n, resto);
         otro |= marca || !es_juan(resto.split_whitespace().next().unwrap_or_default());
@@ -280,7 +288,7 @@ fn sin_la_lista(texto: &str, cifra: fn(&char) -> bool, numero: impl Fn(&str) -> 
 /// Un renglón que empieza con un libro que tiene ese número. «Juan 3:16» no
 /// puede ser 2 Juan, que es de un capítulo.
 fn lleva_numero(n: u32, renglon: &str) -> bool {
-    let mut ps = renglon.split_whitespace();
+    let mut ps = renglon.split_whitespace().skip_while(|p| libros::va_entre(sin_punto(&libros::normalizar(p))));
     let (Some(libro), cita) = (ps.next(), ps.next().unwrap_or_default()) else { return false };
     let Some(l) = (1..=3).contains(&n).then(|| numerado(n as usize, libro)).flatten() else { return false };
     !libros::un_capitulo(l) || cita.split_once([':', '.']).is_none_or(|(c, v)| c == "1" || v.is_empty())
@@ -296,6 +304,12 @@ fn numerado(n: usize, p: &str) -> Option<usize> {
         h => h,
     };
     hay.first().copied().filter(|_| !p.is_empty() && !p.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// «Juan» y también «Pedro», al que le falta el número.
+fn es_libro(p: &str) -> bool {
+    let p = libros::clave(p);
+    libros::exacto(&p).or_else(|| libros::exacto(&format!("1{p}"))).is_some()
 }
 
 /// Juan es el único libro que está con número y sin número: leído mal, es otro
@@ -375,14 +389,18 @@ fn numero_del_libro(ps: &[&str], i: usize) -> Option<(usize, String, usize)> {
     let (marca, pegado) = if pegado.starts_with(char::is_alphabetic) { (marca, pegado) } else { (&*p, "") };
     let junta = marca.replace('.', "");
     let solo = matches!(&*p, "1" | "2" | "3");
-    let romano = ROMANOS[..3].iter().position(|r| *r == junta).map(|n| n + 1);
+    // «I» y «Iª».
+    let romano = ROMANOS[..3].iter().position(|r| *r == junta.trim_end_matches(['ª', 'º', '°'])).map(|n| n + 1);
+    let antes = i.checked_sub(1).map(|a| libros::clave(ps[a])).unwrap_or_default();
     let mut j = i + 1;
     let n = match libros::de_ordinal(&junta).or(romano) {
         Some(n) => n,
         None if solo => {
             // «1 ª» y «1 ra».
             let suelta = ps.get(j).map(|m| p.clone() + &plana(m).replace('.', ""));
-            if suelta.is_some_and(|m| m.len() > 2 && libros::de_ordinal(&m).is_some()) {
+            // «De Mateo 1 a Juan 3»: ese 1 es de Mateo.
+            let es_marca = suelta.is_some_and(|m| m.len() > 2 && libros::de_ordinal(&m).is_some());
+            if es_marca && !(i > 0 && es_libro(ps[i - 1])) {
                 j += 1;
             }
             p.parse().ok()?
@@ -390,7 +408,6 @@ fn numero_del_libro(ps: &[&str], i: usize) -> Option<(usize, String, usize)> {
         None => return None,
     };
     let con_marca = !solo || j > i + 1;
-    let antes = i.checked_sub(1).map(|a| libros::clave(ps[a])).unwrap_or_default();
     let cuenta = CUENTAN.contains(&antes.as_str());
     if !pegado.is_empty() {
         let libro = &pegado[..pegado.find(|c: char| c.is_ascii_digit()).unwrap_or(pegado.len())];
@@ -408,10 +425,20 @@ fn numero_del_libro(ps: &[&str], i: usize) -> Option<(usize, String, usize)> {
         // «I. Juan 3:16» puede ser el punto I.
         es_juan && (cuenta && p.starts_with(|c: char| c.is_ascii_digit()) || romano.is_some() && p.ends_with('.'))
     } else {
-        // «1 Juan» ya está; «Salmo 2 San Juan 3:16» son dos citas.
-        entre == 0 || cuenta || matches!(ps[j], "a" | "al") || libros::exacto(&antes).is_some()
+        // «1 Juan» ya está; «Salmo 2 San Juan 3:16» son dos citas, y también
+        // «Oseas 3:2 y 3 San Juan 2», que sube.
+        entre == 0 || cuenta || sube(ps, i) || matches!(ps[j], "a" | "al") || i > 0 && es_libro(ps[i - 1])
     };
     (!es_otra_cosa).then(|| (n, String::new(), j + entre - i))
+}
+
+/// El número de `ps[i]` puede seguir al de antes: «3:2 y 3», «3:1 al 3».
+fn sube(ps: &[&str], i: usize) -> bool {
+    i > 1 && (es_y(ps[i - 1]) || es_hasta(ps[i - 1])) && {
+        let ultimo = sin_punto(ps[i - 2]).rsplit(|c: char| !c.is_ascii_digit()).next().unwrap_or_default();
+        let este = ps.get(i).map_or("", |p| sin_punto(p));
+        es_numero(ultimo) && es_numero(este) && num(ultimo) < num(este)
+    }
 }
 
 /// Un número que podría ser el de 1, 2 o 3 Juan y no se sabe: «1* Juan 4:8»,
@@ -422,16 +449,81 @@ fn numero_dudoso(ps: &[&str]) -> Option<usize> {
     let marca = p.strip_prefix(['1', '2', '3']).unwrap_or_default();
     let raro = !matches!(marca, "" | ".") && !marca.contains(|c: char| c.is_ascii_digit());
     let romano = p.strip_suffix('.').is_some_and(|r| ROMANOS[..3].contains(&r));
+    // «l Juan», con una ele por I, «¹ Juan» y «Uno de Juan».
+    let parecido = ["l", "ll", "lll", "¹", "²", "³", "１", "２", "３", "ⅰ", "ⅱ", "ⅲ", "uno", "one"]
+        .contains(&p.trim_end_matches('.'))
+        || ps[0].starts_with('I') && matches!(p.trim_matches(['i', '.']), "a" | "ra" | "era" | "da");
     // «1.Juan», pegado.
     if marca.strip_prefix('.').is_some_and(es_juan) {
         return Some(0);
     }
     let n = 1 + ps[1..].iter().take_while(|p| matches!(libros::normalizar(p).as_str(), "de" | "san" | "s.")).count();
-    ((raro || romano) && ps.get(n).is_some_and(|l| es_juan(l))).then_some(n)
+    ((raro || romano || parecido) && ps.get(n).is_some_and(|l| es_juan(l))).then_some(n)
 }
 
-/// Con espacios, lo que se escribió pegado: «Juan 3:16,1 Juan 4:8», «Juan
-/// 3:16/1ª Juan 4:8» y «Mateo 24:36- 25:13».
+/// «1», «1ª», «I» o «Primera», al comienzo de un libro que lleva número.
+fn empieza_con_el_numero(p: &str, siguen: &[&str]) -> bool {
+    let ps: Vec<&str> = std::iter::once(p).chain(siguen.iter().take(12).copied()).collect();
+    let ya_esta = || {
+        let n = p.chars().next()?.to_digit(10)?;
+        let pegado = p[1..].trim_start_matches('.');
+        let libro = if pegado.is_empty() { siguen.first()? } else { pegado };
+        let libro = &libro[..libro.find(|c: char| c.is_ascii_digit()).unwrap_or(libro.len())];
+        (1..=3).contains(&n).then(|| numerado(n as usize, libro)).flatten()
+    };
+    numero_del_libro(&ps, 0).is_some() || ya_esta().is_some()
+}
+
+/// Con espacios, el número de un libro pegado a otra cosa: «Lectura:1ª Juan
+/// 4:8», «Juan 3:16,1 Juan 4:8» y «*1 Juan 4:8*», la negrita de WhatsApp. Sin
+/// eso, el número se perdía y quedaba Juan.
+fn separar_signos(renglon: &str) -> String {
+    let cifra = |c: char| c.is_ascii_digit();
+    let ps: Vec<&str> = renglon.split_whitespace().collect();
+    let mut hecho: Vec<String> = Vec::new();
+    for (i, p) in ps.iter().enumerate() {
+        // «Juan 3,» o «Juan 3:16 y 17,»: el número de antes es de una cita.
+        let de_una_cita = i.checked_sub(1).is_some_and(|a| es_libro(ps[a]) || es_y(ps[a]) || es_hasta(ps[a]));
+        let mut signos = p.char_indices().rev().filter(|(_, c)| !c.is_alphanumeric());
+        let corte = signos.find(|&(c, signo)| {
+            let (antes, resto) = (&p[..c], &p[c + signo.len_utf8()..]);
+            let solo = sin_punto(resto);
+            let vale = if !antes.ends_with(cifra) {
+                let antes = libros::normalizar(antes);
+                signo != '#' && !es_versiculo(&antes) && !es_capitulo(&antes)
+            } else if !es_numero(solo) {
+                signo != ':'
+            } else {
+                // «Salmo 23:1-3 Juan 3:16» son versículos: suben. «Domingo 12/1
+                // Juan 3:16» es una fecha.
+                let sube = antes.rsplit(|c| !cifra(c)).next().is_some_and(|u| num(u) < num(solo));
+                match signo {
+                    ':' => false,
+                    '.' => antes.contains(':'),
+                    ',' | '-' | '–' | '—' if sube => false,
+                    _ => antes.contains([':', '.']) || de_una_cita,
+                }
+            };
+            // «Lectura:Mt 1».
+            let libro = || signo == ':' && libros::exacto(&libros::clave(resto)).is_some();
+            vale && (libro() || empieza_con_el_numero(resto, &ps[i + 1..]))
+        });
+        let mut resto = *p;
+        if let Some((c, signo)) = corte {
+            let antes = p[..c].trim_end_matches(['-', '–', '—']);
+            hecho.push(format!("{antes}{}", if antes.ends_with(cifra) { ',' } else { signo }));
+            resto = &p[c + signo.len_utf8()..];
+        }
+        // «4:8*», pero no «1* Juan», que no se sabe qué es.
+        let limpio = resto.replace(['*', '_', '~'], "");
+        let cita = resto.starts_with(cifra) && (de_una_cita || resto.contains([':', '.']));
+        let del_que_sigue = || empieza_con_el_numero(sin_punto(&limpio), &ps[i + 1..]);
+        hecho.push(if cita && limpio != resto && !del_que_sigue() { limpio } else { resto.to_owned() });
+    }
+    hecho.join(" ")
+}
+
+/// Con espacios, el guion de un rango: «Mateo 24:36- 25:13».
 fn separar_citas(renglon: &str) -> String {
     let guion = |c: char| matches!(c, '-' | '–' | '—');
     let cifra = |c: char| c.is_ascii_digit();
@@ -440,18 +532,9 @@ fn separar_citas(renglon: &str) -> String {
     for (i, p) in ps.iter().enumerate() {
         let sigue = ps.get(i + 1).copied().unwrap_or_default();
         let con_numero = |p: &str| p.ends_with(cifra) && p.contains([':', '.']);
-        // El número del libro que sigue, al final de la cita de antes.
-        let otro = p.rfind([',', '/', '-', '–', '—']).map(|c| p.split_at(c)).filter(|(antes, resto)| {
-            let n = resto.trim_start_matches(|c| guion(c) || matches!(c, ',' | '/'));
-            let numero = n.chars().next().and_then(|c| c.to_digit(10)).filter(|_| !n[1..].contains(cifra));
-            con_numero(antes) && numero.is_some_and(|n| numerado(n as usize, sigue).is_some())
-        });
         let sin = p.trim_end_matches(guion);
         let suelto = p.trim_start_matches(guion);
-        if let Some((antes, resto)) = otro {
-            hecho.push(format!("{antes},"));
-            hecho.push(resto.trim_start_matches(|c| guion(c) || matches!(c, ',' | '/')).to_owned());
-        } else if sin.len() < p.len() && con_numero(sin) && sigue.starts_with(cifra) {
+        if sin.len() < p.len() && con_numero(sin) && sigue.starts_with(cifra) {
             hecho.extend([sin.to_owned(), "-".to_owned()]);
         } else if suelto.len() < p.len() && suelto.starts_with(cifra) && hecho.last().is_some_and(|h| con_numero(h)) {
             hecho.extend(["-".to_owned(), suelto.to_owned()]);
@@ -499,7 +582,7 @@ fn juntar_versiculo(renglon: &str) -> String {
 }
 
 fn es_capitulo(p: &str) -> bool {
-    matches!(p, "capitulo" | "cap" | "chapter" | "chapitre")
+    matches!(p, "capitulo" | "capitulos" | "cap" | "caps" | "chapter" | "chapters" | "chapitre" | "chapitres")
 }
 
 fn es_versiculo(p: &str) -> bool {
@@ -527,12 +610,12 @@ fn sin_punto(p: &str) -> &str {
 
 /// «y», en los tres idiomas.
 fn es_y(p: &str) -> bool {
-    matches!(p, "y" | "and" | "et")
+    ["y", "and", "et", "&"].iter().any(|y| p.eq_ignore_ascii_case(y))
 }
 
 /// Lo que va entre las puntas de un rango.
 fn es_hasta(p: &str) -> bool {
-    matches!(p, "-" | "–" | "—" | "al" | "a" | "à" | "hasta" | "to" | "through")
+    matches!(&*libros::normalizar(p), "-" | "–" | "—" | "al" | "a" | "hasta" | "to" | "through")
 }
 
 fn es_numero(p: &str) -> bool {
@@ -648,7 +731,11 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                 let la = |p: &&&str| !p.eq_ignore_ascii_case("el") && RELLENO.contains(&&*libros::normalizar(p));
                 let la = ps[i..].iter().take_while(la).count();
                 let la = la > 0 && ps.get(i + la).is_some_and(|p| matches!(sin_punto(p), "1" | "2" | "3"));
-                if la || !ps[i].contains(char::is_alphanumeric) {
+                // «Oseas 2:1 - 3 Juan 1:8» puede ser hasta el 3: con el guion, es una duda.
+                let hasta = ps.get(i + 2..i + 4).is_some_and(|x| es_juan(x[0]) && con_versiculo(x[1]))
+                    && es_hasta(ps[i])
+                    && sube(&ps, i + 1);
+                if la || !hasta && !ps[i].contains(char::is_alphanumeric) {
                     i += 1;
                     continue;
                 }
@@ -663,7 +750,9 @@ fn citas_del_tramo(tramo: &str, libro: Option<usize>, biblia: &Biblia) -> Vec<Ha
                 let cual = (1..=4).rev().find_map(|n| {
                     let numero = sin_punto(ps.get(i + n)?);
                     // «Primera: Juan 3:16» no es 1 Juan.
-                    if ps[i..i + n - 1].iter().any(|p| p.ends_with([':', ','])) {
+                    // Ni «Mateo 1 a Juan 3»: la marca ya quedó como «1».
+                    let marca = n > 2 && es_numero(ps[i]) && matches!(ps[i + 1], "a" | "o");
+                    if marca || ps[i..i + n - 1].iter().any(|p| p.ends_with([':', ','])) {
                         return None;
                     }
                     let libro = ps[i..i + n].join(" ");
@@ -774,7 +863,9 @@ fn lo_que_parece_una_cita(ps: &[&str], biblia: &Biblia) -> Option<(usize, Option
     for n in (1..=4).rev() {
         let Some(numero) = ps.get(n).map(|p| sin_punto(p)) else { continue };
         let libro = ps[..n].join(" ");
-        if !es_rango(numero) || libros::exacto(&libros::clave(&libro)).is_none() {
+        // «Juan 3,16», entre otras palabras, puede ser también Juan 3 y 16.
+        let con_coma = numero.split_once(',').is_some_and(|(a, b)| es_numero(a) && b.split(',').all(es_rango));
+        if !es_rango(numero) && !con_coma || libros::exacto(&libros::clave(&libro)).is_none() {
             continue;
         }
         let mut fin = n + 1;
@@ -1135,7 +1226,10 @@ fn grupos(s: &str) -> Result<Numeros<'_>, ()> {
             if matches!(c, '-' | '–' | '—') {
                 rango = Some(digitos.len());
             }
-            if c == ',' && !digitos.is_empty() {
+            if c == '&' {
+                con_y = Some(digitos.len());
+            }
+            if matches!(c, ',' | '&') && !digitos.is_empty() {
                 sueltos = true;
             }
             i += c.len_utf8();
