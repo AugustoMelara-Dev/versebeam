@@ -55,16 +55,16 @@ Qué está hecho, qué falta y qué no se pudo comprobar. Se actualiza al cerrar
 
 | Qué | Meta | Windows, la mitad | 95 de 100 | Mac, la mitad | 95 de 100 |
 |---|---|---|---|---|---|
-| Abrir hasta poder escribir | < 1000 ms | 914 | **2559** | **2287** | **3955** |
-| Letra hasta ver los resultados | < 16 ms | 10,8 | **22,7** | 13 | **26** |
-| Enter hasta verlo en el proyector | < 50 ms | 30,8 | 32,5 | 26 | 39 |
-| ↓ hasta verlo | < 50 ms | 26,7 | 27,9 | 27 | 48 |
-| Negro con un versículo | < 50 ms | 21,8 | 35,6 | 32 | 34 |
-| Negro con un video | < 50 ms | 21,2 | 37,4 | 31 | 40 |
-| Enter hasta que arranca un video (una vez) | < 50 ms | 37,2 | | **73** | |
-| Fundidos en el proyector, por segundo | 60 | 64 | 64 | 59,9 | **55,8** |
+| Abrir hasta poder escribir | < 1000 ms | 940 | **3041** | **3771** | **4495** |
+| Letra hasta ver los resultados | < 16 ms | 11,0 | **24,4** | **22** | **50** |
+| Enter hasta verlo en el proyector | < 50 ms | 31,2 | 32,8 | 27 | **50** |
+| ↓ hasta verlo | < 50 ms | 26,9 | 30,2 | 27 | **50** |
+| Negro con un versículo | < 50 ms | 36,0 | 37,1 | 31 | 37 |
+| Negro con un video | < 50 ms | 23,2 | 37,0 | 31 | 38 |
+| Enter hasta que arranca un video (una vez) | < 50 ms | 42,7 | | **98** | |
+| Fundidos en el proyector, por segundo | 60 | 64 | 64 | 59,8 | **53,9** |
 
-En negrita, lo que **no llega a la meta**. Falta medirlo en computadoras de iglesia, con placa de video.
+En negrita, lo que **no llega a la meta**. Una vez, en la Mac, un versículo tardó 308 ms en salir. Falta medirlo en computadoras de iglesia, con placa de video.
 
 ## Los modelos en TLA+
 
