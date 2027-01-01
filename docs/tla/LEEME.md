@@ -8,6 +8,7 @@ Lo que más duele en un culto depende del orden en que pasan las cosas: un clic 
 | `GuardarDisco` | Un corte de luz no rompe un archivo; cerrar no pierde nada sin decirlo; un archivo trabado no frena a los demás. |
 | `ArchivoDelDia` | El programa de la tarde no pisa al de la mañana, tampoco después de mirarlo, de una plantilla, de «Deshacer» o de «Rehacer». |
 | `LeerYElegir` | De dos Biblias, himnarios o fondos pedidos seguidos queda el último, aunque el otro tarde más. |
+| `Encontrados` | Si se toca un resultado mientras se escribe, queda listo lo que se veía en ese lugar, o nada. |
 | `Musica` | El video y la música no suenan juntos; la letra sigue solo al himno que suena; al volver del negro sale la estrofa que va. |
 | `Celular` | Nadie manda sin el PIN ni después de «Desconectar a todos»; lo que llega tarde no pisa al operador. |
 

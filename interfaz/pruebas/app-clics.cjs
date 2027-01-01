@@ -13,7 +13,7 @@ module.exports = async () => {
   const anotar = () => p.on('request', (r) => r.url().includes('/ordenar/') && pedidas.push(JSON.parse(r.postData())));
   anotar();
   const mandadas = () => pedidas.filter((o) => ['mandar', 'ya', 'enter', 'enterEnFila'].includes(o.tipo)).length;
-  const limpio = async () => { await tecla('F8'); await llega('negro'); await espera(60); pedidas = []; };
+  const limpio = async () => { await tecla('F8'); await llega('negro'); await c.hasta(() => pedidas.at(-1)?.tipo === 'apagar'); await espera(60); pedidas = []; };
 
   /** Clics seguidos sin mover el mouse, como los cuenta Windows. `x`: dónde, de 0 a 1. */
   const clics = async (loc, { ms = 150, n = 2, x = 0.4 } = {}) => {
@@ -46,11 +46,28 @@ module.exports = async () => {
 
   // Lo encontrado: el capítulo se abre y queda otro versículo debajo.
   for (const [q, ks] of [['jehova es mi', [0, 1, 3]], ['no se turbe', [2, 3]]]) for (const k of ks) {
-    await tecla('Escape'); await escribir(q); const f = p.locator('[role=option]').nth(k); await f.waitFor(); await espera(150);
+    await tecla('Escape'); await escribir(q); const f = p.locator('[role=option]').nth(k); await f.waitFor();
+    // La última letra tiene que haber llegado: si no, la lista es otra.
+    await ok('se escribió todo', () => pedidas.at(-1)?.texto === q); await espera(150);
     const cita = (await f.locator('span span').first().innerText()).trim();
     pedidas = [];
     await clics(f, { x: 0.25 });
     await salio(`dos clics en lo encontrado, ${cita}`, new RegExp(`${cita} `));
+    await limpio();
+  }
+
+  // Con la última letra todavía viajando, lo que se toca es lo que se ve.
+  for (const boton of [false, true]) {
+    await tecla('Escape'); await escribir('no se turb'); const f = p.locator('[role=option]').nth(3); await f.waitFor();
+    await ok('se escribió casi todo', () => pedidas.at(-1)?.texto === 'no se turb'); await espera(300);
+    const cita = (await f.locator('span span').first().innerText()).trim();
+    await c.conDemora(400, async () => {
+      pedidas = [];
+      await tecla('e');
+      if (boton) { await f.hover(); await f.getByRole('button', { name: /^Proyectar/ }).click(); } else await clics(f, { x: 0.25, ms: 80 });
+      await espera(900);
+    });
+    await salio(`con la lista por cambiar, ${cita}`, new RegExp(`${cita} `));
     await limpio();
   }
 

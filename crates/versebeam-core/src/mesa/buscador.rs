@@ -4,6 +4,9 @@ use super::*;
 
 /// Cuántos de cada clase se ofrecen.
 const MAX_POR_CLASE: usize = 6;
+/// Cuántas listas de antes se recuerdan: más letras que estas no llegan a viajar
+/// a la vez.
+const MAX_ANTERIORES: usize = 16;
 
 /// Algo encontrado. Se ofrecen agrupados, en el orden en que se recorren.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,8 +51,7 @@ impl Mesa {
 
     /// Busca otra vez lo escrito: cambió, o cambió lo que hay para encontrar.
     pub(super) fn rebuscar(&mut self) {
-        self.marcado = 0;
-        self.hallados.clear();
+        self.otra_lista();
         self.exacta = false;
         if self.consulta.is_empty() {
             self.lectura = Lectura::Vacia;
@@ -82,17 +84,31 @@ impl Mesa {
         }
     }
 
-    /// Cambió la Biblia o el himnario: lo escrito se lee otra vez.
+    /// La que había queda a mano: el que toca puede estar viéndola todavía.
+    fn otra_lista(&mut self) {
+        self.marcado = 0;
+        if self.hallados.is_empty() {
+            return;
+        }
+        if self.anteriores.len() == MAX_ANTERIORES {
+            self.anteriores.pop_front();
+        }
+        self.anteriores.push_back((self.lista, std::mem::take(&mut self.hallados)));
+        self.lista += 1;
+    }
+
+    /// Cambió la Biblia, el himnario o una canción: lo escrito se lee otra vez,
+    /// y de las listas de antes no sale nada.
     pub(super) fn releer(&mut self) {
         if !self.consulta.is_empty() {
             self.rebuscar();
         }
+        self.anteriores.clear();
     }
 
     pub(super) fn limpiar_busqueda(&mut self) {
         self.consulta.clear();
-        self.hallados.clear();
-        self.marcado = 0;
+        self.otra_lista();
         self.exacta = false;
         self.antes = None;
         self.elegido_en = None;

@@ -10,7 +10,7 @@ use versebeam_core::cancion::Cancion;
 use versebeam_core::estado::{Estado, Iglesia, Propio};
 use versebeam_core::himnario::{Archivo, Himnario};
 use versebeam_core::maqueta::Medidor;
-use versebeam_core::mesa::{Accion, Hoja, Mesa, Visible};
+use versebeam_core::mesa::{Accion, Hoja, Mesa, Tocado, Visible};
 use versebeam_core::plantilla::Plantilla;
 use versebeam_core::programa::{Clase, Cosa, Medio, Programa};
 use versebeam_core::{Biblia, estado::Cuadro};
@@ -153,7 +153,9 @@ fn cancion(t: &str, l: &str) -> Arc<Cancion> {
     Arc::new(Cancion::new(t, "Anónimo", l, true).unwrap())
 }
 
-fn accion(r: &mut Azar) -> Accion {
+/// `lista`: la de encontrados. A veces se toca una que ya cambió.
+fn accion(r: &mut Azar, lista: u64) -> Accion {
+    let lista = lista.saturating_sub(r.hasta(3) as u64);
     let id = r.hasta(12) as u32;
     let paso = if r.hasta(3) == 0 { -1 } else { 1 };
     let seccion = r.hasta(3);
@@ -164,7 +166,7 @@ fn accion(r: &mut Azar) -> Accion {
         0..=9 => Accion::Escribir { texto: (*r.de(&CONSULTAS)).into() },
         10..=17 => Accion::Enter,
         18 => Accion::Mandar,
-        19 => Accion::Ya { cual: Some(r.hasta(4)).filter(|c| *c > 0) },
+        19 => Accion::Ya { cual: Some(r.hasta(4)).filter(|c| *c > 0).map(|c| Tocado(lista, c)) },
         20..=23 => Accion::Paso { paso },
         24 | 25 => Accion::Apagar,
         26 | 27 => Accion::Volver,
@@ -188,7 +190,7 @@ fn accion(r: &mut Azar) -> Accion {
         48 => Accion::LoDeAntes,
         49 if seccion == 0 => Accion::ComoAgregar { seccion },
         49 => Accion::Agregar { seccion: Some(seccion).filter(|s| *s > 0) },
-        50 => Accion::AgregarHallado { cual: r.hasta(4), seccion: None },
+        50 => Accion::AgregarHallado { cual: Tocado(lista, r.hasta(4)), seccion: None },
         51 => match r.hasta(7) {
             0 => Accion::AgregarAviso { seccion, titulo: "Bienvenida".into(), texto: "Feliz sábado".into() },
             1 => Accion::AgregarCuenta { seccion, titulo: String::new(), minutos: Some(1), hora: None },
@@ -387,7 +389,7 @@ fn probar(hilo: usize, biblia: &Arc<Biblia>, otra: &Arc<Biblia>, h: &Himnario) {
                 );
                 continue;
             }
-            let a = accion(&mut r);
+            let a = accion(&mut r, m.lista());
             let listo = m.listo().cloned();
             let mandados = m.mostrados().last().cloned();
             m.hacer(a.clone());

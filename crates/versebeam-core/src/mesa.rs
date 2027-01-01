@@ -17,7 +17,7 @@ use crate::plantilla::Plantilla;
 use crate::programa::{Clase, Cosa, Hasta, MAX_AVISO, Medio, Programa};
 use crate::textos::{t, tf};
 use crate::{Biblia, preferencias::Preferencias};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 mod buscador;
@@ -43,6 +43,12 @@ const MAX_CONSULTA: usize = 120;
 const MAX_HISTORIA: usize = 50;
 const MAX_MOSTRADOS: usize = 40;
 
+/// Algo de la lista de encontrados: cuál lista se veía (`Mesa::lista`) y en qué
+/// lugar. El lugar solo no alcanza: la lista cambia con cada letra.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize))]
+pub struct Tocado(pub u64, pub usize);
+
 /// Lo que hizo el operador. Es lo único que una página puede pedir.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
@@ -63,11 +69,11 @@ pub enum Accion {
     /// El botón blanco: manda lo que está listo.
     Mandar,
     ElegirHallado {
-        cual: usize,
+        cual: Tocado,
     },
     /// Ahora: lo escrito, lo marcado o ese encontrado sale sin mirarlo antes.
     Ya {
-        cual: Option<usize>,
+        cual: Option<Tocado>,
     },
 
     /// Lo que sigue (+1) o lo de antes (-1) de lo que está en vivo.
@@ -135,7 +141,7 @@ pub enum Accion {
         seccion: Option<usize>,
     },
     AgregarHallado {
-        cual: usize,
+        cual: Tocado,
         seccion: Option<usize>,
     },
     AgregarAviso {
@@ -418,6 +424,10 @@ pub struct Mesa {
     consulta: String,
     lectura: Lectura,
     hallados: Vec<Hallado>,
+    /// Cuál de todas las listas de encontrados es esa.
+    lista: u64,
+    /// Las últimas: la pantalla puede estar mostrando una de ellas.
+    anteriores: VecDeque<(u64, Vec<Hallado>)>,
     marcado: usize,
     /// Lo escrito nombra una sola cosa: `jn316`, `h331`. Queda lista sola.
     exacta: bool,
@@ -497,6 +507,8 @@ impl Mesa {
             consulta: String::new(),
             lectura: Lectura::Vacia,
             hallados: Vec::new(),
+            lista: 0,
+            anteriores: VecDeque::new(),
             marcado: 0,
             exacta: false,
             listo: None,
@@ -550,6 +562,11 @@ impl Mesa {
 
     pub fn hallados(&self) -> &[Hallado] {
         &self.hallados
+    }
+
+    /// El número de la lista de encontrados, para decir cuál se tocó.
+    pub fn lista(&self) -> u64 {
+        self.lista
     }
 
     pub fn marcado(&self) -> usize {
@@ -1120,7 +1137,7 @@ impl Mesa {
             }
             Accion::Enter => self.enter(&mut pedidos),
             Accion::Mandar => self.mandar(&mut pedidos),
-            Accion::ElegirHallado { cual } => self.elegir(cual),
+            Accion::ElegirHallado { cual } => self.elegir(self.tocado(cual)),
             Accion::Ya { cual } => self.ya(cual, &mut pedidos),
 
             Accion::Paso { paso } => self.paso(paso),
@@ -1207,8 +1224,8 @@ impl Mesa {
                 }
             }
             Accion::AgregarHallado { cual, seccion } => {
-                if let Some(h) = self.hallados.get(cual) {
-                    self.agregar(vec![h.cosa.clone()], seccion);
+                if let Some(h) = self.tocado(cual) {
+                    self.agregar(vec![h.cosa], seccion);
                 }
             }
             Accion::AgregarAviso { seccion, titulo, texto } => {
@@ -1414,30 +1431,39 @@ impl Mesa {
             }
             return;
         }
-        self.elegir(self.marcado);
+        self.elegir(self.hallados.get(self.marcado).cloned());
         self.elegido_en = Some(self.ahora);
     }
 
     /// Un solo gesto: lo deja listo y lo manda. Si no hay nada escrito, manda
     /// lo que esté listo.
-    fn ya(&mut self, cual: Option<usize>, pedidos: &mut Vec<Pedido>) {
+    fn ya(&mut self, cual: Option<Tocado>, pedidos: &mut Vec<Pedido>) {
         // El botón de lo encontrado dice cuál: ese no es un Enter de más.
         if self.formulario != 0 || (cual.is_none() && self.recien_cerrado()) {
             return;
         }
-        if !self.consulta.is_empty() && !self.exacta {
+        if let Some(t) = cual {
+            self.listo = None;
+            self.elegir(self.tocado(t));
+        } else if !self.consulta.is_empty() && !self.exacta {
             if self.hallados.is_empty() {
                 return self.enter(pedidos);
             }
             self.listo = None;
-            self.elegir(cual.unwrap_or(self.marcado));
+            self.elegir(self.hallados.get(self.marcado).cloned());
         }
         self.mandar(pedidos);
     }
 
-    fn elegir(&mut self, i: usize) {
-        let l = self.hallados.get(i).map(|h| Listo { cosa: h.cosa.clone(), i: h.i, fila: h.fila });
-        self.preparar_si_esta(l);
+    fn elegir(&mut self, h: Option<Hallado>) {
+        self.preparar_si_esta(h.map(|h| Listo { cosa: h.cosa, i: h.i, fila: h.fila }));
+    }
+
+    /// Lo que se tocó, en la lista que se veía: con una letra todavía viajando,
+    /// la de ahora es otra.
+    fn tocado(&self, Tocado(lista, lugar): Tocado) -> Option<Hallado> {
+        let l = if lista == self.lista { &self.hallados } else { &self.anteriores.iter().find(|a| a.0 == lista)?.1 };
+        l.get(lugar).cloned()
     }
 
     /// Lo que se tocó puede haberse ido mientras tanto. Entonces no queda nada
@@ -2138,7 +2164,7 @@ impl Mesa {
             }
         }
         self.pagina = Pagina::Cosa(Cosa::Canto(nueva.titulo().into()));
-        self.rebuscar();
+        self.releer();
     }
 
     fn borrar_cancion(&mut self, titulo: &str) {
@@ -2164,7 +2190,7 @@ impl Mesa {
         }
         self.soltar_filas();
         self.cuidar_pagina();
-        self.rebuscar();
+        self.releer();
     }
 
     /// Lo abierto ya no existe: la página pasa a la lista.

@@ -28,6 +28,7 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Un PowerPoint pesado, con fotos o un video adentro, se trae como canción: antes decía que no se pudo leer.
 - En Windows, tocar la X apenas aparecía el panel dejaba el programa abierto sin ninguna ventana, y volver a abrirlo no hacía nada. Ahora se cierra. Y si Windows no da las ventanas al abrir, Versebeam se da cuenta y se abre de nuevo solo.
 - Dos clics en un himno o en un versículo podían proyectar otro si la lista se corría. Ahora sale justo lo que se tocó, una sola vez.
+- Tocar un resultado mientras se terminaba de escribir podía elegir otro: la lista cambiaba justo en ese momento. Ahora vale lo que se veía.
 - Los himnos 16, 96 y 394 sonaban con una tonada que no era la del himnario.
 - Pegar una lista numerada leía «1. Juan 3:16» como 1 Juan. Y lo que no se entiende al pegar ahora se nombra: antes se perdía callado.
 - «1ª Juan 4:8», con otra palabra adelante, entraba como Juan 4:8. Se entienden 1ª, 1.º, 1ra. y «Primera carta de»; «Daniel 2 y 7» son dos capítulos, y «Éxodo 20 y Deuteronomio 5», dos citas.

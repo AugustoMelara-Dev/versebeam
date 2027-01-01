@@ -354,6 +354,8 @@ pub struct Busca {
     consulta: String,
     exacta: bool,
     marcado: usize,
+    /// Para decir cuál se tocó (`Tocado`).
+    lista: u64,
     hallados: Vec<HalladoVista>,
     problema: Option<String>,
 }
@@ -371,6 +373,7 @@ impl Busca {
             consulta: m.consulta().to_owned(),
             exacta: m.exacta(),
             marcado: m.marcado(),
+            lista: m.lista(),
             hallados: m.hallados().iter().map(uno).collect(),
             problema: m.problema().map(str::to_owned),
         }

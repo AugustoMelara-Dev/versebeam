@@ -1394,6 +1394,51 @@ fn las_pestanas_no_tocan_lo_que_esta_listo() {
     assert_eq!(m.listo().cloned(), listo);
 }
 
+/// La última letra puede llegar entre que se ve la lista y que se la toca.
+#[test]
+fn lo_que_se_toca_es_de_la_lista_que_se_veia() {
+    // Otra letra cambia la lista; una cita o borrar todo la sacan.
+    for despues in ["se turbe", "jn316", ""] {
+        for mandado in [false, true] {
+            let mut m = mesa();
+            escribir(&mut m, "se");
+            let (lista, lugar) = (m.lista(), m.hallados().len() - 1);
+            let vista = m.hallados()[lugar].cosa.clone();
+            escribir(&mut m, despues);
+            assert_ne!(m.hallados().get(lugar).map(|h| &h.cosa), Some(&vista));
+            let cual = Tocado(lista, lugar);
+            if mandado {
+                m.hacer(Accion::Ya { cual: Some(cual) });
+                assert_eq!(m.mostrados().last().map(|l| &l.cosa), Some(&vista), "{despues}");
+            } else {
+                m.hacer(Accion::ElegirHallado { cual });
+                assert_eq!(m.listo().map(|l| &l.cosa), Some(&vista), "{despues}");
+            }
+        }
+    }
+}
+
+/// Y si ya no está, o esa lista es de hace mucho, no queda nada listo.
+#[test]
+fn lo_que_se_toca_de_una_lista_que_ya_no_vale_no_sale() {
+    let mut m = mesa();
+    escribir(&mut m, "sublime");
+    let cual = Tocado(m.lista(), 0);
+    assert_eq!(m.hallados()[0].cosa.titulo(), "Sublime prueba");
+    escribir(&mut m, "sublime p");
+    m.hacer(Accion::BorrarCancion { titulo: "Sublime prueba".into() });
+    m.hacer(Accion::Ya { cual: Some(cual) });
+    assert_eq!((m.listo(), &*ve(&m)), (None, "negro"));
+
+    escribir(&mut m, "se");
+    let cual = Tocado(m.lista(), 0);
+    for k in 0..40 {
+        escribir(&mut m, if k % 2 == 0 { "no se" } else { "se" });
+    }
+    m.hacer(Accion::Ya { cual: Some(cual) });
+    assert_eq!((m.listo(), &*ve(&m)), (None, "negro"));
+}
+
 /// Enter después de elegir manda lo elegido o nada, nunca lo de antes.
 #[test]
 fn si_lo_elegido_ya_no_esta_no_queda_listo_lo_de_antes() {
@@ -1402,7 +1447,7 @@ fn si_lo_elegido_ya_no_esta_no_queda_listo_lo_de_antes() {
         Accion::PrepararHimno { numero: 613 },
         Accion::PrepararMostrado { cual: 40 },
         Accion::PrepararCancion { titulo: "No está".into(), estrofa: 0 },
-        Accion::ElegirHallado { cual: 40 },
+        Accion::ElegirHallado { cual: Tocado(0, 40) },
     ] {
         let mut m = mesa();
         m.hacer(Accion::PrepararHimno { numero: 331 });

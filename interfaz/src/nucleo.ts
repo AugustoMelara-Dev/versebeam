@@ -134,9 +134,13 @@ export interface Busca {
   consulta: string;
   exacta: boolean;
   marcado: number;
+  lista: number;
   hallados: { cosa: Cosa; texto: string }[];
   problema: string | null;
 }
+
+/** Algo de la lista de encontrados: cuál lista se veía y en qué lugar. */
+export type Tocado = [lista: number, lugar: number];
 
 export type Pagina =
   | { tipo: "inicio" }
@@ -274,9 +278,10 @@ export type Accion =
     >
   | { tipo: "escribir"; texto: string }
   | { tipo: "marcar" | "paso" | "delPrograma" | "empezar" | "capitulo" | "letra"; paso: number }
-  | { tipo: "elegirHallado" | "prepararMostrado"; cual: number }
+  | { tipo: "elegirHallado"; cual: Tocado }
+  | { tipo: "prepararMostrado"; cual: number }
   /** Lo deja listo y lo manda, en un solo gesto. */
-  | { tipo: "ya"; cual: number | null }
+  | { tipo: "ya"; cual: Tocado | null }
   | { tipo: "ver"; que: "inicio" | "biblia" | "libros" | "himnos" | "canciones" }
   | { tipo: "abrirCapitulo"; libro: number; capitulo: number }
   | { tipo: "conMusica" | "seguirMusica"; si: boolean }
@@ -288,7 +293,7 @@ export type Accion =
   | { tipo: "prepararCancion"; titulo: string; estrofa: number }
   | { tipo: "prepararHimno" | "musicaDeHimno" | "videoDeHimno"; numero: number }
   | { tipo: "agregar"; seccion: number | null }
-  | { tipo: "agregarHallado"; cual: number; seccion: number | null }
+  | { tipo: "agregarHallado"; cual: Tocado; seccion: number | null }
   | { tipo: "agregarAviso"; seccion: number; titulo: string; texto: string }
   | { tipo: "agregarCuenta"; seccion: number; titulo: string; minutos: number | null; hora: number | null }
   | { tipo: "agregarMomento"; seccion: number; nombre: string; quien: string; minutos: number | null }

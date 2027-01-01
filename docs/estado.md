@@ -68,7 +68,7 @@ En negrita, lo que **no llega a la meta**. Falta medirlo en computadoras de igle
 
 ## Los modelos en TLA+
 
-[EJECUTADO] Seis modelos de lo que más duele si el orden de las cosas se cruza, con unos 3,1 millones de situaciones miradas, y 27 fallas puestas a propósito que los modelos encuentran: [`docs/tla`](tla/LEEME.md).
+[EJECUTADO] Siete modelos de lo que más duele si el orden de las cosas se cruza, con unos 3,3 millones de situaciones miradas, y 29 fallas puestas a propósito que los modelos encuentran: [`docs/tla`](tla/LEEME.md).
 
 ## Un sábado de 90 minutos
 
