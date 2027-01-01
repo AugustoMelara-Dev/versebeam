@@ -75,6 +75,11 @@ fn mes(p: &str) -> Option<u32> {
     MESES.iter().position(es).map(|i| i as u32 + 1)
 }
 
+/// El nombre entero de un mes: «mar» también es Marcos.
+pub(crate) fn es_mes(p: &str) -> bool {
+    p.len() > 3 && mes(p).is_some()
+}
+
 /// Las fechas que dice un nombre. Las que no traen año son las más cercanas a
 /// `cerca`.
 fn fechas(nombre: &str, cerca: i64) -> Vec<i64> {

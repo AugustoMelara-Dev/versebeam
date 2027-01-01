@@ -398,6 +398,46 @@ fn los_versiculos_del_uno_al_tres() {
     ]);
 }
 
+/// Un número con lo que cuenta no es un versículo, ni «v. 1 Juan» la carta si
+/// no hay cita.
+#[test]
+fn lo_que_cuenta_un_numero_no_es_un_versiculo() {
+    comprobar(&[
+        ("Juan 3: 5 minutos", "Juan 3"),
+        ("Juan 3: 10 personas", "Juan 3"),
+        ("Salmo 23: 7 pm", "Salmos 23"),
+        ("Salmo 23 de 1 a 3 pm", "Salmos 23"),
+        ("Salmo 23 del 1-3 de enero", "Salmos 23"),
+        ("Salmo 23 del 5 al 10 enero", "Salmos 23 ¿Salmo 23 del 5 al 10?"),
+        ("Salmo 23 5 min", "Salmos 23"),
+        ("Juan 3:16, 10:30 hs", "Juan 3:16"),
+        ("Salmo 23 v. 1 Juan lee", "Salmos 23:1"),
+        ("Salmo 23, versículo 1 Samuel", "Salmos 23:1"),
+        ("Salmo 23, ver 1 Juan", "Salmos 23 ¿ver 1 Juan?"),
+        ("Romanos 8: 28 y Juan 3:16", "Romanos 8:28 Juan 3:16"),
+    ]);
+}
+
+#[test]
+fn pegado_con_san_o_con_otra_raya_tampoco_se_pierde() {
+    comprobar(&[
+        ("Mateo 5: 1Juan 4:8", "Mateo 5 1 Juan 4:8"),
+        ("Salmo 23 ver 1Jn 4:8", "Salmos 23 1 Juan 4:8"),
+        ("Salmo 23 v. 1Juan 4:8", "Salmos 23 1 Juan 4:8"),
+        ("Salmo 1:1–2 Juan 5", "Salmos 1:1-2 ¿Juan 5?"),
+        ("Salmo 1:1-2 San Juan 5", "Salmos 1:1-2 ¿San Juan 5?"),
+        ("Sábado 1 San Juan 4:8", "¿Sábado 1 San Juan 4:8?"),
+        ("Domingo 1 de Juan 4:8", "1 Juan 4:8"),
+        ("Éxodo 20/San Juan 4:8", "Éxodo 20 Juan 4:8"),
+        ("Éxodo 20- Los mandamientos", "Éxodo 20"),
+        ("Éxodo 20- 1 Juan 5:3", "Éxodo 20 1 Juan 5:3"),
+        ("Juan 3-El nuevo nacimiento", "Juan 3"),
+        ("Juan 3:16-NVI", "Juan 3:16"),
+        ("Salmo 23 del 1 al 3; 1 Juan 4:8", "Salmos 23:1-3 1 Juan 4:8"),
+        ("Salmo 23, versículos 1 al 2 Juan 14", "Salmos 23:1 ¿2 Juan 14?"),
+    ]);
+}
+
 /// «Martes» se parece a Marcos.
 #[test]
 fn un_dia_con_su_hora_no_es_un_libro() {
