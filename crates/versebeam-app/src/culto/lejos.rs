@@ -469,11 +469,13 @@ impl Culto {
         Some(TransmisionVista { renglones, pie: pie.collect::<Vec<_>>().join(" · ") })
     }
 
-    /// El primer renglón de la estrofa que sigue, para quien dirige el canto.
+    /// El primer renglón de lo que sale con ↓, para quien dirige el canto: lo
+    /// que falta de la estrofa, o la que sigue.
     fn lo_que_viene(&self) -> Option<String> {
         let v = self.mesa.vivo()?;
         let c = self.mesa.letra_de(&v.cosa)?;
-        c.estrofas().get(v.i + 1).and_then(|e| e.renglones.first().cloned())
+        let resto = self.mesa.estado().resto_de_la_estrofa().map(str::to_owned);
+        resto.or_else(|| c.estrofas().get(v.i + 1).and_then(|e| e.renglones.first().cloned()))
     }
 
     pub fn celular_encendido(&self) -> bool {

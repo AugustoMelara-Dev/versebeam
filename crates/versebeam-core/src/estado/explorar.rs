@@ -39,7 +39,7 @@ foto! {
     capitulo: Option<(usize, u16)>, sesion: Option<Sesion>, pantallas: Pantallas, elegida: Option<u32>,
     fondo: Fondo, propio: Option<Propio>, tamano: i8, buscar_novedades: bool, logo_en_esquina: bool,
     novedad: Option<String>, ahora: u64, duracion: u64, aviso: Option<String>, confirmar: Option<Confirmacion>,
-    iglesia: Option<Iglesia>, editar_iglesia: bool, cuadro: Cuadro, debajo: Option<Cuadro>,
+    iglesia: Option<Iglesia>, editar_iglesia: bool, cuadro: Cuadro, debajo: Option<Cuadro>, resto: Option<String>,
     anterior: Option<(Cuadro, u64)>, clave_cuadro: Option<ClaveCuadro>, mandados: u64, destapada: bool,
     ciudad_avisada: Option<(u32, u32)>, marcado: usize, lista: Vec<Item>, en_lista: Option<usize>,
     puesta: bool, bajada: bool, antes_de_quitar: Vec<(Vec<Item>, Option<usize>)>,

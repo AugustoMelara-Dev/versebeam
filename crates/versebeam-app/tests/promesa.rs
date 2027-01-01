@@ -409,7 +409,7 @@ fn visto(v: &serde_json::Value) -> serde_json::Value {
     v
 }
 
-const ORDENES: [&str; 57] = [
+const ORDENES: [&str; 58] = [
     r#"{"tipo":"escribir","texto":"jn316"}"#,
     r#"{"tipo":"escribir","texto":"sal 23"}"#,
     r#"{"tipo":"escribir","texto":"video"}"#,
@@ -427,6 +427,7 @@ const ORDENES: [&str; 57] = [
     r#"{"tipo":"agregarAviso","seccion":1,"titulo":"Bienvenida","texto":"Feliz sábado"}"#,
     r#"{"tipo":"quitar","id":2}"#,
     r#"{"tipo":"deshacer"}"#,
+    r#"{"tipo":"rehacer"}"#,
     r#"{"tipo":"otroFondo"}"#,
     r#"{"tipo":"elegirFondo","fondo":"claro"}"#,
     r#"{"tipo":"pausa"}"#,
@@ -875,6 +876,24 @@ fn la_plataforma_no_toca_el_proyector() {
     p.culto.pantallas(Pantallas { lista: vec![pantallas(1).lista[0].clone()], duplicadas: false, panel: Some(1) });
     p.recibir();
     assert!(p.en_negro());
+}
+
+/// Si la estrofa no entra en una pantalla, lo que viene es su otra mitad.
+#[test]
+fn la_plataforma_dice_el_renglon_que_sale_con_la_flecha() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"celular","si":true}"#);
+    p.pedir(r#"{"tipo":"conMusica","si":false}"#);
+    p.pedir(r#"{"tipo":"escribir","texto":"h302"}"#);
+    let mut pared = p.pedir(r#"{"tipo":"ya","cual":null}"#).to_string();
+    assert!(pared.contains("Grato es contar la historia"), "{pared}");
+    for sigue in ["me agrada referirla", "¡Cuán bella es esa historia!"] {
+        let dice = p.lejos[&(Para::Plataforma, "plataforma")]["despues"].as_str().unwrap().to_owned();
+        assert!(dice.contains(sigue), "{dice}");
+        assert!(!pared.contains(&dice), "{pared}");
+        pared = p.pedir(r#"{"tipo":"paso","paso":1}"#).to_string();
+        assert!(pared.contains(&dice), "{dice}: {pared}");
+    }
 }
 
 /// La oración se ve en el panel, en la plataforma y en el celular. En el

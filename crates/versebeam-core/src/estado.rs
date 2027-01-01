@@ -489,6 +489,8 @@ pub struct Estado {
     cuadro: Cuadro,
     /// En negro: lo que «Mostrar» proyectaría (el panel lo muestra tenue).
     debajo: Option<Cuadro>,
+    /// Cómo empieza lo que falta de la estrofa en vivo, si no entró entera.
+    resto: Option<String>,
     anterior: Option<(Cuadro, u64)>,
     /// Lo que determinó el cuadro actual; si no cambia, no se recalcula.
     clave_cuadro: Option<ClaveCuadro>,
@@ -582,6 +584,7 @@ impl Estado {
             clave_cuadro: None,
             mandados: 0,
             debajo: None,
+            resto: None,
             medidor,
             destapada: false,
             ciudad_avisada: None,
@@ -628,6 +631,11 @@ impl Estado {
     /// La canción que está en vivo.
     pub fn canto(&self) -> Option<&Canto> {
         self.sesion.as_ref()?.canto.as_ref()
+    }
+
+    /// El primer renglón de lo que falta de la estrofa en vivo.
+    pub fn resto_de_la_estrofa(&self) -> Option<&str> {
+        self.resto.as_deref()
     }
 
     /// Cuántas veces el operador mandó algo al aire en esta sesión.
@@ -1575,6 +1583,7 @@ impl Estado {
 
     /// El cuadro de lo que está en vivo (o de la portada), sin el negro.
     fn armar(&mut self, vivo: Option<Vivo>, canto: Option<Canto>, portada: Option<Iglesia>) -> Cuadro {
+        self.resto = None;
         match vivo {
             _ if portada.is_some() => {
                 let mut i = portada.unwrap_or_default();
