@@ -4,7 +4,7 @@
 //! Se lee solo el texto de los `.pptx`. Los `.ppt` de antes de 2007 tienen otro
 //! formato: hay que guardarlos otra vez desde PowerPoint.
 
-use std::io::{Cursor, Read as _};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 use versebeam_core::buscar::palabras;
 use versebeam_core::cancion::{Cancion, MAX_LETRA};
@@ -19,13 +19,13 @@ const MAX_TODO: usize = 64 << 20;
 /// El nombre de una parte, adentro del archivo.
 const MAX_NOMBRE: usize = 1000;
 
-type Zip<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
+type Zip<D> = zip::ZipArchive<D>;
 
 pub fn es(r: &Path) -> bool {
     r.extension().is_some_and(|x| x.eq_ignore_ascii_case("pptx"))
 }
 
-fn parte(z: &mut Zip<'_>, nombre: &str) -> Option<String> {
+fn parte(z: &mut Zip<impl Read + Seek>, nombre: &str) -> Option<String> {
     let mut s = String::new();
     z.by_name(nombre).ok()?.take(MAX_PARTE).read_to_string(&mut s).ok()?;
     Some(s)
@@ -48,7 +48,7 @@ fn limpio(s: &str) -> String {
 }
 
 /// Las diapositivas en el orden en que se pasan, no en el de los archivos.
-fn en_orden(z: &mut Zip<'_>) -> Option<Vec<String>> {
+fn en_orden(z: &mut Zip<impl Read + Seek>) -> Option<Vec<String>> {
     let presentacion = parte(z, "ppt/presentation.xml")?;
     let relaciones = parte(z, "ppt/_rels/presentation.xml.rels")?;
     let destino = |id: &str| {
@@ -93,8 +93,18 @@ fn es_portada(renglones: &[String], nombre: &str) -> bool {
 
 /// La letra, con una estrofa por diapositiva.
 pub fn letra(nombre: &str, datos: &[u8]) -> Result<String, String> {
+    letra_en(nombre, Cursor::new(datos))
+}
+
+/// La de un archivo, sin leerlo entero: puede traer adentro la música o un video.
+pub fn letra_de(ruta: &Path) -> Result<String, String> {
+    let archivo = std::fs::File::open(ruta).map_err(|_| t("error.leer").to_owned())?;
+    letra_en(&ruta.file_stem().unwrap_or_default().to_string_lossy(), BufReader::new(archivo))
+}
+
+fn letra_en(nombre: &str, datos: impl Read + Seek) -> Result<String, String> {
     let mal = || t("diapositivas.no_se_lee").to_owned();
-    let mut z = Zip::new(Cursor::new(datos)).map_err(|_| mal())?;
+    let mut z = Zip::new(datos).map_err(|_| mal())?;
     let orden = en_orden(&mut z).ok_or_else(mal)?;
     let mut hojas: Vec<Vec<String>> = Vec::new();
     let (mut leido, mut largo) = (0, 0);
@@ -203,6 +213,23 @@ mod pruebas {
         // Ni el nombre de la parte puede pesar.
         let z = repetida(String::new(), &mucho);
         assert_eq!(en_orden(&mut Zip::new(Cursor::new(&z)).unwrap()), Some(Vec::new()));
+    }
+
+    /// Con un video adentro pesa más de lo que conviene tener en la memoria.
+    #[test]
+    fn de_una_presentacion_enorme_se_lee_la_letra() {
+        let dir = std::env::temp_dir().join(format!("versebeam-enorme-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut f = std::fs::File::create(dir.join("9 Canto.pptx")).unwrap();
+        // Lo de adelante no es del zip: pesa sin tener que escribirlo.
+        f.seek(std::io::SeekFrom::Start(300 << 20)).unwrap();
+        f.write_all(&pptx(&["<p:sld><a:p><a:t>Uno</a:t></a:p></p:sld>"])).unwrap();
+        drop(f);
+        let r = crate::himnario::leer(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let (h, i) = r.unwrap();
+        assert_eq!(i.rotas, []);
+        assert_eq!(h.himno(9).unwrap().letra.as_ref().unwrap().letra(), "Uno");
     }
 
     #[test]

@@ -208,6 +208,43 @@ fn lo_de_descargas_que_nadie_eligio_no_sale_por_el_wifi() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// El celular y la plataforma dibujan lo mismo que la pared: con su fondo y su logo.
+#[test]
+fn el_fondo_y_el_logo_de_lo_que_esta_en_vivo_se_dan() {
+    let logo = std::env::temp_dir().join(format!("versebeam-red-{}.svg", std::process::id()));
+    std::fs::write(
+        &logo,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path d="M1 1h5v5z"/></svg>"#,
+    )
+    .unwrap();
+    let p = Prueba::new();
+    let (a, mas) = (p.anfitrion(), format!("Cookie: {}", p.entrar()));
+    let pide = |id: &str| pedido(&a, &format!("GET /medio/{id}"), &mas, "");
+    let ruta = logo.clone();
+    p.central.con(move |c| c.elegido(Que::Logo, vec![ruta]));
+    p.pedir(r#"{"tipo":"verAjustes","si":true}"#);
+    p.hasta("el logo", |p| p.parte(Para::Panel, "ajustes")["logo"].is_array());
+    let suyo = p.parte(Para::Panel, "ajustes")["logo"][0].as_str().unwrap().to_owned();
+    assert_eq!(estado(&pide(&suyo)), 404, "todavía no lo ve nadie");
+    for o in [
+        r#"{"tipo":"esquina","si":true}"#,
+        r#"{"tipo":"elegirFondo","fondo":"claro"}"#,
+        r#"{"tipo":"escribir","texto":"jn316"}"#,
+        r#"{"tipo":"enter"}"#,
+    ] {
+        p.pedir(o);
+    }
+    for para in [Para::Celular, Para::Plataforma] {
+        p.hasta("sale", |p| p.parte(para, "monitor")["logo"]["id"] == suyo.as_str());
+        let fondo = p.parte(para, "monitor")["fondo"]["imagen"].as_str().unwrap().to_owned();
+        for (id, tipo) in [(&suyo, "image/png"), (&fondo, "image/bmp")] {
+            let r = pide(id);
+            assert!(estado(&r) == 200 && r.contains(tipo), "{id}");
+        }
+    }
+    std::fs::remove_file(&logo).unwrap();
+}
+
 /// Quien sigue el culto desde su casa también sabe cuándo leer.
 #[test]
 fn la_transmision_dice_a_quien_le_toca() {
