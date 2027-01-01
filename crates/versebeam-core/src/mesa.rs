@@ -192,6 +192,8 @@ pub enum Accion {
         paso: i8,
     },
     Deshacer,
+    /// Vuelve a hacer lo que se deshizo, si no hubo otro cambio.
+    Rehacer,
     VaciarPrograma,
     /// Un programa ya armado para empezar. Si el que hay tiene algo, pregunta.
     UsarPlantilla {
@@ -407,6 +409,8 @@ pub struct Mesa {
     /// El último número que se dio.
     programas: u64,
     historia: Vec<Previo>,
+    /// Lo que se deshizo. Un cambio nuevo lo olvida.
+    deshecho: Vec<Previo>,
     pub himnario: Himnario,
     /// Los videos, audios e imágenes que se encuentran al buscar.
     pub biblioteca: Vec<Medio>,
@@ -487,6 +491,7 @@ impl Mesa {
             cual: 0,
             programas: 0,
             historia: Vec::new(),
+            deshecho: Vec::new(),
             himnario: Himnario::default(),
             biblioteca: Vec::new(),
             consulta: String::new(),
@@ -946,9 +951,9 @@ impl Mesa {
     /// El programa con que se abre la app. Lo que se agregó mientras se leía
     /// queda después, y deshacerlo no saca lo leído. `iba`: por qué lugar.
     pub fn poner_programa(&mut self, p: Programa, iba: Option<usize>) {
-        let todos = || self.historia.iter().map(|h| &h.programa).chain([&self.programa]);
+        let todos = || self.historia.iter().chain(&self.deshecho).map(|h| &h.programa).chain([&self.programa]);
         let desde = todos().map(Programa::proximo).max().unwrap_or(1);
-        for h in &mut self.historia {
+        for h in self.historia.iter_mut().chain(&mut self.deshecho) {
             h.programa.poner_antes(&p, desde);
             // Con lo leído adentro, todos son el mismo.
             h.cual = self.cual;
@@ -1256,6 +1261,7 @@ impl Mesa {
                 }
             }
             Accion::Deshacer => self.deshacer(),
+            Accion::Rehacer => self.rehacer(),
             Accion::VaciarPrograma => self.cambiar_programa(t("programa.vaciado").into(), |p| {
                 let habia = !p.is_empty();
                 *p = Programa::con_secciones(&p.nombres());
@@ -1842,6 +1848,7 @@ impl Mesa {
         if self.historia.len() > MAX_HISTORIA {
             self.historia.remove(0);
         }
+        self.deshecho.clear();
         self.soltar_filas();
         // Con otro cambio en el medio, lo mismo otra vez es a propósito.
         self.agregada = None;
@@ -1880,16 +1887,31 @@ impl Mesa {
 
     fn deshacer(&mut self) {
         if let Some(p) = self.historia.pop() {
-            // En el mismo programa, lo que se usó desde aquel cambio cuenta.
-            let sigue =
-                self.ultimo.filter(|u| p.cual == self.cual && self.ultimo != p.quedo && p.programa.fila(*u).is_some());
-            self.ultimo = sigue.or(p.ultimo);
-            (self.programa, self.cual) = (p.programa, p.cual);
-            self.soltar_destino();
-            self.soltar_filas();
-            self.cambios.programa += 1;
-            self.aviso = None;
+            let habia = self.cambiar_por_el_previo(p);
+            self.deshecho.push(habia);
         }
+    }
+
+    fn rehacer(&mut self) {
+        if let Some(p) = self.deshecho.pop() {
+            let habia = self.cambiar_por_el_previo(p);
+            self.historia.push(habia);
+        }
+    }
+
+    /// Devuelve el que había, para poder volver.
+    fn cambiar_por_el_previo(&mut self, p: Previo) -> Previo {
+        let (cual, ultimo) = (self.cual, self.ultimo);
+        let programa = std::mem::replace(&mut self.programa, p.programa);
+        // En el mismo programa, lo que se usó desde aquel cambio cuenta.
+        let sigue = ultimo.filter(|_| p.cual == cual && ultimo != p.quedo);
+        self.ultimo = sigue.and_then(|u| self.programa.lugar_de_otro(&programa, u)).or(p.ultimo);
+        self.cual = p.cual;
+        self.soltar_destino();
+        self.soltar_filas();
+        self.cambios.programa += 1;
+        self.aviso = None;
+        Previo { programa, cual, ultimo, quedo: self.ultimo }
     }
 
     /// Dónde va lo que se agrega sin decir dónde: donde está lo listo, lo vivo
@@ -2065,7 +2087,7 @@ impl Mesa {
         }
         // Lo que esa fila fue alguna vez puede ser lo que ve la iglesia.
         let fue = |v: &Listo| {
-            let antes = self.historia.iter().filter(|h| h.cual == self.cual).map(|h| &h.programa);
+            let antes = self.historia.iter().chain(&self.deshecho).filter(|h| h.cual == self.cual).map(|h| &h.programa);
             antes.chain([&self.programa]).filter_map(|p| p.fila(id)).any(|f| f.cosa.es_lo_mismo(&v.cosa))
         };
         let sigue_el_de_antes = self.vivo().is_some_and(|v| !v.cosa.es_lo_mismo(&nueva) && fue(v));
@@ -2095,7 +2117,8 @@ impl Mesa {
         self.cambios.canciones += 1;
         if let Some(k) = antes.map(|a| cancion::clave(&a)) {
             let nombre = nueva.titulo();
-            let programas = self.historia.iter_mut().map(|h| &mut h.programa).chain([&mut self.programa]);
+            let programas =
+                self.historia.iter_mut().chain(&mut self.deshecho).map(|h| &mut h.programa).chain([&mut self.programa]);
             let mut cambio = false;
             programas.for_each(|p| cambio |= p.renombrar_canto(&k, nombre));
             self.cambios.programa += u64::from(cambio);
@@ -2119,7 +2142,8 @@ impl Mesa {
         // «Deshacer» la traería de vuelta sin letra.
         let habia = !self.programa.is_empty();
         let mut cambio = false;
-        for p in self.historia.iter_mut().map(|h| &mut h.programa).chain([&mut self.programa]) {
+        for p in self.historia.iter_mut().chain(&mut self.deshecho).map(|h| &mut h.programa).chain([&mut self.programa])
+        {
             cambio |= p.quitar_canto(&k);
         }
         self.cambios.programa += u64::from(cambio);

@@ -366,6 +366,17 @@ impl Programa {
         self.filas().nth(i)
     }
 
+    /// La fila `id` del mismo programa como está en `otro`. Si acá no está, la
+    /// que ocupa su lugar o, si no hay, la de antes.
+    pub(crate) fn lugar_de_otro(&self, otro: &Self, id: u32) -> Option<u32> {
+        if self.fila(id).is_some() {
+            return Some(id);
+        }
+        let antes = otro.filas().take_while(|f| f.id != id).filter(|f| self.fila(f.id).is_some()).last().map(|f| f.id);
+        let en_su_lugar = self.sigue(antes, 1).map(|f| f.id).filter(|x| otro.fila(*x).is_none());
+        en_su_lugar.or(antes)
+    }
+
     /// Cambia lo que dice una fila. Devuelve si cambió algo.
     pub fn corregir(&mut self, id: u32, nueva: Cosa) -> bool {
         let fila = self.secciones.iter_mut().flat_map(|s| &mut s.filas).find(|f| f.id == id);

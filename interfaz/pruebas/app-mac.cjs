@@ -11,6 +11,10 @@ module.exports = async () => {
   await ok('⌘L suma al programa', async () => (await filas()) === 1);
   await tecla('Backspace', 'Meta+z');
   await ok('⌘Z deshace', async () => (await filas()) === 0);
+  await tecla('Meta+Shift+Z');
+  await ok('⇧⌘Z rehace', async () => (await filas()) === 1);
+  await tecla('Meta+z');
+  await ok('y ⌘Z deshace otra vez', async () => (await filas()) === 0);
   await tecla('Escape', 'Meta+l');
   await ok('los avisos nombran ⌘', async () => /Primero buscá algo: ⌘ L/.test(await p.locator('body').innerText()), () => p.locator('footer').last().innerText());
   await tecla('F1');

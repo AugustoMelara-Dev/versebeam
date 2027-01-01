@@ -1897,6 +1897,113 @@ fn deshacer_en_medio_del_culto_no_vuelve_al_principio() {
     assert_eq!(m.ultimo(), Some(ids[2]));
 }
 
+/// Rehacer trae lo deshecho, paso por paso, hasta que hay un cambio nuevo.
+#[test]
+fn lo_deshecho_se_rehace_hasta_el_proximo_cambio() {
+    let mut m = mesa();
+    for n in ["Uno", "Dos", "Tres"] {
+        cartel(&mut m, n);
+    }
+    let todo = m.programa.clone();
+    m.hacer(Accion::Rehacer);
+    assert_eq!(m.programa, todo, "no había nada deshecho");
+    for _ in 0..5 {
+        m.hacer(Accion::Deshacer);
+    }
+    assert!(m.programa.is_empty());
+    m.hacer(Accion::Rehacer);
+    assert_eq!(titulos(&m), ["Uno"]);
+    for _ in 0..5 {
+        m.hacer(Accion::Rehacer);
+    }
+    assert_eq!(m.programa, todo);
+    m.hacer(Accion::Deshacer);
+    assert_eq!(titulos(&m), ["Uno", "Dos"]);
+    cartel(&mut m, "Otro");
+    m.hacer(Accion::Rehacer);
+    assert_eq!(titulos(&m), ["Uno", "Dos", "Otro"], "no pisa el cambio nuevo");
+    m.hacer(Accion::Deshacer);
+    assert_eq!(titulos(&m), ["Uno", "Dos"]);
+
+    // También otro programa, y cada uno sigue siendo el que era.
+    let cual = m.cual_programa();
+    m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+    m.hacer(Accion::Confirmar);
+    let plantilla = m.cual_programa();
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.cual_programa(), cual);
+    m.hacer(Accion::Rehacer);
+    assert_eq!((m.cual_programa(), &m.programa), (plantilla, &Plantilla::Breve.programa()));
+}
+
+/// Lo que cambia en todos los programas cambia también en los deshechos.
+#[test]
+fn rehacer_no_trae_una_cancion_borrada_ni_pierde_lo_leido() {
+    let mut m = mesa();
+    cartel(&mut m, "Uno");
+    escribir(&mut m, "sublime prueba");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert_eq!(titulos(&m), ["Uno", "Sublime prueba"]);
+    m.hacer(Accion::Deshacer);
+    m.hacer(Accion::BorrarCancion { titulo: "Sublime prueba".into() });
+    let mut leido = Programa::default();
+    leido.agregar(0, Cosa::momento("Leído", "", None).unwrap());
+    m.poner_programa(leido, None);
+    m.hacer(Accion::Rehacer);
+    assert_eq!(titulos(&m), ["Leído", "Uno"]);
+}
+
+/// En medio del culto, deshacer y rehacer no cambian por dónde va.
+#[test]
+fn rehacer_sigue_por_donde_iba() {
+    let mut m = con_momentos();
+    let ids: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+    m.hacer(Accion::Quitar { id: ids[1] });
+    m.hacer(Accion::Deshacer);
+    for id in &ids[..3] {
+        m.hacer(Accion::TocarFila { id: *id });
+        enter(&mut m);
+    }
+    let antes = ve(&m);
+    m.hacer(Accion::Rehacer);
+    assert_eq!((m.ultimo(), ve(&m)), (Some(ids[2]), antes));
+    // Va por la que se quita al rehacer: queda en la de antes, y sigue la otra.
+    m.hacer(Accion::Deshacer);
+    m.hacer(Accion::TocarFila { id: ids[1] });
+    assert_eq!(m.ultimo(), Some(ids[1]));
+    m.hacer(Accion::Rehacer);
+    assert_eq!(m.ultimo(), Some(ids[0]));
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.ultimo(), Some(ids[1]));
+}
+
+/// Si lo que se deshace es la fila por la que va, sigue por el lugar que tenía.
+#[test]
+fn deshacer_la_fila_por_la_que_va_no_vuelve_al_principio() {
+    let mut m = con_momentos();
+    let ids: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+    m.hacer(Accion::LlenarMomento { id: ids[2] });
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: None });
+    let llena = m.programa.filas().nth(2).unwrap().id;
+    m.hacer(Accion::TocarFila { id: llena });
+    enter(&mut m);
+    assert_eq!(m.ultimo(), Some(llena));
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.ultimo(), Some(ids[2]));
+    sigue(&mut m);
+    assert_eq!(m.listo().map(|l| l.cosa.titulo()).as_deref(), Some("Dos"));
+
+    // Una que se agregó no estaba en ningún lado: sigue por la de antes.
+    escribir(&mut m, "sal231");
+    m.hacer(Accion::Agregar { seccion: None });
+    let nueva = m.programa.filas().next_back().unwrap().id;
+    m.hacer(Accion::TocarFila { id: nueva });
+    enter(&mut m);
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.ultimo(), Some(ids[3]));
+}
+
 #[test]
 fn los_turnos_puestos_mientras_se_busca_no_se_pierden() {
     let mut m = mesa();

@@ -294,8 +294,8 @@ function AbrirForm() {
 
 const TECLAS: [string, [string, string][]][] = [
   ["teclas.mostrar", [["Enter", "teclas.mandar"], ["Ctrl Enter", "teclas.ya"], ["↓ ↑", "teclas.flechas"], ["Esc", "teclas.esc"], ["F8", "teclas.negro"], ["Shift F8", "teclas.volver"], ["F6", "teclas.portada"], ["tecla.pausa", "teclas.pausa"], ["F5", "teclas.abrir"]]],
-  ["teclas.preparar", [["Shift ↓", "teclas.empezar"], ["Ctrl ↓", "teclas.programa"], ["Ctrl L", "teclas.agregar"], ["Ctrl H", "teclas.antes"], ["Ctrl Z", "teclas.deshacer"], ["F3", "teclas.biblia"], ["F4", "teclas.himnos"], ["F7", "teclas.canciones"]]],
   ["teclas.fila", [["Tab", "teclas.llegar"], ["Alt ↓", "teclas.mover"], ["tecla.supr", "teclas.quitar"]]],
+  ["teclas.preparar", [["Shift ↓", "teclas.empezar"], ["Ctrl ↓", "teclas.programa"], ["Ctrl L", "teclas.agregar"], ["Ctrl H", "teclas.antes"], ["Ctrl Z", "teclas.deshacer"], ["Ctrl Y", "teclas.rehacer"], ["F3", "teclas.biblia"], ["F4", "teclas.himnos"], ["F7", "teclas.canciones"]]],
   ["teclas.aspecto", [["Ctrl T", "teclas.fondo"], ["Ctrl + −", "teclas.letra"], ["Ctrl M", "teclas.marcar"], ["Ctrl D", "teclas.doble"], ["Ctrl B", "teclas.cambiar"]]],
 ];
 

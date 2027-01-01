@@ -16,6 +16,27 @@ module.exports = async () => {
   await es('Ctrl L suma al programa', /^Juan 3:16\|Salmos? 23:1\|Génesis 1:1$/);
   ok('sumar no manda', (await ve()) === 'negro');
 
+  // Una tecla apretada de más deshace uno solo, y Rehacer lo trae.
+  const mantener = async (...teclas) => {
+    for (const t of teclas.slice(0, -1)) await p.keyboard.down(t);
+    for (let i = 0; i < 20; i++) { await p.keyboard.down(teclas.at(-1)); await espera(30); }
+    for (const t of teclas) await p.keyboard.up(t);
+    await espera(150);
+  };
+  const tres = /^Juan 3:16\|Salmos? 23:1\|Génesis 1:1$/;
+  await mantener('Control', 'z');
+  await es('Ctrl Z apretada deshace un cambio solo', /^Juan 3:16\|Salmos? 23:1$/);
+  await tecla('Control+z');
+  await es('soltarla y apretar otra vez deshace otro', /^Juan 3:16$/);
+  await mantener('Control', 'y');
+  await es('Ctrl Y apretada rehace uno solo', /^Juan 3:16\|Salmos? 23:1$/);
+  await tecla('Control+Shift+Z');
+  await es('Ctrl Shift Z también rehace', tres);
+  await escribir('jn15'); await espera(80);
+  await mantener('Control', 'z');
+  await es('sobre lo escrito no toca el programa', tres);
+  ok('y borra lo escrito', (await p.locator('[data-buscador]').inputValue()) === '');
+
   // Arrastrar con el mouse.
   const arrastrar = async (de, a, abajo = false) => {
     const [x, y] = [await de.boundingBox(), await a.boundingBox()];

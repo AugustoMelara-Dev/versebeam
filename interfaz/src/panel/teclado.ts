@@ -26,8 +26,12 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
   if (ctrl) {
     switch (ev.key.toLowerCase()) {
       case " ": return { tipo: "pausa" };
-      // Con algo escrito, Ctrl Z corrige lo escrito.
-      case "z": return escrito ? null : { tipo: "deshacer" };
+      // Con algo escrito, Ctrl Z corrige lo escrito. Apretada de más no sigue
+      // con el programa, ni trae algo que ya se había borrado del buscador.
+      case "z": case "y":
+        if (escrito) return null;
+        ev.preventDefault();
+        return ev.repeat ? null : { tipo: ev.shiftKey || ev.key.toLowerCase() === "y" ? "rehacer" : "deshacer" };
       // Lo sumado queda elegido: lo próximo que se escriba lo reemplaza.
       // Apretada de más no agrega: desde la fila de un momento, la primera elige dónde.
       case "l": if (ev.repeat) return null; campo?.select(); return { tipo: "agregar", seccion: null };

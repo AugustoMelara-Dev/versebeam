@@ -91,6 +91,7 @@ fn puede_cambiar(a: &Accion) -> bool {
         | Accion::Mover { .. }
         | Accion::Correr { .. }
         | Accion::Deshacer
+        | Accion::Rehacer
         | Accion::VaciarPrograma
         | Accion::NombrarSeccion { .. }
         | Accion::AgregarSeccion { .. }
@@ -201,7 +202,7 @@ fn accion(r: &mut Azar) -> Accion {
         53 => Accion::Quitar { id },
         54 => Accion::Mover { id, seccion, antes_de: Some(r.hasta(12) as u32) },
         55 => Accion::Correr { id, paso },
-        56 => Accion::Deshacer,
+        56 => [Accion::Deshacer, Accion::Rehacer][r.hasta(2)].clone(),
         57 => match r.hasta(6) {
             0 => Accion::VaciarPrograma,
             1 => Accion::NombrarSeccion { seccion, nombre: titulo, hora: "9:00".into() },

@@ -269,7 +269,7 @@ type Simple<T extends string> = { tipo: T };
 export type Accion =
   | Simple<
       | "enter" | "mandar" | "apagar" | "volver" | "escape" | "presentar" | "confirmar" | "cancelar" | "extender"
-      | "prepararPortada" | "loDeAntes" | "deshacer" | "vaciarPrograma" | "verCanciones" | "otroFondo" | "doble"
+      | "prepararPortada" | "loDeAntes" | "deshacer" | "rehacer" | "vaciarPrograma" | "verCanciones" | "otroFondo" | "doble"
       | "intercambiar" | "quitarSegunda" | "marcarFrase" | "quitarMarca" | "pausa" | "pausaMusica" | "pararMusica"
     >
   | { tipo: "escribir"; texto: string }
