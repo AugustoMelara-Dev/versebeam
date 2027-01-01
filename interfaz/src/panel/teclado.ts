@@ -29,7 +29,8 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
       // Con algo escrito, Ctrl Z corrige lo escrito.
       case "z": return escrito ? null : { tipo: "deshacer" };
       // Lo sumado queda elegido: lo próximo que se escriba lo reemplaza.
-      case "l": campo?.select(); return { tipo: "agregar", seccion: null };
+      // Apretada de más no agrega: desde la fila de un momento, la primera elige dónde.
+      case "l": if (ev.repeat) return null; campo?.select(); return { tipo: "agregar", seccion: null };
       case "h": return { tipo: "loDeAntes" };
       case "t": return { tipo: "otroFondo" };
       case "m": return { tipo: "marcarFrase" };

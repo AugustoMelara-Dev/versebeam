@@ -182,6 +182,17 @@ const { abrir, cuenta } = require('./casa.cjs');
   await p.reload();
   await p.locator('[data-buscador]').waitFor();
   await ok('sigue al recargar', async () => (await filas()) === queda && /Por turnos/.test(await seOye('Salmos 23')));
+  // Con la tecla apretada de más, lo que está listo no cae en el hueco.
+  await fila('Salmos 23').click();
+  await p.getByText('Nada listo').waitFor({ state: 'detached' });
+  await fila('Oración').focus();
+  const quedan = await filas();
+  await p.keyboard.down('Control');
+  for (let i = 0; i < 3; i++) await p.keyboard.down('l');
+  await p.keyboard.up('l');
+  await p.keyboard.up('Control');
+  await espera(150);
+  ok('Ctrl L apretado de más no llena el hueco', (await filas()) === quedan && await p.getByText('Buscá lo que va en lugar de «Oración»').isVisible(), await filas());
   ok('sin errores', !c.errores.length, c.errores.join('\n'));
   await c.cerrar();
   process.exit(fin() ? 1 : 0);
