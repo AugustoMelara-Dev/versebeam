@@ -4,8 +4,9 @@ Lo que más duele en un culto depende del orden en que pasan las cosas: un clic 
 
 | Modelo | Qué promete |
 |---|---|
-| `Pantalla` | Nada llega al proyector sin una orden; dos clics mandan lo que eligió el primero, una vez; lo corregido no vuelve viejo. |
+| `Pantalla` | Nada llega al proyector sin una orden; dos clics mandan lo que eligió el primero, una vez; un Enter de más al guardar un cuadro no manda; lo corregido no vuelve viejo. |
 | `GuardarDisco` | Un corte de luz no rompe un archivo; cerrar no pierde nada sin decirlo; un archivo trabado no frena a los demás. |
+| `ArchivoDelDia` | El programa de la tarde no pisa al de la mañana, tampoco después de mirarlo, de una plantilla o de «Deshacer». |
 | `LeerYElegir` | De dos Biblias, himnarios o fondos pedidos seguidos queda el último, aunque el otro tarde más. |
 | `Musica` | El video y la música no suenan juntos; la letra sigue solo al himno que suena; al volver del negro sale la estrofa que va. |
 | `Celular` | Nadie manda sin el PIN ni después de «Desconectar a todos»; lo que llega tarde no pisa al operador. |

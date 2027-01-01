@@ -139,6 +139,16 @@ fn biblia_de(dir: &Path, n: &str) -> PathBuf {
     r
 }
 
+/// Lo agrega y lo manda desde su fila: el programa de hoy ya se usó.
+fn usar(a: &mut App, cita: &str) {
+    a.pedir(&format!(r#"{{"tipo":"pegarCitas","texto":"{cita}","seccion":0}}"#));
+    let id = a.c.mesa.programa.filas().next_back().expect("fila").id;
+    a.pedir(&format!(r#"{{"tipo":"tocarFila","id":{id}}}"#));
+    a.pasar_el_tiempo(2_000);
+    a.pedir(r#"{"tipo":"enter"}"#);
+    assert!(a.c.mesa.ultimo().is_some(), "no se usó");
+}
+
 /// Una carpeta en el lugar del archivo: escribirlo falla.
 fn trabar(dir: &Path, r: &str) {
     let _ = std::fs::remove_file(dir.join(r));
@@ -430,6 +440,226 @@ fn dos_programas_el_mismo_dia(dir: &Path) {
     assert!(!dir.join(format!("programas/{hoy} (3).txt")).exists());
 }
 
+/// El archivo del día es de un programa, no del que esté a la vista. Mirar el
+/// de la mañana y volver, o poner una plantilla, no cambia de quién es.
+fn cada_programa_del_dia_en_su_archivo(dir: &Path) {
+    let hoy = reloj::hoy();
+    let (uno, dos) = (format!("programas/{hoy}.txt"), format!("programas/{hoy} (2).txt"));
+    let mirar_el_de_la_manana = format!(r#"{{"tipo":"abrirPrograma","nombre":"{hoy}"}}"#);
+    let deshacer = r#"{"tipo":"deshacer"}"#;
+    let mut a = App::abrir();
+    usar(&mut a, "Salmos 23:1");
+    let manana = lee(dir, &uno);
+    assert!(manana.contains("Salmos"));
+
+    // El de la tarde, sin usar todavía.
+    a.pedir(r#"{"tipo":"vaciarPrograma"}"#);
+    a.pedir(r#"{"tipo":"pegarCitas","texto":"Romanos 8:28","seccion":0}"#);
+    a.pedir(&mirar_el_de_la_manana);
+    a.pedir(deshacer);
+    usar(&mut a, "Judas 24");
+    assert_eq!(lee(dir, &uno), manana, "el de la tarde pisó al de la mañana");
+    assert!(lee(dir, &dos).contains("Judas"));
+
+    // Ya usado, y con un cambio en el medio.
+    a.pedir(&mirar_el_de_la_manana);
+    a.pedir(r#"{"tipo":"pegarCitas","texto":"Juan 3:16","seccion":0}"#);
+    a.pedir(deshacer);
+    a.pedir(deshacer);
+    usar(&mut a, "Génesis 1:1");
+    assert_eq!(lee(dir, &uno), manana, "con dos Ctrl Z, también");
+    assert!(lee(dir, &dos).contains("Génesis"));
+
+    // Una plantilla es otro programa: ni pasar por un momento toca el de antes.
+    let tarde = lee(dir, &dos);
+    a.pedir(r#"{"tipo":"usarPlantilla","cual":"breve"}"#);
+    a.pedir(r#"{"tipo":"confirmar"}"#);
+    a.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    assert_eq!((lee(dir, &uno), lee(dir, &dos)), (manana.clone(), tarde), "la plantilla pisó uno de hoy");
+    let tres = format!("programas/{hoy} (3).txt");
+    assert!(dir.join(&tres).exists());
+    // Al deshacer, el de la tarde sigue en el suyo.
+    a.pedir(deshacer);
+    usar(&mut a, "Mateo 5:3");
+    assert!(lee(dir, &dos).contains("Mateo") && !lee(dir, &tres).contains("Mateo"));
+
+    // Vaciado fila por fila también es otro, y borrar sus canciones también.
+    a.pedir(r#"{"tipo":"vaciarPrograma"}"#);
+    a.pedir(r#"{"tipo":"guardarCancion","antes":null,"titulo":"Canto","autor":"","letra":"letra","pie":false}"#);
+    a.pedir(r#"{"tipo":"prepararCancion","titulo":"Canto","estrofa":0}"#);
+    a.pedir(r#"{"tipo":"agregar","seccion":0}"#);
+    let id = a.c.mesa.programa.filas().next().expect("fila").id;
+    a.pedir(&format!(r#"{{"tipo":"tocarFila","id":{id}}}"#));
+    a.pasar_el_tiempo(2_000);
+    a.pedir(r#"{"tipo":"enter"}"#);
+    let cuatro = format!("programas/{hoy} (4).txt");
+    assert!(lee(dir, &cuatro).contains("Canto"));
+    a.pedir(r#"{"tipo":"borrarCancion","titulo":"Canto"}"#);
+    usar(&mut a, "Marcos 1:1");
+    assert!(!lee(dir, &cuatro).contains("Marcos"), "siguió en el archivo del que se vació");
+    let id = a.c.mesa.programa.filas().next().expect("fila").id;
+    a.pedir(&format!(r#"{{"tipo":"quitar","id":{id}}}"#));
+    usar(&mut a, "Lucas 1:1");
+    assert!(lee(dir, &format!("programas/{hoy} (5).txt")).contains("Marcos"));
+    assert!(lee(dir, &format!("programas/{hoy} (6).txt")).contains("Lucas"));
+}
+
+/// Se cerró todo en medio del culto: al abrir, sigue por donde iba. Otro día,
+/// desde el principio.
+fn al_reabrir_sigue_por_donde_iba(dir: &Path) {
+    let sigue = |a: &mut App| {
+        a.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+        a.c.mesa.listo().map(|l| l.cosa.titulo()).unwrap_or_default()
+    };
+    let mut a = App::abrir();
+    usar(&mut a, "Salmos 23:1");
+    usar(&mut a, "Juan 3:16");
+    a.pedir(r#"{"tipo":"pegarCitas","texto":"Romanos 8:28","seccion":0}"#);
+    // Se cortó la luz: nadie la cerró.
+    drop(a);
+    let (mut a, lectura) = App::abriendo();
+    // Lo que se agrega mientras se lee no corre el lugar.
+    let mut t = a.empezar(r#"{"tipo":"agregarAviso","seccion":0,"titulo":"Hola","texto":"Hola"}"#);
+    let d = a.c.despues();
+    t.extend(a.anotar(d));
+    t.extend(lectura);
+    a.terminar(t);
+    assert_eq!(a.proyector(), "Negro { detras: None }");
+    assert_eq!(sigue(&mut a), "Romanos 8:28");
+    drop(a);
+
+    let opciones = lee(dir, "opciones.txt");
+    std::fs::write(dir.join("opciones.txt"), opciones.replace(&reloj::hoy(), "2020-01-04")).expect("otro día");
+    assert_eq!(sigue(&mut App::abrir()), "Salmos 23:1", "el sábado siguiente empieza de nuevo");
+}
+
+/// Con «/», «:» o un punto al final el archivo se llama distinto: igual se
+/// pregunta antes de reemplazarlo.
+fn guardar_con_el_mismo_nombre_pregunta(dir: &Path) {
+    let guardar = |a: &mut App, n: &str, si: bool| {
+        a.pedir(&format!(r#"{{"tipo":"guardarPrograma","nombre":"{n}","reemplazar":{si}}}"#));
+    };
+    // Lo que se le dice al panel; `None`: nada nuevo.
+    let ya_hay = |a: &mut App| a.c.novedades().into_iter().find(|s| s.parte == "yaHay").map(|s| s.json);
+    for (nombre, archivo) in [("Jóvenes 9/1", "Jóvenes 9 1"), ("Culto 9:30", "Culto 9 30"), ("Sábado.", "Sábado")] {
+        let ruta = format!("programas/{archivo}.txt");
+        let mut a = App::abrir();
+        a.pedir(r#"{"tipo":"vaciarPrograma"}"#);
+        a.pedir(r#"{"tipo":"pegarCitas","texto":"Salmos 23:1","seccion":0}"#);
+        guardar(&mut a, nombre, false);
+        assert_eq!(ya_hay(&mut a).as_deref(), Some("null"));
+        let antes = lee(dir, &ruta);
+        assert!(antes.contains("Salmos"), "{nombre}");
+        a.pedir(r#"{"tipo":"pegarCitas","texto":"Mateo 5:3","seccion":0}"#);
+        a.pedir(r#"{"tipo":"formulario","cual":3}"#);
+        guardar(&mut a, nombre, false);
+        assert_eq!(lee(dir, &ruta), antes, "{nombre}: lo reemplazó sin preguntar");
+        assert_eq!(ya_hay(&mut a), Some(format!(r#"["{nombre}","{archivo}"]"#)));
+        assert_eq!(a.c.mesa.formulario(), 3, "el cuadro sigue abierto");
+        // El segundo Enter de los nervios no es un sí.
+        a.pasar_el_tiempo(150);
+        guardar(&mut a, nombre, true);
+        assert_eq!(lee(dir, &ruta), antes, "{nombre}: con dos Enter");
+        a.pasar_el_tiempo(600);
+        guardar(&mut a, nombre, true);
+        assert!(lee(dir, &ruta).contains("Mateo"), "{nombre}");
+        assert_eq!((ya_hay(&mut a).as_deref(), a.c.mesa.formulario()), (Some("null"), 0));
+    }
+}
+
+/// Junto con una letra se soltaron archivos que no sirven: se dicen las dos
+/// cosas, y lo agregado se puede deshacer.
+fn las_letras_no_tapan_lo_que_no_entro(dir: &Path) {
+    let foto = dir.join("foto.png");
+    image::RgbImage::from_pixel(64, 36, image::Rgb([9, 90, 40])).save(&foto).expect("foto");
+    let rutas = ["predica.docx", "clip.avi", "Barca.txt"].map(|n| {
+        std::fs::write(dir.join(n), "letra inventada\n").expect("archivo");
+        dir.join(n)
+    });
+    let mut a = App::abrir();
+    let t = a.c.elegido(Que::Archivos(None), [&rutas[..], &[foto]].concat());
+    let t = a.anotar(t);
+    a.terminar(t);
+    let x = a.c.mesa.aviso().expect("aviso").clone();
+    for dice in ["predica.docx", "clip.avi", "1 canción"] {
+        assert!(x.texto.contains(dice), "no dice «{dice}»: {}", x.texto);
+    }
+    assert!(x.problema && x.deshace, "{x:?}");
+}
+
+/// Dos cosas salieron mal al abrir: se dicen las dos.
+fn al_abrir_un_problema_no_tapa_a_otro(dir: &Path) {
+    let mut a = App::abrir();
+    a.pedir(r#"{"tipo":"pegarCitas","texto":"Salmos 23:1","seccion":0}"#);
+    assert!(a.cerrar());
+    std::fs::write(dir.join("programa.txt"), lee(dir, "programa.txt") + "zzz\n").expect("roto");
+    std::fs::write(dir.join("opciones.txt"), format!("himnario\t{}\n", dir.join("usb").display())).expect("usb");
+    std::fs::write(dir.join("segunda.txt"), "/no/esta/Perdida.txt\n\n").expect("segunda");
+    let a = App::abrir();
+    let x = a.c.mesa.aviso().expect("aviso").clone();
+    for dice in ["programa-con-errores.txt", "himnario", "Perdida.txt"] {
+        assert!(x.problema && x.texto.contains(dice), "no dice «{dice}»: {}", x.texto);
+    }
+}
+
+/// Un archivo vacío, en ceros o guardado en ANSI no deja sin guardar para
+/// siempre. Uno que no se entiende no se toca, y se dice cuál es.
+fn de_un_archivo_danado_se_sale(dir: &Path) {
+    let cancion = r#"{"tipo":"guardarCancion","antes":null,"titulo":"Nueva","autor":"","letra":"letra","pie":false}"#;
+    for vacio in [&b""[..], &[0; 64], b"\xEF\xBB\xBF\r\n", &[0xFF, 0xFE]] {
+        for n in ["programa.txt", "canciones.txt"] {
+            std::fs::write(dir.join(n), vacio).expect("vacío");
+        }
+        let mut a = App::abrir();
+        assert_eq!(a.c.mesa.aviso(), None);
+        let t = a.anuncio("Bienvenida");
+        a.terminar(t);
+        a.pedir(cancion);
+        assert_eq!(a.sin_guardar(), None);
+        assert!(lee(dir, "programa.txt").contains("Bienvenida") && lee(dir, "canciones.txt").contains("Nueva"));
+    }
+    // Del Bloc de notas, en ANSI.
+    let ansi = |t: &str| t.chars().map(|c| c as u8).collect::<Vec<u8>>();
+    let programa = ansi(&lee(dir, "programa.txt").replace("Bienvenida", "Oración"));
+    let canciones = ansi("versebeam-canciones 1\ntitulo\tCanción\n\tSeñor\n");
+    std::fs::write(dir.join("programa.txt"), &programa).expect("ansi");
+    std::fs::write(dir.join("canciones.txt"), &canciones).expect("ansi");
+    let mut a = App::abrir();
+    assert_eq!(a.filas(), ["Oración"]);
+    a.pedir(cancion);
+    let t = a.anuncio("Otro");
+    a.terminar(t);
+    assert!(lee(dir, "canciones.txt").contains("Señor") && lee(dir, "canciones.txt").contains("Nueva"));
+    assert!(lee(dir, "programa.txt").contains("Oración") && lee(dir, "programa.txt").contains("Otro"));
+    for (n, habia) in [("programa", programa), ("canciones", canciones)] {
+        assert_eq!(std::fs::read(dir.join(format!("{n}-sin-leer-1.txt"))).expect("copia"), habia);
+    }
+
+    for n in ["programa.txt", "canciones.txt"] {
+        std::fs::write(dir.join(n), "otra cosa\n").expect("otra cosa");
+    }
+    let mut a = App::abrir();
+    let x = a.c.mesa.aviso().expect("aviso").texto.clone();
+    for n in ["programa.txt", "canciones.txt"] {
+        assert!(x.contains(&*dir.join(n).to_string_lossy()), "no dice dónde está {n}: {x}");
+    }
+    a.pedir(cancion);
+    let x = a.c.mesa.aviso().expect("aviso").clone();
+    assert!(x.problema && !x.texto.contains("está guardada"), "{x:?}");
+    assert_eq!(lee(dir, "canciones.txt"), "otra cosa\n");
+}
+
+/// Con lo guardado sin leer, la plantilla quedaría pegada detrás.
+fn la_plantilla_espera_a_que_se_lea(_: &Path) {
+    let mut v = App::abrir();
+    v.pedir(r#"{"tipo":"pegarCitas","texto":"Salmos 23:1","seccion":0}"#);
+    let (mut a, lectura) = App::abriendo();
+    let t = a.empezar(r#"{"tipo":"usarPlantilla","cual":"breve"}"#);
+    assert!(a.c.mesa.aviso().is_some_and(|x| x.problema));
+    a.terminar([t, lectura].into_iter().flatten().collect());
+    assert_eq!(a.filas(), ["Salmos 23:1"]);
+}
+
 fn un_archivo_trabado_no_frena_a_los_demas(dir: &Path) {
     let mut a = App::abrir();
     assert_eq!(a.sin_guardar(), None);
@@ -497,7 +727,7 @@ fn guardar_y_leer() {
     let base = std::env::temp_dir().join(format!("versebeam-guardar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 12] = [
+    let casos: [Caso; 19] = [
         ("tocado mientras se lee", lo_tocado_mientras_se_lee_se_suma),
         ("la X espera", la_x_espera_a_que_se_lea),
         ("la guía", la_guia_cerrada_mientras_se_lee_no_vuelve),
@@ -508,6 +738,13 @@ fn guardar_y_leer() {
         ("dos de archivo", dos_de_archivo_se_avisa),
         ("cerrar mientras se guarda", cerrar_mientras_se_guarda),
         ("dos programas", dos_programas_el_mismo_dia),
+        ("cada uno en su archivo", cada_programa_del_dia_en_su_archivo),
+        ("al reabrir", al_reabrir_sigue_por_donde_iba),
+        ("guardar con el mismo nombre", guardar_con_el_mismo_nombre_pregunta),
+        ("letras y otros archivos", las_letras_no_tapan_lo_que_no_entro),
+        ("dos problemas al abrir", al_abrir_un_problema_no_tapa_a_otro),
+        ("archivos dañados", de_un_archivo_danado_se_sale),
+        ("la plantilla mientras se lee", la_plantilla_espera_a_que_se_lea),
         ("un archivo trabado", un_archivo_trabado_no_frena_a_los_demas),
         ("con algo en vivo", la_biblia_de_la_ultima_vez_vuelve_con_algo_en_vivo),
     ];

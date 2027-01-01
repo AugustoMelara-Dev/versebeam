@@ -319,6 +319,45 @@ pub fn guardar_tiempos(t: &BTreeMap<String, Vec<f64>>) -> Result<(), String> {
     escribir(&[(carpeta_lista()?.join(TIEMPOS), t.iter().map(uno).collect::<String>().into_bytes())])
 }
 
+/// Cómo está un archivo que escribe la app.
+pub(crate) enum Guardado {
+    /// No dice nada: vacío o en ceros, como queda a veces si se corta la luz.
+    Vacio,
+    /// `aparte`: otro programa lo guardó con otras letras, y al guardarlo de
+    /// nuevo cambiaría.
+    Dice { texto: String, aparte: bool },
+}
+
+impl Guardado {
+    pub(crate) fn de(datos: &[u8]) -> Self {
+        let marcas: [&[u8]; 3] = [&[0xEF, 0xBB, 0xBF], &[0xFF, 0xFE], &[0xFE, 0xFF]];
+        let resto = marcas.iter().find_map(|m| datos.strip_prefix(*m)).unwrap_or(datos);
+        if resto.iter().all(|b| *b == 0 || b.is_ascii_whitespace()) {
+            return Self::Vacio;
+        }
+        Self::Dice { texto: cancion::texto_de_archivo(datos), aparte: std::str::from_utf8(datos).is_err() }
+    }
+}
+
+/// Lo que no se entendió se perdería al guardar: antes, una copia al lado. Si
+/// ya estaba, es esa.
+pub(crate) fn dejar_copia(ruta: &std::path::Path, datos: &[u8]) -> Result<PathBuf, String> {
+    let nombre = ruta.file_stem().unwrap_or_default().to_string_lossy();
+    let copia = (1..100)
+        .map(|n| ruta.with_file_name(format!("{nombre}-sin-leer-{n}.txt")))
+        .find(|c| !c.exists() || std::fs::read(c).is_ok_and(|d| d == datos))
+        .ok_or(t("error.leer"))?;
+    if !copia.exists() {
+        escribir(&[(copia.clone(), datos.to_vec())])?;
+    }
+    Ok(copia)
+}
+
+/// No se entiende y no se toca: qué hacer para salir de eso.
+pub(crate) fn no_es(por: &str, ruta: &std::path::Path) -> String {
+    tf("error.apartar", &[&por, &ruta.display()])
+}
+
 /// Donde quedan las canciones de la iglesia.
 const CANCIONES: &str = "canciones.txt";
 
@@ -331,20 +370,11 @@ pub fn leer_canciones() -> Result<(Vec<Arc<Cancion>>, Option<String>), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
         r => r.map_err(|e| e.to_string())?,
     };
-    let texto = std::str::from_utf8(&datos).map_err(|_| t("error.no_canciones"))?;
-    let (canciones, malas) = cancion::de_texto(texto).ok_or(t("error.no_canciones"))?;
-    if malas == 0 {
-        return Ok((canciones, None));
-    }
-    // Al guardar se perderían las que no se entendieron: antes, una copia.
-    let copia = (1..100)
-        .map(|n| dir.join(format!("canciones-sin-leer-{n}.txt")))
-        .find(|c| !c.exists() || std::fs::read(c).is_ok_and(|d| d == datos))
-        .ok_or(t("error.no_canciones"))?;
-    if !copia.exists() {
-        escribir(&[(copia.clone(), datos)])?;
-    }
-    Ok((canciones, Some(tf("canciones.rotas", &[&malas, &copia.display()]))))
+    let Guardado::Dice { texto, aparte } = Guardado::de(&datos) else { return Ok(Default::default()) };
+    let (canciones, malas) = cancion::de_texto(&texto).ok_or_else(|| no_es(t("error.no_canciones"), &ruta))?;
+    let copia = if aparte || malas > 0 { Some(dejar_copia(&ruta, &datos)?) } else { None };
+    let rotas = copia.filter(|_| malas > 0).map(|c| tf("canciones.rotas", &[&malas, &c.display()]));
+    Ok((canciones, rotas))
 }
 
 fn de_canciones(dir: &std::path::Path, c: &[Arc<Cancion>]) -> (PathBuf, Vec<u8>) {

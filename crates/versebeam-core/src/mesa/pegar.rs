@@ -18,7 +18,7 @@ impl Mesa {
         if hay.is_empty() {
             return self.avisar_problema(no_entro.unwrap_or_else(|| t("lista.sin_citas").into()));
         }
-        self.formulario = 0;
+        self.listo_el_formulario();
         self.agregar(hay, seccion);
         if let Some(d) = no_entro {
             let entro = self.aviso.as_ref().map(|a| a.texto.clone()).unwrap_or_default();

@@ -160,8 +160,10 @@ pub struct Guardado {
     /// escriben a la vez.
     ultima: Arc<Mutex<u64>>,
     fallo: Option<Fallo>,
-    /// El nombre del día que se soltó, y con qué cambio: «Deshacer» lo trae.
-    soltado: Option<(u64, String)>,
+    /// De qué programa es [`Opciones::del_dia`], y los de los que estuvieron
+    /// abiertos antes: «Deshacer» puede volver a cualquiera.
+    de_cual: u64,
+    del_dia: BTreeMap<u64, String>,
     /// Ya se dijo que cerrar pierde lo que no se guardó.
     pub insistio: bool,
     /// Se tocó la X antes de terminar de leer.
@@ -318,7 +320,12 @@ impl Culto {
         }
         match x.programa {
             Ok((p, roto)) => {
-                self.mesa.poner_programa(p);
+                // El mismo día sigue por donde iba; otro, desde el principio.
+                let hoy = self.opciones.del_dia.as_ref().is_some_and(|n| programas::es_del_dia(n, &reloj::hoy()));
+                self.mesa.poner_programa(p, self.opciones.iba.filter(|_| hoy));
+                // Mientras se leía se pudo vaciar lo que había: con lo leído, es el de siempre.
+                self.guardado.de_cual = self.mesa.cual_programa();
+                self.guardado.de_hoy = Some(0);
                 self.enviado.programa = None;
                 // Si se armó algo mientras se leía, ya no es 0: falta guardarlo.
                 self.guardado.programa = Some(0);
@@ -366,7 +373,7 @@ impl Culto {
             None => _ = self.guardado.segunda.get_or_insert(None),
             Some(Ok((g, _))) if elegida => _ = self.guardado.segunda.get_or_insert(Some(g)),
             Some(Err(_)) if elegida => {}
-            Some(Err(nombre)) => self.mesa.avisar_problema(tf("segunda.perdida", &[&nombre])),
+            Some(Err(nombre)) => self.mesa.sumar_problema(&tf("segunda.perdida", &[&nombre])),
             Some(Ok((g, b))) => {
                 self.guardado.archivo_segunda = Some((b.nombre.clone(), g.ruta.clone()));
                 // Guardada por una versión que no anotaba su nombre.
@@ -427,7 +434,8 @@ impl Culto {
         }
         let (volumen, volumen_musica) = (self.mesa.volumen, self.mesa.volumen_musica);
         let con_musica = self.mesa.con_musica;
-        let opciones = Opciones { volumen, volumen_musica, con_musica, ..self.opciones.clone() };
+        let iba = if self.leyendo { self.opciones.iba } else { self.mesa.lugar_del_ultimo() };
+        let opciones = Opciones { volumen, volumen_musica, con_musica, iba, ..self.opciones.clone() };
         if g.opciones.as_ref().is_some_and(|o| *o != opciones) {
             x.opciones = Some(opciones);
         }
@@ -443,31 +451,35 @@ impl Culto {
         if !self.guardado.guarda || self.leyendo {
             return;
         }
+        self.seguir_al_programa();
         if self.mesa.programa.is_empty() {
-            self.otro_programa(None);
+            self.opciones.del_dia = None;
         } else if self.mesa.ultimo().is_some() {
             let hoy = reloj::hoy();
             if !self.opciones.del_dia.as_ref().is_some_and(|n| programas::es_del_dia(n, &hoy)) {
-                self.opciones.del_dia = Some(programas::libre(&hoy));
+                self.opciones.del_dia =
+                    Some(programas::libre(&hoy, |n| self.guardado.del_dia.values().any(|x| x == n)));
             }
         }
     }
 
-    /// Lo que venga no va en el archivo del que estaba. `abierto`: el que se
-    /// abrió; si es uno de hoy, sigue siendo ese.
-    pub(super) fn otro_programa(&mut self, abierto: Option<String>) {
-        let hoy = reloj::hoy();
-        if let Some(n) = self.opciones.del_dia.take() {
-            self.guardado.soltado = Some((self.mesa.cambios().programa, n));
+    /// El archivo del día es del programa, no de lo que esté a la vista: si
+    /// ahora es otro, el nombre queda con el de antes y vuelve con él.
+    pub(super) fn seguir_al_programa(&mut self) {
+        let cual = self.mesa.cual_programa();
+        if self.leyendo || cual == self.guardado.de_cual {
+            return;
         }
-        self.opciones.del_dia = abierto.filter(|n| programas::es_del_dia(n, &hoy));
+        let antes = std::mem::replace(&mut self.guardado.de_cual, cual);
+        if let Some(n) = self.opciones.del_dia.take() {
+            self.guardado.del_dia.insert(antes, n);
+        }
+        self.opciones.del_dia = self.guardado.del_dia.remove(&cual);
     }
 
-    /// Se deshizo un cambio. Si era vaciarlo o abrir otro, es el de antes.
-    pub(super) fn vuelve_el_programa(&mut self, antes: u64) {
-        if let Some((_, n)) = self.guardado.soltado.take_if(|(c, _)| *c == antes) {
-            self.opciones.del_dia = Some(n);
-        }
+    /// Hay canciones en el disco que no se pudieron leer: las de hoy no se guardan.
+    pub(super) fn canciones_sin_leer(&self) -> bool {
+        self.guardado.guarda && !self.leyendo && self.guardado.canciones.is_none()
     }
 
     /// Anota lo que llegó al disco y lo que no. De una escritura más vieja que

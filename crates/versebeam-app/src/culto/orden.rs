@@ -5,7 +5,7 @@ use super::*;
 use serde::Deserialize;
 use std::path::PathBuf;
 use versebeam_core::biblia::INCLUIDAS;
-use versebeam_core::mesa::{Accion, Pedido};
+use versebeam_core::mesa::{Accion, Aviso as Dicho, MS_ENTER_REPETIDO, Pedido};
 use versebeam_core::pegados::Lugar;
 use versebeam_core::programa::Medio;
 use versebeam_core::textos::tf;
@@ -83,6 +83,9 @@ pub enum Orden {
     VerGuardados,
     GuardarPrograma {
         nombre: String,
+        /// Ya se dijo que hay uno con ese nombre.
+        #[serde(default)]
+        reemplazar: bool,
     },
     AbrirPrograma {
         nombre: String,
@@ -252,6 +255,10 @@ impl Culto {
                 self.mesa.consulta().clone_into(&mut self.escrito.consulta);
                 return tareas;
             }
+            // Lo que se está leyendo quedaría mezclado con la plantilla.
+            Orden::Mesa(Accion::UsarPlantilla { .. }) if self.leyendo => {
+                self.mesa.avisar_problema(t("biblia.cargando"));
+            }
             Orden::Mesa(a) => return self.de_la_mesa(a),
             Orden::Iglesia { nombre, ciudad } => self.poner_iglesia(nombre, ciudad),
             Orden::ElegirLogo => return vec![Tarea::Elegir(Que::Logo)],
@@ -321,21 +328,16 @@ impl Culto {
             Orden::SemanaEnDescargas => return self.carpeta_elegida_para_la_semana(None),
 
             Orden::VerGuardados => return vec![Self::listar_guardados()],
-            Orden::GuardarPrograma { nombre } => match programas::guardar_como(&self.mesa.programa, &nombre) {
-                Ok(n) => {
-                    self.mesa.listo_el_formulario();
-                    self.mesa.avisar(tf("programa.guardado", &[&n]));
-                    return vec![Self::listar_guardados()];
-                }
-                Err(e) => self.mesa.avisar_problema(tf("programa.no_guardado", &[&e])),
-            },
+            Orden::GuardarPrograma { nombre, reemplazar } => return self.guardar_programa(&nombre, reemplazar),
             // El que se está leyendo se mezclaría con el que se abre.
             Orden::AbrirPrograma { .. } if self.leyendo => self.mesa.avisar_problema(t("biblia.cargando")),
             Orden::AbrirPrograma { nombre } => match programas::abrir(&nombre) {
                 Ok((p, roto)) => {
                     self.mesa.listo_el_formulario();
                     self.mesa.abrir_programa(p, Some(tf("programa.abierto", &[&reloj::en_palabras(&nombre)])));
-                    self.otro_programa(Some(nombre));
+                    self.seguir_al_programa();
+                    // Uno de hoy sigue en su archivo.
+                    self.opciones.del_dia = Some(nombre).filter(|n| programas::es_del_dia(n, &reloj::hoy()));
                     if let Some(r) = roto {
                         self.mesa.avisar_problema(r);
                     }
@@ -393,10 +395,15 @@ impl Culto {
             self.un_gesto();
         }
         let pantalla = matches!(a, Accion::ElegirPantalla { .. });
-        let deshace = (a == Accion::Deshacer).then(|| self.mesa.cambios().programa);
+        if matches!(a, Accion::Formulario { .. }) {
+            self.ya_hay = None;
+        }
+        let canciones = matches!(a, Accion::GuardarCancion { .. }).then(|| self.mesa.cambios().canciones);
         let pedidos = self.mesa.hacer(a);
-        if let Some(antes) = deshace {
-            self.vuelve_el_programa(antes);
+        self.seguir_al_programa();
+        // «Está guardada» no sería cierto.
+        if canciones.is_some_and(|n| n != self.mesa.cambios().canciones) && self.canciones_sin_leer() {
+            self.mesa.avisar_problema(t("sin_guardar.no_leido"));
         }
         if pantalla {
             self.ajustes.cambio();
@@ -622,7 +629,7 @@ impl Culto {
         match que {
             Que::Logo => vec![Self::leer_logo(ruta, elegir(&self.elecciones.logo))],
             Que::Foto => vec![Self::leer_foto(ruta, elegir(&self.elecciones.fondo))],
-            Que::Canciones => vec![Self::traer_canciones(rutas)],
+            Que::Canciones => vec![Self::traer_canciones(rutas, None)],
             Que::Biblia { segunda } => {
                 let turno = self.elegir_biblia(segunda);
                 vec![en_hilo(move || {
@@ -644,6 +651,7 @@ impl Culto {
                 // de quien predica, no una canción: se dice cómo pasarlo.
                 let es_letra = |r: &PathBuf| archivos::es_de_canciones(r) && !diapositivas::es(r);
                 let (letras, rutas): (Vec<_>, Vec<_>) = rutas.into_iter().partition(es_letra);
+                let mut dicho = None;
                 if !rutas.is_empty() {
                     let (hay, no) = medios::separar(&rutas);
                     self.mesa.callar();
@@ -651,8 +659,9 @@ impl Culto {
                     if let Some(no) = no {
                         self.mesa.sumar_problema(&no);
                     }
+                    dicho = self.mesa.aviso().cloned().map(|a| (a, self.mesa.cambios().programa));
                 }
-                if letras.is_empty() { Vec::new() } else { vec![Self::traer_canciones(letras)] }
+                if letras.is_empty() { Vec::new() } else { vec![Self::traer_canciones(letras, dicho)] }
             }
             Que::Himnario => vec![Self::leer_himnario(ruta, true, elegir(&self.elecciones.himnario))],
             Que::Semana => self.carpeta_elegida_para_la_semana(Some(ruta)),
@@ -682,17 +691,19 @@ impl Culto {
 
     // ---- Canciones, himnario y programas ----
 
-    fn traer_canciones(rutas: Vec<PathBuf>) -> Tarea {
+    /// `dicho`: lo que ya se avisó de lo que vino junto, y con qué cambio del
+    /// programa. Esto no lo tapa.
+    fn traer_canciones(rutas: Vec<PathBuf>, dicho: Option<(Dicho, u64)>) -> Tarea {
         en_hilo(move || {
             let x = archivos::traer_canciones(&rutas);
             Box::new(move |c| {
-                c.sumar_traidas(x);
+                c.sumar_traidas(x, dicho);
                 Vec::new()
             })
         })
     }
 
-    fn sumar_traidas(&mut self, x: archivos::Traidas) {
+    fn sumar_traidas(&mut self, x: archivos::Traidas, dicho: Option<(Dicho, u64)>) {
         let ya = |c: &Arc<versebeam_core::cancion::Cancion>| self.mesa.estado().cancion(c.titulo()).is_some();
         let (estaban, nuevas): (Vec<_>, Vec<_>) = x.canciones.into_iter().partition(ya);
         let mut partes = Vec::new();
@@ -733,8 +744,10 @@ impl Culto {
                 partes.push(tf("canciones.no_entraron", &[&v.len(), &lista]));
             }
         }
-        let texto = partes.join(" ");
-        if malas { self.mesa.avisar_problema(texto) } else { self.mesa.avisar(texto) }
+        // Si el programa cambió mientras se leía, «Deshacer» sería de otra cosa.
+        let ahora = self.mesa.cambios().programa;
+        let dicho = dicho.map(|(a, n)| Dicho { deshace: a.deshace && n == ahora, ..a });
+        self.mesa.avisar_despues_de(dicho, &partes.join(" "), malas);
     }
 
     pub(super) fn leer_himnario(ruta: PathBuf, avisar: bool, turno: Turno) -> Tarea {
@@ -753,7 +766,13 @@ impl Culto {
                         c.poner_himnario(h);
                     }
                     // La carpeta puede estar en una memoria USB que hoy no está.
-                    Err(e) => c.mesa.avisar_problema(tf("himnario.no_se_leyo", &[&e])),
+                    Err(e) => {
+                        // Al abrir no es lo único que pudo salir mal.
+                        if avisar {
+                            c.mesa.callar();
+                        }
+                        c.mesa.sumar_problema(&tf("himnario.no_se_leyo", &[&e]));
+                    }
                 }
                 Vec::new()
             })
@@ -768,6 +787,30 @@ impl Culto {
         self.himnarios += 1;
         self.vuelta += 1;
         self.ajustes.cambio();
+    }
+
+    /// Si ya hay uno, pregunta: el nombre del archivo no siempre es el que se
+    /// escribió, y el panel no puede saberlo.
+    fn guardar_programa(&mut self, nombre: &str, reemplazar: bool) -> Vec<Tarea> {
+        let ahora = self.mesa.ahora();
+        if self.ya_hay.as_ref().is_some_and(|(n, _, t)| n == nombre && ahora < t + MS_ENTER_REPETIDO) {
+            return Vec::new();
+        }
+        let hay = programas::ya_hay(nombre);
+        if let Some(n) = hay.as_ref().filter(|_| !reemplazar) {
+            self.ya_hay = Some((nombre.to_owned(), n.clone(), ahora));
+            return Vec::new();
+        }
+        self.ya_hay = None;
+        match programas::guardar_como(&self.mesa.programa, hay.as_deref().unwrap_or(nombre)) {
+            Ok(n) => {
+                self.mesa.listo_el_formulario();
+                self.mesa.avisar(tf("programa.guardado", &[&n]));
+                return vec![Self::listar_guardados()];
+            }
+            Err(e) => self.mesa.avisar_problema(tf("programa.no_guardado", &[&e])),
+        }
+        Vec::new()
     }
 
     fn listar_guardados() -> Tarea {

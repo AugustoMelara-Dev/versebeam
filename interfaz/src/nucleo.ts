@@ -239,6 +239,8 @@ export interface Partes {
   mostrados: Cosa[];
   voz: { como: "apagada" | "pregunta" | "bajando" | "escuchando"; texto: string; va: number };
   guardados: [string, string][] | null;
+  /** Se quiso guardar con un nombre que ya está: cómo se escribió y cuál es. */
+  yaHay: [string, string] | null;
   /** Lo que no se pudo escribir en el disco, mientras dure. */
   sinGuardar: { texto: string; falta: string } | null;
   pegados: { lugar: Lugar; cita: string; version: string; texto: string }[] | null;
@@ -320,7 +322,8 @@ export type Orden =
   | { tipo: "apariencia"; moderna: boolean; centro: boolean }
   | { tipo: "agregarArchivos"; seccion: number | null }
   | { tipo: "comoAgregar"; seccion: number }
-  | { tipo: "guardarPrograma" | "abrirPrograma" | "borrarPrograma"; nombre: string }
+  | { tipo: "guardarPrograma"; nombre: string; reemplazar: boolean }
+  | { tipo: "abrirPrograma" | "borrarPrograma"; nombre: string }
   | { tipo: "agregarSemana"; elegidas: { id: string; seccion: number }[] }
   | { tipo: "pegarVersiculos"; version: string; texto: string }
   | { tipo: "quitarPegado"; lugar: Lugar }

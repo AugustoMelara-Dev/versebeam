@@ -8,7 +8,9 @@ import { t } from "@/textos";
 import { ELIGE, mandar } from "./clics";
 import { Proyectar } from "./piezas";
 
-export const misma = (a: Cosa, b: Cosa) => a.clase === b.clase && (a.numero !== null ? a.numero === b.numero : a.titulo === b.titulo);
+/** Un anuncio o una cuenta corregidos se llaman igual que los que ve la iglesia, y son otros. */
+export const misma = (a: Cosa, b: Cosa) => a.clase === b.clase
+  && (a.numero !== null ? a.numero === b.numero : a.titulo === b.titulo && a.detalle === b.detalle && a.minutos === b.minutos && a.hora === b.hora);
 
 export function Encabezado({ titulo, detalle, children }: { titulo: ReactNode; detalle?: ReactNode; children?: ReactNode }) {
   return (

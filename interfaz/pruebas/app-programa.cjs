@@ -73,9 +73,25 @@ module.exports = async () => {
   await fila('Bienvenida').hover();
   await fila('Bienvenida').getByRole('button', { name: 'Corregir' }).click();
   await ok('se puede corregir', async () => /Bienvenidos a la casa/.test(await p.getByLabel('Lo que lee la iglesia').inputValue()));
-  await p.getByLabel('Lo que lee la iglesia').fill('Bienvenidos otra vez');
+  await p.getByLabel('Lo que lee la iglesia').fill('Bienvenidos otra vez\n\nOtra pantalla');
   await p.getByRole('button', { name: 'Guardar' }).click(); await espera(200);
   ok('corregir no cambia el proyector', /Segunda pantalla/.test(await ve()));
+  await ok('y lo dice', async () => (await p.getByText('En el proyector sigue el de antes').count()) > 0);
+  const pagina = p.locator('[data-i]');
+  await ok('la página muestra el corregido, y no dice que está en vivo', async () => {
+    const t = await pagina.allInnerTexts();
+    return t.some((x) => /Bienvenidos otra vez/.test(x)) && !t.some((x) => /En vivo|En negro/.test(x));
+  }, async () => (await pagina.allInnerTexts()).join('|'));
+
+  // Dos Enter al guardar un cuadro: el segundo no manda lo que había quedado listo.
+  await fila('Salmo').click(); await espera(600);
+  await sumar(1, 'Momento: oración, sermón, ofrenda');
+  await p.getByLabel('Qué es').fill('Oración');
+  await tecla('Enter', 'Enter'); await c.atendido(); await espera(150);
+  await es('el momento entra una vez', /^(?!.*Oración.*Oración).*Oración/);
+  ok('un Enter de más al cerrar el cuadro no manda', /Segunda pantalla/.test(await ve()), await ve());
+  await espera(600); await tecla('Enter');
+  ok('el que sigue, sí', await llega(/Salmos? 23:1/), await ve());
 
   // Un error no cierra el cuadro ni pierde lo escrito.
   await sumar(1, 'Bienvenida o anuncio');
@@ -128,6 +144,17 @@ module.exports = async () => {
   await p.getByRole('dialog').getByText('Sábado de prueba').click();
   await espera(300);
   await ok('abrir lo trae igual', async () => (await filas()) === todo, async () => `${todo}\n${await filas()}`);
+
+  // El archivo no puede llamarse «9/1»: igual pregunta antes de reemplazarlo.
+  await opciones('Guardar con un nombre');
+  await p.getByLabel('Nombre', { exact: true }).fill('Jóvenes 9/1'); await tecla('Enter'); await espera(300);
+  await ok('guardado', async () => (await p.getByRole('dialog').count()) === 0);
+  await opciones('Guardar con un nombre');
+  await p.getByLabel('Nombre', { exact: true }).fill('Jóvenes 9/1'); await tecla('Enter', 'Enter'); await espera(300);
+  await ok('con el mismo nombre avisa cuál es', async () => /Ya hay un programa «Jóvenes 9 1»/.test(await p.getByRole('dialog').innerText()));
+  await espera(300);
+  await p.getByRole('dialog').getByRole('button', { name: 'Reemplazar' }).click(); await espera(300);
+  await ok('y con «Reemplazar» lo guarda', async () => (await p.getByRole('dialog').count()) === 0);
 
   // Archivos.
   await c.elegira(m.video, m.imagen, m.programa);

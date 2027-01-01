@@ -262,6 +262,9 @@ pub struct Culto {
     elecciones: Elecciones,
     /// Los programas guardados con nombre, si el panel los pidió.
     guardados: Option<Vec<(String, String)>>,
+    /// Se quiso guardar con un nombre que ya está: cómo se escribió, cuál es y
+    /// cuándo se dijo.
+    ya_hay: Option<(String, String, u64)>,
     /// La Biblia que trae el programa, sin nada pegado encima.
     base: Arc<Biblia>,
     pegados: Pegados,
@@ -319,6 +322,7 @@ impl Culto {
             guardado: guardar::Guardado::default(),
             elecciones: Elecciones::default(),
             guardados: None,
+            ya_hay: None,
             himnarios: 0,
             voz: Voz::Apagada,
             turno: Arc::default(),
@@ -601,6 +605,8 @@ impl Culto {
         self.anotar(&mut s, Para::Panel, "voz", &vista::VozVista::from(&self.voz));
         let guardados = self.guardados.clone();
         self.anotar(&mut s, Para::Panel, "guardados", &guardados);
+        let ya_hay = self.ya_hay.as_ref().map(|(n, es, _)| (n.clone(), es.clone()));
+        self.anotar(&mut s, Para::Panel, "yaHay", &ya_hay);
         let pegados = self.pegados_vistos.clone();
         self.anotar(&mut s, Para::Panel, "pegados", &pegados);
         let sin_guardar = self.sin_guardar();

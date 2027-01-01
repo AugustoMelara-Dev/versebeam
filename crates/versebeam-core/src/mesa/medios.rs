@@ -320,7 +320,7 @@ impl Mesa {
     /// La página del panel se abre de nuevo: los cuadros que tenía abiertos ya
     /// no están, y la música sigue por donde iba.
     pub fn se_abrio_el_panel(&mut self) {
-        self.formulario = 0;
+        self.listo_el_formulario();
         if let Some(m) = self.musica.as_mut() {
             m.ir(m.segundos);
         }

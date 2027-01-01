@@ -34,6 +34,7 @@ CONSTANTS
   G_Antes,          \* lo guardado al escribir también se corrige
   G_Doble,          \* el segundo clic manda lo que eligió el primero
   G_YaNoEsta,       \* elegir lo que se acaba de borrar no deja listo lo de antes
+  G_Cierre,         \* un Enter de más al guardar un cuadro o contestar no manda
   G_Apurado, G_Voz, G_Negro, G_Formulario, G_Vigente, G_Copia, G_Pausa, G_Tapar, G_Foto
 
 VARIABLES
@@ -41,6 +42,7 @@ VARIABLES
   antes,    \* lo listo antes de empezar a escribir (mesa.antes)
   campo,    \* el buscador: "" | "exacta" | "varios"
   apuro,    \* elegido_en hace menos de 500 ms
+  cerro,    \* cerrado_en (guardó un cuadro o contestó) hace menos de 500 ms
   voz,      \* por_voz: "no" | "mira" (600 ms) | "lista"
   form,     \* hay un formulario abierto
   ses,      \* "no" | "aparte" | "encima" (una pantalla: superpuesta)
@@ -57,9 +59,10 @@ VARIABLES
   clic,     \* el primer clic de un doble clic: a qué apuntó la persona
   enter     \* el último paso fue un Enter que mandó (solo para las propiedades)
 
-vars == <<listo, antes, campo, apuro, voz, form, ses, tapa, negro, cont, corre,
+vars == <<listo, antes, campo, apuro, cerro, voz, form, ses, tapa, negro, cont, corre,
           corria, suena, pant, suelta, preg, edCanto, txAviso, biblia, cel, clic>>
-mesaV == <<listo, antes, campo, apuro, voz>>
+mesaV == <<listo, antes, campo, apuro, cerro, voz>>
+buscaV == <<listo, antes, campo, apuro, voz>>
 salaV == <<ses, tapa, negro, cont, corre, corria, suena>>
 cableV == <<pant, suelta, preg>>
 textoV == <<edCanto, txAviso, biblia>>
@@ -93,6 +96,7 @@ AlAire == Visible \notin SinNada
 
 Init ==
   /\ listo = Nada /\ antes = Nada /\ campo = "" /\ apuro = FALSE /\ voz = "no"
+  /\ cerro = FALSE
   /\ form = FALSE
   /\ pant \in Pantallas
   /\ ses = (IF Hay(pant) THEN "aparte" ELSE "no") /\ tapa = FALSE /\ negro = FALSE
@@ -107,7 +111,7 @@ Init ==
 
 \* mesa:preparar (limpia la búsqueda, buscador:limpiar_busqueda)
 Preparar(l, ap) ==
-  /\ campo' = "" /\ antes' = Nada /\ voz' = "no" /\ apuro' = ap
+  /\ campo' = "" /\ antes' = Nada /\ voz' = "no" /\ apuro' = ap /\ cerro' = FALSE
   /\ listo' = IF Falta(l) THEN Nada ELSE l
 
 \* mesa:poner + directo:poner_pasaje: saca el negro y muestra la copia
@@ -124,7 +128,7 @@ Mandar1(l) ==
   /\ l # Nada /\ ~Falta(l) /\ ses # "no"                         \* mesa:mandar, poner
   /\ PonerEnSala(l)
   /\ listo' = Nada /\ campo' = "" /\ antes' = Nada               \* mesa:despues_de_mandar
-  /\ voz' = "no" /\ apuro' = FALSE
+  /\ voz' = "no" /\ apuro' = FALSE /\ UNCHANGED cerro
 
 Pausar(cambia) ==                                                 \* medios:pausar_por_negro
   IF cambia /\ corre /\ G_Pausa THEN corre' = FALSE /\ corria' = TRUE
@@ -175,7 +179,7 @@ Cuadro == CuadroDe(FALSE)
 Escribir(q, l) ==
   /\ Mano /\ q \in {"exacta", "varios"} /\ (q # campo \/ q = "exacta")
   /\ antes' = (IF campo = "" THEN listo ELSE antes)
-  /\ campo' = q /\ voz' = "no" /\ apuro' = FALSE
+  /\ campo' = q /\ voz' = "no" /\ apuro' = FALSE /\ cerro' = FALSE
   /\ listo' = IF q = "exacta" THEN l ELSE IF campo = "" THEN listo ELSE antes
   /\ UNCHANGED <<form, salaV, cableV, textoV, clic>> /\ Cuadro
 Escribe == \/ \E l \in {x \in Elegibles : x.i = 1 /\ x.c \in {"pasaje", "canto"} /\ ~Falta(x)} : Escribir("exacta", l)
@@ -185,6 +189,7 @@ Escribe == \/ \E l \in {x \in Elegibles : x.i = 1 /\ x.c \in {"pasaje", "canto"}
 Borra ==
   /\ Mano /\ campo # ""
   /\ campo' = "" /\ listo' = antes /\ antes' = Nada /\ voz' = "no" /\ apuro' = FALSE
+  /\ cerro' \in {FALSE, cerro}                                     \* con Esc, sigue
   /\ UNCHANGED <<form, salaV, cableV, textoV, clic>> /\ Cuadro
 
 \* Clic en una fila, una estrofa o un versículo; Ctrl abajo; F6; lo de antes
@@ -198,7 +203,7 @@ EnterEnFila ==
   /\ UNCHANGED <<form, salaV, cableV, textoV, clic>> /\ Cuadro
 
 \* mesa:enter
-EnterPasa == (~G_Formulario \/ ~form) /\ (~G_Apurado \/ ~apuro)
+EnterPasa == (~G_Formulario \/ ~form) /\ (~G_Apurado \/ ~apuro) /\ (~G_Cierre \/ ~cerro)
 EnterManda ==
   /\ Mano /\ EnterPasa /\ campo \in {"", "exacta"} /\ Mandar1(listo)
   /\ UNCHANGED <<form, cableV, textoV, clic>> /\ CuadroDe(TRUE)
@@ -210,11 +215,13 @@ EnterElige ==
 Mandar ==
   /\ Mano /\ Mandar1(listo)
   /\ UNCHANGED <<form, cableV, textoV, clic>> /\ Cuadro
-\* Ctrl Enter y el botón «Proyectar» de lo encontrado (mesa:ya)
+\* Ctrl Enter y el botón «Proyectar» de lo encontrado (mesa:ya). Acá, el botón:
+\* la tecla además espera lo mismo que Enter después de cerrar un cuadro.
 YaEncontrado(l) ==
   /\ Mano /\ campo = "varios" /\ ~form /\ ses # "no" /\ ~Falta(l)
   /\ PonerEnSala(l)
   /\ listo' = Nada /\ campo' = "" /\ antes' = Nada /\ voz' = "no" /\ apuro' = FALSE
+  /\ UNCHANGED cerro
   /\ UNCHANGED <<form, cableV, textoV, clic>> /\ Cuadro
 Ya == \/ \E l \in Elegibles : YaEncontrado(l)
       \/ campo # "varios" /\ ~form /\ Mandar
@@ -264,9 +271,10 @@ Presentar ==
 Confirma ==
   /\ Mano /\ preg # "no"
   /\ IF preg = "terminar" THEN Terminar ELSE Abrir(pant) /\ preg' = "no"
-  /\ UNCHANGED <<mesaV, form, suena, pant, textoV, clic>> /\ Cuadro
-Cancela == /\ Mano /\ preg # "no" /\ preg' = "no"                 \* mesa:hacer, Cancelar
-           /\ UNCHANGED <<mesaV, form, salaV, pant, suelta, textoV, clic>> /\ Cuadro
+  /\ cerro' = TRUE
+  /\ UNCHANGED <<buscaV, form, suena, pant, textoV, clic>> /\ Cuadro
+Cancela == /\ Mano /\ preg # "no" /\ preg' = "no" /\ cerro' = TRUE  \* mesa:hacer, Cancelar
+           /\ UNCHANGED <<buscaV, form, salaV, pant, suelta, textoV, clic>> /\ Cuadro
 
 \* Dos clics en una lista o en el programa. El primero lo deja listo y puede
 \* abrir su página ahí mismo; con el segundo el navegador no elige nada más:
@@ -278,7 +286,7 @@ Clic1 ==
   /\ \E l \in Elegibles :
        /\ clic' = l /\ campo' = "" /\ antes' = Nada /\ voz' = "no" /\ apuro' = FALSE
        /\ listo' = IF ~Falta(l) THEN l ELSE IF G_YaNoEsta THEN Nada ELSE listo
-  /\ UNCHANGED <<form, salaV, cableV, textoV>> /\ Cuadro
+  /\ cerro' = FALSE /\ UNCHANGED <<form, salaV, cableV, textoV>> /\ Cuadro
 Clic2 ==
   /\ ~Mano /\ clic' = Nada
   /\ \/ IF G_Doble THEN Mandar1(listo)
@@ -291,27 +299,28 @@ Clic2 ==
 
 AbreForm == /\ ConEdicion /\ Mano /\ ~form /\ form' = TRUE
             /\ UNCHANGED <<mesaV, salaV, cableV, textoV, clic>> /\ Cuadro
-CierraForm == /\ form /\ form' = FALSE
-              /\ UNCHANGED <<mesaV, salaV, cableV, textoV, clic>> /\ Cuadro
+\* mesa:listo_el_formulario, si guardó; con Esc no hay nada que esperar
+CierraForm == /\ form /\ form' = FALSE /\ cerro' \in {TRUE, cerro}
+              /\ UNCHANGED <<buscaV, salaV, cableV, textoV, clic>> /\ Cuadro
 NoCopia(c, t) == IF ~G_Copia /\ cont.c = c THEN cont' = [cont EXCEPT !.t = t] ELSE cont' = cont
 \* Lo listo después de `rebuscar` (buscador:rebuscar): con varios, vuelve `antes`
 Releido(l, a) == IF campo = "varios" THEN a ELSE l
 \* mesa:corregir un anuncio: cambia lo listo de esa fila, y `antes`
 Corrige ==
-  /\ form /\ "aviso" \in Cosas /\ txAviso = 0 /\ txAviso' = 1 /\ form' = FALSE
+  /\ form /\ "aviso" \in Cosas /\ txAviso = 0 /\ txAviso' = 1 /\ form' = FALSE /\ cerro' = TRUE
   /\ listo' = (IF listo.c = "aviso" THEN Cosa("aviso", 1, 1) ELSE listo)
   /\ antes' = (IF G_Antes /\ antes.c = "aviso" THEN Cosa("aviso", 1, 1) ELSE antes)
   /\ NoCopia("aviso", 1)
   /\ UNCHANGED <<campo, apuro, voz, ses, tapa, negro, corre, corria, suena, cableV, edCanto, biblia, clic>> /\ Cuadro
 \* mesa:guardar_cancion: lo que está en vivo es una copia
 GuardaCanto ==
-  /\ form /\ "canto" \in Cosas /\ edCanto = 0 /\ edCanto' = 1 /\ form' = FALSE
+  /\ form /\ "canto" \in Cosas /\ edCanto = 0 /\ edCanto' = 1 /\ form' = FALSE /\ cerro' = TRUE
   /\ listo' = Releido(listo, antes)
   /\ NoCopia("canto", 1)
   /\ UNCHANGED <<antes, campo, apuro, voz, ses, tapa, negro, corre, corria, suena, cableV, txAviso, biblia, clic>> /\ Cuadro
 \* mesa:borrar_cancion: quita lo listo, y `antes`
 BorraCanto ==
-  /\ form /\ "canto" \in Cosas /\ edCanto # 2 /\ edCanto' = 2 /\ form' = FALSE
+  /\ form /\ "canto" \in Cosas /\ edCanto # 2 /\ edCanto' = 2 /\ form' = FALSE /\ cerro' = TRUE
   /\ LET a == IF G_Antes /\ antes.c = "canto" THEN Nada ELSE antes IN
      antes' = a /\ listo' = Releido(IF listo.c = "canto" THEN Nada ELSE listo, a)
   /\ campo' = (IF campo = "exacta" /\ listo.c = "canto" THEN "varios" ELSE campo)
@@ -321,11 +330,11 @@ CambiaBiblia ==
   /\ ConEdicion /\ "pasaje" \in Cosas /\ biblia' = 1 - biblia
   /\ listo' = Releido(listo, antes)
   /\ NoCopia("pasaje", 1 - biblia)
-  /\ UNCHANGED <<antes, campo, apuro, voz, form, ses, tapa, negro, corre, corria, suena, cableV, edCanto, txAviso, clic>> /\ Cuadro
+  /\ UNCHANGED <<antes, campo, apuro, cerro, voz, form, ses, tapa, negro, corre, corria, suena, cableV, edCanto, txAviso, clic>> /\ Cuadro
 \* mesa:hacer, Ver: las pestañas limpian el buscador y nada más
 Pestana ==
   /\ Mano /\ (campo # "" \/ apuro) /\ campo' = "" /\ antes' = Nada /\ apuro' = FALSE
-  /\ UNCHANGED <<listo, voz, form, salaV, cableV, textoV, clic>> /\ Cuadro
+  /\ UNCHANGED <<listo, cerro, voz, form, salaV, cableV, textoV, clic>> /\ Cuadro
 
 ----------------------------------------------------------------------------
 \* Lo que llega solo
@@ -337,11 +346,11 @@ Oye ==
   /\ \E i \in 1..2 : LET l == Cosa("pasaje", i, 0) IN
        /\ listo # l /\ ~(cont.c = "pasaje" /\ cont.i = i)
        /\ listo' = l /\ campo' = "" /\ antes' = Nada /\ apuro' = FALSE /\ voz' = "mira"
-  /\ UNCHANGED <<form, salaV, cableV, textoV, clic>> /\ Cuadro
-\* Pasó el rato: 500 ms del Enter, 600 de la voz
+  /\ UNCHANGED <<cerro, form, salaV, cableV, textoV, clic>> /\ Cuadro
+\* Pasó el rato: 500 ms del Enter o del cuadro, 600 de la voz
 Tic ==
-  /\ apuro \/ voz = "mira"
-  /\ apuro' = FALSE /\ voz' = (IF voz = "mira" THEN "lista" ELSE voz)
+  /\ apuro \/ cerro \/ voz = "mira"
+  /\ apuro' = FALSE /\ cerro' = FALSE /\ voz' = (IF voz = "mira" THEN "lista" ELSE voz)
   /\ UNCHANGED <<listo, antes, campo, form, salaV, cableV, textoV, clic>> /\ Cuadro
 
 \* mesa:pantallas + estado:actualizar
@@ -425,7 +434,7 @@ SpecJusta == Spec /\ Justo
 Forma ==
   /\ campo \in {"", "exacta", "varios"} /\ voz \in {"no", "mira", "lista"}
   /\ ses \in {"no", "aparte", "encima"} /\ preg \in {"no", "terminar", "dup"}
-  /\ {apuro, form, tapa, negro, corre, corria, suena, suelta} \subseteq BOOLEAN
+  /\ {apuro, cerro, form, tapa, negro, corre, corria, suena, suelta} \subseteq BOOLEAN
   /\ (campo = "") => antes = Nada
   /\ (ses = "no") => (cont = Nada /\ ~negro /\ ~corre)
   /\ tapa => ses = "encima"
@@ -457,6 +466,8 @@ NegroFirme == [][(negro /\ ~negro' /\ ses' # "no") =>
 CableNoMuestra == [][pant' # pant => (Visible' \in SinNada \/ Visible' = Visible)]_vars
 \* El segundo Enter de los nervios no manda; tampoco lo que la voz recién puso.
 ApuradoNoManda == [][enter' => ~apuro]_<<vars, enter>>
+\* El Enter que era de un cuadro no manda lo que estaba listo detrás.
+CierreNoManda == [][enter' => ~cerro]_<<vars, enter>>
 VozSeMira == [][(voz = "mira" /\ listo # Nada /\ listo' = Nada) => cont' = cont]_vars
 \* Escribir, elegir, editar, cambiar de Biblia o de pestaña no tocan lo vivo.
 NoTocaLoVivo == [][(edCanto' # edCanto \/ txAviso' # txAviso \/ biblia' # biblia \/ form' # form

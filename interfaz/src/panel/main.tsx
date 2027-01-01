@@ -180,7 +180,7 @@ function Panel() {
 }
 
 conectar(
-  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", "sinGuardar", ...(midiendo ? (["medicion"] as const) : [])],
+  ["estado", "busca", "monitor", "previa", "pagina", "tiempos", "programa", "cantos", "libros", "mostrados", "voz", "guardados", "yaHay", "pegados", "guia", "ajustes", "semana", "lejos", "fotograma", "sinGuardar", ...(midiendo ? (["medicion"] as const) : [])],
   () => {
     const idioma = () => elegirIdioma(leer("ajustes").idioma);
     idioma();

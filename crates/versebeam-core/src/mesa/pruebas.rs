@@ -1654,3 +1654,220 @@ fn decir_que_no_a_una_plantilla_no_tapa_el_panel() {
     m.hacer(Accion::Escape);
     assert_eq!((m.pregunta(), m.estado().superpuesta_visible()), (None, false));
 }
+
+/// El segundo Enter de los nervios llega cuando el cuadro ya se cerró: no
+/// manda lo que había quedado listo. El botón es otro gesto.
+#[test]
+fn un_enter_de_mas_al_cerrar_un_cuadro_no_manda() {
+    let momento = || Accion::AgregarMomento { seccion: 0, nombre: "Oración".into(), quien: "".into(), minutos: None };
+    let cartel = || Accion::AgregarAviso { seccion: 0, titulo: "Cena".into(), texto: "A las 18".into() };
+    let cierran: [fn(&mut Mesa); 5] = [
+        |m| m.listo_el_formulario(),
+        |m| _ = m.hacer(Accion::AgregarSeccion { nombre: "Jóvenes".into() }),
+        |m| _ = m.hacer(Accion::PegarCitas { texto: "sal 23".into(), seccion: None }),
+        |m| {
+            m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+            m.tic(m.ahora() + 150);
+            m.hacer(Accion::Confirmar);
+        },
+        |m| {
+            m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+            m.tic(m.ahora() + 600);
+            m.hacer(Accion::Cancelar);
+        },
+    ];
+    let cierran = cierran.into_iter().map(|f| Box::new(f) as Box<dyn Fn(&mut Mesa)>);
+    let guardan =
+        [momento(), cartel()].map(|a| Box::new(move |m: &mut Mesa| _ = m.hacer(a.clone())) as Box<dyn Fn(&mut Mesa)>);
+    for (i, cerrar) in guardan.into_iter().chain(cierran).enumerate() {
+        for otra in [Accion::Enter, Accion::Ya { cual: None }] {
+            let mut m = con_momentos();
+            m.tic(5_000);
+            m.hacer(Accion::PrepararHimno { numero: 331 });
+            m.hacer(Accion::Formulario { cual: 7 });
+            cerrar(&mut m);
+            for _ in 0..2 {
+                m.tic(m.ahora() + 150);
+                m.hacer(otra.clone());
+                assert_eq!(ve(&m), "negro", "{i}: {otra:?} de más");
+            }
+            m.tic(m.ahora() + 300);
+            m.hacer(otra.clone());
+            assert_ne!(ve(&m), "negro", "{i}: {otra:?} pasado el apuro");
+        }
+    }
+    // Con Esc, con el mouse o eligiendo otra cosa no hay nada que esperar.
+    let mut m = mesa();
+    m.hacer(Accion::Formulario { cual: 7 });
+    m.hacer(momento());
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Enter);
+    assert!(ve(&m).starts_with("Juan 3:16"));
+    m.hacer(Accion::PrepararHimno { numero: 331 });
+    m.hacer(Accion::Formulario { cual: 8 });
+    m.hacer(Accion::Formulario { cual: 0 });
+    m.hacer(Accion::Enter);
+    assert!(ve(&m).contains("331"), "{}", ve(&m));
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Formulario { cual: 9 });
+    m.hacer(momento());
+    m.hacer(Accion::Mandar);
+    assert!(ve(&m).starts_with("Juan 3:16"));
+    m.hacer(Accion::Formulario { cual: 10 });
+    m.hacer(momento());
+    m.hacer(Accion::PrepararHimno { numero: 331 });
+    m.hacer(Accion::Enter);
+    assert!(ve(&m).contains("331"), "{}", ve(&m));
+}
+
+/// «Poner algo en su lugar» y el + de una sección valen para lo próximo. Si se
+/// mandó otra cosa o el programa es otro, ya no: los números se repiten.
+#[test]
+fn lo_pedido_para_un_hueco_no_queda_esperando() {
+    let otro = || {
+        let mut p = Programa::default();
+        for n in ["Bienvenida", "Oración", "Sermón"] {
+            p.agregar(0, Cosa::momento(n, "", None).unwrap());
+        }
+        p
+    };
+    let pasan: [fn(&mut Mesa, Programa); 5] = [
+        |m, _| mandar(m, "h331"),
+        |m, p| m.abrir_programa(p, None),
+        |m, _| {
+            m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+            m.hacer(Accion::Confirmar);
+        },
+        |m, _| _ = m.hacer(Accion::Deshacer),
+        |m, p| {
+            m.hacer(Accion::VaciarPrograma);
+            m.abrir_programa(p, None);
+        },
+    ];
+    for (i, pasa) in pasan.into_iter().enumerate() {
+        for seccion in [false, true] {
+            let mut m = con_momentos();
+            let id = m.programa.filas().nth(1).unwrap().id;
+            m.hacer(if seccion { Accion::ComoAgregar { seccion: 1 } } else { Accion::LlenarMomento { id } });
+            pasa(&mut m, otro());
+            let antes = titulos(&m);
+            escribir(&mut m, "jn316");
+            m.hacer(Accion::Agregar { seccion: None });
+            let mut queda = antes.clone();
+            queda.push("Juan 3:16".into());
+            assert_eq!(titulos(&m), queda, "{i}: reemplazó otra parte");
+            assert!(m.programa.secciones.get(1).is_none_or(|s| s.filas.is_empty()), "{i}: fue a la sección de antes");
+        }
+    }
+    let mut m = con_momentos();
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::LlenarMomento { id });
+    assert!(aviso(&m).contains("Ctrl L") && aviso(&m).contains("Oración"), "{}", aviso(&m));
+}
+
+/// Lo que ve la iglesia no cambia al corregirlo, y eso se dice.
+#[test]
+fn corregir_lo_que_esta_en_vivo_dice_que_el_proyector_sigue_igual() {
+    let corregir = |m: &mut Mesa, id, texto: &str| {
+        m.hacer(Accion::Corregir { id, titulo: "Cena".into(), texto: texto.into(), minutos: None, hora: None });
+        aviso(m).to_owned()
+    };
+    let mut m = mesa();
+    m.hacer(Accion::AgregarAviso { seccion: 0, titulo: "Cena".into(), texto: "A las 18".into() });
+    let id = m.programa.filas().next().unwrap().id;
+    assert!(!corregir(&mut m, id, "A las 17").contains("proyector"));
+    m.hacer(Accion::TocarFila { id });
+    enter(&mut m);
+    for texto in ["A las 19", "A las 20"] {
+        let dice = corregir(&mut m, id, texto);
+        assert!(dice.contains("proyector") && dice.contains("Enter"), "{texto}: {dice}");
+        assert!(m.aviso().unwrap().deshace);
+        assert_eq!(ve(&m), ": A las 17");
+        assert_eq!(m.listo(), None, "un Enter de más lo mandaría");
+    }
+    assert!(!corregir(&mut m, id, "A las 17").contains("proyector"), "ya es lo mismo que se ve");
+}
+
+/// Deshacer un cambio del programa no hace perder por dónde va el culto.
+#[test]
+fn deshacer_en_medio_del_culto_no_vuelve_al_principio() {
+    let mut m = con_momentos();
+    let ids: Vec<u32> = m.programa.filas().map(|f| f.id).collect();
+    m.hacer(Accion::Corregir { id: ids[3], titulo: "Dos".into(), texto: "Otro".into(), minutos: None, hora: None });
+    for id in &ids[..3] {
+        m.hacer(Accion::TocarFila { id: *id });
+        enter(&mut m);
+    }
+    assert_eq!(m.ultimo(), Some(ids[2]));
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.ultimo(), Some(ids[2]), "volvió a donde iba cuando se corrigió");
+    // Quitar la fila por la que iba, y traerla: va por ella otra vez.
+    m.hacer(Accion::Quitar { id: ids[2] });
+    assert_eq!(m.ultimo(), Some(ids[1]));
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.ultimo(), Some(ids[2]));
+    // En otro programa esos números son otras filas: vale lo de aquel.
+    m.hacer(Accion::UsarPlantilla { cual: Plantilla::Breve });
+    m.hacer(Accion::Confirmar);
+    m.hacer(Accion::TocarFila { id: ids[0] });
+    assert_eq!(m.ultimo(), Some(ids[0]));
+    m.hacer(Accion::Deshacer);
+    assert_eq!(m.ultimo(), Some(ids[2]));
+}
+
+#[test]
+fn los_turnos_puestos_mientras_se_busca_no_se_pierden() {
+    let mut m = mesa();
+    escribir(&mut m, "sal 23:1-3");
+    m.hacer(Accion::Agregar { seccion: Some(0) });
+    let id = m.programa.filas().next().unwrap().id;
+    for pedido in [Some(id), None] {
+        m.hacer(Accion::TocarFila { id });
+        escribir(&mut m, "amor");
+        m.hacer(Accion::PorTurnos { id: pedido });
+        m.hacer(Accion::Escape);
+        enter(&mut m);
+        assert_eq!(turno(&m).unwrap().0, "Lector", "volvió sin turnos");
+        m.hacer(Accion::PorTurnos { id: Some(id) });
+    }
+    // Lo que se dejó listo antes y no es de esa fila, igual que estaba.
+    m.hacer(Accion::PrepararHimno { numero: 331 });
+    escribir(&mut m, "jn 3:16-18");
+    m.hacer(Accion::PorTurnos { id: None });
+    m.hacer(Accion::Escape);
+    assert_eq!(m.listo().unwrap().cosa.titulo(), "331. Firmes inventados");
+}
+
+#[test]
+fn ctrl_l_dos_veces_sobre_un_hueco_lo_agrega_una_vez() {
+    let mut m = con_momentos();
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::LlenarMomento { id });
+    escribir(&mut m, "jn316");
+    for _ in 0..3 {
+        m.hacer(Accion::Agregar { seccion: None });
+        assert_eq!(titulos(&m), ["Uno", "Juan 3:16", "Sermón", "Dos"]);
+    }
+    assert!(aviso(&m).contains("ya está"), "{}", aviso(&m));
+    // Otra vez a propósito, en otra sección o más tarde, sí.
+    m.hacer(Accion::Agregar { seccion: Some(1) });
+    escribir(&mut m, "h331");
+    m.hacer(Accion::Agregar { seccion: Some(0) });
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: Some(0) });
+    assert_eq!(titulos(&m), ["Uno", "Juan 3:16", "Sermón", "Dos", "331. Firmes inventados", "Juan 3:16", "Juan 3:16"]);
+}
+
+#[test]
+fn los_avisos_del_programa_nombran_el_libro_como_la_fila() {
+    let mut m = con_momentos();
+    m.biblia_leida(Ok(Arc::new(Biblia::incluida("kjv").unwrap())));
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::LlenarMomento { id });
+    escribir(&mut m, "psalms 23");
+    m.hacer(Accion::Agregar { seccion: None });
+    assert!(aviso(&m).starts_with("Psalms 23"), "{}", aviso(&m));
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::PorTurnos { id: Some(id) });
+    assert!(aviso(&m).contains("«Psalms 23»"), "{}", aviso(&m));
+}

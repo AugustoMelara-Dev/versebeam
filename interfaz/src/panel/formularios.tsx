@@ -248,12 +248,14 @@ function GuardarForm() {
   const [nombre, poner] = useState("");
   const guardados = usar("guardados");
   useEffect(() => haz({ tipo: "verGuardados" }), []);
+  // Con «/» o «:» el archivo se llama distinto: eso lo sabe Rust, y lo dice.
+  const yaHay = usar("yaHay");
   const igual = (x: string) => x.trim().toLowerCase() === nombre.trim().toLowerCase();
-  const ya = guardados?.some(([x]) => igual(x));
+  const ya = yaHay?.[0] === nombre ? yaHay[1] : guardados?.find(([x]) => igual(x))?.[0];
   return (
-    <Formulario titulo={t("programa.guardar_titulo")} ayuda={t("programa.guardar_ayuda")} guardar={t(ya ? "programa.reemplazar" : "guardar")} puede={!!nombre.trim()} ancho="w-[440px]" orden={() => ({ tipo: "guardarPrograma", nombre })}>
+    <Formulario titulo={t("programa.guardar_titulo")} ayuda={t("programa.guardar_ayuda")} guardar={t(ya ? "programa.reemplazar" : "guardar")} puede={!!nombre.trim()} ancho="w-[440px]" orden={() => ({ tipo: "guardarPrograma", nombre, reemplazar: !!ya })}>
       <Campo nombre={t("programa.nombre")} placeholder={t("programa.nombre_ejemplo")} value={nombre} onChange={(ev) => poner(ev.target.value)} autoFocus />
-      {ya && <p role="status" className="text-sm text-aviso">{t("programa.ya_hay_uno", nombre.trim())}</p>}
+      {ya && <p role="status" className="text-sm text-aviso">{t("programa.ya_hay_uno", ya)}</p>}
     </Formulario>
   );
 }
