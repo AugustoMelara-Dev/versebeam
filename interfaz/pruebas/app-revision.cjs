@@ -69,8 +69,12 @@ module.exports = async () => {
   await tecla('Control+Enter');
   await fila('Romanos 8:31').waitFor();
   await ok('lo que no se entendió se dice', async () => /«Marcos 2:3, 5»/.test(await p.locator('body').innerText()));
+  // El cuadro, al cerrarse, devuelve el foco; y quien aprieta otra vez ya vio irse la primera.
+  await p.getByRole('dialog').waitFor({ state: 'hidden' });
   await fila('Juan 3:16').focus();
-  await tecla('Delete'); await espera(120); await tecla('Delete');
+  await tecla('Delete'); await fila('Juan 3:16').waitFor({ state: 'detached' });
+  await hasta('el foco pasa a la que sigue', () => p.evaluate(() => /Salmos 23/.test(document.activeElement.dataset.titulo ?? '')));
+  await tecla('Delete');
   await hasta('Supr dos veces quita dos', async () => !(await fila('Juan 3:16').count()) && !(await fila('Salmos 23').count()));
   await ok('y el foco sigue en la lista', async () => await p.evaluate(() => /Romanos 8:28/.test(document.activeElement.dataset.titulo ?? '')));
 
