@@ -11,8 +11,8 @@ $exe = Join-Path $instalada 'current\versebeam.exe'
 $datos = Join-Path $env:APPDATA 'Versebeam'
 New-Item -ItemType Directory -Force fotos | Out-Null
 
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Foto($nombre) {
-  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $r = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
   try {
@@ -61,13 +61,141 @@ function Cerrar($p) {
   $null = $p.CloseMainWindow()
   if (-not $p.WaitForExit(10000)) { Foto 'no-cerro'; $p | Stop-Process -Force; throw 'no se cerró al pedírselo' }
 }
+
+# Las ventanas como las ve Windows, en píxeles de verdad.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Ventanas {
+  [StructLayout(LayoutKind.Sequential)] public struct Marco { public int X, Y, Derecha, Abajo; }
+  [StructLayout(LayoutKind.Sequential)] public struct Monitor { public int Largo; public Marco Todo, Libre; public uint Banderas; }
+  delegate bool Cada(IntPtr v, IntPtr x);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Cada c, IntPtr x);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr v, out uint proceso);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr v, StringBuilder t, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr v);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr v, out Marco m);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr v, uint como);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr m, ref Monitor i);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr v, IntPtr detras, int x, int y, int ancho, int alto, uint como);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+
+  static IntPtr Buscar(int proceso, string titulo) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    IntPtr hallada = IntPtr.Zero;
+    EnumWindows((v, x) => {
+      uint p; GetWindowThreadProcessId(v, out p);
+      var t = new StringBuilder(200); GetWindowTextW(v, t, 200);
+      if (p != proceso || t.ToString() != titulo) return true;
+      hallada = v;
+      return false;
+    }, IntPtr.Zero);
+    return hallada;
+  }
+  static string Dicho(Marco m) { return m.X + "," + m.Y + " " + (m.Derecha - m.X) + "x" + (m.Abajo - m.Y); }
+  /// "" si la ventana se ve y cubre su monitor entero; si no, qué pasa.
+  public static string QueFalta(int proceso, string titulo) {
+    IntPtr v = Buscar(proceso, titulo);
+    if (v == IntPtr.Zero) return "no está la ventana";
+    if (!IsWindowVisible(v)) return "no se ve";
+    Marco m; GetWindowRect(v, out m);
+    var i = new Monitor(); i.Largo = Marshal.SizeOf(typeof(Monitor));
+    if (!GetMonitorInfoW(MonitorFromWindow(v, 2), ref i)) return "no se pudo leer el monitor";
+    string esta = Dicho(m), va = Dicho(i.Todo);
+    return esta == va ? "" : "mide " + esta + " y el monitor " + va;
+  }
+  /// La achica sin avisarle, como Windows al pasarla a una pantalla con otra escala.
+  public static bool Achicar(int proceso, string titulo) {
+    return SetWindowPos(Buscar(proceso, titulo), IntPtr.Zero, 0, 0, 640, 480, 0x0014);
+  }
+}
+'@
+$proyeccion = 'Versebeam: proyección'
+function Cubre($p, $cuando) {
+  $fin = (Get-Date).AddSeconds(5)
+  do { $falta = [Ventanas]::QueFalta($p.Id, $proyeccion); if (-not $falta) { Write-Host "bien · cubre la pantalla $cuando"; return }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $fin)
+  Foto 'no-cubre'
+  throw "la proyección no cubre la pantalla ${cuando}: $falta"
+}
+function Usar($que) {
+  # A la consola: si no, sería parte de lo que devuelve quien la llama.
+  node empaque\usar.cjs 9333 fotos $que | Out-Host
+  if ($LASTEXITCODE -ne 0) { Foto "mal-$que"; throw "«$que» falló" }
+}
+# El navegador de esta app, sin los de otros programas: cuelga de su proceso, y
+# de él los que dibujan cada página.
+function Navegador($p) {
+  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($p.Id)" | Where-Object CommandLine -NotMatch '--type='
+}
+function Dibujantes($p) {
+  foreach ($n in Navegador $p) {
+    Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($n.ProcessId)" | Where-Object CommandLine -Match '--type=renderer'
+  }
+}
+# Mata lo que dibuja las páginas, como cuando falta memoria. Devuelve el
+# programa que queda abierto: el mismo, o el que se abrió en su lugar.
+function Caidas($p) {
+  Usar 'mandar'
+  Cubre $p 'al mandar'
+  if (-not [Ventanas]::Achicar($p.Id, $proyeccion)) { throw 'no se pudo achicar la proyección' }
+  Cubre $p 'aunque algo la achique'
+
+  Write-Host '== Se caen las dos páginas'
+  $d = @(Dibujantes $p)
+  if (-not $d) { Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Format-List ProcessId, ParentProcessId, CommandLine | Out-Host; throw 'no encontré los procesos que dibujan las páginas' }
+  # Todos en una orden: de a uno, la página que vuelve podría usar uno que
+  # falta matar, y serían dos caídas.
+  Stop-Process -Id $d.ProcessId -Force -ErrorAction SilentlyContinue
+  Start-Sleep 4
+  Cubre $p 'después de caerse'
+  Usar 'volvio'
+
+  Write-Host '== Se cae el navegador entero'
+  # En el primer minuto no se abre de nuevo: sería para caerse otra vez.
+  $falta = 65 - ((Get-Date) - $p.StartTime).TotalSeconds
+  if ($falta -gt 0) { Start-Sleep -Milliseconds ([int]($falta * 1000)) }
+  Stop-Process -Id @(Navegador $p).ProcessId -Force
+  if (-not $p.WaitForExit(20000)) { Foto 'no-se-reabrio'; throw 'con el navegador caído, el programa quedó abierto sin ventanas' }
+  for ($i = 0; $i -lt 100 -and -not ($otro = Get-Process versebeam -ErrorAction SilentlyContinue | Select-Object -First 1); $i++) { Start-Sleep -Milliseconds 100 }
+  if (-not $otro) { throw 'no se abrió de nuevo' }
+  Usar 'reabrio'
+  $otro
+}
+# ¿Está blanco el medio de la pantalla? El panel y la proyección son oscuros.
+function Blanco {
+  $b = New-Object System.Drawing.Bitmap 1, 1
+  $g = [System.Drawing.Graphics]::FromImage($b)
+  $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  try {
+    foreach ($x in 0.2, 0.5, 0.8) {
+      foreach ($y in 0.3, 0.5, 0.7) {
+        $g.CopyFromScreen([int]($r.Width * $x), [int]($r.Height * $y), 0, 0, $b.Size)
+        $c = $b.GetPixel(0, 0)
+        if ($c.R + $c.G + $c.B -lt 720) { return $false }
+      }
+    }
+    return $true
+  } catch { return $false } finally { $g.Dispose(); $b.Dispose() }
+}
+
 foreach ($vuelta in 'primera', 'segunda') {
   Write-Host "== Usarlo, $vuelta vez"
+  $ya_era_blanco = Blanco
   $p = Start-Process $exe -PassThru
+  $blancas = 0
+  $fin = (Get-Date).AddSeconds(5)
+  while ((Get-Date) -lt $fin) {
+    if (Blanco) { $blancas++; if ($blancas -eq 1) { Foto "blanco-$vuelta" } }
+    Start-Sleep -Milliseconds 30
+  }
+  if ($ya_era_blanco) { Write-Host 'el escritorio ya era blanco: no se sabe si abre en blanco' }
+  elseif ($blancas -gt 2) { $p | Stop-Process -Force; throw "al abrir se vio una ventana blanca ($blancas veces)" }
   node empaque\usar.cjs 9333 fotos $vuelta
   $como = $LASTEXITCODE
   Foto "pantalla-$vuelta"
   if ($como -ne 0) { $p | Stop-Process -Force; throw "usarlo la $vuelta vez falló" }
+  if ($vuelta -eq 'segunda') { $p = Caidas $p }
   Cerrar $p
 }
 Remove-Item $llave -Recurse

@@ -1,7 +1,7 @@
 // Usa el programa instalado como un operador: teclado y mouse en el panel, y mira
 // lo que llega a la ventana de proyección. Se conecta a WebView2 por su puerto de
 // depuración (`probar-windows.ps1` lo abre). No usa nada de las pruebas del núcleo.
-//   node empaque/usar.cjs puerto carpeta-de-fotos [segunda]
+//   node empaque/usar.cjs puerto carpeta-de-fotos [segunda|mandar|volvio|reabrio]
 const path = require('node:path');
 const { chromium } = require('playwright');
 
@@ -50,6 +50,40 @@ async function hasta(f, ms = 10000) {
     ok('y la pantalla abre en negro', (await ve()) === 'negro', await ve());
     await n.close();
     process.exit(mal ? 1 : 0);
+  }
+
+  // Las tres que siguen son para cuando se cae lo que dibuja una página:
+  // `probar-windows.ps1` mata los procesos entre una y otra.
+  const dice = (que) => hasta(async () => que.test(await p.locator('body').innerText()), 5000);
+  const salir = async () => {
+    await n.close();
+    process.exit(mal ? 1 : 0);
+  };
+  if (vuelta === 'mandar') {
+    if (/Sin proyector/.test(await p.locator('body').innerText())) await tecla('F5');
+    await escribir('jn316'); await tecla('Enter');
+    ok('un versículo en vivo', await llega(/Juan 3:16/), await ve());
+    const mide = () => q.evaluate(() => [innerWidth, innerHeight, screen.width, screen.height]);
+    ok('la página mide como la pantalla', await hasta(async () => { const [a, b, c, d] = await mide(); return a === c && b === d; }, 3000), String(await mide()));
+    return salir();
+  }
+  if (vuelta === 'volvio') {
+    ok('la proyección vuelve con lo que estaba en vivo', await llega(/Juan 3:16/), await ve());
+    ok('el panel lo dice', await dice(/falló y se abrió de nuevo/), await p.locator('body').innerText());
+    await tecla('ArrowDown');
+    ok('y el panel manda', await llega(/Juan 3:17/), await ve());
+    await foto(p, 'volvio-panel'); await foto(q, 'volvio-proyeccion');
+    await tecla('F8');
+    ok('el negro anda', await llega(/^negro$/), await ve());
+    // Con una sola pantalla, deja el panel a la vista para poder cerrarlo.
+    await tecla('Escape');
+    await espera(500);
+    return salir();
+  }
+  if (vuelta === 'reabrio') {
+    ok('el panel dice que se abrió de nuevo', await dice(/Versebeam falló y se abrió de nuevo/), await p.locator('body').innerText());
+    ok('y la pantalla está en negro', (await ve()) === 'negro', await ve());
+    return salir();
   }
 
   // Lo que la iglesia tenía en la 0.5.0.

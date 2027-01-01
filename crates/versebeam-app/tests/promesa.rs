@@ -297,6 +297,95 @@ fn al_recargar_vuelve_lo_mismo() {
     assert_eq!(p.proyectado, antes);
 }
 
+/// Se cae el proceso que dibuja esa página y se carga de nuevo.
+fn caer(p: &mut Paginas, para: Para) -> std::time::Duration {
+    let t = p.culto.se_cayo(para);
+    p.culto.conectar(para);
+    p.recibir();
+    let [Tarea::Recargar(cual, espera)] = t[..] else { panic!("no se recarga") };
+    assert_eq!(cual, para);
+    espera
+}
+
+/// Vuelve lo que estaba en vivo; si se cae otra vez enseguida, negro.
+#[test]
+fn si_se_cae_la_proyeccion_vuelve_sola() {
+    let mut p = Paginas::new(&biblia(), 2);
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro(), "sin nada mandado no aparece nada");
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    assert!(caer(&mut p, Para::Proyeccion).is_zero(), "la primera, enseguida");
+    assert_eq!(p.proyectado, antes);
+    assert_eq!(p.panel["estado"]["aviso"]["problema"], true, "el panel lo dice");
+    // Mucho después es otra primera vez.
+    let ya = p.culto.mesa.ahora();
+    p.culto.mesa.tic(ya + 61_000);
+    p.culto.se_cayo(Para::Proyeccion);
+    p.recibir();
+    assert_eq!(p.proyectado, antes);
+    assert!(!caer(&mut p, Para::Proyeccion).is_zero());
+    assert!(p.en_negro(), "dos seguidas: {}", p.proyectado);
+    assert!(!p.pedir(r#"{"tipo":"volver"}"#).is_null() && !p.en_negro(), "y el operador la trae de vuelta");
+}
+
+#[test]
+fn un_video_sigue_por_donde_iba_si_se_cae_la_proyeccion() {
+    let video = |p: &mut Paginas| {
+        let v = Medio { clase: Clase::Video, titulo: "v".into(), ruta: "/v.mp4".into(), segundos: Some(90) };
+        p.culto.mesa.agregar_medios(vec![v], Some(0));
+        p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+        let envio = p.pedir(r#"{"tipo":"mandar"}"#)["envio"].as_u64().unwrap();
+        p.culto.medir(Medida::Avance { envio, segundos: 42.0, total: 90.0 }, Para::Proyeccion);
+        envio
+    };
+    let mut p = Paginas::new(&biblia(), 2);
+    let envio = video(&mut p);
+    caer(&mut p, Para::Proyeccion);
+    assert_eq!((&p.proyectado["desde"], &p.proyectado["corre"]), (&42.0.into(), &true.into()), "{}", p.proyectado);
+    // En negro sigue en negro, y «Volver» lo retoma ahí.
+    let mut p = Paginas::new(&biblia(), 2);
+    video(&mut p);
+    p.pedir(r#"{"tipo":"apagar"}"#);
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro());
+    assert_eq!(p.pedir(r#"{"tipo":"volver"}"#)["desde"], 42.0);
+    // Si es el video el que la tira, no se carga más.
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro() && !p.proyectado.to_string().contains("video"), "{}", p.proyectado);
+    // Terminado, no se repite.
+    let mut p = Paginas::new(&biblia(), 2);
+    let otro = video(&mut p);
+    p.culto.medir(Medida::Termino { envio: otro }, Para::Proyeccion);
+    caer(&mut p, Para::Proyeccion);
+    assert!(p.en_negro());
+    let _ = envio;
+}
+
+/// La música suena en el panel: no vuelve a empezar, y el teclado queda libre
+/// aunque hubiera un formulario abierto.
+#[test]
+fn si_se_cae_el_panel_el_culto_sigue() {
+    let mut p = Paginas::new(&biblia(), 2);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn316"}"#);
+    let antes = p.pedir(r#"{"tipo":"enter"}"#).clone();
+    let audio = Medio { clase: Clase::Audio, titulo: "Llamado".into(), ruta: "/a.mp3".into(), segundos: Some(90) };
+    p.culto.mesa.agregar_medios(vec![audio], Some(0));
+    p.pedir(r#"{"tipo":"delPrograma","paso":1}"#);
+    p.pedir(r#"{"tipo":"mandar"}"#);
+    let envio = p.panel["tiempos"]["musica"]["envio"].as_u64().unwrap();
+    p.culto.medir(Medida::Avance { envio, segundos: 30.0, total: 90.0 }, Para::Panel);
+    p.pedir(r#"{"tipo":"formulario","cual":3}"#);
+    caer(&mut p, Para::Panel);
+    assert_eq!(p.proyectado, antes);
+    let m = &p.panel["tiempos"]["musica"];
+    assert_eq!((&m["desde"], &m["corre"]), (&30.0.into(), &true.into()), "{m}");
+    assert_eq!(p.panel["estado"]["aviso"]["problema"], true);
+    p.pedir(r#"{"tipo":"escribir","texto":"jn317"}"#);
+    assert!(p.pedir(r#"{"tipo":"enter"}"#).to_string().contains("Juan 3:17"), "Enter anda");
+}
+
 /// Lo que ve la iglesia. Pausar o bajar el volumen no cambia qué es.
 fn visto(v: &serde_json::Value) -> serde_json::Value {
     if v["tipo"] == "negro" {
@@ -455,6 +544,11 @@ fn nada_sale_por_error_de_la_app() {
                     assert!(p.culto.de_lejos(o, cuando).is_err(), "{que}");
                     p.recibir();
                     que
+                }
+                4 if r.hasta(4) == 0 => {
+                    let para = *r.de(&[Para::Panel, Para::Proyeccion]);
+                    caer(&mut p, para);
+                    format!("se cae {para:?}")
                 }
                 4 if r.hasta(3) == 0 => {
                     p.culto.pantallas(pantallas(1 + r.hasta(2)));

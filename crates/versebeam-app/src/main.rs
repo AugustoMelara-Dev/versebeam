@@ -12,6 +12,7 @@ use tauri::{Manager, State, UriSchemeResponder, WebviewWindow};
 use versebeam_app::central::Central;
 use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Que};
 use versebeam_core::mesa::Accion;
+use versebeam_core::textos::t;
 use versebeam_sistema::{archivos, arranque, medicion, ventanas, versiones};
 
 const AYUDA: &str = "Versebeam: proyecta el culto entero.
@@ -117,6 +118,8 @@ fn correr() -> tauri::Result<()> {
             c.con(|c| c.de_la_mesa(Accion::Cerrar));
         }
     });
+    #[cfg(target_os = "macos")]
+    let app = app.on_web_content_process_terminate(|w| casa::se_cayo(w.app_handle(), w.label()));
     app.invoke_handler(tauri::generate_handler![ordenar, medir, conectar])
         .register_asynchronous_uri_scheme_protocol("medio", |ctx, pedido, contesta| {
             match ctx.app_handle().try_state::<Arc<Central>>() {
@@ -127,11 +130,18 @@ fn correr() -> tauri::Result<()> {
         .setup(|app| {
             let (mut culto, tareas) = Culto::abrir();
             culto.midiendo = std::env::var_os(medicion::DONDE).map(|_| Default::default());
-            let central = Central::new(culto, Ventanas::new(app.handle().clone()));
-            central.con(move |_| tareas);
+            let casa = Ventanas::new(app.handle().clone());
+            let lugares = casa.lugares();
+            let central = Central::new(culto, casa);
+            central.con(move |c| {
+                if ventanas::reabierta() {
+                    c.mesa.avisar_problema(t("caida.todo"));
+                }
+                tareas
+            });
             app.manage(central.clone());
             casa::abrir(app)?;
-            casa::vigilar(app.handle().clone(), central.clone());
+            casa::vigilar(app.handle().clone(), central.clone(), lugares);
             casa::esperar_otra_copia(app.handle().clone());
             central.latir();
             Ok(())

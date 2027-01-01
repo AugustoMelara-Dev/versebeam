@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use versebeam_core::Biblia;
 use versebeam_core::color;
 use versebeam_core::estado::{Cuadro, Estado, Fondo, Pantalla, Pantallas, Propio};
@@ -51,6 +51,10 @@ pub enum Tarea {
     BajarVoz(Turno),
     Escuchar(Turno),
     Instalar(versiones::Bajada),
+    /// Carga otra vez la página que se cayó, después de esa espera.
+    Recargar(Para, Duration),
+    /// Cierra y se abre de nuevo.
+    Reabrir,
     Salir,
 }
 
@@ -72,6 +76,9 @@ pub enum Que {
     /// La carpeta con el material de la semana.
     Semana,
 }
+
+/// Dos caídas de una página dentro de este tiempo son seguidas.
+const MS_CAIDAS: u64 = 60_000;
 
 /// Lo que se le manda a una página.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,6 +247,8 @@ pub struct Culto {
     turno: Arc<AtomicU64>,
     bajando_version: bool,
     destino: Option<Pantalla>,
+    /// Qué páginas se cayeron hace poco, y cuándo.
+    caidas: Vec<(Para, u64)>,
     /// Lo que se ve del video, achicado, para el monitor del panel.
     fotograma: Option<(u64, String)>,
     /// La Biblia todavía se está leyendo.
@@ -285,6 +294,7 @@ impl Culto {
             turno: Arc::default(),
             bajando_version: false,
             destino: None,
+            caidas: Vec::new(),
             fotograma: None,
             leyendo: false,
         }
@@ -312,8 +322,31 @@ impl Culto {
             // La página cuenta de nuevo desde cero, con el campo vacío.
             self.escrito.ultima = 0;
             self.escrito.tramos.clear();
+            self.mesa.se_abrio_el_panel();
         }
         Vec::new()
+    }
+
+    /// Se cayó lo que dibuja esa página: se carga otra vez. Al volver muestra lo
+    /// que el operador tiene en vivo, nunca otra cosa (docs/adr/0002).
+    pub fn se_cayo(&mut self, para: Para) -> Vec<Tarea> {
+        let ahora = self.mesa.ahora();
+        self.caidas.retain(|(_, t)| ahora < t + MS_CAIDAS);
+        let antes = self.caidas.iter().filter(|(p, _)| *p == para).count();
+        self.caidas.push((para, ahora));
+        match para {
+            Para::Proyeccion => self.mesa.se_cayo_la_proyeccion(antes > 0),
+            Para::Panel => self.mesa.avisar_problema(t("caida.panel")),
+            Para::Plataforma | Para::Celular => {}
+        }
+        // Si se cae apenas abre, cada vez se espera más.
+        vec![Tarea::Recargar(para, Duration::from_millis(500 * antes.min(20) as u64))]
+    }
+
+    /// Se cayó todo lo que dibuja: queda guardado lo último y se abre de nuevo.
+    pub fn reabrir(&mut self) -> Vec<Tarea> {
+        let _ = self.guardar_ya();
+        vec![Tarea::Reabrir]
     }
 
     /// Un archivo o una imagen que pide una página, por su número. El trabajo

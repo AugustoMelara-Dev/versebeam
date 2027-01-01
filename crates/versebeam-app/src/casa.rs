@@ -14,6 +14,8 @@ use versebeam_app::red::Servidor;
 use versebeam_core::estado::Pantalla;
 use versebeam_core::programa::Clase;
 use versebeam_core::textos::{t, tf};
+#[cfg(windows)]
+use versebeam_sistema::arranque;
 use versebeam_sistema::imagen::EXTENSIONES as IMAGENES;
 use versebeam_sistema::{medicion, oido, ventanas, versiones};
 
@@ -29,12 +31,16 @@ const NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenPro
      --autoplay-policy=no-user-gesture-required --disable-backgrounding-occluded-windows \
      --disable-background-timer-throttling --disable-renderer-backgrounding";
 
+/// La pantalla que tiene que cubrir una ventana, si tiene que verse.
+type Lugar = Arc<Mutex<Option<Pantalla>>>;
+
 pub struct Ventanas {
     app: AppHandle,
     /// Hay un diálogo abierto: otro clic no abre un segundo.
     eligiendo: Arc<AtomicBool>,
-    /// Dónde va la ventana de la plataforma.
-    plataforma: Arc<Mutex<Option<Pantalla>>>,
+    /// Dónde va cada ventana.
+    proyeccion: Lugar,
+    plataforma: Lugar,
     red: Arc<Servidor>,
 }
 
@@ -44,7 +50,12 @@ impl Ventanas {
         let archivos = app.clone();
         let paginas = move |r: &str| archivos.asset_resolver().get(r.to_owned()).map(|a| (a.bytes, a.mime_type));
         let red = Servidor::new(Box::new(paginas), None);
-        Self { app, eligiendo: Arc::default(), plataforma: Arc::default(), red }
+        Self { app, eligiendo: Arc::default(), proyeccion: Arc::default(), plataforma: Arc::default(), red }
+    }
+
+    /// Para que [`vigilar`] mire que sigan ahí.
+    pub fn lugares(&self) -> [(&'static str, Lugar); 2] {
+        [(PROYECCION, self.proyeccion.clone()), (PLATAFORMA, self.plataforma.clone())]
     }
 
     fn elegir(&self, que: Que, central: &Arc<Central>) {
@@ -67,6 +78,7 @@ impl Ventanas {
     }
 
     fn proyectar(&self, donde: Option<Pantalla>) {
+        self.proyeccion.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&donde);
         let app = self.app.clone();
         let _ = self.app.run_on_main_thread(move || {
             let Some(w) = app.get_webview_window(PROYECCION) else { return };
@@ -100,6 +112,9 @@ impl Ventanas {
             {
                 eprintln!("la ventana de la plataforma no se pudo abrir: {e}");
                 return;
+            }
+            if let Some(w) = app.get_webview_window(PLATAFORMA) {
+                si_se_cae(&w);
             }
             let a = app.clone();
             let _ = app.run_on_main_thread(move || {
@@ -167,6 +182,27 @@ impl Casa for Ventanas {
                     Vec::new()
                 }),
             },
+            Tarea::Recargar(para, espera) => {
+                let app = self.app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(espera);
+                    if let Some(Err(e)) = app.get_webview_window(para.nombre()).map(|w| w.reload()) {
+                        eprintln!("no se pudo recargar «{}»: {e}", para.nombre());
+                    }
+                });
+            }
+            Tarea::Reabrir => match ventanas::reabrir() {
+                Ok(()) => {
+                    self.app.exit(0);
+                    // Con las ventanas caídas, cerrarlas bien puede no terminar,
+                    // y la copia nueva está esperando.
+                    std::thread::spawn(|| {
+                        std::thread::sleep(Duration::from_secs(4));
+                        std::process::exit(0);
+                    });
+                }
+                Err(e) => eprintln!("no se pudo abrir de nuevo: {e}"),
+            },
             Tarea::Salir => self.app.exit(0),
             // De los hilos se ocupa `central`.
             Tarea::EnHilo(_) => {}
@@ -177,15 +213,14 @@ impl Casa for Ventanas {
 /// La proyección cubre su pantalla entera, encima de todo y sin quitarle el
 /// teclado al panel. En píxeles de verdad: cada pantalla puede tener otra escala.
 fn colocar(w: &WebviewWindow, p: &Pantalla) -> tauri::Result<()> {
-    #[cfg(windows)]
-    {
-        w.show()?;
-        if ventanas::poner_encima(w.hwnd()?.0 as u64, p) {
-            return Ok(());
+    if id_de(w).is_some_and(|v| ventanas::poner_encima(v, p)) {
+        // Ya está en su lugar: no se ve pasar por la del operador. Tauri tiene
+        // que enterarse de que se ve, y al mostrarla la puede mover.
+        #[cfg(windows)]
+        {
+            w.show()?;
+            ventanas::poner_encima(w.hwnd()?.0 as u64, p);
         }
-    }
-    #[cfg(target_os = "macos")]
-    if ventanas::poner_encima(w.ns_window()? as u64, p) {
         return Ok(());
     }
     w.set_position(tauri::PhysicalPosition::new(p.x, p.y))?;
@@ -193,6 +228,62 @@ fn colocar(w: &WebviewWindow, p: &Pantalla) -> tauri::Result<()> {
     w.show()?;
     w.set_always_on_top(true)?;
     Ok(())
+}
+
+/// La ventana, como la conoce el sistema.
+fn id_de(w: &WebviewWindow) -> Option<u64> {
+    #[cfg(windows)]
+    return w.hwnd().ok().map(|v| v.0 as u64);
+    #[cfg(target_os = "macos")]
+    return w.ns_window().ok().map(|v| v as u64);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = w;
+        None
+    }
+}
+
+/// Se cayó el proceso que dibuja esa página.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn se_cayo(app: &AppHandle, etiqueta: &str) {
+    if let (Some(c), Some(para)) = (app.try_state::<Arc<Central>>(), Para::de(etiqueta)) {
+        c.con(move |c| c.se_cayo(para));
+    }
+}
+
+/// WebView2 no recarga solo una página que se cayó: avisa y espera. En una Mac
+/// avisa Tauri (`main.rs`).
+fn si_se_cae(w: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        let (app, etiqueta) = (w.app_handle().clone(), w.label().to_owned());
+        let avisar = move |que| match que {
+            ventanas::Caida::Pagina => se_cayo(&app, &etiqueta),
+            ventanas::Caida::Todo => se_cayo_todo(&app),
+        };
+        let r = w.with_webview(move |v| {
+            if !ventanas::si_se_cae(&v.controller(), avisar) {
+                eprintln!("no se va a saber si se cae una página");
+            }
+        });
+        if let Err(e) = r {
+            eprintln!("no se va a saber si se cae «{}»: {e}", w.label());
+        }
+    }
+    let _ = w;
+}
+
+/// Avisa una vez por ventana, y se abre otra copia una sola vez. Si se cayó
+/// apenas abrió, abrir otra no arregla nada.
+#[cfg(windows)]
+fn se_cayo_todo(app: &AppHandle) {
+    static YA: AtomicBool = AtomicBool::new(false);
+    if arranque::desde_el_inicio() > 60_000
+        && !YA.swap(true, Ordering::Relaxed)
+        && let Some(c) = app.try_state::<Arc<Central>>()
+    {
+        c.con(|c| c.reabrir());
+    }
 }
 
 async fn dialogo(que: Que) -> Vec<PathBuf> {
@@ -268,24 +359,43 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
         .build()?;
     #[cfg(windows)]
     ventanas::recordar_panel(panel.hwnd()?.0 as u64);
-    let _ = panel;
-    ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?;
+    si_se_cae(&panel);
+    si_se_cae(&ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?);
     Ok(())
 }
 
 /// Mira las pantallas cada medio segundo: Tauri no avisa cuando se enchufa o
-/// se suelta un cable.
-pub fn vigilar(app: AppHandle, central: Arc<Central>) {
+/// se suelta un cable, ni cuando el sistema corre una ventana de su lugar.
+pub fn vigilar(app: AppHandle, central: Arc<Central>, lugares: [(&'static str, Lugar); 2]) {
     std::thread::spawn(move || {
         let mut vigia = ventanas::Vigia::default();
+        let lugares = lugares.map(|(v, lugar)| (v, lugar, Arc::<Mutex<ventanas::Cuidado>>::default()));
         loop {
             #[cfg(target_os = "macos")]
             if let Some(Ok(Some(m))) = app.get_webview_window(PANEL).map(|p| p.current_monitor()) {
                 let p = m.position().to_logical::<i32>(m.scale_factor());
                 ventanas::recordar_lugar_del_panel(p.x, p.y);
             }
-            ventanas::despierta(app.get_webview_window(PROYECCION).is_some_and(|p| p.is_visible().unwrap_or(false)));
-            if let Some(p) = vigia.mirar(ventanas::pantallas()) {
+            let se_ve = |v: &str| app.get_webview_window(v).is_some_and(|w| w.is_visible().unwrap_or(false));
+            ventanas::despierta(se_ve(PROYECCION) || se_ve(PLATAFORMA));
+            let ahora = ventanas::pantallas();
+            if let Some(p) = &ahora {
+                for (v, lugar, cuidado) in &lugares {
+                    let (app, v, lugar, cuidado, p) = (app.clone(), *v, lugar.clone(), cuidado.clone(), p.clone());
+                    // En una Mac las ventanas solo se miran desde el hilo principal.
+                    let _ = app.clone().run_on_main_thread(move || {
+                        let lugar = lugar.lock().unwrap_or_else(PoisonError::into_inner);
+                        let (Some(va), Some(id)) = (&*lugar, app.get_webview_window(v).and_then(|w| id_de(&w))) else {
+                            return;
+                        };
+                        let mut cuidado = cuidado.lock().unwrap_or_else(PoisonError::into_inner);
+                        if cuidado.hay_que_mover(va, ventanas::marco(id), &p) {
+                            ventanas::poner_encima(id, va);
+                        }
+                    });
+                }
+            }
+            if let Some(p) = vigia.mirar(ahora) {
                 central.con(move |c| c.pantallas(p));
             }
             // Con una duda se vuelve a mirar enseguida.

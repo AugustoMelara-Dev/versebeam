@@ -68,6 +68,8 @@ impl Casa for Servidor {
             }
             Tarea::Escuchar(_) => "escuchar".into(),
             Tarea::Instalar(_) => "instalar".into(),
+            Tarea::Recargar(p, espera) => format!("recargar {} {}", p.nombre(), espera.as_millis()),
+            Tarea::Reabrir => "reabrir".into(),
             Tarea::Salir => "salir".into(),
             Tarea::EnHilo(_) => return,
         };
@@ -175,6 +177,13 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
         ["prueba", "pantallas", como] => {
             let p = pantallas(como);
             central.con(move |c| c.pantallas(p));
+            contestar(&mut c, 200, "text/plain", "", b"");
+        }
+        // Se cayó el proceso de esa página.
+        ["prueba", "caer", para] => {
+            if let Some(para) = Para::de(para) {
+                central.con(move |c| c.se_cayo(para));
+            }
             contestar(&mut c, 200, "text/plain", "", b"");
         }
         ["prueba", "elegir"] => {

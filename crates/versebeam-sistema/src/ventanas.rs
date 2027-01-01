@@ -49,13 +49,79 @@ impl Vigia {
     }
 }
 
+/// El lugar de una ventana: x, y, ancho y alto, en las medidas de [`Pantalla`].
+pub type Marco = (i32, i32, u32, u32);
+
+fn marco_de(p: &Pantalla) -> Marco {
+    (p.x, p.y, p.ancho, p.alto)
+}
+
+/// Pone la ventana encima de todo, cubriendo esa pantalla entera.
+pub fn poner_encima(raw: u64, p: &Pantalla) -> bool {
+    insistir(p, || win::poner(raw, p), || marco(raw))
+}
+
+/// La pone, mira cómo quedó y la pone otra vez si no cubre. Al pasar a una
+/// pantalla con otra escala, Windows y Tauri le cambian el tamaño después de
+/// ponerla; la segunda vez ya está ahí y queda.
+fn insistir(p: &Pantalla, poner: impl Fn() -> bool, ver: impl Fn() -> Option<Marco>) -> bool {
+    for _ in 0..3 {
+        if !poner() {
+            return false;
+        }
+        if ver().is_none_or(|m| m == marco_de(p)) {
+            break;
+        }
+    }
+    true
+}
+
+/// Si no queda en su lugar, moverla sin parar se vería como un parpadeo.
+const MAX_INTENTOS: u8 = 5;
+
+/// Mira que una ventana siga cubriendo su pantalla.
+#[derive(Default)]
+pub struct Cuidado {
+    /// A dónde se la movió, y cuántas veces seguidas sin que quedara.
+    intentos: (Marco, u8),
+}
+
+impl Cuidado {
+    /// `va`: la pantalla que tiene que cubrir; `esta`: dónde está, si se sabe.
+    pub fn hay_que_mover(&mut self, va: &Pantalla, esta: Option<Marco>, ahora: &Pantallas) -> bool {
+        let (va_a, Some(esta)) = (marco_de(va), esta) else { return false };
+        if esta == va_a || self.intentos.0 != va_a {
+            self.intentos = (va_a, 0);
+        }
+        // Si esa pantalla ya no es la misma, a dónde va lo decide el culto: en
+        // ese lugar puede estar ahora el panel.
+        if esta == va_a || ahora.duplicadas || !ahora.lista.contains(va) || self.intentos.1 == MAX_INTENTOS {
+            return false;
+        }
+        self.intentos.1 += 1;
+        true
+    }
+}
+
 /// ¿Es la única copia abierta con esta carpeta de configuración? Si ya hay
 /// otra, la trae al frente: dos se pisarían la lista y la portada.
 pub fn unica() -> bool {
     // Medir abre la app aunque la del usuario esté abierta.
     std::env::var_os("VERSEBEAM_ARRANQUE").is_some()
         || std::env::var_os(crate::medicion::DONDE).is_some()
-        || primera_copia(&carpeta_config().unwrap_or_default())
+        || primera_copia(&carpeta_config().unwrap_or_default(), if reabierta() { 100 } else { 0 })
+}
+
+/// Lleva la copia que se abre sola en lugar de otra que se cayó.
+const REABIERTA: &str = "VERSEBEAM_REABIERTA";
+
+pub fn reabierta() -> bool {
+    std::env::var_os(REABIERTA).is_some()
+}
+
+/// Abre otra copia, que espera a que esta termine de cerrarse.
+pub fn reabrir() -> std::io::Result<()> {
+    std::process::Command::new(std::env::current_exe()?).env(REABIERTA, "1").spawn().map(|_| ())
 }
 
 /// Las pantallas conectadas, en píxeles físicos (en una Mac, en puntos); `None` si no se pudo leer.
@@ -76,21 +142,27 @@ pub fn pantallas() -> Option<Pantallas> {
 mod win {
     use super::*;
     use std::hash::{Hash as _, Hasher as _};
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::ProcessFailedEventHandler;
     use windows::Win32::Devices::Display::*;
-    use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0};
+    use windows::Win32::Foundation::{
+        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, HWND, RECT, WAIT_OBJECT_0,
+    };
     use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
     use windows::Win32::System::Power::{
         ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
     };
     use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
     use windows::Win32::UI::WindowsAndMessaging::{
-        ASFW_ANY, AllowSetForegroundWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
+        ASFW_ANY, AllowSetForegroundWindow, GetWindowRect, HWND_TOPMOST, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
     };
 
     /// El aviso con que otra copia llama a esta. Windows lo cierra al salir.
     static LLAMADO: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
 
-    pub fn primera_copia(carpeta: &std::path::Path) -> bool {
+    /// `esperar`: cuántas décimas de segundo se le da a la otra para irse.
+    pub fn primera_copia(carpeta: &std::path::Path, esperar: u8) -> bool {
         let mut h = std::hash::DefaultHasher::new();
         carpeta.hash(&mut h);
         let nombre = windows::core::HSTRING::from(format!("Local\\Versebeam-{:016x}", h.finish()));
@@ -100,6 +172,11 @@ mod win {
             // Si no se puede saber, se abre: peor es no abrir.
             let Ok(aviso) = CreateEventW(None, false, false, &nombre) else { return true };
             if GetLastError() == ERROR_ALREADY_EXISTS {
+                if esperar > 0 {
+                    let _ = CloseHandle(aviso);
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    return primera_copia(carpeta, esperar - 1);
+                }
                 // Esta la abrió el operador, así que puede ceder el frente.
                 let _ = AllowSetForegroundWindow(ASFW_ANY);
                 let _ = SetEvent(aviso);
@@ -172,14 +249,62 @@ mod win {
         }
     }
 
-    /// Pone la ventana encima de todo, cubriendo la pantalla entera (en píxeles físicos).
-    pub fn poner_encima(raw: u64, p: &Pantalla) -> bool {
-        let (w, h) = (p.ancho as i32, p.alto as i32);
-        // SAFETY: `raw` es el HWND que winit le dio a la ventana de proyección.
+    /// En píxeles físicos.
+    pub fn poner(raw: u64, p: &Pantalla) -> bool {
+        let (v, w, h) = (HWND(raw as *mut _), p.ancho as i32, p.alto as i32);
+        // SAFETY: `raw` es el HWND de una ventana de la app.
         unsafe {
-            SetWindowPos(HWND(raw as *mut _), Some(HWND_TOPMOST), p.x, p.y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
-                .is_ok()
+            // Minimizada no se puede mover.
+            if IsIconic(v).as_bool() {
+                let _ = ShowWindow(v, SW_SHOWNOACTIVATE);
+            }
+            SetWindowPos(v, Some(HWND_TOPMOST), p.x, p.y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW).is_ok()
         }
+    }
+
+    /// Dónde está de verdad.
+    pub fn marco(raw: u64) -> Option<Marco> {
+        let mut r = RECT::default();
+        // SAFETY: `r` vive durante la llamada; una ventana que ya no está da error.
+        unsafe { GetWindowRect(HWND(raw as *mut _), &raw mut r) }.ok()?;
+        Some((r.left, r.top, (r.right - r.left).cast_unsigned(), (r.bottom - r.top).cast_unsigned()))
+    }
+
+    /// Lo que se cayó de WebView2.
+    #[derive(Clone, Copy, Debug)]
+    pub enum Caida {
+        /// El proceso que dibuja esa página: se recarga y vuelve.
+        Pagina,
+        /// El navegador entero: las ventanas ya no sirven.
+        Todo,
+    }
+
+    /// Avisa si se cae lo que dibuja esa página. De lo demás (la placa de
+    /// video, el sonido) se recupera WebView2 solo.
+    pub fn si_se_cae(vista: &ICoreWebView2Controller, avisar: impl Fn(Caida) + 'static) -> bool {
+        let atender = ProcessFailedEventHandler::create(Box::new(move |_, que| {
+            let mut cual = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            if let Some(que) = que {
+                // SAFETY: `cual` vive durante la llamada.
+                unsafe { que.ProcessFailedKind(&raw mut cual)? };
+                match cual {
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => avisar(Caida::Pagina),
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => avisar(Caida::Todo),
+                    _ => {}
+                }
+            }
+            Ok(())
+        }));
+        let mut turno = 0;
+        // SAFETY: se llama desde el hilo de la ventana, con su propia vista viva.
+        let r = unsafe {
+            vista.CoreWebView2().and_then(|v| {
+                // Que la iglesia no vea la página de error del navegador.
+                v.Settings()?.SetIsBuiltInErrorPageEnabled(false)?;
+                v.add_ProcessFailed(&atender, &raw mut turno)
+            })
+        };
+        r.is_ok()
     }
 
     /// La página de códigos del proceso: 65001 es UTF-8.
@@ -230,7 +355,7 @@ mod win {
     }
 
     /// El sistema ya trae al frente la que estaba abierta.
-    pub fn primera_copia(_: &std::path::Path) -> bool {
+    pub fn primera_copia(_: &std::path::Path, _: u8) -> bool {
         true
     }
     pub fn otra_copia() -> bool {
@@ -268,7 +393,7 @@ mod win {
     /// La ventana cubre esa pantalla, con el menú y el Dock abajo, en todos los
     /// escritorios. La pantalla completa común abriría un escritorio nuevo, y
     /// las otras pantallas quedarían en negro. Se llama desde el hilo principal.
-    pub fn poner_encima(raw: u64, p: &Pantalla) -> bool {
+    pub fn poner(raw: u64, p: &Pantalla) -> bool {
         // SAFETY: quien llama da su propia NSWindow, viva, en el hilo principal.
         let Some(w) = (unsafe { (raw as *const NSWindow).as_ref() }) else { return false };
         // Cocoa cuenta desde abajo de la pantalla principal.
@@ -291,6 +416,16 @@ mod win {
         w.setFrame_display(marco, true);
         w.orderFrontRegardless();
         true
+    }
+
+    /// Dónde está de verdad. Se llama desde el hilo principal.
+    pub fn marco(raw: u64) -> Option<Marco> {
+        // SAFETY: quien llama da su propia NSWindow, viva, en el hilo principal.
+        let m = unsafe { (raw as *const NSWindow).as_ref() }?.frame();
+        let alto = CGDisplayBounds(CGMainDisplayID()).size.height;
+        let y = alto - m.origin.y - m.size.height;
+        let [x, y, w, h] = [m.origin.x, y, m.size.width, m.size.height].map(|n| n.round() as i32);
+        Some((x, y, w.cast_unsigned(), h.cast_unsigned()))
     }
 
     #[link(name = "IOKit", kind = "framework")]
@@ -343,7 +478,7 @@ mod win {
     pub fn manija(d: &display_info::DisplayInfo) -> isize {
         d.id as isize
     }
-    pub fn primera_copia(_: &std::path::Path) -> bool {
+    pub fn primera_copia(_: &std::path::Path, _: u8) -> bool {
         true
     }
     pub fn otra_copia() -> bool {
@@ -355,8 +490,11 @@ mod win {
     pub fn duplicadas() -> bool {
         false
     }
-    pub fn poner_encima(_: u64, _: &Pantalla) -> bool {
+    pub fn poner(_: u64, _: &Pantalla) -> bool {
         false
+    }
+    pub fn marco(_: u64) -> Option<Marco> {
+        None
     }
     pub fn extender() {}
     pub fn despierta(_: bool) {}
@@ -366,12 +504,15 @@ mod win {
     pub fn consola() {}
 }
 
-pub use win::{consola, despierta, extender, otra_copia, pagina_de_codigos, poner_encima};
+#[cfg(windows)]
+pub use win::{Caida, si_se_cae};
+pub use win::{consola, despierta, extender, marco, otra_copia, pagina_de_codigos};
 use win::{duplicadas, manija, monitor_del_panel, primera_copia};
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use std::cell::Cell;
 
     fn con(ids: &[u32], duplicadas: bool) -> Option<Pantallas> {
         let una = |id: &u32| Pantalla { id: *id, x: 0, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
@@ -395,5 +536,59 @@ mod pruebas {
         assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
         assert_eq!(v.mirar(con(&[1], true)), con(&[1], true));
         assert_eq!(v.mirar(con(&[1, 2], false)), con(&[1, 2], false));
+    }
+
+    /// La laptop a 125 % y el proyector a 100 %: al cruzar, Windows achica la
+    /// ventana después de ponerla. Así quedaba, con el escritorio a la vista.
+    #[test]
+    fn cubre_el_proyector_aunque_tenga_otra_escala() {
+        let p = Pantalla { id: 2, x: 1920, y: 0, ancho: 1920, alto: 1080, escala: 1.0 };
+        let (esta, escala, veces) = (Cell::new((0, 0, 800, 600)), Cell::new(1.25), Cell::new(0));
+        let poner = || {
+            veces.set(veces.get() + 1);
+            let k = 1.0 / escala.replace(1.0);
+            esta.set((p.x, p.y, (1920.0 * k) as u32, (1080.0 * k) as u32));
+            true
+        };
+        assert!(insistir(&p, poner, || Some(esta.get())));
+        assert_eq!((esta.get(), veces.get()), (marco_de(&p), 2));
+        // Ya está en su pantalla: una sola vez, sin parpadeo.
+        assert!(insistir(&p, poner, || Some(esta.get())));
+        assert_eq!(veces.get(), 3);
+        // Si no hay caso, no se queda ahí para siempre.
+        let veces = Cell::new(0);
+        let poner = || {
+            veces.set(veces.get() + 1);
+            true
+        };
+        insistir(&p, poner, || Some((0, 0, 1, 1)));
+        assert_eq!(veces.get(), 3);
+        assert!(!insistir(&p, || false, || None), "no se pudo poner");
+    }
+
+    #[test]
+    fn la_ventana_que_se_corre_vuelve_a_su_lugar() {
+        let dos = con(&[1, 2], false).unwrap();
+        let va = dos.lista[1].clone();
+        let (bien, mal) = (Some(marco_de(&va)), Some((0, 0, 1536, 864)));
+        let mut c = Cuidado::default();
+        assert!(!c.hay_que_mover(&va, bien, &dos), "ya está: no se toca");
+        assert!(!c.hay_que_mover(&va, None, &dos), "no se sabe dónde está");
+        assert!(c.hay_que_mover(&va, mal, &dos));
+        assert!(!c.hay_que_mover(&va, bien, &dos));
+        // Esa pantalla ya no está, cambió de medida o muestra el panel: a dónde
+        // va lo decide el culto, y mientras tanto no tapa otra cosa.
+        assert!(!c.hay_que_mover(&va, mal, &con(&[1], false).unwrap()));
+        assert!(!c.hay_que_mover(&va, mal, &con(&[1, 2], true).unwrap()));
+        let otra = Pantalla { ancho: 1280, alto: 720, ..va.clone() };
+        assert!(!c.hay_que_mover(&otra, mal, &dos));
+        // Sin caso, se deja de probar: si no, parpadea todo el culto.
+        let movidas = (0..50).filter(|_| c.hay_que_mover(&va, mal, &dos)).count();
+        assert_eq!(movidas, 5);
+        // Si cambió la pantalla, o volvió a estar bien, se empieza de nuevo.
+        let cambiada = Pantallas { lista: vec![otra.clone()], ..dos.clone() };
+        assert!(c.hay_que_mover(&otra, mal, &cambiada));
+        assert!(!c.hay_que_mover(&va, bien, &dos));
+        assert!(c.hay_que_mover(&va, mal, &dos));
     }
 }

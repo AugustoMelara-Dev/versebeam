@@ -256,6 +256,34 @@ impl Mesa {
         }
     }
 
+    /// La página de la proyección se cayó y se abre de nuevo: el video sigue por
+    /// donde iba. Si se cayó `otra_vez`, puede ser por lo que muestra: negro, y
+    /// un video ni se carga.
+    pub fn se_cayo_la_proyeccion(&mut self, otra_vez: bool) {
+        if !otra_vez {
+            if let Some(r) = self.rodando.as_mut().filter(|r| !r.termino) {
+                r.ir(r.segundos);
+            }
+            self.avisar_problema(t("caida.proyeccion"));
+            return;
+        }
+        if self.rodando.take().is_some() {
+            self.vivo = None;
+        } else {
+            self.apagar();
+        }
+        self.avisar_problema(t("caida.proyeccion_negro"));
+    }
+
+    /// La página del panel se abre de nuevo: los cuadros que tenía abiertos ya
+    /// no están, y la música sigue por donde iba.
+    pub fn se_abrio_el_panel(&mut self) {
+        self.formulario = 0;
+        if let Some(m) = self.musica.as_mut() {
+            m.ir(m.segundos);
+        }
+    }
+
     /// La página no pudo abrirlo: queda en negro y se dice.
     pub fn fallo(&mut self, envio: u64) {
         let medio = match (&self.rodando, &self.musica) {

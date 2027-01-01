@@ -71,7 +71,7 @@ jobs:
       - run: cargo build --release --locked -p versebeam-app --bin versebeam-app
       - run: dotnet tool install -g vpk --version $env:VPK_VERSION
       - run: empaque/windows.ps1
-      - timeout-minutes: 15
+      - timeout-minutes: 20
         run: empaque/probar-windows.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -109,6 +109,5 @@ jobs:
           name: versebeam-mac
           path: |
             publicar/
+            fotos/
             medicion.txt
-            mac.png
-            midiendo.png

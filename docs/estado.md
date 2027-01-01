@@ -115,7 +115,7 @@ Nada de esto se pudo hacer en la nube. Todo es **[NO VERIFICADO]**.
 
 1. **Las pruebas en Windows y Mac.** Un pull request las corre solo, y deja el programa armado para bajar.
 2. **El instalador.** Instalarlo sobre la 0.5.0: tienen que estar las canciones, la portada y los ajustes. Después, en una computadora donde nunca estuvo.
-3. **El proyector.** La proyección tapa la barra de tareas; con el panel al 125 % o 150 %; sacar y volver a poner el cable en medio de un video.
+3. **El proyector.** La proyección tapa la barra de tareas; con el panel al 125 % o 150 % y el proyector al 100 % cubre la pantalla entera (la corrección está probada sin ventanas; `probar-windows.ps1` la prueba con una sola pantalla); sacar y volver a poner el cable en medio de un video.
 4. **Un video MP4 de verdad.** Se ve fluido, suena por donde tiene que sonar, y F8 lo calla en el acto.
 5. **El himnario de la iglesia.** Elegir la carpeta y probar tres himnos, con letra y con música.
 6. **El celular.** Encenderlo, aceptar el aviso del firewall de Windows (redes privadas), entrar con el PIN, mandar algo y apagar el wifi.
