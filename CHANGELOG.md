@@ -37,6 +37,15 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Con el wifi lento, una orden del celular podía llegar tarde y pisar al operador. «Desconectar a todos» corta también los pedidos que ya habían empezado.
 - La proyección no cubría toda la pantalla si la laptop y el proyector tenían distinta escala.
 - Un anuncio o una canción corregidos mientras había algo escrito volvían con el texto viejo.
+- Un Enter de más al guardar un cuadro o al contestar una pregunta mandaba lo que había quedado listo.
+- Con dos programas el mismo día, mirar el de la mañana y volver, o poner una plantilla, podía guardar uno encima del otro. Cada uno queda en su archivo.
+- Deshacer un cambio, o abrir la app de nuevo en medio del culto, hacía volver al principio del programa. Ahora sigue por donde iba.
+- Lo que se buscaba para un «por elegir» y no se agregaba podía reemplazar más tarde otra parte del programa. Y agregarlo dos veces ya no lo repite.
+- Al corregir un anuncio que está en vivo, el panel decía que el nuevo ya se veía. Ahora avisa que en el proyector sigue el de antes.
+- Los turnos de lectura puestos con algo escrito en el buscador se perdían al borrarlo.
+- Guardar un programa con un nombre como «9/1» reemplazaba al anterior sin preguntar.
+- Un archivo de canciones o de programa vacío, o guardado con el Bloc de notas en otro formato, dejaba la app sin guardar para siempre.
+- Un aviso tapaba a otro: al soltar letras junto con archivos que no sirven, y al abrir si fallaban dos cosas. Ahora se dicen todas.
 - La cuenta regresiva se corría si la computadora corregía su hora.
 - El panel cortaba textos en pantallas chicas y con Windows agrandado al 125 o 150 %.
 - Erratas en las Biblias: Job 16:11 y 32:2 en la Reina-Valera 1909, y Génesis 30:35 en la Versión Biblia Libre.

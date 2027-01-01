@@ -5,7 +5,7 @@ Imprimila y dejala al lado de la computadora.
 ## Antes de que llegue la gente
 
 1. Conectá el proyector y abrí Versebeam. El proyector espera en negro: está bien.
-2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. Para no empezar de cero, **Empezar con una plantilla** pone las partes del culto en orden; en cada «por elegir», la lupa de la fila busca lo que va ahí. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos, una cuenta regresiva, o un momento que no se proyecta: oración, sermón, ofrenda. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y nombra lo que no entendió: eso se agrega a mano.
+2. Si querés, armá el programa, a la izquierda: no es obligatorio. Para un versículo o un himno: escribilo arriba y **Ctrl L** lo agrega. Para no empezar de cero, **Empezar con una plantilla** pone las partes del culto en orden; en cada «por elegir», la lupa de la fila es para buscar lo que va ahí, y **Ctrl L** lo pone en su lugar. El **+** de cada sección agrega lo demás: videos, audios, imágenes, PDF, avisos, una cuenta regresiva, o un momento que no se proyecta: oración, sermón, ofrenda. Una lista se pega entera con **Agregar → Pegar citas del sermón**: lee citas e himnos, y nombra lo que no entendió: eso se agrega a mano.
 3. ¿Vas a leer en Reina-Valera 1995? Pegá esos versículos en **☰ → Ajustes → Himnario y Biblia → Pegar versículos**.
 4. Si bajaste el material de la semana, aparece propuesto solo. Elegí lo que va: nada se agrega sin tu clic.
 5. Mandá una cosa de cada tipo y mirá la pared. Un video siempre, por el sonido. Terminá con **F8** (negro).
@@ -42,7 +42,7 @@ En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. 
 - **Una fila dice «No está».** El archivo se movió, o estaba en una memoria que ya no está puesta. **«No abre»**: está dañado o en un formato que la computadora no reproduce; pedilo de nuevo o convertilo a MP4 (H.264).
 - **No se oye.** Ajustes, «Pantallas y sonido», «Probar sonido»: suena un tono corto y dice qué revisar.
 - **La computadora y el proyector muestran lo mismo.** Versebeam lo avisa arriba: tocá «Extender».
-- **Se cerró todo.** Abrilo de nuevo: el programa está como lo dejaste.
+- **Se cerró todo.** Abrilo de nuevo: el programa está como lo dejaste, y el mismo día **Ctrl ↓** sigue por donde ibas.
 
 ## Vengo de Holyrics
 
