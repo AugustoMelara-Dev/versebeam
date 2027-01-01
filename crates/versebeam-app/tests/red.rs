@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use versebeam_app::central::{Casa, Central};
 use versebeam_app::culto::{Culto, Escritura, Para, Salida, Tarea};
@@ -29,14 +29,20 @@ impl Casa for App {
     }
 }
 
+/// De a una: al apagar un servidor, el de otra prueba tomaría su puerto y
+/// contestaría por él.
+static TURNO: Mutex<()> = Mutex::new(());
+
 struct Prueba {
     central: Arc<Central>,
     partes: Partes,
+    _turno: MutexGuard<'static, ()>,
 }
 
 impl Prueba {
     /// La app con un proyector, y el celular encendido.
     fn new() -> Self {
+        let turno = TURNO.lock().unwrap_or_else(PoisonError::into_inner);
         let paginas = |r: &str| (!r.contains("falta")).then(|| (r.as_bytes().to_vec(), "text/html".to_owned()));
         let servidor = Servidor::new(Box::new(paginas), Some(Ipv4Addr::LOCALHOST));
         let partes = Partes::default();
@@ -45,7 +51,7 @@ impl Prueba {
         culto.pantallas(Pantallas { lista: vec![p(1, 0), p(2, 1920)], duplicadas: false, panel: Some(1) });
         let central = Central::new(culto, App(servidor, partes.clone()));
         central.latir();
-        let yo = Self { central, partes };
+        let yo = Self { central, partes, _turno: turno };
         yo.pedir(r#"{"tipo":"celular","si":true}"#);
         yo.hasta("encendido", |p| p.red("direccion").is_string());
         yo

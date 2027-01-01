@@ -15,7 +15,8 @@ module.exports = async () => {
   fs.rmSync(programa, { force: true });
   fs.mkdirSync(path.join(programa, 'x'), { recursive: true });
   await escribir('jn316'); await espera(60); await tecla('Control+l', 'Escape');
-  await ok('dice que no se guarda', async () => /^Sin guardar: el sistema no dejó escribir/.test(await linea.innerText()));
+  const motivo = process.platform === 'win32' ? 'no hay permiso para escribir' : 'el sistema no dejó escribir';
+  await ok('dice que no se guarda', async () => new RegExp(`^Sin guardar: ${motivo}`).test(await linea.innerText()));
   await escribir('sal231'); await espera(60); await tecla('Control+l', 'Escape');
   await escribir('gn1 1'); await espera(60); await tecla('Control+l');
   await ok('y sigue aunque haya otros avisos', async () => /está en/.test(await p.locator('footer').innerText()) && (await linea.isVisible()));
