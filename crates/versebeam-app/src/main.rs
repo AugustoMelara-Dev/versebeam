@@ -159,31 +159,43 @@ fn correr() -> tauri::Result<()> {
             central.latir();
             Ok(())
         })
-        .on_window_event(|w, e| match e {
-            // La X pregunta si hay algo en el proyector. La proyección no se
-            // cierra sola: se apaga desde el panel.
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PANEL) {
-                    c.con(|c| c.de_la_mesa(Accion::Cerrar));
-                }
-                if let Some(c) = w.app_handle().try_state::<Arc<Central>>().filter(|_| w.label() == PLATAFORMA) {
-                    c.con(|c| c.se_cerro_la_plataforma());
-                }
-            }
+        .on_window_event(|w, e| {
             // Archivos soltados desde una carpeta: van al programa, y las
             // letras, a las canciones.
-            tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) if w.label() == PANEL => {
-                if let Some(c) = w.app_handle().try_state::<Arc<Central>>() {
-                    let paths = paths.clone();
-                    c.con(move |c| c.elegido(Que::Archivos(None), paths));
-                }
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e
+                && w.label() == PANEL
+                && let Some(c) = w.app_handle().try_state::<Arc<Central>>()
+            {
+                let paths = paths.clone();
+                c.con(move |c| c.elegido(Que::Archivos(None), paths));
             }
-            // Si algo cerró una de las dos, no queda la otra huérfana.
-            tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&w.label()) => casa::salir(w.app_handle()),
-            _ => {}
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?
+        .run(al_pasar);
+    Ok(())
+}
+
+/// Lo que se cierra se mira acá y no en `on_window_event`, que recién escucha a
+/// una ventana cuando terminó de crearse: con la X apenas aparecía el panel, se
+/// iba el panel solo y el programa quedaba abierto sin verse.
+fn al_pasar(app: &tauri::AppHandle, e: tauri::RunEvent) {
+    let tauri::RunEvent::WindowEvent { label, event, .. } = e else { return };
+    match event {
+        // La X pregunta si hay algo en el proyector. La proyección no se
+        // cierra sola: se apaga desde el panel.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let Some(c) = app.try_state::<Arc<Central>>() else { return };
+            match label.as_str() {
+                PANEL => c.con(|c| c.de_la_mesa(Accion::Cerrar)),
+                PLATAFORMA => c.con(|c| c.se_cerro_la_plataforma()),
+                _ => {}
+            }
+        }
+        // Si algo cerró una de las dos, no queda la otra huérfana.
+        tauri::WindowEvent::Destroyed if [PANEL, PROYECCION].contains(&label.as_str()) => casa::salir(app),
+        _ => {}
+    }
 }
 
 fn main() -> ExitCode {

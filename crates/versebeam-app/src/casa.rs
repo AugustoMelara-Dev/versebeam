@@ -370,9 +370,9 @@ pub fn anda() {
     ANDA.store(true, Ordering::Relaxed);
 }
 
-/// WebView2 puede no dar nunca las ventanas que se le piden: con el navegador de
-/// la vez anterior todavía cerrándose, quedaba un programa sin nada a la vista,
-/// y abrirlo otra vez no hacía nada. Si el panel no aparece se abre de nuevo,
+/// WebView2 puede no dar las ventanas que se le piden, por ejemplo con el
+/// navegador de la vez anterior todavía cerrándose. Un programa sin nada a la
+/// vista no deja abrir otro. Si el panel no aparece se abre de nuevo,
 /// una sola vez; si tampoco, se cierra, para que el próximo intento empiece de
 /// cero. La segunda espera es más larga: puede ser una computadora muy lenta.
 fn si_no_abre() {
