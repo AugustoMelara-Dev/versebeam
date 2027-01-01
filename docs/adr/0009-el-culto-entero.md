@@ -15,7 +15,7 @@ Hasta la 0.5.0, Versebeam proyecta versículos y canciones. Un sábado lleva ade
 - **Interfaz nueva**: Tauri 2 con React, TypeScript, Tailwind y shadcn/ui, sobre `versebeam-core`. iced no reproduce video, y con las páginas el panel se puede probar en un navegador.
 - **La lógica sigue en Rust.** La búsqueda y el estado están en el núcleo; las páginas dibujan lo que reciben. El núcleo mide cada renglón y la página lo pone donde le dicen, así que la decisión 0004 sigue en pie.
 - **Dos ventanas con permisos mínimos.** Las páginas solo pueden escuchar los cambios que manda Rust: ni archivos, ni red, ni abrir ventanas. La de proyección no cambia el estado: Rust rechaza las órdenes que no vienen del panel.
-- **La ventana de proyección se crea al abrir**, en negro. Mandar no abre nada.
+- **La ventana de proyección se crea al abrir**, en negro, apenas se ve el panel. Mandar no abre nada.
 - **La app de iced queda como está** y es la que se publica hasta que la nueva haga todo lo suyo sin perder datos. Desde la 1.0 el instalador lleva la nueva, con el mismo nombre (`versebeam.exe`) y el mismo paquete: se instala encima y encuentra lo guardado.
 - **Primero Windows.** Nada tiene que impedir Mac.
 

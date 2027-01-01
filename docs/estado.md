@@ -68,7 +68,7 @@ En negrita, lo que **no llega a la meta**. Una vez, en la Mac, un versículo tar
 
 ## Los modelos en TLA+
 
-[EJECUTADO] Siete modelos de lo que más duele si el orden de las cosas se cruza, con unos 3,3 millones de situaciones miradas, y 29 fallas puestas a propósito que los modelos encuentran: [`docs/tla`](tla/LEEME.md).
+[EJECUTADO] Ocho modelos de lo que más duele si el orden de las cosas se cruza, con unos 3,3 millones de situaciones miradas, y 31 fallas puestas a propósito que los modelos encuentran: [`docs/tla`](tla/LEEME.md).
 
 ## Un sábado de 90 minutos
 

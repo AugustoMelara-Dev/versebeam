@@ -14,11 +14,9 @@ use versebeam_app::red::Servidor;
 use versebeam_core::estado::Pantalla;
 use versebeam_core::programa::Clase;
 use versebeam_core::textos::{t, tf};
-#[cfg(windows)]
-use versebeam_sistema::arranque;
 use versebeam_sistema::imagen::EXTENSIONES as IMAGENES;
 use versebeam_sistema::ventanas::Reabierta;
-use versebeam_sistema::{medicion, oido, ventanas, versiones};
+use versebeam_sistema::{arranque, medicion, oido, ventanas, versiones};
 
 pub const PANEL: &str = "panel";
 pub const PROYECCION: &str = "proyeccion";
@@ -33,7 +31,7 @@ const NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenPro
      --disable-background-timer-throttling --disable-renderer-backgrounding";
 
 /// La pantalla que tiene que cubrir una ventana, si tiene que verse.
-type Lugar = Arc<Mutex<Option<Pantalla>>>;
+pub type Lugar = Arc<Mutex<Option<Pantalla>>>;
 
 pub struct Ventanas {
     app: AppHandle,
@@ -79,23 +77,28 @@ impl Ventanas {
     }
 
     fn proyectar(&self, donde: Option<Pantalla>) {
-        self.proyeccion.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&donde);
-        let app = self.app.clone();
-        let _ = self.app.run_on_main_thread(move || {
-            let Some(w) = app.get_webview_window(PROYECCION) else { return };
-            let r = match donde {
-                None => w.hide(),
-                Some(p) => colocar(&w, &p),
-            };
-            if let Err(e) = r {
-                eprintln!("la ventana de proyección no se pudo mover: {e}");
-            }
-            // Las teclas siguen yendo al panel.
-            if let Some(p) = app.get_webview_window(PANEL) {
-                let _ = p.set_focus();
-            }
-        });
+        *self.proyeccion.lock().unwrap_or_else(PoisonError::into_inner) = donde;
+        ubicar(&self.app, PROYECCION, self.proyeccion.clone());
     }
+}
+
+/// Lleva una ventana a donde va ahora, si ya está: pudo cambiar mientras se creaba.
+fn ubicar(app: &AppHandle, cual: &'static str, lugar: Lugar) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(w) = a.get_webview_window(cual) else { return };
+        let r = match &*lugar.lock().unwrap_or_else(PoisonError::into_inner) {
+            None => w.hide(),
+            Some(p) => colocar(&w, p),
+        };
+        if let Err(e) = r {
+            eprintln!("la ventana «{cual}» no se pudo mover: {e}");
+        }
+        // Las teclas siguen yendo al panel.
+        if let Some(p) = a.get_webview_window(PANEL) {
+            let _ = p.set_focus();
+        }
+    });
 }
 
 /// La ventana de la plataforma se crea la primera vez que se pide.
@@ -117,21 +120,7 @@ impl Ventanas {
             if let Some(w) = app.get_webview_window(PLATAFORMA) {
                 si_se_cae(&w);
             }
-            let a = app.clone();
-            let _ = app.run_on_main_thread(move || {
-                let Some(w) = a.get_webview_window(PLATAFORMA) else { return };
-                // Dónde va ahora: pudo cambiar mientras se creaba.
-                let r = match &*donde.lock().unwrap_or_else(PoisonError::into_inner) {
-                    None => w.hide(),
-                    Some(p) => colocar(&w, p),
-                };
-                if let Err(e) = r {
-                    eprintln!("la ventana de la plataforma no se pudo mover: {e}");
-                }
-                if let Some(p) = a.get_webview_window(PANEL) {
-                    let _ = p.set_focus();
-                }
-            });
+            ubicar(&app, PLATAFORMA, donde);
         });
     }
 }
@@ -340,8 +329,8 @@ fn ventana<'a, M: Manager<tauri::Wry>>(
 }
 
 /// El panel va primero: es lo que se está esperando para escribir. La
-/// proyección se crea también al abrir y espera en negro: mandar no abre nada. Sin
-/// proyector queda escondida.
+/// proyección se crea apenas se ve ([`abrir_proyeccion`]) y espera en negro: mandar
+/// no abre nada. Sin proyector queda escondida.
 pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
     si_no_abre();
     let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
@@ -355,18 +344,63 @@ pub fn abrir(app: &tauri::App) -> tauri::Result<()> {
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(NAVEGADOR)
         .initialization_script(al_empezar())
+        .on_page_load(|_, p| {
+            arranque::marcar(match p.event() {
+                tauri::webview::PageLoadEvent::Started => "la página empieza",
+                tauri::webview::PageLoadEvent::Finished => "la página cargada",
+            });
+        })
         .build()?;
+    arranque::marcar("la ventana del panel");
     #[cfg(windows)]
     ventanas::recordar_panel(panel.hwnd()?.0 as u64);
     si_se_cae(&panel);
-    si_se_cae(&ventana(app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build()?);
     Ok(())
 }
 
-/// La página del panel ya habló: se ve y se puede usar.
+/// El panel ya se dibujó.
+static A_LA_VISTA: AtomicBool = AtomicBool::new(false);
+
+pub fn a_la_vista() {
+    A_LA_VISTA.store(true, Ordering::Relaxed);
+}
+
+/// La proyección, cuando el panel ya se ve: las dos a la vez se estorbaban, y
+/// lo que se espera al abrir es poder escribir. Una sola vez.
+pub fn abrir_proyeccion(app: &AppHandle, lugar: Lugar) {
+    static YA: AtomicBool = AtomicBool::new(false);
+    if YA.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Un panel tapado o minimizado no avisa que se dibujó.
+        for _ in 0..100 {
+            if A_LA_VISTA.load(Ordering::Relaxed) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        match ventana(&app, PROYECCION, "proyeccion.html", "ventana.proyeccion").build() {
+            Ok(w) => si_se_cae(&w),
+            Err(e) => {
+                // En una Mac un cuadro solo sale del hilo principal.
+                if app.run_on_main_thread(move || no_se_abrio(&e.to_string())).is_err() {
+                    ventanas::terminar();
+                }
+                return;
+            }
+        }
+        anda();
+        // Lo que se pidió mientras no estaba.
+        ubicar(&app, PROYECCION, lugar);
+    });
+}
+
+/// La página del panel habló y está la ventana de la proyección.
 static ANDA: AtomicBool = AtomicBool::new(false);
 
-pub fn anda() {
+fn anda() {
     ANDA.store(true, Ordering::Relaxed);
 }
 
@@ -396,6 +430,22 @@ fn si_no_abre() {
         }
         ventanas::terminar();
     });
+}
+
+/// No se pudo crear una ventana: el navegador de la vez anterior se puede estar
+/// cerrando, y en un rato sí.
+pub fn no_se_abrio(por: &str) {
+    if !ventanas::midiendo() {
+        if ventanas::reabierta().is_none() {
+            std::thread::sleep(Duration::from_secs(3));
+            if let Err(e) = ventanas::reabrir(Reabierta::NoAbrio) {
+                eprintln!("no se pudo abrir de nuevo: {e}");
+            }
+        } else {
+            no_abre(por);
+        }
+    }
+    ventanas::terminar();
 }
 
 /// Sin ventanas donde decirlo, lo dice un cuadro del sistema.
