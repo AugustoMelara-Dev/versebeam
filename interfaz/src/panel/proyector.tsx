@@ -26,6 +26,7 @@ function EnVivo() {
   const monitor = usar("monitor");
   const fotograma = usar("fotograma");
   const mal = problema(e);
+  const arreglar = mal?.boton && <Button variant="outline" size="sm" className="mt-2 bajo:mt-0" onClick={mal.boton[1]}>{mal.boton[0]}</Button>;
   const alAire = !!e.vivo && !e.negro && e.presentando;
   // Tocar una palabra la marca; arrastrar marca hasta donde se suelta.
   const desde = useRef<[number, number] | null>(null);
@@ -54,10 +55,9 @@ function EnVivo() {
       >
         <div className={cn("absolute inset-0", !alAire && "opacity-25")}><CuadroDibujado cuadro={e.vivo ? monitor : null} fotograma={fotograma} /></div>
         {mal && (
-          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-negro px-6 text-center">
+          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-negro px-6 text-center bajo:px-2 bajo:leading-tight">
             <p className="font-semibold text-aviso">{mal.titulo}</p>
-            <p className="text-sm text-tinta">{mal.ayuda}</p>
-            {mal.boton && <Button variant="outline" size="sm" className="mt-2" onClick={mal.boton[1]}>{mal.boton[0]}</Button>}
+            <div className="contents bajo:hidden"><p className="text-sm text-tinta">{mal.ayuda}</p>{arreglar}</div>
           </div>
         )}
         {!mal && e.vivo && e.negro && (
@@ -66,7 +66,9 @@ function EnVivo() {
           </div>
         )}
       </Monitor>
-      <Avance e={e} />
+      {/* En una ventana baja el monitor solo tiene lugar para decir qué pasó. */}
+      {mal && <div role="alert" className="mt-1.5 hidden h-9 items-center gap-3 text-sm leading-tight text-tinta bajo:flex"><p className="line-clamp-2 flex-1">{mal.ayuda}</p>{arreglar}</div>}
+      <div className={cn("contents", mal && "bajo:hidden")}><Avance e={e} /></div>
       <div className="mt-1.5 mb-2 grid grid-cols-3 gap-2 bajo:mb-1.5">
         <Pista texto={t("anterior")} tecla="↑"><Button variant="outline" disabled={!e.vivo?.antes} onClick={() => haz({ tipo: "paso", paso: -1 })}><ArrowUp />{t("anterior")}</Button></Pista>
         <Pista texto={t("siguiente")} tecla="↓"><Button variant="outline" disabled={!e.vivo?.despues} onClick={() => haz({ tipo: "paso", paso: 1 })}><ArrowDown />{t("siguiente")}</Button></Pista>

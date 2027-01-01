@@ -66,6 +66,7 @@ async function conMomentos(ok) {
   const enCada = async (que, mirar) => {
     for (const [width, height] of [...TAMANOS, [1920, 1080]]) {
       await p.setViewportSize({ width, height }); await p.waitForFunction(acomodada, [width, height]);
+      if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}-${que.replace(/ /g, '-')}-${width}.png` });
       const mal = [...await p.evaluate(cortados), ...await mirar()].filter(Boolean);
       ok(`${que} a ${width}×${height}`, !mal.length, mal.join('\n  '));
     }
@@ -109,6 +110,27 @@ async function conMomentos(ok) {
   await tecla('F8');
   await p.getByRole('button', { name: 'Volver' }).waitFor();
   await enCada('en negro', async () => []);
+
+  // Si no sale nada al proyector, se lee entero qué pasó y qué hacer.
+  const seLee = (textos) => Promise.all(textos.map(async (x) => {
+    const e = p.locator('aside [role=alert] p:visible', { hasText: x });
+    if (!await e.count()) return `no dice «${x}»`;
+    return await e.evaluate((n) => {
+      const [r, a] = [n.getBoundingClientRect(), n.closest('[role=alert]').getBoundingClientRect()];
+      return r.top < a.top || r.bottom > a.bottom || n.scrollHeight > n.clientHeight + 8;
+    }) && `«${x}» no se lee entero`;
+  }));
+  await c.pantallas('una');
+  await p.getByText('Se cortó el proyector').waitFor();
+  await enCada('el proyector desconectado', () => seLee(['Se cortó el proyector', 'Revisá el cable. Al volver']));
+  await c.pantallas('dos');
+  await p.getByText('Se cortó el proyector').waitFor({ state: 'detached' });
+  await tecla('F5');
+  await p.getByText('La proyección está cerrada').waitFor();
+  await enCada('la proyección cerrada', () => seLee(['La proyección está cerrada', 'La iglesia no ve nada']));
+  await c.pantallas('duplicadas');
+  await p.getByText('La iglesia vería este panel').first().waitFor();
+  await enCada('las pantallas duplicadas', () => seLee(['La iglesia vería este panel']));
   await c.cerrar();
   return c.errores;
 }
