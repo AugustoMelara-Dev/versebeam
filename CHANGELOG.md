@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones: [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [1.2.0] - 2027-01-01
 
 ### Cambiado
 - **Abre más rápido**: primero aparece el panel, listo para escribir, y enseguida se prepara la ventana del proyector.

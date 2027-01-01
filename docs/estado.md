@@ -55,16 +55,16 @@ Qué está hecho, qué falta y qué no se pudo comprobar. Se actualiza al cerrar
 
 | Qué | Meta | Windows, la mitad | 95 de 100 | Mac, la mitad | 95 de 100 |
 |---|---|---|---|---|---|
-| Abrir hasta poder escribir | < 1000 ms | 940 | **3041** | **3771** | **4495** |
-| Letra hasta ver los resultados | < 16 ms | 11,0 | **24,4** | **22** | **50** |
-| Enter hasta verlo en el proyector | < 50 ms | 31,2 | 32,8 | 27 | **50** |
-| ↓ hasta verlo | < 50 ms | 26,9 | 30,2 | 27 | **50** |
-| Negro con un versículo | < 50 ms | 36,0 | 37,1 | 31 | 37 |
-| Negro con un video | < 50 ms | 23,2 | 37,0 | 31 | 38 |
-| Enter hasta que arranca un video (una vez) | < 50 ms | 42,7 | | **98** | |
-| Fundidos en el proyector, por segundo | 60 | 64 | 64 | 59,8 | **53,9** |
+| Abrir hasta poder escribir | < 1000 ms | 729 | 756 | **2154** | **4911** |
+| Letra hasta ver los resultados | < 16 ms | 9,8 | **22,5** | **23** | **41** |
+| Enter hasta verlo en el proyector | < 50 ms | 31,4 | 34,1 | 27 | **83** |
+| ↓ hasta verlo | < 50 ms | 26,4 | 28,3 | 36 | **55** |
+| Negro con un versículo | < 50 ms | 35,0 | 36,8 | 32 | **74** |
+| Negro con un video | < 50 ms | 21,7 | 36,6 | 31 | 39 |
+| Enter hasta que arranca un video (una vez) | < 50 ms | 36,6 | | **123** | |
+| Fundidos en el proyector, por segundo | 60 | 64 | 64 | 60 | **54,4** |
 
-En negrita, lo que **no llega a la meta**. Una vez, en la Mac, un versículo tardó 308 ms en salir. Falta medirlo en computadoras de iglesia, con placa de video.
+En negrita, lo que **no llega a la meta**. Una vez, en la Mac, un versículo tardó 710 ms en salir. Esa Mac es prestada y lenta: una ventana con una página vacía, sin Versebeam, tarda 1,8 s en verse (`empaque/vacia-mac.swift`). `--medir` dice ahora cada paso de la apertura. En un Chrome con el procesador frenado seis veces, un versículo sale en 57 ms y la búsqueda contesta en 47 ms. Falta medirlo en computadoras de iglesia, con placa de video.
 
 ## Los modelos en TLA+
 

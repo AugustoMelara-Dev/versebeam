@@ -84,6 +84,11 @@ export function Renglones({ clave, renglones, ancho, tramo, alTocar }: {
 }
 
 const ALTO = 40;
+/** Al correr la lista solo se dibujan los que entran: los demás no cambiaron. */
+const Puesto = memo(function Puesto<T>({ x, i, dibujar }: { x: T; i: number; dibujar: (x: T) => ReactNode }) {
+  return <div className="absolute inset-x-0" style={{ top: i * ALTO, height: ALTO }}>{dibujar(x)}</div>;
+}) as <T>(p: { x: T; i: number; dibujar: (x: T) => ReactNode }) => ReactNode;
+
 /** Miles de renglones: se dibujan solo los que se ven. */
 export function Lista<T>({ de, children }: { de: T[]; children: (x: T) => ReactNode }) {
   const caja = useRef<HTMLDivElement>(null);
@@ -107,7 +112,7 @@ export function Lista<T>({ de, children }: { de: T[]; children: (x: T) => ReactN
     <div ref={caja} onScroll={mirar} className="flex-1 overflow-y-auto px-5 pb-6">
       <div className="relative" style={{ height: de.length * ALTO }}>
         {de.slice(desde, hasta).map((x, i) => (
-          <div key={desde + i} className="absolute inset-x-0" style={{ top: (desde + i) * ALTO, height: ALTO }}>{children(x)}</div>
+          <Puesto key={desde + i} x={x} i={desde + i} dibujar={children} />
         ))}
       </div>
     </div>
