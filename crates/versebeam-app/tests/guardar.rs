@@ -504,6 +504,27 @@ fn cada_programa_del_dia_en_su_archivo(dir: &Path) {
     assert!(lee(dir, &format!("programas/{hoy} (6).txt")).contains("Lucas"));
 }
 
+/// Del apagón quedó vacío el programa, y el de la mañana está en su archivo:
+/// lo que se arma mientras se lee es otro.
+fn con_el_programa_vacio_no_se_pisa_el_de_hoy(dir: &Path) {
+    let uno = format!("programas/{}.txt", reloj::hoy());
+    let mut a = App::abrir();
+    usar(&mut a, "Salmos 23:1");
+    let manana = lee(dir, &uno);
+    drop(a);
+    std::fs::write(dir.join("programa.txt"), "").expect("vacío");
+    let (mut a, lectura) = App::abriendo();
+    let mut t = a.empezar(r#"{"tipo":"agregarAviso","seccion":0,"titulo":"Hola","texto":"Hola"}"#);
+    let id = a.c.mesa.programa.filas().next().expect("fila").id;
+    t.extend(a.empezar(&format!(r#"{{"tipo":"tocarFila","id":{id}}}"#)));
+    t.extend(a.empezar(r#"{"tipo":"mandar"}"#));
+    assert!(a.c.mesa.ultimo().is_some(), "no se usó");
+    t.extend(lectura);
+    a.terminar(t);
+    usar(&mut a, "Judas 24");
+    assert_eq!(lee(dir, &uno), manana, "pisó al de la mañana");
+}
+
 /// Se cerró todo en medio del culto: al abrir, sigue por donde iba. Otro día,
 /// desde el principio.
 fn al_reabrir_sigue_por_donde_iba(dir: &Path) {
@@ -727,7 +748,7 @@ fn guardar_y_leer() {
     let base = std::env::temp_dir().join(format!("versebeam-guardar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 19] = [
+    let casos: [Caso; 20] = [
         ("tocado mientras se lee", lo_tocado_mientras_se_lee_se_suma),
         ("la X espera", la_x_espera_a_que_se_lea),
         ("la guía", la_guia_cerrada_mientras_se_lee_no_vuelve),
@@ -739,6 +760,7 @@ fn guardar_y_leer() {
         ("cerrar mientras se guarda", cerrar_mientras_se_guarda),
         ("dos programas", dos_programas_el_mismo_dia),
         ("cada uno en su archivo", cada_programa_del_dia_en_su_archivo),
+        ("el programa vacío", con_el_programa_vacio_no_se_pisa_el_de_hoy),
         ("al reabrir", al_reabrir_sigue_por_donde_iba),
         ("guardar con el mismo nombre", guardar_con_el_mismo_nombre_pregunta),
         ("letras y otros archivos", las_letras_no_tapan_lo_que_no_entro),

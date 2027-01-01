@@ -1759,6 +1759,17 @@ fn lo_pedido_para_un_hueco_no_queda_esperando() {
             assert!(m.programa.secciones.get(1).is_none_or(|s| s.filas.is_empty()), "{i}: fue a la sección de antes");
         }
     }
+    // Con el + de otra sección se agregó algo: eso era lo próximo.
+    let mut m = con_momentos();
+    let id = m.programa.filas().nth(1).unwrap().id;
+    m.hacer(Accion::LlenarMomento { id });
+    m.hacer(Accion::AgregarPortada { seccion: 1 });
+    let mut queda = titulos(&m);
+    escribir(&mut m, "jn316");
+    m.hacer(Accion::Agregar { seccion: Some(0) });
+    queda.insert(4, "Juan 3:16".into());
+    assert_eq!(titulos(&m), queda);
+
     let mut m = con_momentos();
     let id = m.programa.filas().nth(1).unwrap().id;
     m.hacer(Accion::LlenarMomento { id });
@@ -1870,4 +1881,16 @@ fn los_avisos_del_programa_nombran_el_libro_como_la_fila() {
     let id = m.programa.filas().nth(1).unwrap().id;
     m.hacer(Accion::PorTurnos { id: Some(id) });
     assert!(aviso(&m).contains("«Psalms 23»"), "{}", aviso(&m));
+}
+
+/// Con la primera ya movida, la segunda «Oración» no es un clic de más.
+#[test]
+fn el_mismo_momento_entra_de_nuevo_si_el_anterior_se_movio() {
+    let mut m = con_momentos();
+    let ofrenda = || Accion::AgregarMomento { seccion: 0, nombre: "Ofrenda".into(), quien: "".into(), minutos: None };
+    m.hacer(ofrenda());
+    let (primera, id) = (m.programa.filas().next().unwrap().id, m.programa.filas().last().unwrap().id);
+    m.hacer(Accion::Mover { id, seccion: 0, antes_de: Some(primera) });
+    m.hacer(ofrenda());
+    assert_eq!(titulos(&m).iter().filter(|t| *t == "Ofrenda").count(), 2, "{}", aviso(&m));
 }

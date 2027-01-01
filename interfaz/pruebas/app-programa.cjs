@@ -93,6 +93,17 @@ module.exports = async () => {
   await espera(600); await tecla('Enter');
   ok('el que sigue, sí', await llega(/Salmos? 23:1/), await ve());
 
+  // Ni al cerrar uno con Enter sobre su botón. Con Esc, el Enter que sigue sí manda.
+  await fila('Bienvenida').click(); await espera(600);
+  await tecla('F1'); await espera(200);
+  await p.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).focus();
+  await tecla('Enter'); await espera(100); await tecla('Enter'); await espera(300);
+  await ok('Enter en «Cerrar» cierra', async () => (await p.getByRole('dialog').count()) === 0);
+  ok('y el de más no manda', /Salmos? 23:1/.test(await ve()), await ve());
+  await tecla('F1'); await espera(200);
+  await tecla('Escape', 'Enter');
+  ok('después de Esc, Enter manda', await llega(/Bienvenidos otra vez/), await ve());
+
   // Un error no cierra el cuadro ni pierde lo escrito.
   await sumar(1, 'Bienvenida o anuncio');
   await p.getByLabel('Nombre en el programa').fill('Largo');

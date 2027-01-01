@@ -1843,6 +1843,8 @@ impl Mesa {
             self.historia.remove(0);
         }
         self.soltar_filas();
+        // Con otro cambio en el medio, lo mismo otra vez es a propósito.
+        self.agregada = None;
         self.cambios.programa += 1;
     }
 
@@ -1905,8 +1907,10 @@ impl Mesa {
             self.programa.fila(*id).is_some_and(|f| f.cosa.es_momento())
                 && seccion.is_none_or(|s| self.programa.lugar(*id).is_some_and(|(x, _)| x == s))
         };
-        if let Some(id) = self.en_lugar_de.filter(va_ahi) {
-            self.en_lugar_de = None;
+        let hueco = self.en_lugar_de.filter(va_ahi);
+        // Si va en otra parte, aquello ya no es lo próximo.
+        (self.agregar_en, self.en_lugar_de) = (None, None);
+        if let Some(id) = hueco {
             return self.llenar(id, cosas);
         }
         // Agregar dos veces seguidas lo mismo no lo repite, tampoco en un hueco.

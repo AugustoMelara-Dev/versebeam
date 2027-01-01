@@ -63,7 +63,19 @@ const ordenDe = (ev: KeyboardEvent): Orden | null => {
 const delNavegador = (ev: KeyboardEvent) =>
   /^F\d+$/.test(ev.key) || ((ev.ctrlKey || ev.metaKey) && !/^[acvxyz]$/i.test(ev.key) && ev.key !== "Control" && !ev.key.startsWith("Arrow"));
 
+/** Cuándo fue el último Enter de un cuadro: pudo cerrarlo desde cualquiera de
+ *  sus botones, y el de más no manda. Rust cuida igual lo que se guarda. */
+let delCuadro = -Infinity;
+const MS_ENTER_REPETIDO = 500;
+
 function tecla(ev: KeyboardEvent) {
+  if (ev.key !== "Enter") {
+    if (ev.key !== "Control" && ev.key !== "Meta") delCuadro = -Infinity;
+  } else if (ev.defaultPrevented || tapado()) {
+    delCuadro = ev.timeStamp;
+  } else if (ev.timeStamp < delCuadro + MS_ENTER_REPETIDO) {
+    return ev.preventDefault();
+  }
   // Un cuadro abierto ya usó la tecla (Esc lo cierra y nada más).
   if (ev.defaultPrevented) return;
   if (ev.key === "F8") {
@@ -87,6 +99,7 @@ function tecla(ev: KeyboardEvent) {
 
 /** Un clic no se lleva el foco: Enter sigue siendo «Mandar». */
 function clic(ev: MouseEvent) {
+  delCuadro = -Infinity;
   const e = ev.target as HTMLElement;
   if (!e.closest("input,textarea,[role=slider],[role=dialog],[role=menu]")) ev.preventDefault();
 }

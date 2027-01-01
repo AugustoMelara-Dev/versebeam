@@ -37,7 +37,7 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Con el wifi lento, una orden del celular podía llegar tarde y pisar al operador. «Desconectar a todos» corta también los pedidos que ya habían empezado.
 - La proyección no cubría toda la pantalla si la laptop y el proyector tenían distinta escala.
 - Un anuncio o una canción corregidos mientras había algo escrito volvían con el texto viejo.
-- Un Enter de más al guardar un cuadro o al contestar una pregunta mandaba lo que había quedado listo.
+- Un Enter de más al guardar o cerrar un cuadro, o al contestar una pregunta, mandaba lo que había quedado listo.
 - Con dos programas el mismo día, mirar el de la mañana y volver, o poner una plantilla, podía guardar uno encima del otro. Cada uno queda en su archivo.
 - Deshacer un cambio, o abrir la app de nuevo en medio del culto, hacía volver al principio del programa. Ahora sigue por donde iba.
 - Lo que se buscaba para un «por elegir» y no se agregaba podía reemplazar más tarde otra parte del programa. Y agregarlo dos veces ya no lo repite.

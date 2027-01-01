@@ -320,6 +320,10 @@ impl Culto {
         }
         match x.programa {
             Ok((p, roto)) => {
+                // Uno vacío no es el que quedó en el archivo de hoy.
+                if p.is_empty() {
+                    self.opciones.del_dia = None;
+                }
                 // El mismo día sigue por donde iba; otro, desde el principio.
                 let hoy = self.opciones.del_dia.as_ref().is_some_and(|n| programas::es_del_dia(n, &reloj::hoy()));
                 self.mesa.poner_programa(p, self.opciones.iba.filter(|_| hoy));
