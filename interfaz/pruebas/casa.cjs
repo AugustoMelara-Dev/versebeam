@@ -83,6 +83,18 @@ async function abrir(o = {}) {
       if (!antes) await panel.unroute(DEMORA);
       lenta = antes;
     },
+    /** Hace algo con los pedidos del panel detenidos en el camino, tarde lo que
+     *  tarde; después salen todos, en orden. */
+    async conLoPedidoEnCamino(hacer) {
+      let soltar;
+      const ya = new Promise((r) => (soltar = r));
+      const salen = [];
+      const detener = (r) => void salen.push(ya.then(() => r.continue()));
+      await panel.route(DEMORA, detener);
+      try { await hacer(); } finally { soltar(); }
+      await Promise.all(salen);
+      await panel.unroute(DEMORA, detener);
+    },
     /** Espera a que algo sea cierto. Devuelve si pasó. */
     async hasta(cierto, ms = 3000) {
       const fin = Date.now() + ms;

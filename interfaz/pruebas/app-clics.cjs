@@ -61,12 +61,12 @@ module.exports = async () => {
     await tecla('Escape'); await escribir('no se turb'); const f = p.locator('[role=option]').nth(3); await f.waitFor();
     await ok('se escribió casi todo', () => pedidas.at(-1)?.texto === 'no se turb'); await espera(300);
     const cita = (await f.locator('span span').first().innerText()).trim();
-    await c.conDemora(400, async () => {
+    await c.conLoPedidoEnCamino(async () => {
       pedidas = [];
       await tecla('e');
       if (boton) { await f.hover(); await f.getByRole('button', { name: /^Proyectar/ }).click(); } else await clics(f, { x: 0.25, ms: 80 });
-      await espera(900);
     });
+    await espera(500);
     await salio(`con la lista por cambiar, ${cita}`, new RegExp(`${cita} `));
     await limpio();
   }

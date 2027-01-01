@@ -45,7 +45,7 @@ module.exports = async () => {
   ok('el himnario se lee', await dice(/3 letras, 3 audios y 0 videos/), (await dialogo.innerText()).slice(0, 400));
   await tecla('Escape'); await ok('Esc cierra Ajustes', async () => !(await dialogo.count()));
   await escribir('h331'); await espera(80);
-  ok('el himno se ve en el panel', await dice(/Firmes en la ribera/));
+  ok('el himno se ve en el panel', await dice(/Firmes en la ribera/), `${await p.locator('[data-buscador]').inputValue()} · ${(await p.locator('body').innerText()).slice(0, 600)}`);
   await tecla('Enter');
   ok('sale la primera estrofa', await llega(/Firmes en la ribera/), await ve());
   await tecla('ArrowDown');
