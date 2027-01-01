@@ -285,7 +285,9 @@ fn main() {
     // El servidor del celular, de verdad, pero escuchando solo acá.
     let dir = paginas.clone();
     let de_disco = move |r: &str| std::fs::read(dir.join(r)).ok().map(|d| (d, tipo(r).to_owned()));
-    let celular = red::Servidor::new(Box::new(de_disco), Some(std::net::Ipv4Addr::LOCALHOST));
+    // Cada prueba en su puerto: con el mismo, al apagar una contestaba otra.
+    let suyo = puerto.checked_sub(10_000).unwrap_or(red::PUERTO);
+    let celular = red::Servidor::new(Box::new(de_disco), Some((std::net::Ipv4Addr::LOCALHOST, suyo)));
     // `VERSEBEAM_PREPARAR=video` (o vacío): lo mismo que arma `--medir`.
     if let Some(v) = std::env::var_os("VERSEBEAM_PREPARAR") {
         let d = PathBuf::from(std::env::var_os("VERSEBEAM_CONFIG").unwrap_or_default());

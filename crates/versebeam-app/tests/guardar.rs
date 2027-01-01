@@ -742,18 +742,31 @@ fn la_biblia_de_la_ultima_vez_vuelve_con_algo_en_vivo(_: &Path) {
     }
 }
 
+/// Con dos elegidas de antes, apenas termina lo primero que se lee ya están
+/// las dos: con una sola a medias salía al proyector la que no era.
+fn las_dos_de_la_ultima_vez_llegan_juntas(_: &Path) {
+    let mut v = App::abrir();
+    v.pedir(r#"{"tipo":"usarBiblia","cual":"gomez"}"#);
+    let t = v.usar("kjv", true);
+    v.terminar(t);
+    let (mut a, mut lectura) = App::abriendo();
+    lectura.remove(0)()(&mut a.c);
+    assert_eq!(a.biblias(), (nombre("gomez"), nombre("kjv"), true));
+}
+
 // Una sola prueba en este archivo: cambia una variable del proceso.
 #[test]
 fn guardar_y_leer() {
     let base = std::env::temp_dir().join(format!("versebeam-guardar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     type Caso = (&'static str, fn(&Path));
-    let casos: [Caso; 20] = [
+    let casos: [Caso; 21] = [
         ("tocado mientras se lee", lo_tocado_mientras_se_lee_se_suma),
         ("la X espera", la_x_espera_a_que_se_lea),
         ("la guía", la_guia_cerrada_mientras_se_lee_no_vuelve),
         ("la última Biblia", gana_la_ultima_biblia_elegida),
         ("la elegida mientras abre", gana_la_elegida_mientras_se_abre),
+        ("las dos juntas", las_dos_de_la_ultima_vez_llegan_juntas),
         ("himnario y fondo", gana_el_ultimo_himnario_y_el_ultimo_fondo),
         ("quitar la segunda", quitar_la_segunda_no_borra_la_de_la_iglesia),
         ("dos de archivo", dos_de_archivo_se_avisa),

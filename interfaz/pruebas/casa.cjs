@@ -9,7 +9,8 @@ const { chromium } = require('playwright');
 const RAIZ = path.join(__dirname, '../..');
 const PROGRAMA = process.env.VERSEBEAM_NAVEGADOR ?? path.join(process.env.CARGO_TARGET_DIR ?? path.join(RAIZ, 'target'), 'release/examples/navegador');
 // Entre el 20000 y el 30000 Chrome no bloquea ninguno, como hace con el 6000.
-let puertos = 20000 + (process.pid % 2500) * 4;
+// El celular usa 10000 menos: desde 11000, porque Chrome no abre el 10080.
+let puertos = 21000 + (process.pid % 2250) * 4;
 
 /** @param {{pantallas?: string, tam?: [number, number], guia?: boolean, programa?: boolean, antes?: (carpeta: string) => void, escala?: number, mac?: boolean, midiendo?: string}} o */
 async function abrir(o = {}) {
@@ -82,6 +83,18 @@ async function abrir(o = {}) {
       await hacer();
       if (!antes) await panel.unroute(DEMORA);
       lenta = antes;
+    },
+    /** Hace algo con los pedidos del panel detenidos en el camino, tarde lo que
+     *  tarde; después salen todos, en orden. */
+    async conLoPedidoEnCamino(hacer) {
+      let soltar;
+      const ya = new Promise((r) => (soltar = r));
+      const salen = [];
+      const detener = (r) => void salen.push(ya.then(() => r.continue()));
+      await panel.route(DEMORA, detener);
+      try { await hacer(); } finally { soltar(); }
+      await Promise.all(salen);
+      await panel.unroute(DEMORA, detener);
     },
     /** Espera a que algo sea cierto. Devuelve si pasó. */
     async hasta(cierto, ms = 3000) {

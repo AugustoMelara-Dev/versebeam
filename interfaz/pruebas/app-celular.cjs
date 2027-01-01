@@ -25,7 +25,7 @@ const { medios } = require('./medios.cjs');
   await d.getByRole('switch').click();
   await d.locator('[data-pin]').waitFor();
   const pinDe = () => d.locator('[data-pin]').textContent();
-  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4}/)[0]}`;
+  const dir = `http://${(await d.textContent()).match(/127\.0\.0\.1:\d{4,5}/)[0]}`;
   ok('el PIN son seis números', /^\d{6}$/.test(await pinDe()), await pinDe());
   ok('hay un QR', await d.getByRole('img', { name: 'QR' }).count() === 1);
   if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}-panel.png` });

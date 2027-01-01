@@ -13,7 +13,7 @@ export function Pista({ texto, tecla, lado = "bottom", children }: { texto: Reac
       <T.Portal>
         <T.Content
           side={lado} sideOffset={6} collisionPadding={8}
-          className={cn("z-[60] flex max-w-72 items-center gap-2.5 rounded-lg border border-linea2 bg-caja3 px-2.5 py-1.5 text-sm text-tinta select-none data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:duration-100")}
+          className={cn("z-[60] flex max-w-72 items-center gap-2.5 rounded-lg border border-linea2 bg-caja3 px-2.5 py-1.5 text-sm text-tinta select-none transition-none data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:duration-100")}
         >
           {texto}
           {tecla && <Kbd>{tecla}</Kbd>}

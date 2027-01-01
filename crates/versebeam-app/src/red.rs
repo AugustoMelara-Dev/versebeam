@@ -33,7 +33,7 @@ use versebeam_core::textos::t;
 
 /// El primero libre desde acá. Siempre el mismo: el cortafuegos pregunta una
 /// vez, y el celular puede guardar la dirección.
-const PUERTO: u16 = 8316;
+pub const PUERTO: u16 = 8316;
 /// Cuánto puede atrasarse un aparato antes de cortarle: vuelve a entrar solo y
 /// recibe lo de ahora, no lo de antes.
 const MAX_ATRASO: usize = 256;
@@ -65,8 +65,8 @@ struct Oyente {
 
 pub struct Servidor {
     paginas: Paginas,
-    /// Solo para probar: escucha acá y no en la red.
-    fija: Option<Ipv4Addr>,
+    /// Solo para probar: escucha acá y no en la red, desde este puerto.
+    fija: Option<(Ipv4Addr, u16)>,
     puerta: Mutex<Puerta>,
     oyentes: Mutex<Vec<Oyente>>,
     /// Dónde se escucha en esta misma computadora.
@@ -93,7 +93,7 @@ struct Mostrador {
 }
 
 impl Servidor {
-    pub fn new(paginas: Paginas, fija: Option<Ipv4Addr>) -> Arc<Self> {
+    pub fn new(paginas: Paginas, fija: Option<(Ipv4Addr, u16)>) -> Arc<Self> {
         Arc::new(Self {
             paginas,
             fija,
@@ -149,7 +149,7 @@ impl Servidor {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
         rt.block_on(async {
             // Primero la de acá: no depende de que haya wifi.
-            let aca = ocupar(Ipv4Addr::LOCALHOST, self.fija.map_or(PUERTO, |_| PUERTO + 50)).await;
+            let aca = ocupar(Ipv4Addr::LOCALHOST, self.fija.map_or(PUERTO, |(_, p)| p + 20_000)).await;
             *tomar(&self.local) = aca.as_ref().map(|(_, donde)| donde.to_string());
             tokio::select! {
                 _ = &mut fin => {}
@@ -178,7 +178,7 @@ impl Servidor {
 
     async fn escuchar(self: &Arc<Self>, central: &Arc<Central>, elegida: Option<Ipv4Addr>) {
         loop {
-            let hay = self.fija.map_or_else(direcciones, |ip| vec![ip]);
+            let hay = self.fija.map_or_else(direcciones, |(ip, _)| vec![ip]);
             let ip = elegida.filter(|ip| hay.contains(ip)).or(hay.first().copied());
             let contar = self.cuenta(central, ip, hay);
             let Some(ip) = ip else {
@@ -186,7 +186,7 @@ impl Servidor {
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 continue;
             };
-            let Some((oye, donde)) = ocupar(ip, PUERTO).await else {
+            let Some((oye, donde)) = ocupar(ip, self.fija.map_or(PUERTO, |(_, p)| p)).await else {
                 contar(None, Some(t("celular.sin_puerto")));
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
