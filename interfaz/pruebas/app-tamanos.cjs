@@ -41,12 +41,21 @@ function cortados() {
   return [...new Set(mal)];
 }
 
+/** La ventana ya tiene ese tamaño, y lo de adentro está quieto hace tres cuadros:
+ *  en una máquina cargada, medir antes ve el cuadro de antes. */
+async function acomodada([ancho, alto]) {
+  const como = () => [innerWidth, innerHeight, ...[...document.querySelectorAll('body, aside, [role=dialog], [role=dialog] *')].map((e) => { const r = e.getBoundingClientRect(); return `${r.y} ${r.height}`; })].join();
+  const antes = como();
+  for (let i = 0; i < 3; i++) await new Promise((l) => requestAnimationFrame(l));
+  return innerWidth === ancho && innerHeight === alto && como() === antes;
+}
+
 module.exports = async () => {
   const { ok, fin } = cuenta('tamanos');
   const errores = await recorrer(async (nombre, p) => {
     if (!DEL_PANEL.includes(nombre)) return;
     for (const [width, height] of TAMANOS) {
-      await p.setViewportSize({ width, height }); await p.waitForTimeout(80);
+      await p.setViewportSize({ width, height }); await p.waitForFunction(acomodada, [width, height]);
       const mal = await p.evaluate(cortados);
       ok(`${nombre} a ${width}×${height}`, !mal.length, mal.join('\n  '));
     }
