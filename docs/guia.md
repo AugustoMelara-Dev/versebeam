@@ -18,10 +18,10 @@ Imprimila y dejala al lado de la computadora.
 |---|---|
 | Un versículo que pidieron recién | `jn316` y **Enter** |
 | Uno en inglés o en francés | `john 3:16`, `jean 3:16`. El libro se ve en el idioma de la Biblia elegida: «John» con la King James |
-| Uno que no sé dónde está | algunas palabras: `no se turbe`. **Enter** elige, y otro **Enter** manda |
+| Uno que no sé dónde está | algunas palabras: `no se turbe`. **Enter** elige, y otro **Enter** manda. **Ctrl Enter** lo manda de una |
 | Un himno | `h61` y **Enter**, o su nombre: sale con su música. **Solo letra**, arriba de los himnos, para cantarlo sin ella |
 | Buscarlo con el mouse | **Biblia** o **Himnos**, arriba; dos clics lo mandan |
-| Cambiar de Biblia, o mostrar dos | **Versión**, arriba del texto |
+| Cambiar de Biblia, o mostrar dos | arriba del texto, el botón con su nombre (**RV 1909**); para dos, **Dos versiones**, al lado |
 | La estrofa o el versículo que sigue | **↓** |
 | Volver atrás | **↑** |
 | Lo que sigue en el programa | **Ctrl ↓**, y **Enter** cuando sea el momento |
@@ -31,7 +31,7 @@ Imprimila y dejala al lado de la computadora.
 | Pausar el video, o la música | **Ctrl Espacio** |
 | **Sacar todo de la pared** | **F8** o **Esc** |
 | Volver a lo que estaba | **Shift F8** |
-| Deshacer un cambio del programa | **Ctrl Z** |
+| Deshacer un cambio del programa | **Ctrl Z**. **Ctrl Y** lo rehace |
 
 En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. Todo se puede hacer con el mouse.
 

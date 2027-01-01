@@ -47,7 +47,9 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Un anuncio o una canción corregidos mientras había algo escrito volvían con el texto viejo.
 - Un Enter de más al guardar o cerrar un cuadro, o al contestar una pregunta, mandaba lo que había quedado listo.
 - Con dos programas el mismo día, mirar el de la mañana y volver, o poner una plantilla, podía guardar uno encima del otro. Cada uno queda en su archivo.
-- Deshacer un cambio, o abrir la app de nuevo en medio del culto, hacía volver al principio del programa. Ahora sigue por donde iba.
+- Deshacer un cambio, o abrir la app de nuevo en medio del culto, hacía volver al principio del programa. Ahora sigue por donde iba, también si se deshace esa misma fila.
+- Ctrl Z apretada un instante de más deshacía el programa entero. Ahora cada vez deshace un solo cambio, y Ctrl Y (o Ctrl Shift Z) lo rehace.
+- La plataforma decía «Después» con la estrofa siguiente aunque faltara la mitad de la que se canta. Ahora dice el renglón que sale con ↓.
 - Lo que se buscaba para un «por elegir» y no se agregaba podía reemplazar más tarde otra parte del programa. Y agregarlo dos veces ya no lo repite.
 - Al corregir un anuncio que está en vivo, el panel decía que el nuevo ya se veía. Ahora avisa que en el proyector sigue el de antes.
 - Los turnos de lectura puestos con algo escrito en el buscador se perdían al borrarlo.
@@ -56,7 +58,7 @@ Trae también todo lo de la 1.0.0, que no llegó a publicarse.
 - Un aviso tapaba a otro: al soltar letras junto con archivos que no sirven, y al abrir si fallaban dos cosas. Ahora se dicen todas.
 - La cuenta regresiva se corría si la computadora corregía su hora.
 - El panel cortaba textos en pantallas chicas y con Windows agrandado al 125 o 150 %. En las más chicas no se leía qué parte del culto iba ni por qué no salía nada al proyector.
-- El lector de pantalla no decía qué fila está en vivo, quién la hace ni si es por turnos. «Por elegir» se llena también con el teclado: Ctrl L en la fila.
+- El lector de pantalla no decía qué resultado queda elegido al buscar, ni qué fila está en vivo, quién la hace o si es por turnos. «Por elegir» se llena también con el teclado: Ctrl L en la fila.
 - Erratas en las Biblias: Job 16:11 y 32:2 en la Reina-Valera 1909, y Génesis 30:35 en la Versión Biblia Libre.
 
 ## [1.0.0] - 2026-12-31

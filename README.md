@@ -97,7 +97,7 @@ En las teclas de abajo, <kbd>Ctrl</kbd> es <kbd>⌘</kbd> en una Mac, menos <kbd
 | <kbd>Ctrl</kbd> <kbd>↓</kbd> / <kbd>Ctrl</kbd> <kbd>↑</kbd> | Deja listo el siguiente o el anterior del programa |
 | <kbd>Shift</kbd> <kbd>↓</kbd> / <kbd>Shift</kbd> <kbd>↑</kbd> | Empieza en otro versículo u otra estrofa |
 | <kbd>Ctrl</kbd> <kbd>L</kbd> | Suma lo que está listo al programa |
-| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deshace el último cambio del programa |
+| <kbd>Ctrl</kbd> <kbd>Z</kbd> | Deshace el último cambio del programa. <kbd>Ctrl</kbd> <kbd>Y</kbd> o <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> lo rehacen |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Deja listo lo que se mostró antes |
 | <kbd>Ctrl</kbd> <kbd>Enter</kbd> | Manda lo encontrado en un solo paso |
 | <kbd>F3</kbd> / <kbd>F4</kbd> / <kbd>F7</kbd> | Biblia / himnos / canciones |
@@ -130,7 +130,7 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **Buscar por palabras.** Si no te acordás de la cita, escribí lo que recuerdes. No hacen falta los acentos, perdona errores de tecleo y entiende muchas palabras de otras versiones («angustie» por «turbe»). No acierta siempre: con 30 frases que no conocía encontró 26.
 
-**Dos versiones a la vez.** **Otra versión al lado**, arriba del texto, y el versículo sale en las dos: español e inglés, por ejemplo. Con dos versiones no hay grabado: el texto usa todo el ancho.
+**Dos versiones a la vez.** Tocás **Dos versiones**, arriba del texto, elegís la otra, y el versículo sale en las dos: español e inglés, por ejemplo. Con dos versiones no hay grabado: el texto usa todo el ancho.
 
 **Escuchar al predicador.** La app oye el micrófono y deja listo el versículo que se nombra: «Juan catorce, tres», «primera de Corintios trece», «y el versículo cinco». Nunca lo manda: hace falta tu Enter. Todo pasa en esa computadora. La primera vez pregunta y baja el reconocedor ([Vosk](https://alphacephei.com/vosk/), 55 MB); después funciona sin internet. No conoce los nombres Miqueas, Nahúm, Sofonías ni Hageo: esos se escriben. Funciona solo en español.
 
@@ -156,7 +156,7 @@ Las que no son la 1909 quizás no las conoce tu iglesia: leé antes lo que vas a
 
 **Reina-Valera 1995.** Tiene dueño, así que no puede venir en el programa. Podés pegar los versículos que vas a leer: salen en esa versión, con su sigla, y se buscan como cualquier otro. Las tres formas de usarla, y la carta para pedir el permiso, en [`docs/reina-valera-1995.md`](docs/reina-valera-1995.md).
 
-**Otra Biblia.** En **Versión → Abrir otra desde un archivo** se abre la tuya:
+**Otra Biblia.** Arriba del texto, en el botón con el nombre de la Biblia (**RV 1909**), **Abrir otra desde un archivo** abre la tuya:
 
 - **Texto (UTF-8).** Un versículo por línea: la cita, un tabulador y el texto. Las líneas vacías y las que empiezan con `#` se saltean. `#nombre:` le pone nombre a la versión.
 
