@@ -4,6 +4,7 @@
 
 pub mod central;
 pub mod culto;
+pub mod navegador;
 pub mod puerta;
 pub mod red;
 pub mod vista;

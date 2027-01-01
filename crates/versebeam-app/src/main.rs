@@ -143,6 +143,7 @@ fn correr() -> tauri::Result<()> {
         })
         .setup(|app| {
             arranque::marcar("Tauri listo");
+            casa::ver_si_alcanza();
             let (mut culto, tareas) = Culto::abrir();
             culto.midiendo = std::env::var_os(medicion::DONDE).map(|_| Default::default());
             let casa = Ventanas::new(app.handle().clone());

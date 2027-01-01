@@ -72,7 +72,7 @@ Para desinstalar: Configuración → Aplicaciones → Versebeam → Desinstalar.
 
 ### Mac
 
-Hace falta macOS 11 o más nuevo. Es el mismo archivo para las Mac con Apple M1 o posterior y para las de Intel.
+Hace falta macOS 11 o más nuevo, con Safari 16.4 o posterior: viene con las actualizaciones del sistema. Es el mismo archivo para las Mac con Apple M1 o posterior y para las de Intel.
 
 1. Bajá **[Versebeam-mac.dmg](https://github.com/AugustoMelara-Dev/versebeam/releases/latest/download/Versebeam-mac.dmg)**, abrilo y arrastrá Versebeam a Aplicaciones.
 2. Abrilo desde Aplicaciones. La primera vez, macOS dice que no puede comprobar quién lo hizo: tocá **Listo**.

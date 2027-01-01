@@ -10,6 +10,7 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use versebeam_app::central::{Casa, Central};
 use versebeam_app::culto::{Para, Que, Salida, Tarea};
+use versebeam_app::navegador;
 use versebeam_app::red::Servidor;
 use versebeam_core::estado::Pantalla;
 use versebeam_core::programa::Clase;
@@ -456,13 +457,27 @@ pub fn no_se_abrio(por: &str) {
     ventanas::terminar();
 }
 
+fn no_abre(por: &str) {
+    decirlo(&tf("error.no_abre", &[&por]));
+}
+
 /// Sin ventanas donde decirlo, lo dice un cuadro del sistema.
-pub fn no_abre(por: &str) {
-    rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Error)
-        .set_title("Versebeam")
-        .set_description(tf("error.no_abre", &[&por]))
-        .show();
+fn decirlo(que: &str) {
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Versebeam").set_description(que).show();
+}
+
+/// Las páginas las dibuja el navegador del sistema. Con uno viejo el panel sale
+/// en blanco y no explica nada: mejor decir qué hay que actualizar.
+pub fn ver_si_alcanza() {
+    let falta = match tauri::webview_version() {
+        Ok(v) => navegador::falta(&v, std::env::consts::OS),
+        // En Windows no está puesto.
+        Err(_) => cfg!(windows).then_some("error.navegador_viejo.windows"),
+    };
+    if let Some(falta) = falta {
+        decirlo(t(falta));
+        ventanas::terminar();
+    }
 }
 
 /// Mira las pantallas cada medio segundo: Tauri no avisa cuando se enchufa o
