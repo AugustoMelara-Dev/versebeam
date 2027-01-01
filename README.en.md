@@ -103,7 +103,7 @@ Prefer not to install? [Releases](https://github.com/AugustoMelara-Dev/versebeam
 - **This week's material.** What you downloaded these days is suggested. Nothing enters the program until you choose it.
 - **Stage display.** A third screen or a tablet for whoever is speaking: the time, how long they have left, what is next and your messages.
 - **Phone.** Turn it on from the menu, scan the code and type the PIN. Sending something new takes a long press. If the Wi-Fi drops, the projector does not change. It is off every time the app opens.
-- **Songs and announcements.** F7. A blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several text files at once.
+- **Songs and announcements.** F7. A blank line starts another screen, and "Chorus" alone repeats the chorus. **Import** adds several files at once: text or PowerPoint, one per song, or what Holyrics, OpenLP, OpenSong and ChordPro export.
 - **Search by words.** Type what you remember in Spanish. Accents are optional and typos are fine. It is not always right: it found 26 of 30 phrases it had never seen.
 - **Two versions.** Any two of the Bibles inside, or your own file, side by side.
 - **Highlight.** Click a word on the live monitor, or drag to another, and it is marked in yellow on the projector.

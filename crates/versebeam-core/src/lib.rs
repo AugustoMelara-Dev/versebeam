@@ -30,6 +30,7 @@ pub mod preferencias;
 pub mod programa;
 pub mod semana;
 pub mod textos;
+pub mod traer;
 pub mod voz;
 
 pub use biblia::Biblia;

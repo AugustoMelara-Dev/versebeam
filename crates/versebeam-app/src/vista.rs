@@ -798,6 +798,12 @@ struct HimnarioVista {
     sin_letra: Vec<u16>,
     sin_audio: Vec<u16>,
     rotas: Vec<String>,
+    /// Los primeros que no se usaron, y cuántos son.
+    sin_usar: Vec<String>,
+    cuantos_sin_usar: usize,
+    /// Entre esos hay de un PowerPoint viejo.
+    ppt: bool,
+    otro: bool,
 }
 
 /// Los libros de la Biblia que se lee y cuántos capítulos tiene cada uno. En
@@ -890,6 +896,10 @@ impl AjustesVista {
             sin_letra: x.sin_letra.clone(),
             sin_audio: x.sin_audio.clone(),
             rotas: x.rotas.iter().map(|(n, e)| format!("{n}: {e}")).collect(),
+            sin_usar: x.sin_usar.iter().take(5).cloned().collect(),
+            cuantos_sin_usar: x.sin_usar.len(),
+            ppt: versebeam_sistema::himnario::hay_ppt(x),
+            otro: x.otro,
         });
         let destino = e.destino().map(|p| p.id);
         Self {

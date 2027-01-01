@@ -13,12 +13,24 @@ fn extension(r: &Path) -> String {
     r.extension().map(|x| x.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
 }
 
+/// No son de la iglesia: «._005.mp3» lo deja una Mac al copiar a una memoria,
+/// y «~$005.pptx», un Office abierto.
+pub fn oculto(r: &Path) -> bool {
+    r.file_name().is_some_and(|n| {
+        let n = n.to_string_lossy();
+        n.starts_with('.') || n.starts_with("~$")
+    })
+}
+
 pub fn clase(r: &Path) -> Option<Clase> {
     Clase::de_archivo(&r.to_string_lossy())
 }
 
 /// Un archivo elegido, con su nombre como título.
 pub fn medio(r: &Path) -> Option<Medio> {
+    if oculto(r) {
+        return None;
+    }
     let titulo = r.file_stem()?.to_string_lossy().replace('_', " ").trim().to_owned();
     Some(Medio { clase: clase(r)?, titulo, ruta: r.to_string_lossy().into_owned(), segundos: None })
 }

@@ -1,8 +1,8 @@
 //! Lo que queda guardado en esta computadora: preferencias, portada, canciones,
 //! lista, Biblias y fotos.
 
-use crate::diapositivas;
 use crate::imagen::FotoLeida;
+use crate::{diapositivas, medios};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use versebeam_core::cita::citas_en;
 use versebeam_core::estado::{MAX_LISTA, revisar_iglesia};
 use versebeam_core::pegados::Pegados;
 use versebeam_core::textos::{t, tf};
+use versebeam_core::traer;
 use versebeam_core::{
     Biblia,
     estado::{Estado, Iglesia, Propio},
@@ -337,11 +338,21 @@ pub struct Traidas {
     pub fallidas: Vec<(String, String)>,
 }
 
-/// Lee letras de archivos de texto, una canción en cada uno. También sirve el
-/// archivo de canciones de otra computadora.
+/// Se puede traer como canción: una letra, una presentación o lo que exporta
+/// otro programa. Las de OpenSong no llevan extensión.
+pub fn es_de_canciones(r: &std::path::Path) -> bool {
+    let ext = r.extension().map(|x| x.to_string_lossy().to_lowercase());
+    !medios::oculto(r)
+        && r.is_file()
+        && (diapositivas::es(r) || ext.is_none_or(|x| traer::EXTENSIONES.contains(&x.as_str())))
+}
+
+/// Lee letras de archivos de texto, una canción en cada uno, y lo que exportan
+/// otros programas (`traer`), con una o muchas. También sirve el archivo de
+/// canciones de otra computadora.
 pub fn traer_canciones(rutas: &[PathBuf]) -> Traidas {
     let mut x = Traidas::default();
-    for r in rutas {
+    for r in rutas.iter().filter(|r| !medios::oculto(r)) {
         let nombre = |n: Option<&std::ffi::OsStr>| n.unwrap_or_default().to_string_lossy().into_owned();
         // Una letra pesa unos pocos KB; 32 MB alcanzan para miles juntas.
         let leida = std::fs::metadata(r)
@@ -352,17 +363,29 @@ pub fn traer_canciones(rutas: &[PathBuf]) -> Traidas {
             .and_then(|datos| {
                 if diapositivas::es(r) {
                     let c = diapositivas::cancion(&nombre(r.file_stem()), &datos)?;
-                    return Ok(vec![Arc::new(c)]);
+                    return Ok(vec![Ok(c)]);
                 }
                 let texto = cancion::texto_de_archivo(&datos);
                 match cancion::de_texto(&texto) {
                     Some((_, malas)) if malas > 0 => Err(t("error.canciones_rotas").to_owned()),
-                    Some((c, _)) => Ok(c),
-                    None => Cancion::de_archivo(&nombre(r.file_stem()), &texto).map(|c| vec![Arc::new(c)]),
+                    Some((c, _)) => Ok(c.into_iter().map(|c| Ok(Arc::unwrap_or_clone(c))).collect()),
+                    None => traer::leer(&nombre(r.file_stem()), &nombre(r.extension()), &texto),
                 }
             });
         match leida {
-            Ok(c) => x.canciones.extend(c),
+            // Con una sola, el que no entró es el archivo.
+            Ok(c) if c.len() == 1 => match c.into_iter().next() {
+                Some(Err((_, e))) => x.fallidas.push((nombre(r.file_name()), e)),
+                c => x.canciones.extend(c.into_iter().flatten().map(Arc::new)),
+            },
+            Ok(c) => {
+                for c in c {
+                    match c {
+                        Ok(c) => x.canciones.push(Arc::new(c)),
+                        Err(mala) => x.fallidas.push(mala),
+                    }
+                }
+            }
             Err(e) => x.fallidas.push((nombre(r.file_name()), e)),
         }
     }

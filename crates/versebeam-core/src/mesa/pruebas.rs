@@ -790,10 +790,14 @@ fn un_archivo_danado_se_dice_antes_de_mandarlo() {
 #[test]
 fn un_himno_que_no_esta_se_dice() {
     let mut m = mesa();
-    for q in ["h500", "himno 500", "#500"] {
-        escribir(&mut m, q);
-        assert_eq!(m.problema(), Some(tf("himno.no_esta", &[&500]).as_str()), "{q}");
-        assert_eq!(m.buscar_aparte(q), Err(tf("himno.no_esta", &[&500])), "{q}");
+    // Con la carpeta de la iglesia puesta no se le pide que la ponga.
+    for por in ["himno.no_en_carpeta", "himno.no_esta"] {
+        for q in ["h500", "himno 500", "#500"] {
+            escribir(&mut m, q);
+            assert_eq!(m.problema(), Some(tf(por, &[&500]).as_str()), "{q}");
+            assert_eq!(m.buscar_aparte(q), Err(tf(por, &[&500])), "{q}");
+        }
+        m.poner_himnario(Default::default());
     }
 }
 

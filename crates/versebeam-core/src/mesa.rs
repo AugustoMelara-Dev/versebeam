@@ -1305,9 +1305,7 @@ impl Mesa {
         match c {
             Cosa::Medio(m) if self.faltan.contains(&m.ruta) => Some(tf("medio.no_esta", &[&m.titulo, &m.ruta])),
             Cosa::Canto(c) => self.e.cancion(c).is_none().then(|| tf("cancion.no_esta", &[c])),
-            Cosa::Himno { numero, .. } => {
-                self.himnario.himno(*numero).is_none().then(|| tf("himno.no_esta", &[numero]))
-            }
+            Cosa::Himno { numero, .. } => self.himnario.falta(*numero),
             Cosa::Pasaje(p) => self
                 .e
                 .biblia

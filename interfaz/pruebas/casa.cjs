@@ -126,6 +126,7 @@ async function abrir(o = {}) {
     },
     pantallas: (como) => pedir(`prueba/pantallas/${como}`),
     elegira: (...rutas) => pedir('prueba/elegir', rutas),
+    soltar: (...rutas) => pedir('prueba/soltar', rutas),
     cerrarVentana: () => pedir('prueba/cerrar'),
     hechos: () => fetch(`${url}/prueba/hechos`).then((r) => r.json()),
     tardanzas: () => fetch(`${url}/prueba/tardanzas`).then((r) => r.json()),

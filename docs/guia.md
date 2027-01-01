@@ -40,6 +40,15 @@ En una Mac, **Ctrl** es **⌘** (menos Ctrl Espacio). Todas las teclas: **F1**. 
 - **La computadora y el proyector muestran lo mismo.** Versebeam lo avisa arriba: tocá «Extender».
 - **Se cerró todo.** Abrilo de nuevo: el programa está como lo dejaste.
 
+## Vengo de Holyrics
+
+1. En Holyrics, exportá las canciones como **Holyrics File JSON**. Si tu versión no lo ofrece, como texto (TXT). El `.muf` no sirve.
+2. En Versebeam, **F7 → Importar**, y elegí el archivo, o varios de una vez. También podés soltarlos sobre la ventana.
+3. Abajo dice cuántas entraron, cuáles no y por qué. Las que ya tenías quedan como estaban.
+4. Abrí dos o tres y mirá que las estrofas y el coro estén bien antes del sábado.
+
+Sirve igual con las canciones de OpenLP (OpenLyrics), OpenSong y ChordPro: los acordes se quitan.
+
 ## Además
 
 - **Celular** (menú **☰**). Escaneá el código con el celular, en el mismo wifi, y escribí el PIN. Pasar y poner en negro es un toque; mandar, o volver del negro, es **mantener apretado**. Si nadie lo toca se duerme: el primer toque solo lo despierta. Si se corta el wifi, la pared no cambia. Al cerrar Versebeam se apaga solo.

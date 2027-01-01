@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use versebeam_app::central::{Casa, Central};
-use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Salida, Tarea};
+use versebeam_app::culto::{Culto, Escritura, Medicion, Medida, Orden, Para, Que, Salida, Tarea};
 use versebeam_app::red;
 use versebeam_core::estado::{Pantalla, Pantallas};
 use versebeam_core::mesa::Accion;
@@ -188,6 +188,12 @@ fn atender(mut c: TcpStream, central: &Arc<Central>, afuera: &Arc<Afuera>, pagin
         }
         ["prueba", "elegir"] => {
             tomar(&afuera.elegidas).push(serde_json::from_str(&texto).unwrap_or_default());
+            contestar(&mut c, 200, "text/plain", "", b"");
+        }
+        // Archivos soltados sobre el panel, como en `main.rs`.
+        ["prueba", "soltar"] => {
+            let rutas: Vec<PathBuf> = serde_json::from_str(&texto).unwrap_or_default();
+            central.con(move |c| c.elegido(Que::Archivos(None), rutas));
             contestar(&mut c, 200, "text/plain", "", b"");
         }
         // Si ya se leyó la Biblia.

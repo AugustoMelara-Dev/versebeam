@@ -289,10 +289,11 @@ fn se_cayo_todo(app: &AppHandle) {
 async fn dialogo(que: Que) -> Vec<PathBuf> {
     let d = rfd::AsyncFileDialog::new();
     let medios = Clase::todas_las_extensiones();
+    let canciones = [&versebeam_core::traer::EXTENSIONES[..], &["pptx"]].concat();
     let (titulo, filtro, tipos): (_, _, &[&str]) = match que {
         Que::Logo => ("dialogo.logo", "dialogo.imagen_filtro", &IMAGENES),
         Que::Foto => ("dialogo.foto", "dialogo.imagen_filtro", &IMAGENES),
-        Que::Canciones => ("dialogo.canciones", "dialogo.texto_filtro", &["txt", "pptx"]),
+        Que::Canciones => ("dialogo.canciones", "dialogo.texto_filtro", &canciones),
         Que::Biblia { .. } => ("dialogo.biblia", "dialogo.biblia_filtro", &["xml", "usfx", "osis", "txt"]),
         Que::Exportar => ("dialogo.exportar", "dialogo.config_filtro", &["config"]),
         Que::Importar => ("dialogo.importar", "dialogo.config_filtro", &["config"]),
@@ -301,7 +302,11 @@ async fn dialogo(que: Que) -> Vec<PathBuf> {
         Que::Semana => ("dialogo.semana", "", &[]),
     };
     let d = d.set_title(t(titulo));
-    let d = if tipos.is_empty() { d } else { d.add_filter(t(filtro), tipos) };
+    // Las canciones de OpenSong no llevan extensión, y en una Mac un filtro no
+    // las deja elegir.
+    let sueltas = que == Que::Canciones;
+    let d = if tipos.is_empty() || sueltas && cfg!(target_os = "macos") { d } else { d.add_filter(t(filtro), tipos) };
+    let d = if sueltas && !cfg!(target_os = "macos") { d.add_filter(t("dialogo.todos_filtro"), &["*"]) } else { d };
     let uno = match que {
         Que::Canciones | Que::Archivos(_) => {
             let varios = d.pick_files().await.unwrap_or_default();

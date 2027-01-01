@@ -124,6 +124,9 @@ function Libros({ a }: { a: LosAjustes }) {
             {h.sinLetra.length > 0 && <p className="mt-2 text-sm text-tinta">{t("himnario.sin_letra", cuales(h.sinLetra))}</p>}
             {h.sinAudio.length > 0 && h.audios > 0 && <p className="mt-1 text-sm text-tinta">{t("himnario.sin_audio", cuales(h.sinAudio))}</p>}
             {h.rotas.length > 0 && <p className="mt-1 text-sm text-aviso">{t("himnario.rotas", h.rotas.slice(0, 5).join("; "))}</p>}
+            {h.cuantosSinUsar > 0 && <p className="mt-1 text-sm text-tinta">{t("himnario.sin_usar", h.cuantosSinUsar, h.sinUsar.join(", ") + (h.cuantosSinUsar > h.sinUsar.length ? "…" : ""))}</p>}
+            {h.ppt && <p className="mt-1 text-sm text-aviso">{t("himnario.sin_usar_ppt")}</p>}
+            {h.otro && <p className="mt-1 text-sm text-tinta">{t("himnario.otro")}</p>}
           </div>
         )}
         <div className="flex gap-2">

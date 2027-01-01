@@ -158,7 +158,8 @@ fn correr() -> tauri::Result<()> {
                     c.con(|c| c.se_cerro_la_plataforma());
                 }
             }
-            // Archivos soltados desde una carpeta: van al programa.
+            // Archivos soltados desde una carpeta: van al programa, y las
+            // letras, a las canciones.
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) if w.label() == PANEL => {
                 if let Some(c) = w.app_handle().try_state::<Arc<Central>>() {
                     let paths = paths.clone();

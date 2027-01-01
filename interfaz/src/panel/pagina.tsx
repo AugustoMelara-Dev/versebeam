@@ -104,7 +104,7 @@ function Canciones() {
       ) : (
         <div className="flex-1 px-8 pt-3">
           <p className="text-[17px] text-blanco">{t("canciones.vacia")}</p>
-          <p className="mt-1.5 max-w-[60ch] text-tenue">{t("canciones.vacia.ayuda")}</p>
+          <p className="mt-1.5 max-w-[60ch] text-tenue">{t("canciones.traer.ayuda")}</p>
         </div>
       )}
     </>

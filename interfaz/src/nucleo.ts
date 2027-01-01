@@ -187,7 +187,7 @@ export interface Ajustes {
   centro: boolean;
   novedades: boolean;
   colores: string[];
-  himnario: { carpeta: string; letras: number; audios: number; videos: number; sinLetra: number[]; sinAudio: number[]; rotas: string[] } | null;
+  himnario: { carpeta: string; letras: number; audios: number; videos: number; sinLetra: number[]; sinAudio: number[]; rotas: string[]; sinUsar: string[]; cuantosSinUsar: number; ppt: boolean; otro: boolean } | null;
   pantallas: { id: number; ancho: number; alto: number; panel: boolean; proyector: boolean }[];
   version: string;
   muestra: Cuadro | null;

@@ -72,7 +72,7 @@ fn un_renglon(texto: &str) -> String {
 }
 
 /// El nombre de la estrofa, si el renglón es un rótulo y no letra.
-fn rotulo(renglon: &str) -> Option<String> {
+pub(crate) fn rotulo(renglon: &str) -> Option<String> {
     if let Some(r) = renglon.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
         let r = r.trim();
         return (!r.is_empty() && !r.contains(['[', ']'])).then(|| r.to_owned());
@@ -756,7 +756,8 @@ impl Cancion {
     }
 
     /// La canción de un archivo de texto suelto: el nombre del archivo es el
-    /// título, salvo que adentro diga «Título:» y «Autor:» al comienzo.
+    /// título, salvo que adentro diga «Título:» y «Autor:» al comienzo. El
+    /// «Artista:» de Holyrics vale si no hay autor.
     pub fn de_archivo(nombre: &str, texto: &str) -> Result<Self, String> {
         let texto = limpiar(texto);
         let (mut titulo, mut autor) = (nombre.to_owned(), String::new());
@@ -769,7 +770,12 @@ impl Cancion {
                     titulo = v;
                     encabezada = true;
                 }
-                Some((k, v)) if matches!(k.as_str(), "autor" | "author") => autor = v,
+                Some((k, v)) if matches!(k.as_str(), "autor" | "author") => {
+                    autor = if v.is_empty() { autor } else { v };
+                }
+                Some((k, v)) if matches!(k.as_str(), "artista" | "artist") => {
+                    autor = if autor.is_empty() { v } else { autor };
+                }
                 _ if r.trim().is_empty() => {}
                 // El título arriba de todo, separado de la letra. Pegado a
                 // ella no es el título: muchos himnos se llaman como empiezan.
@@ -778,7 +784,7 @@ impl Cancion {
                     let k = abajo.split_once(':').map(|(k, _)| clave(k));
                     abajo.trim().is_empty()
                         || rotulo(abajo.trim()).is_some()
-                        || matches!(k.as_deref(), Some("autor" | "author"))
+                        || matches!(k.as_deref(), Some("autor" | "author" | "artista" | "artist"))
                 } =>
                 {
                     encabezada = true;

@@ -578,13 +578,7 @@ impl Culto {
         match que {
             Que::Logo => vec![Self::leer_logo(ruta)],
             Que::Foto => vec![Self::leer_foto(ruta)],
-            Que::Canciones => vec![en_hilo(move || {
-                let x = archivos::traer_canciones(&rutas);
-                Box::new(move |c| {
-                    c.sumar_traidas(x);
-                    Vec::new()
-                })
-            })],
+            Que::Canciones => vec![Self::traer_canciones(rutas)],
             Que::Biblia { segunda } => vec![en_hilo(move || {
                 let r = std::fs::read(&ruta).map_err(|_| t("error.leer").to_owned());
                 let b = r.and_then(|d| {
@@ -607,12 +601,14 @@ impl Culto {
             })],
             Que::Archivos(seccion) => {
                 let hay: Vec<_> = rutas.iter().filter_map(|r| medios::medio(r)).collect();
-                if hay.is_empty() {
+                // Soltadas junto con los videos pueden venir letras.
+                let letras: Vec<_> = rutas.into_iter().filter(|r| archivos::es_de_canciones(r)).collect();
+                if hay.is_empty() && letras.is_empty() {
                     self.mesa.avisar_problema(t("medio.que"));
-                } else {
+                } else if !hay.is_empty() {
                     self.mesa.agregar_medios(hay, seccion);
                 }
-                Vec::new()
+                if letras.is_empty() { Vec::new() } else { vec![Self::traer_canciones(letras)] }
             }
             Que::Himnario => vec![Self::leer_himnario(ruta, true)],
             Que::Semana => self.carpeta_elegida_para_la_semana(Some(ruta)),
@@ -626,19 +622,40 @@ impl Culto {
 
     // ---- Canciones, himnario y programas ----
 
+    fn traer_canciones(rutas: Vec<PathBuf>) -> Tarea {
+        en_hilo(move || {
+            let x = archivos::traer_canciones(&rutas);
+            Box::new(move |c| {
+                c.sumar_traidas(x);
+                Vec::new()
+            })
+        })
+    }
+
     fn sumar_traidas(&mut self, x: archivos::Traidas) {
         let ya = |c: &Arc<versebeam_core::cancion::Cancion>| self.mesa.estado().cancion(c.titulo()).is_some();
         let (estaban, nuevas): (Vec<_>, Vec<_>) = x.canciones.into_iter().partition(ya);
         let mut partes = Vec::new();
+        let titulos: std::collections::HashSet<String> = nuevas.iter().map(|c| c.titulo().to_owned()).collect();
         match versebeam_core::cancion::sin_repetir(nuevas) {
             n if n.is_empty() => {}
             n => {
                 let antes = self.mesa.estado().canciones.len();
+                let (eran, con_numero) = (n.len(), n.iter().filter(|c| !titulos.contains(c.titulo())).count());
                 self.mesa.sumar_canciones(n);
-                partes.push(match self.mesa.estado().canciones.len() - antes {
+                let entraron = self.mesa.estado().canciones.len() - antes;
+                partes.push(match entraron {
                     1 => t("canciones.sumada").to_owned(),
                     n => tf("canciones.sumadas", &[&n]),
                 });
+                match con_numero {
+                    0 => {}
+                    1 => partes.push(t("canciones.numerada").to_owned()),
+                    n => partes.push(tf("canciones.numeradas", &[&n])),
+                }
+                if entraron < eran {
+                    partes.push(tf("cancion.llena", &[&versebeam_core::cancion::MAX_CANCIONES]));
+                }
             }
         }
         match estaban.len() {

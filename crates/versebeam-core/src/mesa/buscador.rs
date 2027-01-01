@@ -121,7 +121,7 @@ impl Mesa {
     /// no es un libro.
     fn himno_que_no_esta(&self, consulta: &str) -> Option<String> {
         let (n, _) = numero_de_himno(consulta).filter(|(_, lo_dice)| *lo_dice)?;
-        self.himnario.himno(n).is_none().then(|| tf("himno.no_esta", &[&n]))
+        self.himnario.falta(n)
     }
 
     /// Todo lo que dice algo así. El orden es el de la pantalla: por título

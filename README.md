@@ -126,7 +126,7 @@ Para imprimir y dejar al lado de la computadora: [un sábado con Versebeam, en u
 
 **El celular.** Se enciende desde el menú, con el celular en el mismo wifi: escaneás el código y escribís el PIN. Pasar de estrofa es un toque; mandar algo nuevo es mantener apretado. Si se corta el wifi, el proyector no cambia. Está apagado cada vez que se abre la app.
 
-**Canciones y anuncios.** F7 abre las de tu iglesia. **Nueva** pide el título y la letra: un renglón en blanco pasa a otra pantalla, y «Coro» solo repite el coro. **Importar** suma varios archivos de texto de una vez, uno por canción.
+**Canciones y anuncios.** F7 abre las de tu iglesia. **Nueva** pide el título y la letra: un renglón en blanco pasa a otra pantalla, y «Coro» solo repite el coro. **Importar** suma varios archivos de una vez: de texto o PowerPoint, uno por canción, o los que exportan Holyrics, OpenLP, OpenSong y ChordPro.
 
 **Buscar por palabras.** Si no te acordás de la cita, escribí lo que recuerdes. No hacen falta los acentos, perdona errores de tecleo y entiende muchas palabras de otras versiones («angustie» por «turbe»). No acierta siempre: con 30 frases que no conocía encontró 26.
 
