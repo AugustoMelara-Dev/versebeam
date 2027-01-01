@@ -67,6 +67,7 @@ let codigos: [Character: CGKeyCode] = [
   "0": 29, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25,
 ]
 let (enter, escape, abajo, f5, f8): (CGKeyCode, CGKeyCode, CGKeyCode, CGKeyCode, CGKeyCode) = (36, 53, 125, 96, 100)
+let z: CGKeyCode = 6
 
 func tecla(_ k: CGKeyCode, _ con: CGEventFlags = []) {
   for baja in [true, false] {
@@ -125,6 +126,16 @@ case "con-proyector":
   seLee("y «Volver» muestra lo que estaba", en: pared, "Salmos? 23.?2", foto: "mac-con-cable-vuelve")
   tecla(f8)
   seLee("el negro anda", en: pared, "^negro$", foto: "mac-negro-3")
+  // El menú Edición tiene los mismos atajos: que no se los quede. En el programa
+  // está solo el himno, y ⌘↓ lo prepara si sigue ahí.
+  escribir("h61"); espera(0.5); tecla(37, .maskCommand); espera(0.5)
+  tecla(escape); tecla(escape)
+  tecla(z, .maskCommand); tecla(abajo, .maskCommand)
+  espera(1)
+  let sin = leer(foto(1, "mac-deshecho"))
+  ok("⌘Z lo saca del programa", sin.contains("Nada listo"), sin)
+  tecla(z, [.maskCommand, .maskShift]); tecla(abajo, .maskCommand)
+  seLee("y ⇧⌘Z lo trae", en: 1, "Santo, santo, santo", foto: "mac-rehecho")
 case "terminar":
   tecla(f8)
   seLee("el negro anda", en: pared, "^negro$", foto: "mac-negro-3")

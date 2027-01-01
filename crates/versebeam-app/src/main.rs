@@ -203,8 +203,7 @@ fn main() -> ExitCode {
     // desinstalar; en esos casos hace lo suyo y sale.
     velopack::VelopackApp::build().run();
     arranque::empezar_reloj();
-    // SAFETY: todavía no hay otros hilos.
-    unsafe { ventanas::quitar_marca() };
+    ventanas::quitar_marca();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let version = env!("CARGO_PKG_VERSION");
     let resultado = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {

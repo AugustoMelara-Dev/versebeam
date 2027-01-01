@@ -131,12 +131,10 @@ fn de_la_marca(marca: Option<&str>) -> Option<Reabierta> {
 
 /// Lee la marca y la saca: si no, la heredaría la versión nueva que abre el
 /// instalador, y diría que Versebeam falló.
-///
-/// # Safety
-/// Se llama al principio de `main`, antes de crear otros hilos.
-pub unsafe fn quitar_marca() {
+/// Solo al principio de `main`.
+pub fn quitar_marca() {
     reabierta();
-    // SAFETY: lo promete quien llama.
+    // SAFETY: al principio de `main` todavía no hay otros hilos.
     unsafe { std::env::remove_var(REABIERTA) };
 }
 
